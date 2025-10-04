@@ -1,0 +1,64 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: app-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432" # expose if you want local tooling
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: app-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # These fall back to .env values; override per environment when needed
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-yourproject.settings}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${POSTGRES_DB:-appdb}
+      DATABASE_USER: ${POSTGRES_USER:-appuser}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
+      DEBUG: ${DEBUG:-1}
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    # For a gunicorn start in “prod-ish”, uncomment:
+    # command: ["/usr/bin/tini","--","/bin/sh","-lc","python manage.py migrate && gunicorn yourproject.wsgi:application --bind 0.0.0.0:8000 --workers 3"]
+
+  frontend:
+    # This assumes a standard Next.js app with a Dockerfile (optional) OR use node image
+    image: node:20-alpine
+    container_name: app-frontend
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && npm run dev"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
