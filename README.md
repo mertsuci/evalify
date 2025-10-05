@@ -7,7 +7,7 @@
 |------|------|--------|
 | Ahmet Büyükberber | Developer | [AhmetBUYUKBERBER](https://github.com/AhmetBUYUKBERBER) |
 | Atakan Kaya | Developer | [Atakan-Kaya35](https://github.com/Atakan-Kaya35) |
-| Burkay Tunçtürk | Maintainer | [Bruhkay](https://github.com/Bruhkay) |
+| Burkay Tunçtürk | Developer | [Bruhkay](https://github.com/Bruhkay) |
 | Melike Kara | Developer | [melik3kara](https://github.com/melik3kara) |
 | Mert Suci | Developer | [mertsuci](https://github.com/mertsuci) |
 
