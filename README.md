@@ -1,4 +1,4 @@
-#### 📘 Evalify
+# 📘 Evalify
 ---
 
 ## 👥 Team Members
