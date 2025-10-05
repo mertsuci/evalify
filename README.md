@@ -1,33 +1,139 @@
 # Evalify
-A glorious artifact evaluation software with research purposes in mind.
-Project Title: Evalify
 
-Team Members
+**A glorious artifact evaluation software with research purposes in mind.**
 
-Ahmet Büyükberber – Developer – GitHub: AhmetBUYUKBERBER
-Atakan Kaya – Developer – GitHub: Atakan-Kaya35
-Burkay Tunçtürk – Maintainer – GitHub: Bruhkay
-Melike Kara – Developer – GitHub: melik3kara
-Mert Suci – Developer – GitHub: mertsuci
+---
 
-Description
-We are developing a web-based application that enables researchers to conduct human-subject studies for comparing software artifacts such as source code, test cases, UML diagrams, and requirements documents. Our system provides a centralized and structured environment where researchers can manage studies, upload artifacts, and collect reliable evaluation data.
+## 📘 Project Title
+**Evalify**
 
-The motivation for this project comes from the growing need to evaluate software artifacts in a fair, systematic, and unbiased way through anonymity. With the increasing role of AI-assisted development tools, comparing human-generated and machine-generated artifacts has become a critical challenge. Researchers need to assess aspects like quality, readability, and usefulness, but current approaches are often fragmented, subjective, and inefficient. Our web application addresses these challenges by offering a systematic and user-friendly solution.
+---
 
-Our goal is to design and implement a platform where researchers can easily create and manage comparison tasks. When defining tasks, researchers will be able to assign weights to different questions for each evaluation category it contains, such as readability, correctness, or completeness (for example, a question covers certain aspects by a certain percentage, such as: readability 60%, correctness 35%, completeness 5%). This allows evaluations to be tailored to study objectives while ensuring meaningful results. Participants will then evaluate artifacts through annotations, ratings, and structured feedback. By maintaining anonymity and a consistent evaluation process, we aim to produce high-quality, unbiased data that can support impactful research.
+## 👥 Team Members
 
-The main problem our web app solves is the lack of a unified and extensible environment for conducting artifact comparison studies. Instead of relying on manual processes or scattered tools, researchers will have a single platform that integrates artifact management, participant competency assessment, and detailed comparison workflows. This integration saves time, improves data quality, and makes human-subject studies easier to organize and scale.
+| Name | Role | GitHub |
+|------|------|--------|
+| Ahmet Büyükberber | Developer | [AhmetBUYUKBERBER](https://github.com/AhmetBUYUKBERBER) |
+| Atakan Kaya | Developer | [Atakan-Kaya35](https://github.com/Atakan-Kaya35) |
+| Burkay Tunçtürk | Maintainer | [Bruhkay](https://github.com/Bruhkay) |
+| Melike Kara | Developer | [melik3kara](https://github.com/melik3kara) |
+| Mert Suci | Developer | [mertsuci](https://github.com/mertsuci) |
 
-Our web application provides a unified platform for artifact evaluation studies with secure role-based access, allowing researchers, participants, admins, and reviewers to interact through tailored features. Researchers can upload and manage diverse artifacts such as source code, test cases, UML diagrams, and requirements documents, with metadata editing, tagging, and filtering. Participants first complete competency assessments through questionnaires and quizzes, either researcher-designed or AI-generated, ensuring tasks are matched to expertise. The core of the system is artifact comparison, where two or three artifacts can be viewed side by side with synchronized scrolling, highlighting, annotations, and weighted rating criteria such as readability or correctness, all conducted anonymously to minimize bias. Study dashboards support both researchers and participants: researchers can create and manage studies, monitor progress, analyze statistics, and export results, while participants can track their tasks, deadlines, and history. Integrated analysis tools such as complexity calculators and static analyzers provide additional metrics during evaluations, enriching comparisons. Finally, the system supports both simple local deployment and scalable hosted deployment, making it accessible, extensible, and practical for real-world research.
+---
 
-The key selling points of our system are its ease of use, structured design, extensibility for new artifact types, and cloud-ready deployment. In addition, the integration of AI for generating quiz questions and assisting evaluations, rich statistical dashboards for analyzing study outcomes, and anonymous evaluation mechanisms make the platform both powerful and innovative. What makes our project especially interesting is the combination of modern web technologies with real-world research workflows, creating a tool that is practical, reliable, and engaging for both researchers and participants.
+## 🧩 Description
 
-Extra Feature
+Evalify is a **web-based application** that enables researchers to conduct **human-subject studies** for comparing software artifacts such as source code, test cases, UML diagrams, and requirements documents.  
+Our system provides a **centralized and structured environment** where researchers can manage studies, upload artifacts, and collect **reliable evaluation data**.
 
-We propose a 5th stakeholder in the form of the “Project Manager”. This person will have a pool of researchers they are in charge of. They will be like what “Evaluator” s are to “Participant” s but to “Researcher” s.  They will have access to “Labour Quality and Quantity” metrics where each researcher will be evaluated on the amount and quality of work they are doing. If researchers are doing insightful and focused research.
+---
 
-An initial greeting mechanism will walk the user through the features of the app so they are familiar with the tools and how to use them. This way when any of the stakeholders meet our system they will know what features are provided and how they can access them. 
+## 🎯 Motivation
 
-Researchers will have access to AI question generation and automatic quiz compilation from the existing question pool. This will take some of the load off of the researchers back and improve their efficiency while doing their research. 
+With the rise of **AI-assisted development tools**, evaluating and comparing **human-generated vs machine-generated artifacts** has become a critical challenge. Researchers need to assess factors such as **quality, readability, and usefulness**, yet current approaches remain **fragmented, subjective, and inefficient**.
 
+Evalify addresses these challenges by offering a **systematic, unbiased, and user-friendly** evaluation platform designed specifically for research purposes.
+
+---
+
+## 🧠 Objectives
+
+Our main goal is to design and implement a platform where researchers can:
+- Easily create and manage comparison studies.
+- Assign **weights** to evaluation questions under various categories (e.g., readability 60%, correctness 35%, completeness 5%).
+- Collect **structured, meaningful, and unbiased results** from participants.
+
+Participants, in turn, can evaluate artifacts through **annotations, ratings, and structured feedback**, ensuring data quality and consistency.
+
+---
+
+## ⚙️ Key Features
+
+### 🔒 Secure Role-Based Access
+Supports multiple stakeholder roles:
+- **Admin**
+- **Researcher**
+- **Participant**
+- **Reviewer**
+- **Project Manager** *(extra feature)*
+
+Each role interacts with the system through **customized dashboards** and permissions.
+
+### 📂 Artifact Management
+Researchers can:
+- Upload and manage various artifact types (code, UML, requirements, etc.)
+- Edit metadata, add tags, and filter artifacts
+- Organize studies with clarity and control
+
+### 🧩 Participant Competency Assessment
+Participants complete **competency tests** (questionnaires or AI-generated quizzes) to ensure fair task distribution.
+
+### 🧾 Artifact Comparison Interface
+- Side-by-side comparison of two or three artifacts
+- Synchronized scrolling and highlighting
+- Annotation tools and **weighted evaluation criteria** (e.g., readability, correctness)
+- Conducted **anonymously** to prevent bias
+
+### 📊 Study Dashboard
+- Researchers: create/manage studies, track progress, analyze results
+- Participants: view tasks, deadlines, and completion history
+- Integrated **statistical visualization** and export tools
+
+### 🤖 AI-Powered Features
+- Automatic quiz generation and compilation
+- AI assistance for evaluation and question design
+
+### 📈 Integrated Analysis Tools
+- Built-in **complexity calculators**, **static analyzers**, and **evaluation metrics**
+- Enhance the research value of collected data
+
+### ☁️ Deployment
+- Supports both **local** and **cloud-based** deployment
+- Easily extensible for new artifact types or evaluation criteria
+
+---
+
+## 🌟 Extra Feature: Project Manager Role
+
+A **Project Manager** oversees a pool of researchers, similar to how evaluators oversee participants.  
+They can monitor researcher activity through:
+- **Labour Quality Metrics**
+- **Work Quantity Reports**
+- **Performance Insights**
+
+This feature adds an extra layer of accountability and productivity tracking within large-scale research teams.
+
+---
+
+## 💬 Onboarding Experience
+
+Evalify features an **interactive greeting and onboarding mechanism** that guides users through:
+- Available features
+- Dashboard structure
+- Role-specific tools
+
+This ensures all stakeholders understand how to navigate and make the most of the platform.
+
+---
+
+## 🚀 Key Advantages
+
+- Unified, extensible, and **AI-assisted** evaluation system  
+- Designed for **real-world research workflows**  
+- **Anonymous, structured, and unbiased** data collection  
+- **Scalable**, modern, and cloud-ready architecture  
+- Practical and engaging for both researchers and participants  
+
+---
+
+## 📄 License
+This project is developed for **academic and research purposes**. License details will be specified in future releases.
+
+---
+
+## 🧭 Summary
+
+Evalify combines **modern web technologies**, **AI integration**, and **structured research methodology** to revolutionize the way researchers evaluate software artifacts.  
+It bridges the gap between **academic research** and **practical software assessment**, making artifact evaluation **simpler, fairer, and more insightful** than ever before.
+
+---
