@@ -1,0 +1,18 @@
+# Frontend (Next.js) dependencies for Evalify
+# These are Node packages required for the frontend. Use npm or yarn to install.
+
+# Runtime
+next@14.0.0
+react@18.2.0
+react-dom@18.2.0
+
+# Dev
+typescript@5.2.2
+@types/react@18.2.26
+@types/node@20.11.0
+
+# Install (from frontend/ folder):
+# npm install
+# or
+# yarn install
+
