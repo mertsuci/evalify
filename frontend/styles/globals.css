@@ -4,3 +4,20 @@ body{margin:0;padding:0;background:#f7f9fc;color:#0f172a}
 main h1{font-size:2rem;margin:0 0 8px}
 .card{background:#fff;padding:16px;border-radius:8px;box-shadow:0 6px 18px rgba(15,23,42,0.06);margin-top:16px}
 footer{margin-top:24px;color:#475569}
+
+/* Intro animations for login page */
+@keyframes logo-bounce {
+	0% { transform: translateY(-10px) scale(0.95); opacity: 0 }
+	50% { transform: translateY(0) scale(1.05); opacity: 1 }
+	100% { transform: translateY(0) scale(1); opacity: 1 }
+}
+
+@keyframes fade-in-up {
+	from { opacity: 0; transform: translateY(12px) }
+	to { opacity: 1; transform: translateY(0) }
+}
+
+.intro-hero { text-align: center; margin-bottom: 18px }
+.intro-logo { animation: logo-bounce 700ms cubic-bezier(.2,.9,.2,1) both }
+.intro-title { animation: fade-in-up 700ms ease both; font-size: 28px; margin: 8px 0 }
+.intro-sub { animation: fade-in-up 900ms ease both; color: #64748b }

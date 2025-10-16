@@ -1,0 +1,215 @@
+import Head from 'next/head'
+import React, { useState } from 'react'
+import { useRouter } from 'next/router'
+
+const ROLES = [
+  { value: 'participant', label: 'Participant' },
+  { value: 'researcher', label: 'Researcher' },
+  { value: 'reviewer', label: 'Reviewer' },
+  { value: 'project_manager', label: 'Project Manager' },
+]
+
+// Simple mock register to simulate API
+const mockRegister = (data: any) => {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      // simulate success when email doesn't include 'fail'
+      if (data.email.includes('fail')) {
+        reject({ message: 'Registration failed due to server error' })
+      } else {
+        resolve({ message: 'Registered successfully' })
+      }
+    }, 800)
+  })
+}
+
+export default function RegisterPage() {
+  const router = useRouter()
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [title, setTitle] = useState('')
+  const [organization, setOrganization] = useState('')
+  // role removed per request
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const validate = () => {
+    if (!firstName.trim() || !lastName.trim()) {
+      setError('Please provide your first and last name.')
+      return false
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      setError('Please enter a valid email address.')
+      return false
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.')
+      return false
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return false
+    }
+    return true
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+
+    if (!validate()) return
+
+    setLoading(true)
+    try {
+      const payload = { firstName, lastName, email, password, title, organization }
+      const base = process.env.NEXT_PUBLIC_API_BASE_URL || ''
+      const res = await fetch(`${base}/api/register/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) {
+        // Try to parse JSON error, but fall back to text if HTML returned (e.g. 404 page)
+        let errorText = `Registration failed (${res.status})`
+        try {
+          const data = await res.json()
+          errorText = `${errorText}: ${data.detail || JSON.stringify(data)}`
+        } catch (e) {
+          try { const t = await res.text(); errorText = `${errorText}: ${t}` } catch (_) {}
+        }
+        throw new Error(errorText)
+      }
+      // Redirect to login and pass a query flag so login page can show confirmation
+      router.push({ pathname: '/', query: { registered: '1' } })
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div style={styles.fullPageContainer}>
+      <Head>
+        <title>Evalify - Register</title>
+      </Head>
+
+      <main style={styles.mainContainer}>
+        <div style={styles.card}>
+          <h1 style={styles.header}>Create an account</h1>
+          <p style={styles.subHeader}>Fill in your details to register.</p>
+
+          <form onSubmit={handleSubmit} style={styles.form}>
+            <div style={styles.row}>
+              <div style={{ flex: 1, marginRight: 8 }}>
+                <label style={styles.label}>First name</label>
+                <input value={firstName} onChange={(e) => setFirstName(e.target.value)} style={styles.input} required />
+              </div>
+              <div style={{ flex: 1, marginLeft: 8 }}>
+                <label style={styles.label}>Last name</label>
+                <input value={lastName} onChange={(e) => setLastName(e.target.value)} style={styles.input} required />
+              </div>
+            </div>
+
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Email</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={styles.input} required />
+            </div>
+
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Password</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} required />
+            </div>
+
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Confirm Password</label>
+              <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} style={styles.input} required />
+            </div>
+
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Title</label>
+              <select value={title} onChange={(e) => setTitle(e.target.value)} style={styles.input} required>
+                <option value="">-- select title --</option>
+                {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Organization (optional)</label>
+              <input value={organization} onChange={(e) => setOrganization(e.target.value)} style={styles.input} />
+            </div>
+
+            {/* role removed */}
+
+            {error && <p style={styles.error}>{error}</p>}
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" disabled={loading} style={buttonStyles.primary}>
+                {loading ? 'Creating account...' : 'Create account'}
+              </button>
+              <button type="button" disabled={loading} onClick={() => router.push('/')} style={buttonStyles.secondary}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+// Reuse basic styles from login page
+const styles: { [k: string]: React.CSSProperties } = {
+  fullPageContainer: {
+    minHeight: '100vh',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eef1f6',
+    fontFamily: 'Inter, system-ui, sans-serif',
+  },
+  mainContainer: { width: '100%', maxWidth: 900, padding: 16 },
+  card: {
+    backgroundColor: 'white',
+    padding: '32px',
+    borderRadius: 12,
+    boxShadow: '0 8px 30px rgba(0,0,0,0.08)',
+    maxWidth: '640px',
+    margin: '40px auto',
+  },
+  header: { fontSize: 22, margin: 0, fontWeight: 800 },
+  subHeader: { color: '#718096', marginBottom: 18 },
+  form: { marginTop: 12 },
+  row: { display: 'flex', gap: 8, marginBottom: 12 },
+  inputGroup: { marginBottom: 12 },
+  label: { display: 'block', marginBottom: 6, fontWeight: 600, color: '#4a5568' },
+  input: { width: '100%', padding: 10, borderRadius: 8, border: '1px solid #e2e8f0' },
+  error: { color: '#c53030', backgroundColor: '#fed7d7', padding: 10, borderRadius: 8, marginBottom: 12 },
+}
+
+const buttonStyles = {
+  primary: {
+    width: '100%',
+    padding: '12px',
+    backgroundColor: '#2b6cb0',
+    color: 'white',
+    border: 'none',
+    borderRadius: 8,
+    fontWeight: 700,
+    cursor: 'pointer',
+    marginTop: 8,
+  } as React.CSSProperties,
+  secondary: {
+    padding: '12px',
+    backgroundColor: 'transparent',
+    color: '#2b6cb0',
+    border: '1px solid #2b6cb0',
+    borderRadius: 8,
+    fontWeight: 700,
+    cursor: 'pointer',
+    marginTop: 8,
+  } as React.CSSProperties,
+}
