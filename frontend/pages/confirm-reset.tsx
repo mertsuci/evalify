@@ -39,12 +39,27 @@ export default function ConfirmResetPage() {
     if (password !== password2) return setError('Passwords do not match.')
 
     setLoading(true)
-    // mock verify and reset
-    setTimeout(() => {
-      setLoading(false)
-      alert('Password has been reset (mock). You can now sign in.')
-      router.push('/')
-    }, 1000)
+    (async () => {
+      try {
+        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+        const res = await fetch(`${base}/api/auth/password-reset/confirm/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, code, new_password: password })
+        })
+        if (res.ok) {
+          alert('Password has been reset. You can now sign in.')
+          router.push('/')
+        } else {
+          const d = await res.json().catch(() => null)
+          setError(d?.detail || `Reset failed (${res.status})`)
+        }
+      } catch (e: any) {
+        setError(e?.message || 'Reset failed')
+      } finally {
+        setLoading(false)
+      }
+    })()
   }
 
   return (

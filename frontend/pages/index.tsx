@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Image from 'next/image'
 import React, { useEffect, useState } from 'react';
 import logo from '../Images/Logo.png'
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 // We use 'next/router' for Pages Router structure. 
 // If you are using App Router, change this to 'next/navigation'.
 import { useRouter } from 'next/router'; 
@@ -65,14 +66,23 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      // Accept only the specified mock researcher credentials
-      if (username === 'melikekara333@gmail.com' && password === '12345678') {
-        // store minimal mock auth info for routing
-        try { localStorage.setItem('userRole', 'researcher'); localStorage.setItem('userEmail', username); localStorage.setItem('authToken', 'mock-token-xyz'); } catch (_) {}
-        // go directly to researcher home
-        router.replace('/home/researcher')
+      const res = await fetch(`${API}/api/auth/jwt/create/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: username, password }),
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        // store token and minimal info
+        try { localStorage.setItem('authToken', data.access || data.token || '') } catch (_) {}
+        try { localStorage.setItem('userEmail', username) } catch (_) {}
+        // redirect to home (backend may return role if needed)
+        router.replace('/home')
       } else {
-        setError('Invalid username or password')
+        let msg = `Login failed (${res.status})`
+        try { const d = await res.json(); msg = d.detail || JSON.stringify(d) } catch (_) {}
+        setError(msg)
       }
     } finally {
       setLoading(false)

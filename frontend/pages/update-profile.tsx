@@ -13,14 +13,51 @@ export default function UpdateProfile() {
   const [organization, setOrganization] = useState('')
 
   const handleSave = () => {
-    alert('Profile updated (mock)')
-    router.push('/home')
+    (async () => {
+      const token = localStorage.getItem('authToken')
+      const payload = { first_name: firstName, last_name: lastName, email, organization }
+      try {
+        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+        const res = await fetch(`${base}/api/auth/user/`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(payload)
+        })
+        if (res.ok) {
+          alert('Profile updated')
+          router.push('/home')
+        } else {
+          const d = await res.json().catch(() => null)
+          alert('Update failed: ' + (d?.detail || `(${res.status})`))
+        }
+      } catch (e: any) {
+        alert('Update failed: ' + (e?.message || 'unknown'))
+      }
+    })()
   }
   const handleCancel = () => router.push('/home')
   const handleDelete = () => {
     if (confirm('Delete account?')) {
-      alert('Account deleted (mock)')
-      router.push('/')
+      ;(async () => {
+        const token = localStorage.getItem('authToken')
+        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+        try {
+          const res = await fetch(`${base}/api/auth/user/`, {
+            method: 'DELETE',
+            headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+          })
+          if (res.ok || res.status === 204) {
+            try { localStorage.removeItem('authToken'); localStorage.removeItem('userEmail') } catch (_) {}
+            alert('Account deleted')
+            router.push('/')
+          } else {
+            const d = await res.json().catch(() => null)
+            alert('Delete failed: ' + (d?.detail || `(${res.status})`))
+          }
+        } catch (e: any) {
+          alert('Delete failed: ' + (e?.message || 'unknown'))
+        }
+      })()
     }
   }
 
