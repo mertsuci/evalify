@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1.7
+
+############################
+# 1) Dependencies layer
+############################
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+# Optional native deps if you use sharp/canvas/etc.
+# RUN apk add --no-cache libc6-compat python3 make g++ pkgconfig cairo pango jpeg giflib
+
+# Copy lockfiles for caching
+COPY package.json package-lock.json* yarn.lock* pnpm-lock.yaml* ./
+
+# Install deps (auto-detect pkg manager)
+RUN --mount=type=cache,target=/root/.npm \
+    if [ -f package-lock.json ]; then npm ci --ignore-scripts; \
+    elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; \
+    elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile; \
+    else npm install --ignore-scripts; fi
+
+############################
+# 2) Build layer
+############################
+FROM node:20-alpine AS builder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+# Build (Next handles TypeScript automatically using tsconfig.json)
+RUN npm run build || (echo "If you use yarn/pnpm, change the build command accordingly" && exit 1)
+
+############################
+# 3) Runtime layer (tiny)
+############################
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+
+# Non-root user
+RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
+
+# Copy minimal runtime
+# 'public' is optional — copy it only if present
+# (COPY fails if the source doesn't exist, so guard with a wildcard trick)
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+# Copy public only if exists
+# Using a bash layer to avoid COPY failing on missing folder
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+RUN if [ -d "/app/public" ]; then echo "public exists"; else mkdir -p /app/public; fi
+# If you actually have a 'public' directory in repo, it'll be in builder; copy it:
+# (No-op if it was just created empty above)
+#COPY --from=builder /app/public ./public
+
+USER nextjs
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD node -e "require('http').get('http://127.0.0.1:'+process.env.PORT, r => { if(r.statusCode<200||r.statusCode>399) process.exit(1) }).on('error',()=>process.exit(1))"
+
+CMD ["node", "server.js"]

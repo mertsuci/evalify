@@ -46,19 +46,19 @@ services:
     # command: ["/usr/bin/tini","--","/bin/sh","-lc","python manage.py migrate && gunicorn yourproject.wsgi:application --bind 0.0.0.0:8000 --workers 3"]
 
   frontend:
-    # This assumes a standard Next.js app with a Dockerfile (optional) OR use node image
-    image: node:20-alpine
-    container_name: app-frontend
-    working_dir: /app
-    volumes:
-      - ./frontend:/app
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: evalify-frontend:latest
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      NODE_ENV: production
+      PORT: 3000
+      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+      # Add any public envs, e.g.:
+      # NEXT_PUBLIC_API_BASE_URL: "https://api.example.com"
     ports:
       - "3000:3000"
-    command: sh -c "npm install && npm run dev"
-    depends_on:
-      - backend
+    restart: unless-stopped
 
 volumes:
   db_data:
