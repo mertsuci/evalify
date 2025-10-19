@@ -82,14 +82,16 @@ const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
   setError('');
   setLoading(true);
+
   try {
+    // 1) Token al
     const res = await fetch(`${API}/api/auth/jwt/create/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: username, password }),
       credentials: 'include',
     });
- 
+
     if (!res.ok) {
       let msg = `Login failed (${res.status})`;
       try { const d = await res.json(); msg = d.detail || JSON.stringify(d); } catch {}
@@ -97,7 +99,7 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    // --- parse login response
+    // 2) Yanıtı güvenli parse et
     let data: any;
     try {
       data = await res.json();
@@ -108,14 +110,14 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    // --- store tokens
+    // 3) Tokenları sakla
     const access = data.access || data.token || '';
     const refresh = data.refresh || '';
     try { localStorage.setItem('authToken', access); } catch {}
     try { localStorage.setItem('refreshToken', refresh); } catch {}
     try { localStorage.setItem('userEmail', username); } catch {}
 
-    // --- 1) ROLE: response -> jwt
+    // 4) Rolü tespit et: response → jwt
     let role: string | undefined =
       data.role ||
       data.user?.role ||
@@ -126,33 +128,47 @@ const handleLogin = async (e: React.FormEvent) => {
       role = decoded?.role || decoded?.user_role;
     }
 
-    // --- 2) /me çağır
+    // 5) /me çağır (profil)
     let me: any = null;
-    if (access) {
-      me = await fetchMe(API, access);
-    }
+    if (access) me = await fetchMe(API, access);
 
-    // --- 3) ROLE: me'den türet (hala yoksa)
-    if (!role && me) {
-      role = me.role || me.user?.role || me.user_role;
-    }
+    // 6) Rol yoksa /me'den al
+    if (!role && me) role = me.role || me.user?.role || me.user_role;
 
-    // --- 4) me yoksa fallback
-    if (!me) {
-      me = { email: username, first_name: '', last_name: '', organization: '' };
-    }
+    // 7) Profil alanlarını farklı isimlere göre eşle
+    const raw = me || {};
+    const first =
+      raw.first_name ??
+      raw.firstName ??
+      raw.given_name ??
+      (typeof raw.full_name === 'string' ? raw.full_name.split(' ')[0] : '') ??
+      '';
+    const last =
+      raw.last_name ??
+      raw.lastName ??
+      raw.family_name ??
+      (typeof raw.full_name === 'string' ? raw.full_name.split(' ').slice(1).join(' ') : '') ??
+      '';
+    const org =
+      raw.organization ??
+      raw.org ??
+      raw.company ??
+      raw.affiliation ??
+      '';
 
-    // --- 5) Context'e yaz
+    const emailVal = raw.email || username;
+
+    // 8) AuthContext’e yaz
     setUser({
-      first_name: me.first_name || '',
-      last_name:  me.last_name  || '',
-      role:       role || '',
-      email:      me.email || username,
-      organization: me.organization || '',
-      password:   password, // sadece RAM’de, localStorage'a yazma
+      first_name: first || '',
+      last_name:  last  || '',
+      role:       role  || '',
+      email:      emailVal,
+      organization: org || '',
+      password:   password, // sadece RAM’de; storage’a yazma
     });
 
-    // --- 6) yönlendir
+    // 9) Yönlendir
     const target = roleToPath(role);
     router.replace(target);
 
@@ -162,6 +178,7 @@ const handleLogin = async (e: React.FormEvent) => {
     setLoading(false);
   }
 };
+
 
 
 
