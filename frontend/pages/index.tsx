@@ -61,33 +61,95 @@ export default function LoginPage() {
     }
   }, [router.query])
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('')
-    setLoading(true)
-    try {
-      const res = await fetch(`${API}/api/auth/jwt/create/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: username, password }),
-      })
+  // Role -> path eşleme (ihtiyaca göre düzenleyin)
+const roleToPath = (role?: string) => {
+  switch ((role || '').toLowerCase()) {
+    case 'admin': return '/admin';
+    case 'instructor': return '/instructor/home';
+    case 'ta': return '/ta/home';
+    case 'student': return '/home';
+    default: return '/home';
+  }
+};
 
-      if (res.ok) {
-        const data = await res.json()
-        // store token and minimal info
-        try { localStorage.setItem('authToken', data.access || data.token || '') } catch (_) {}
-        try { localStorage.setItem('userEmail', username) } catch (_) {}
-        // redirect to home (backend may return role if needed)
-        router.replace('/home')
-      } else {
-        let msg = `Login failed (${res.status})`
-        try { const d = await res.json(); msg = d.detail || JSON.stringify(d) } catch (_) {}
-        setError(msg)
-      }
-    } finally {
-      setLoading(false)
+// JWT içinden claim okumak isterseniz (ör. "role" claim'i varsa)
+const decodeJwt = (token: string): any | null => {
+  try {
+    const [, payload] = token.split('.');
+    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+};
+
+// Backend’den profil çek (Authorization: Bearer ...)
+const fetchMe = async (apiBase: string, accessToken: string) => {
+  const meRes = await fetch(`${apiBase}/api/auth/users/me/`, {
+    headers: { 'Authorization': `Bearer ${accessToken}` },
+    credentials: 'include',
+  });
+  if (!meRes.ok) return null;
+  try { return await meRes.json(); } catch { return null; }
+};
+
+const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setError('');
+  setLoading(true);
+  try {
+    const res = await fetch(`${API}/api/auth/jwt/create/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // backend email bekliyorsa "email", username bekliyorsa "username" gönderin
+      body: JSON.stringify({ email: username, password }),
+      credentials: 'include', // refresh cookie kullanıyorsanız yararlı
+    });
+
+    if (!res.ok) {
+      let msg = `Login failed (${res.status})`;
+      try { const d = await res.json(); msg = d.detail || JSON.stringify(d); } catch {}
+      setError(msg);
+      return;
     }
-  };
+
+    const data = await res.json() as any;
+
+    // Token’ı sakla
+    const access = data.access || data.token || '';
+    const refresh = data.refresh || '';
+    try { localStorage.setItem('authToken', access); } catch {}
+    try { localStorage.setItem('refreshToken', refresh); } catch {}
+    try { localStorage.setItem('userEmail', username); } catch {}
+
+    // 1) Önce response içinden role var mı?
+    let role: string | undefined =
+      data.role ||
+      data.user?.role ||
+      data.user_role;
+
+    // 2) JWT claim’inde role var mı?
+    if (!role && access) {
+      const decoded = decodeJwt(access);
+      role = decoded?.role || decoded?.user_role;
+    }
+
+    // 3) Hâlâ yoksa /me çağır
+    if (!role && access) {
+      const me = await fetchMe(API, access);
+      role = me?.role || me?.user?.role || me?.user_role;
+    }
+
+    // Role’a göre yönlendir
+    const target = roleToPath(role);
+    router.replace(target);
+
+  } catch (err: any) {
+    setError('Network error while logging in.');
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   const handleCreateAccount = () => {
     // Implement navigation to the registration page here

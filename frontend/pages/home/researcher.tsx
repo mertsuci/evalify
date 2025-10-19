@@ -60,7 +60,7 @@ export default function ResearcherHome() {
       </Head>
 
       <header style={headerStyles.root}>
-        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home')}> 
+        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home/researcher')}> 
             <Image src={logo} alt="Evalify" width={90} height={45} />
           <div style={{ marginLeft: 12 }}>
           </div>
