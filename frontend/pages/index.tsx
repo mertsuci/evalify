@@ -65,10 +65,10 @@ export default function LoginPage() {
 
 const roleToPath = (role?: string) => {
   switch ((role || '').toLowerCase()) {
-    case 'Participant': return '/participant/home';
-    case 'Researcher': return '/researcher/home';
-    case 'Reviewer': return '/reviewer/home';
-    case 'Project Manager': return '/project-manager/home';
+    case 'participant': return '/participant/home';
+    case 'researcher': return '/researcher/home';
+    case 'reviewer': return '/reviewer/home';
+    case 'projectmanager': return '/project-manager/home';
     default: return '/home';
   }
 };
