@@ -53,7 +53,8 @@ export default function UpdateProfile() {
   try {
     const res = await fetch(`${API}${UPDATE_USER_PROFILE_ENDPOINT}`, {
       method: 'PATCH', // use 'PUT' if backend requires full replacement
-      headers: {
+      headers:
+       {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
@@ -79,10 +80,8 @@ export default function UpdateProfile() {
         const token = localStorage.getItem('authToken')
         const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
         try {
-          const res = await fetch(`${base}/api/auth/user/`, {
-            method: 'DELETE',
-            headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
-          })
+          // ensure trailing slash
+          const res = await fetch(`${API}/api/auth/users/me/`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` }, credentials: 'include' })
           if (res.ok || res.status === 204) {
             try { localStorage.removeItem('authToken'); localStorage.removeItem('userEmail') } catch (_) {}
             alert('Account deleted')
