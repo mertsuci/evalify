@@ -64,10 +64,10 @@ export default function LoginPage() {
   // Role -> path eşleme (ihtiyaca göre düzenleyin)
 const roleToPath = (role?: string) => {
   switch ((role || '').toLowerCase()) {
-    case 'admin': return '/admin';
-    case 'instructor': return '/instructor/home';
-    case 'ta': return '/ta/home';
-    case 'student': return '/home';
+    case 'Participant': return '/home/admin';
+    case 'Researcher': return '/home/researcher';
+    case 'Reviewer': return '/home/reviewer';
+    case 'Project Manager': return '/home/project-manager';
     default: return '/home';
   }
 };
