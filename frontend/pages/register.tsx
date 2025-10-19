@@ -8,7 +8,7 @@ const ROLES = [
   { value: 'reviewer', label: 'Reviewer' },
   { value: 'project_manager', label: 'Project Manager' },
 ]
-
+const BACKEND_ROLE_FIELD = 'role' as const
 // Simple mock register to simulate API
 const mockRegister = (data: any) => {
   return new Promise((resolve, reject) => {
@@ -62,40 +62,48 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
     setError('')
-
     if (!validate()) return
 
     setLoading(true)
     try {
-      const payload = {
+      const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
+      // Esnek payload: role alanı BACKEND_ROLE_FIELD anahtarıyla gönderilir.
+      // İstersen aşağıdaki comment'i açıp hem role hem title yollayabilirsin.
+      const payload: Record<string, any> = {
         firstName,
         lastName,
         email,
         password,
         confirmPassword,
-        title: role,
         organization,
+        [BACKEND_ROLE_FIELD]: role,
+        // title: role, // Backend "title" bekliyorsa bunu açabilirsin.
       }
-      const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
       const res = await fetch(`${base}/api/auth/register/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // Cookie tabanlı oturum/CSRF kullanıyorsan aktif et:
+        // credentials: 'include',
         body: JSON.stringify(payload),
       })
 
-      // Handle HTTP statuses returned by the backend
-      if (res.status === 201) {
+      // Başarı: bazı backend'ler 201, bazıları 204 döndürebilir
+      if (res.status === 201 || res.status === 204) {
         router.push({ pathname: '/', query: { registered: '1' } })
         return
       }
 
+      // Hata: JSON olmayabilir, sırayla dene
       let errorText = `Registration failed (${res.status})`
       try {
         const data = await res.json()
         errorText = data.detail || JSON.stringify(data)
-      } catch (_) {
-        try { errorText = await res.text() } catch (_) {}
+      } catch {
+        try { errorText = await res.text() } catch {}
       }
 
       if (res.status === 400) {
@@ -112,6 +120,7 @@ export default function RegisterPage() {
       setLoading(false)
     }
   }
+
 
   return (
     <div style={styles.fullPageContainer}>
