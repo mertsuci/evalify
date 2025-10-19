@@ -4,7 +4,10 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import psycopg2
 import psycopg2.pool
-from werkzeug.security import generate_password_hash
+import psycopg2.errors
+from werkzeug.security import generate_password_hash, check_password_hash
+import secrets
+from datetime import datetime, timedelta
 
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
@@ -98,6 +101,133 @@ def register():
 
     except psycopg2.Error as e:
         # You could log e.pgcode / e.pgerror here
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route("/api/auth/jwt/create/", methods=["POST"])
+def jwt_create():
+    """
+    Expect JSON { email, password }.
+    Verifies the user's password and returns a simple access/refresh token pair.
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    email = (body.get("email") or "").strip().lower()
+    password = body.get("password") or ""
+
+    if not email or not password:
+        return jsonify(detail="email and password required"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, password_hash, role FROM app_user WHERE email = %s",
+                    (email,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return jsonify(detail="No active account found with the given credentials"), 401
+                user_id, pw_hash, role = row
+                if not check_password_hash(pw_hash, password):
+                    return jsonify(detail="No active account found with the given credentials"), 401
+
+        # generate simple tokens (demo). Replace with real JWTs in production.
+        access = secrets.token_urlsafe(32)
+        refresh = secrets.token_urlsafe(32)
+        return jsonify(access=access, refresh=refresh, role=role), 200
+
+    except psycopg2.Error:
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/auth/password-reset/confirm/", methods=["POST"])
+def password_reset_confirm():
+    """
+    Expect JSON { username, code, new_password }.
+    Finds the user by email (or by matching local-part), validates a code in password_reset table,
+    updates the user's password_hash and marks the code used.
+
+    If a password_reset table doesn't exist, accepts code "000000" as a demo fallback.
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    username = (body.get("username") or "").strip()
+    code = (body.get("code") or "").strip()
+    new_password = body.get("new_password") or ""
+
+    if not username or not code or not new_password:
+        return jsonify(detail="username, code and new_password are required"), 400
+    if len(new_password) < 6:
+        return jsonify(detail="Password must be at least 6 characters"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Try to find user by exact email, otherwise match by local-part (user@domain)
+                cur.execute(
+                    """
+                    SELECT id, email FROM app_user
+                    WHERE email = %s OR email LIKE %s || '@%%'
+                    LIMIT 1
+                    """,
+                    (username, username)
+                )
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id, user_email = user_row
+
+                # Attempt to validate code against a password_reset table
+                try:
+                    cur.execute(
+                        """
+                        SELECT id FROM password_reset
+                        WHERE user_id = %s AND code = %s AND used = false AND (expires_at IS NULL OR expires_at > now())
+                        LIMIT 1
+                        """,
+                        (user_id, code)
+                    )
+                    pr = cur.fetchone()
+                    if not pr:
+                        return jsonify(detail="Invalid or expired code"), 400
+
+                    pr_id = pr[0]
+                    # update user's password and mark code used
+                    new_hash = generate_password_hash(new_password)
+                    cur.execute(
+                        "UPDATE app_user SET password_hash = %s WHERE id = %s",
+                        (new_hash, user_id)
+                    )
+                    cur.execute(
+                        "UPDATE password_reset SET used = true, used_at = now() WHERE id = %s",
+                        (pr_id,)
+                    )
+
+                except psycopg2.errors.UndefinedTable:
+                    # password_reset table doesn't exist — allow demo code "000000"
+                    if code != "000000":
+                        return jsonify(detail="Invalid or expired code"), 400
+                    new_hash = generate_password_hash(new_password)
+                    cur.execute(
+                        "UPDATE app_user SET password_hash = %s WHERE id = %s",
+                        (new_hash, user_id)
+                    )
+
+        return jsonify(detail="Password has been reset"), 200
+
+    except psycopg2.Error:
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
