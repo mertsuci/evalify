@@ -94,7 +94,7 @@ export default function RegisterPage() {
   return (
     <div style={styles.fullPageContainer}>
       <Head>
-        <role>Evalify - Register</role>
+        <title>Evalify - Register</title>
       </Head>
 
       <main style={styles.mainContainer}>
