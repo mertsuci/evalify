@@ -2,9 +2,8 @@ import Head from 'next/head';
 import Image from 'next/image'
 import React, { useEffect, useState } from 'react';
 import logo from '../Images/Logo.png'
+import { useAuth } from '../contexts/AuthContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-// We use 'next/router' for Pages Router structure. 
-// If you are using App Router, change this to 'next/navigation'.
 import { useRouter } from 'next/router'; 
 // --- MOCK API Layer ---
 // This simulates the successful response structure expected from the Django JWT endpoint.
@@ -13,32 +12,13 @@ const MOCK_API_RESPONSE = {
     refresh: 'mock_jwt_refresh_token_abcdefg',
 };
 
-const mockLogin = (user: string, pass: string) => {
-    return new Promise((resolve, reject) => {
-        // Simulate network delay
-        setTimeout(() => {
-            // Success condition: Username 'User name' and Password '********'
-            if (user === 'User name' && pass === '********') {
-                resolve({ data: MOCK_API_RESPONSE });
-            } else {
-                // Failure condition: Simulates Django 401 Unauthorized error
-                reject({ 
-                    response: { 
-                        data: { detail: 'No active account found with the given credentials' } 
-                    } 
-                });
-            }
-        }, 1000); 
-    });
-};
-// -----------------------------------
-
 export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { setUser } = useAuth();
   const [showRegisteredInfo, setShowRegisteredInfo] = useState(false)
   const [showLoggedOutInfo, setShowLoggedOutInfo] = useState(false)
 
@@ -62,12 +42,13 @@ export default function LoginPage() {
   }, [router.query])
 
   // Role -> path eşleme (ihtiyaca göre düzenleyin)
+
 const roleToPath = (role?: string) => {
   switch ((role || '').toLowerCase()) {
-  case 'Participant': return '/participant/home';
-  case 'Researcher': return '/researcher/home';
-  case 'Reviewer': return '/reviewer/home';
-  case 'Project Manager': return '/project-manager/home';
+    case 'participant': return '/participant/home';
+    case 'researcher': return '/researcher/home';
+    case 'reviewer': return '/reviewer/home';
+    case 'projectmanager': return '/project-manager/home';
     default: return '/home';
   }
 };
@@ -82,27 +63,33 @@ const decodeJwt = (token: string): any | null => {
   }
 };
 
-// Backend’den profil çek (Authorization: Bearer ...)
 const fetchMe = async (apiBase: string, accessToken: string) => {
-  const meRes = await fetch(`${apiBase}/api/auth/users/me/`, {
-    headers: { 'Authorization': `Bearer ${accessToken}` },
-    credentials: 'include',
-  });
-  if (!meRes.ok) return null;
-  try { return await meRes.json(); } catch { return null; }
+  try {
+    const res = await fetch(`${apiBase}/api/auth/users/me/`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      // credentials: 'include', // sadece cookie/sessiyon kullanıyorsanız açın
+    });
+    if (!res.ok) return null;            // 401 ise null döner
+    return await res.json();             // profil JSON
+  } catch {
+    return null;
+  }
 };
+
 
 const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
   setError('');
   setLoading(true);
+
   try {
+    // 1) Token al
     const res = await fetch(`${API}/api/auth/jwt/create/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // backend email bekliyorsa "email", username bekliyorsa "username" gönderin
       body: JSON.stringify({ email: username, password }),
-      credentials: 'include', // refresh cookie kullanıyorsanız yararlı
+      credentials: 'include',
     });
 
     if (!res.ok) {
@@ -112,34 +99,76 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    const data = await res.json() as any;
+    // 2) Yanıtı güvenli parse et
+    let data: any;
+    try {
+      data = await res.json();
+    } catch (err) {
+      const text = await res.text().catch(()=>'<no body>');
+      console.error('Invalid JSON from /api/auth/jwt/create/:', { status: res.status, headers: [...res.headers], body: text, err });
+      setError('Server returned invalid JSON');
+      return;
+    }
 
-    // Token’ı sakla
+    // 3) Tokenları sakla
     const access = data.access || data.token || '';
     const refresh = data.refresh || '';
     try { localStorage.setItem('authToken', access); } catch {}
     try { localStorage.setItem('refreshToken', refresh); } catch {}
     try { localStorage.setItem('userEmail', username); } catch {}
 
-    // 1) Önce response içinden role var mı?
+    // 4) Rolü tespit et: response → jwt
     let role: string | undefined =
       data.role ||
       data.user?.role ||
       data.user_role;
 
-    // 2) JWT claim’inde role var mı?
     if (!role && access) {
       const decoded = decodeJwt(access);
       role = decoded?.role || decoded?.user_role;
     }
 
-    // 3) Hâlâ yoksa /me çağır
-    if (!role && access) {
-      const me = await fetchMe(API, access);
-      role = me?.role || me?.user?.role || me?.user_role;
-    }
+    // 5) /me çağır (profil)
+    let me: any = null;
+    if (access) me = await fetchMe(API, access);
 
-    // Role’a göre yönlendir
+    // 6) Rol yoksa /me'den al
+    if (!role && me) role = me.role || me.user?.role || me.user_role;
+
+    // 7) Profil alanlarını farklı isimlere göre eşle
+    const raw = me || {};
+    const first =
+      raw.first_name ??
+      raw.firstName ??
+      raw.given_name ??
+      (typeof raw.full_name === 'string' ? raw.full_name.split(' ')[0] : '') ??
+      '';
+    const last =
+      raw.last_name ??
+      raw.lastName ??
+      raw.family_name ??
+      (typeof raw.full_name === 'string' ? raw.full_name.split(' ').slice(1).join(' ') : '') ??
+      '';
+    const org =
+      raw.organization ??
+      raw.org ??
+      raw.company ??
+      raw.affiliation ??
+      '';
+
+    const emailVal = raw.email || username;
+
+    // 8) AuthContext’e yaz
+    setUser({
+      first_name: first || '',
+      last_name:  last  || '',
+      role:       role  || '',
+      email:      emailVal,
+      organization: org || '',
+      password:   password, // sadece RAM’de; storage’a yazma
+    });
+
+    // 9) Yönlendir
     const target = roleToPath(role);
     router.replace(target);
 
@@ -149,6 +178,8 @@ const handleLogin = async (e: React.FormEvent) => {
     setLoading(false);
   }
 };
+
+
 
 
   const handleCreateAccount = () => {
