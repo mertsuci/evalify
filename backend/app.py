@@ -35,7 +35,7 @@ def put_conn(conn):
     pool.putconn(conn)
 
 # --- Helpers ----------------------------------------------------------------
-REQUIRED_FIELDS = ["firstName", "lastName", "email", "password", "confirmPassword", "title"]
+REQUIRED_FIELDS = ["firstName", "lastName", "email", "password", "confirmPassword", "role"]
 
 def validate_payload(body: dict):
     missing = [k for k in REQUIRED_FIELDS if not (body.get(k) or "").strip()]
@@ -60,7 +60,7 @@ def register():
     first = body["firstName"].strip()
     last = body["lastName"].strip()
     email = body["email"].strip().lower()
-    title = body["title"].strip()
+    role = body["role"].strip()
     org = (body.get("organization") or "").strip()
     pwd_hash = generate_password_hash(body["password"])
 
@@ -75,11 +75,11 @@ def register():
 
                 cur.execute(
                     """
-                    INSERT INTO app_user (first_name, last_name, email, password_hash, title, organization)
+                    INSERT INTO app_user (first_name, last_name, email, password_hash, role, organization)
                     VALUES (%s, %s, %s, %s, %s, NULLIF(%s, ''))
                     RETURNING id, created_at
                     """,
-                    (first, last, email, pwd_hash, title, org),
+                    (first, last, email, pwd_hash, role, org),
                 )
                 user_id, created_at = cur.fetchone()
 
@@ -90,7 +90,7 @@ def register():
                 "firstName": first,
                 "lastName": last,
                 "email": email,
-                "title": title,
+                "role": role,
                 "organization": org or None,
                 "createdAt": created_at.isoformat(),
             },

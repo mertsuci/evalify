@@ -3,14 +3,15 @@ version: "3.9"
 services:
   database:
     image: postgres:16
-    container_name: app-database
+    container_name: evalify-research-database
     restart: unless-stopped
     environment:
-      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-appdatabase}
-      POSTGRES_USER: ${POSTGRES_USER:-appuser}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-evalify_research_database}
+      POSTGRES_USER: ${POSTGRES_USER:-evalify_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evalify_secure_pass_2024}
     volumes:
-      - database_data:/var/lib/postgresql/data
+      - evalify_database_data:/var/lib/postgresql/data
+      - ./database/init-database.sql:/docker-entrypoint-initdb.d/init-database.sql
     ports:
       - "5432:5432" # expose if you want local tooling
     healthcheck:
@@ -23,7 +24,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: app-backend
+    container_name: evalify-backend
     depends_on:
       database:
         condition: service_healthy
@@ -34,9 +35,9 @@ services:
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-yourproject.settings}
       DATABASE_HOST: database
       DATABASE_PORT: 5432
-      DATABASE_NAME: ${POSTGRES_DATABASE:-appdatabase}
-      DATABASE_USER: ${POSTGRES_USER:-appuser}
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
+      DATABASE_NAME: ${DATABASE_NAME:-evalify_research_database}
+      DATABASE_USER: ${DATABASE_USER:-evalify_admin}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-evalify_secure_pass_2024}
       DEBUG: ${DEBUG:-1}
     volumes:
       - ./backend:/app
@@ -61,4 +62,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  database_data:
+  evalify_database_data:
