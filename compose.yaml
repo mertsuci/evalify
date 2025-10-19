@@ -1,20 +1,20 @@
 version: "3.9"
 
 services:
-  db:
+  database:
     image: postgres:16
-    container_name: app-db
+    container_name: app-database
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-appdatabase}
       POSTGRES_USER: ${POSTGRES_USER:-appuser}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - database_data:/var/lib/postgresql/data
     ports:
       - "5432:5432" # expose if you want local tooling
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DATABASE"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -25,16 +25,16 @@ services:
       dockerfile: Dockerfile
     container_name: app-backend
     depends_on:
-      db:
+      database:
         condition: service_healthy
     env_file:
       - .env
     environment:
       # These fall back to .env values; override per environment when needed
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-yourproject.settings}
-      DATABASE_HOST: db
+      DATABASE_HOST: database
       DATABASE_PORT: 5432
-      DATABASE_NAME: ${POSTGRES_DB:-appdb}
+      DATABASE_NAME: ${POSTGRES_DATABASE:-appdatabase}
       DATABASE_USER: ${POSTGRES_USER:-appuser}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-apppass}
       DEBUG: ${DEBUG:-1}
@@ -53,7 +53,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-appdatabase}
       # Add any public envs, e.g.:
       # NEXT_PUBLIC_API_BASE_URL: "https://api.example.com"
     ports:
@@ -61,4 +61,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  db_data:
+  database_data:
