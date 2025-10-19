@@ -110,6 +110,9 @@ def register():
     finally:
         put_conn(conn)
 
+# simple in-memory token -> user_id store (dev only)
+TOKEN_STORE: dict = {}
+
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
     """
@@ -145,6 +148,13 @@ def jwt_create():
         # generate simple tokens (demo). Replace with real JWTs in production.
         access = secrets.token_urlsafe(32)
         refresh = secrets.token_urlsafe(32)
+
+        # store mapping access -> user_id (development convenience)
+        try:
+            TOKEN_STORE[access] = user_id
+        except Exception:
+            logging.exception("Failed to persist token in TOKEN_STORE")
+
         return jsonify(access=access, refresh=refresh, role=role), 200
 
     except psycopg2.Error:
@@ -187,7 +197,7 @@ def password_reset_confirm():
                     WHERE email = %s OR email LIKE %s || '@%%'
                     LIMIT 1
                     """,
-                    (username, username)
+                    (email, email)
                 )
                 user_row = cur.fetchone()
                 if not user_row:
@@ -233,6 +243,78 @@ def password_reset_confirm():
         return jsonify(detail="Password has been reset"), 200
 
     except psycopg2.Error:
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route("/api/auth/users/me/", methods=["DELETE"])
+def delete_user_me():
+    """
+    DELETE /api/auth/users/me/
+    Accepts token via:
+      - Authorization: Bearer <token>
+      - cookie named "access"
+      - JSON body { "access": "<token>" }
+      - query ?token=<token>
+    Deletes user row from evalify_schema.userdata and related password_reset rows (if table exists).
+    Returns 204 on success.
+    """
+    # 1) Authorization header
+    auth = (request.headers.get("Authorization") or "").strip()
+    token = None
+    if auth.startswith("Bearer "):
+        token = auth.split(" ", 1)[1].strip()
+
+    # 2) cookie fallback
+    if not token:
+        token = request.cookies.get("access")
+
+    # 3) JSON body fallback
+    if not token:
+        body = request.get_json(silent=True) or {}
+        token = (body.get("access") or body.get("token") or "").strip()
+
+    # 4) query param fallback
+    if not token:
+        token = (request.args.get("token") or "").strip()
+
+    if not token:
+        logging.info("delete_user_me: no token provided")
+        return jsonify(detail="Authentication required: no token provided"), 401
+
+    user_id = TOKEN_STORE.get(token)
+    if not user_id:
+        logging.info("delete_user_me: invalid or expired token=%s", token[:8] if token else "<none>")
+        return jsonify(detail="Invalid or expired token"), 401
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM evalify_schema.userdata WHERE user_id = %s RETURNING user_id, email",
+                    (user_id,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return jsonify(detail="User not found"), 404
+
+                # attempt to clean up password_reset rows (if table exists)
+                try:
+                    cur.execute("DELETE FROM password_reset WHERE user_id = %s", (user_id,))
+                except psycopg2.errors.UndefinedTable:
+                    pass
+
+        # remove any tokens associated with this user_id
+        for tkn, uid in list(TOKEN_STORE.items()):
+            if uid == user_id:
+                TOKEN_STORE.pop(tkn, None)
+
+        logging.info("delete_user_me: deleted user_id=%s", user_id)
+        return ("", 204)
+
+    except psycopg2.Error as e:
+        logging.exception("Database error deleting user: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
