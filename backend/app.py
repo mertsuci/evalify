@@ -151,7 +151,7 @@ def jwt_create():
 
         # store mapping access -> user_id (development convenience)
         try:
-            TOKEN_STORE[access] = user_id
+            TOKEN_STORE["user"] = [user_id, password]
         except Exception:
             logging.exception("Failed to persist token in TOKEN_STORE")
 
@@ -247,7 +247,7 @@ def password_reset_confirm():
     finally:
         put_conn(conn)
 
-@app.route("/api/auth/users/me/", methods=["DELETE"])
+@app.route("/api/auth/users/me/delete/", methods=["DELETE"])
 def delete_user_me():
     """
     DELETE /api/auth/users/me/
@@ -282,8 +282,14 @@ def delete_user_me():
         logging.info("delete_user_me: no token provided")
         return jsonify(detail="Authentication required: no token provided"), 401
 
-    user_id = TOKEN_STORE.get(token)
-    if not user_id:
+    # Allow the frontend to provide the target email in the JSON payload
+    body = request.get_json(silent=True) or {}
+    target_email = (body.get("email") or "").strip().lower()
+    if not target_email:
+        return jsonify(detail="email is required in request body"), 400
+
+    token_user_id = TOKEN_STORE.get(token)
+    if not token_user_id:
         logging.info("delete_user_me: invalid or expired token=%s", token[:8] if token else "<none>")
         return jsonify(detail="Invalid or expired token"), 401
 
@@ -291,33 +297,113 @@ def delete_user_me():
     try:
         with conn:
             with conn.cursor() as cur:
+                # resolve the user_id for the supplied email
                 cur.execute(
-                    "DELETE FROM evalify_schema.userdata WHERE user_id = %s RETURNING user_id, email",
-                    (user_id,)
+                    "SELECT user_id FROM evalify_schema.userdata WHERE email = %s LIMIT 1",
+                    (target_email,)
                 )
                 row = cur.fetchone()
                 if not row:
                     return jsonify(detail="User not found"), 404
 
+                target_user_id = row[0]
+
+                # Only allow deleting the account that matches the authenticated token
+                if target_user_id != token_user_id:
+                    logging.warning("delete_user_me: token user_id mismatch: token=%s token_user=%s target_user=%s",
+                                    token[:8] if token else "<none>", token_user_id, target_user_id)
+                    return jsonify(detail="Forbidden: cannot delete another user"), 403
+
+                # perform delete and return deleted row for confirmation
+                cur.execute(
+                    "DELETE FROM evalify_schema.userdata WHERE user_id = %s RETURNING user_id, email",
+                    (target_user_id,)
+                )
+                deleted = cur.fetchone()
+                if not deleted:
+                    return jsonify(detail="User not found"), 404
+
                 # attempt to clean up password_reset rows (if table exists)
                 try:
-                    cur.execute("DELETE FROM password_reset WHERE user_id = %s", (user_id,))
+                    cur.execute("DELETE FROM evalify_schema.userdata WHERE user_id = %s", (target_user_id,))
                 except psycopg2.errors.UndefinedTable:
                     pass
 
         # remove any tokens associated with this user_id
         for tkn, uid in list(TOKEN_STORE.items()):
-            if uid == user_id:
+            if uid == token_user_id:
                 TOKEN_STORE.pop(tkn, None)
 
-        logging.info("delete_user_me: deleted user_id=%s", user_id)
+        logging.info("delete_user_me: deleted user_id=%s email=%s", target_user_id, target_email)
         return ("", 204)
 
     except psycopg2.Error as e:
         logging.exception("Database error deleting user: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
     finally:
-        put_conn(conn)
+        try:
+            put_conn(conn)
+        except Exception:
+            pass
+
+@app.route("/api/auth/users/me/", methods=["GET"])
+def get_user_me():
+    """
+    GET /api/auth/users/me
+    Accepts JSON body { "email": "...", "password": "..." } or query params ?email=...&password=...
+    Verifies credentials against evalify_schema.userdata and returns:
+      { first_name, last_name, email, role, organization }
+    """
+    # read JSON body (if any) and fallback to query params
+    """ body = request.get_json(silent=True) or {}
+    email = (body.get("email") or request.args.get("email") or "").strip().lower()
+    password = (body.get("password") or request.args.get("password") or "")  # plain text for check
+
+    if not email or not password:
+        return jsonify(detail="email and password required"), 400 """
+    [email, password] = TOKEN_STORE.get("user",[None,""])
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT user_id, first_name, last_name, email, password_hash, role, organization
+                    FROM evalify_schema.userdata
+                    WHERE email = %s
+                    LIMIT 1
+                    """,
+                    (email,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return jsonify(detail="User not found"), 404
+
+                user_id, first_name, last_name, email_db, pw_hash, role, organization = row
+
+                if not check_password_hash(pw_hash, password):
+                    return jsonify(detail="Invalid credentials"), 401
+
+        return (
+            jsonify(
+                first_name=first_name,
+                last_name=last_name,
+                email=email_db,
+                role=role,
+                organization=organization,
+            ),
+            200,
+        )
+
+    except psycopg2.Error as e:
+        logging.exception("Database error in get_user_me: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        try:
+            put_conn(conn)
+        except Exception:
+            pass
 
 @app.route("/healthz", methods=["GET"])
 def health():
