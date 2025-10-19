@@ -2,7 +2,6 @@ version: "3.9"
 
 services:
   database:
-  database:
     image: postgres:16
     container_name: evalify-research-database
     restart: unless-stopped
@@ -34,7 +33,6 @@ services:
     environment:
       # These fall back to .env values; override per environment when needed
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-yourproject.settings}
-      DATABASE_HOST: database
       DATABASE_HOST: database
       DATABASE_PORT: 5432
       DATABASE_NAME: ${DATABASE_NAME:-evalify_research_database}
