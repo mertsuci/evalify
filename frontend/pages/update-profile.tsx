@@ -3,6 +3,8 @@ import Image from 'next/image'
 import logo from '../Images/Logo.png'
 import React, { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
+import { useAuth } from '../contexts/AuthContext'
+
 
 // ==== config
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -38,7 +40,7 @@ export default function UpdateProfile() {
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
-
+  const { user, updateUser } = useAuth(); // varsa
   // ui state
   const [loading, setLoading] = useState(true)     // initial fetch
   const [saving, setSaving] = useState(false)
@@ -46,45 +48,63 @@ export default function UpdateProfile() {
 
   // --- Prefill from backend on mount
   useEffect(() => {
-    const token = getToken()
+    // 0) Context varsa hemen doldur (mock'u bastırır)
+    if (user) {
+      setFirstName(user.first_name ?? '');
+      setLastName(user.last_name ?? '');
+      setEmail(user.email ?? '');
+      setOrganization(user.organization ?? '');
+    }
+
+    const token = getToken();
     if (!token) {
-      // not logged in -> go home (or login)
-      router.replace('/')
-      return
+      router.replace('/');
+      return;
     }
 
     (async () => {
-      setLoading(true)
-      setError(null)
+      setLoading(true);
+      setError(null);
       try {
         const res = await fetch(`${API}${ME_ENDPOINT}`, {
           headers: { Authorization: `Bearer ${token}` },
-          // credentials: 'include', // enable if you use cookie-based auth
-        })
+        });
         if (res.status === 401) {
-          setError('Session expired. Please log in again.')
-          router.replace('/')
-          return
+          setError('Session expired. Please log in again.');
+          router.replace('/');
+          return;
         }
         if (!res.ok) {
-          const msg = await extractErrorMessage(res)
-          setError(`Failed to load profile: ${msg}`)
-          return
+          const msg = await extractErrorMessage(res);
+          setError(`Failed to load profile: ${msg}`);
+          return;
         }
-        const me = await res.json()
+        const me = await res.json();
 
-        // Accept both snake_case and camelCase from backend
-        setFirstName(me.first_name ?? me.firstName ?? '')
-        setLastName(me.last_name ?? me.lastName ?? '')
-        setEmail(me.email ?? '')
-        setOrganization(me.organization ?? me.org ?? '')
+        // 1) Backend geldi → formu backend ile overwrite et
+        setFirstName(me.first_name ?? me.firstName ?? '');
+        setLastName(me.last_name ?? me.lastName ?? '');
+        setEmail(me.email ?? '');
+        setOrganization(me.organization ?? me.org ?? '');
+
+        // 2) (opsiyonel) Context'i de güncelle ki her yer aynı veriyi görsün
+        if (updateUser) {
+          updateUser({
+            first_name: me.first_name ?? me.firstName ?? '',
+            last_name: me.last_name ?? me.lastName ?? '',
+            email: me.email ?? '',
+            organization: me.organization ?? me.org ?? '',
+          });
+        }
       } catch (e: any) {
-        setError(`Failed to load profile: ${e?.message || 'network error'}`)
+        setError(`Failed to load profile: ${e?.message || 'network error'}`);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
-    })()
-  }, [router])
+    })();
+    // user bağımlılığı dahil: Context değişirse tekrar prefill olur
+  }, [router, user]);
+
 
   // --- Save (PATCH) to backend
   const handleSave = async () => {
@@ -115,11 +135,20 @@ export default function UpdateProfile() {
       })
 
       if (res.ok) {
-        alert('Profile updated successfully.')
-        router.push('/home')
-        return
+        const updated = await res.json().catch(() => payload);
+        // Context’i güncelle (mock’u tamamen kaldır)
+        if (updateUser) {
+          updateUser({
+            first_name: updated.first_name ?? firstName,
+            last_name:  updated.last_name  ?? lastName,
+            email:      updated.email      ?? email,
+            organization: updated.organization ?? organization,
+          });
+        }
+        alert('Profile updated successfully.');
+        router.push('/home');
+        return;
       }
-
       const msg = await extractErrorMessage(res)
       setError(`Update failed: ${msg}`)
       alert(`Update failed: ${msg}`)
@@ -133,36 +162,55 @@ export default function UpdateProfile() {
   }
 
   // --- Delete (optional: keeps your prior logic but aligns endpoint)
-  const handleDelete = () => {
-    if (!confirm('Delete account?')) return
-    ;(async () => {
-      const token = getToken()
+    const handleDelete = () => {
+    if (!confirm('Are you sure you want to delete your account? This action cannot be undone.')) return;
+
+    (async () => {
+      const token = getToken();
       if (!token) {
-        alert('Not authenticated.')
-        router.push('/')
-        return
+        alert('Not authenticated.');
+        router.push('/');
+        return;
       }
+
       try {
+        // Kullanıcı bilgilerini body'ye ekle
+        const payload = {
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          organization,
+          // Role bilgisi varsa onu da gönderebiliriz:
+          // role: user?.role || '',
+        };
+
         const res = await fetch(`${API}${DELETE_USER_ENDPOINT}`, {
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` }
-        })
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload), // 🔹 kullanıcı bilgilerini gönderiyoruz
+        });
+
         if (res.ok || res.status === 204) {
           try {
-            localStorage.removeItem('authToken')
-            localStorage.removeItem('userEmail')
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('refreshToken');
+            localStorage.removeItem('userEmail');
           } catch {}
-          alert('Account deleted')
-          router.push('/')
+          alert('Your account has been deleted successfully.');
+          router.push('/');
         } else {
-          const msg = await extractErrorMessage(res)
-          alert('Delete failed: ' + msg)
+          const msg = await extractErrorMessage(res);
+          alert('Delete failed: ' + msg);
         }
       } catch (e: any) {
-        alert('Delete failed: ' + (e?.message || 'unknown'))
+        alert('Delete failed: ' + (e?.message || 'unknown'));
       }
-    })()
-  }
+    })();
+  };
+
 
   const handleCancel = () => router.push('/home')
 
