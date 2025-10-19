@@ -53,6 +53,10 @@ export default function RegisterPage() {
       setError('Passwords do not match.')
       return false
     }
+    if (!role) {
+      setError('Please select a role.')
+      return false
+    }
     return true
   }
 
@@ -64,26 +68,44 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      const payload = { firstName, lastName, email, password, Role: role, organization }
-      const base = process.env.NEXT_PUBLIC_API_BASE_URL || ''
-      const res = await fetch(`${base}/api/register/`, {
+      const payload = {
+        firstName,
+        lastName,
+        email,
+        password,
+        confirmPassword,
+        title: role,
+        organization,
+      }
+      const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+      const res = await fetch(`${base}/api/auth/register/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      if (!res.ok) {
-        // Try to parse JSON error, but fall back to text if HTML returned (e.g. 404 page)
-        let errorText = `Registration failed (${res.status})`
-        try {
-          const data = await res.json()
-          errorText = `${errorText}: ${data.detail || JSON.stringify(data)}`
-        } catch (e) {
-          try { const t = await res.text(); errorText = `${errorText}: ${t}` } catch (_) {}
-        }
-        throw new Error(errorText)
+
+      // Handle HTTP statuses returned by the backend
+      if (res.status === 201) {
+        router.push({ pathname: '/', query: { registered: '1' } })
+        return
       }
-      // Redirect to login and pass a query flag so login page can show confirmation
-      router.push({ pathname: '/', query: { registered: '1' } })
+
+      let errorText = `Registration failed (${res.status})`
+      try {
+        const data = await res.json()
+        errorText = data.detail || JSON.stringify(data)
+      } catch (_) {
+        try { errorText = await res.text() } catch (_) {}
+      }
+
+      if (res.status === 400) {
+        setError(errorText)
+      } else if (res.status === 409) {
+        setError(errorText || 'Email already registered')
+      } else {
+        setError(errorText || 'Server error')
+      }
+
     } catch (err: any) {
       setError(err?.message || 'Registration failed')
     } finally {
