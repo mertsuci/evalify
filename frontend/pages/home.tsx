@@ -17,8 +17,8 @@ export default function HomePage() {
     const role = (typeof window !== 'undefined' && localStorage.getItem('userRole')) || undefined
     // If role available, route to role-specific home pages. Default to researcher for now.
     const r = role || 'researcher'
-    if (r === 'researcher') router.replace('/home/researcher')
-    else router.replace(`/home/${r}`)
+    if (r === 'researcher') router.replace('/researcher/home')
+    else router.replace(`/${r}/home`)
   }, [])
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)

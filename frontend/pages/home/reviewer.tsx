@@ -69,7 +69,7 @@ export default function ReviewerHome() {
       </Head>
 
       <header style={headerStyles.root}>
-        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home/reviewer')}> 
+        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/reviewer/home')}> 
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <div style={{ width: 90, height: 45, background: '#ffffff22', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Evalify</div>
           </div>
@@ -119,7 +119,7 @@ export default function ReviewerHome() {
           <nav style={sideStyles.navCard}>
             <div style={{ fontWeight: 700, marginBottom: 10 }}>Quick actions</div>
             <ul style={{ paddingLeft: 16 }}>
-              <li><Link href="/home/reviewer">Refresh</Link></li>
+              <li><Link href="/reviewer/home">Refresh</Link></li>
               <li><Link href="/projects">All projects</Link></li>
             </ul>
           </nav>
