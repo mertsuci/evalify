@@ -15,18 +15,21 @@ export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const notifRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+      const target = e.target as Node
+      if (menuRef.current && !menuRef.current.contains(target)) setMenuOpen(false)
+      if (notifRef.current && !notifRef.current.contains(target)) setShowNotifications(false)
     }
     document.addEventListener('click', onDoc)
     return () => document.removeEventListener('click', onDoc)
   }, [])
 
   const handleChangeAccount = () => { alert('Change account (mock)'); setMenuOpen(false) }
-  const handleUpdateProfile = () => { alert('Update profile (mock)'); setMenuOpen(false) }
-  const handleDeleteAccount = () => { if (confirm('Delete account?')) alert('Account deleted (mock)'); setMenuOpen(false) }
+  const handleUpdateProfile = () => { setMenuOpen(false); router.push('/update-profile') }
+  const handleDeleteAccount = () => { if (confirm('Delete account?')) { alert('Account deleted (mock)'); setMenuOpen(false) } }
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
@@ -46,10 +49,10 @@ export default function HomePage() {
         </div>
 
         <div style={headerStyles.right}>
-          <button style={headerStyles.iconBtn} onClick={() => setShowNotifications(s => !s)} aria-label="Notifications">🔔</button>
+          <button style={headerStyles.iconBtn} onClick={(e) => { e.stopPropagation(); setShowNotifications(s => { const next = !s; if (next) setMenuOpen(false); return next }) }} aria-label="Notifications">🔔</button>
           {/* New button removed per request */}
           <div style={{ position: 'relative' }} ref={menuRef}>
-            <div style={headerStyles.avatar} onClick={() => setMenuOpen(s => !s)}>B</div>
+            <div style={headerStyles.avatar} onClick={(e) => { e.stopPropagation(); setMenuOpen(s => { const next = !s; if (next) setShowNotifications(false); return next }) }}>B</div>
             {menuOpen && (
               <div style={profileMenuStyles.menu} role="menu">
                 <button style={profileMenuStyles.item} onClick={handleChangeAccount}>Change account</button>
@@ -62,7 +65,7 @@ export default function HomePage() {
           </div>
         </div>
         {showNotifications && (
-          <div style={notificationStyles.panel} role="dialog" aria-label="Notifications">
+          <div ref={notifRef} style={notificationStyles.panel} role="dialog" aria-label="Notifications">
             <div style={notificationStyles.header}>Notifications</div>
             <div style={notificationStyles.body}>
               <div style={{ color: '#718096' }}>No notifications yet. This area will show your alerts.</div>
