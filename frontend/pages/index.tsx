@@ -100,9 +100,8 @@ const handleLogin = async (e: React.FormEvent) => {
     const res = await fetch(`${API}/api/auth/jwt/create/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // backend email bekliyorsa "email", username bekliyorsa "username" gönderin
       body: JSON.stringify({ email: username, password }),
-      credentials: 'include', // refresh cookie kullanıyorsanız yararlı
+      credentials: 'include',
     });
 
     if (!res.ok) {
@@ -112,7 +111,16 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    const data = await res.json() as any;
+    // Guard JSON parsing and log body on failure
+    let data: any;
+    try {
+      data = await res.json();
+    } catch (err) {
+      const text = await res.text().catch(()=>'<no body>');
+      console.error('Invalid JSON from /api/auth/jwt/create/:', { status: res.status, headers: [...res.headers], body: text, err });
+      setError('Server returned invalid JSON');
+      return;
+    }
 
     // Token’ı sakla
     const access = data.access || data.token || '';

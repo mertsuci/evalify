@@ -8,6 +8,9 @@ import psycopg2.errors
 from werkzeug.security import generate_password_hash, check_password_hash
 import secrets
 from datetime import datetime, timedelta
+import logging
+import sys
+import time
 
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
@@ -19,7 +22,8 @@ CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "*")
 
 # --- App & CORS -------------------------------------------------------------
 app = Flask(__name__)
-CORS(app, origins=[CORS_ORIGIN] if CORS_ORIGIN != "*" else "*")
+# use exact frontend origin in .env (e.g. http://localhost:3000) and allow credentials
+CORS(app, origins=[CORS_ORIGIN] if CORS_ORIGIN != "*" else "*", supports_credentials=True)
 
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
@@ -72,15 +76,16 @@ def register():
         with conn:
             with conn.cursor() as cur:
                 # Check existing email (unique constraint also enforced in DATABASE)
-                cur.execute("SELECT 1 FROM app_user WHERE email = %s", (email,))
+                cur.execute("SELECT 1 FROM evalify_schema.userdata WHERE email = %s", (email,))
                 if cur.fetchone():
                     return jsonify(detail="Email already registered"), 409
 
+                # TODO: the title field is currently unused, it must become role
                 cur.execute(
                     """
-                    INSERT INTO app_user (first_name, last_name, email, password_hash, role, organization)
+                    INSERT INTO evalify_schema.userdata (first_name, last_name, email, password_hash, role, organization)
                     VALUES (%s, %s, %s, %s, %s, NULLIF(%s, ''))
-                    RETURNING id, created_at
+                    RETURNING user_id, created_at
                     """,
                     (first, last, email, pwd_hash, role, org),
                 )
@@ -100,7 +105,7 @@ def register():
         ), 201
 
     except psycopg2.Error as e:
-        # You could log e.pgcode / e.pgerror here
+        logging.exception("Database error during register: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
@@ -127,7 +132,7 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, password_hash, role FROM app_user WHERE email = %s",
+                    "SELECT user_id, password_hash, role FROM evalify_schema.userdata WHERE email = %s",
                     (email,)
                 )
                 row = cur.fetchone()
@@ -178,7 +183,7 @@ def password_reset_confirm():
                 # Try to find user by exact email, otherwise match by local-part (user@domain)
                 cur.execute(
                     """
-                    SELECT id, email FROM app_user
+                    SELECT user_id, email FROM evalify_schema.userdata
                     WHERE email = %s OR email LIKE %s || '@%%'
                     LIMIT 1
                     """,
@@ -193,7 +198,7 @@ def password_reset_confirm():
                 try:
                     cur.execute(
                         """
-                        SELECT id FROM password_reset
+                        SELECT user_id FROM password_reset
                         WHERE user_id = %s AND code = %s AND used = false AND (expires_at IS NULL OR expires_at > now())
                         LIMIT 1
                         """,
@@ -207,11 +212,11 @@ def password_reset_confirm():
                     # update user's password and mark code used
                     new_hash = generate_password_hash(new_password)
                     cur.execute(
-                        "UPDATE app_user SET password_hash = %s WHERE id = %s",
+                        "UPDATE evalify_schema.userdata SET password_hash = %s WHERE user_id = %s",
                         (new_hash, user_id)
                     )
                     cur.execute(
-                        "UPDATE password_reset SET used = true, used_at = now() WHERE id = %s",
+                        "UPDATE password_reset SET used = true, used_at = now() WHERE user_id = %s",
                         (pr_id,)
                     )
 
@@ -221,7 +226,7 @@ def password_reset_confirm():
                         return jsonify(detail="Invalid or expired code"), 400
                     new_hash = generate_password_hash(new_password)
                     cur.execute(
-                        "UPDATE app_user SET password_hash = %s WHERE id = %s",
+                        "UPDATE evalify_schema.userdata SET password_hash = %s WHERE user_id = %s",
                         (new_hash, user_id)
                     )
 
@@ -245,6 +250,45 @@ def health():
     except Exception:
         return jsonify(ok=False), 500
 
+logging.basicConfig(level=logging.INFO)
+
+def table_exists(conn, table_name):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema IN ('public') AND table_name = %s)",
+            (table_name,)
+        )
+        return cur.fetchone()[0]
+
+def wait_for_required_tables(names=("evalify_schema.userdata","auth_user"), timeout=60):
+    start = time.time()
+    while time.time() - start < timeout:
+        conn = None
+        try:
+            conn = get_conn()
+            with conn:
+                for name in names:
+                    if table_exists(conn, name):
+                        logging.info("Found table: %s", name)
+                        put_conn(conn)
+                        return True
+            put_conn(conn)
+        except Exception as e:
+            logging.debug("Waiting for tables, DB not ready yet: %s", e)
+            try:
+                if conn:
+                    put_conn(conn)
+            except Exception:
+                pass
+        time.sleep(1)
+    logging.error("Timed out waiting for required tables: %s", names)
+    return False
+
 if __name__ == "__main__":
+    # Wait for expected tables (migrations should create them via entrypoint)
+    """ if not wait_for_required_tables():
+        logging.error("Required DB tables not found. Ensure Django migrations ran. Exiting.")
+        sys.exit(1) """
+
     # 0.0.0.0 so Docker can expose it
     app.run(host="0.0.0.0", port=8000)
