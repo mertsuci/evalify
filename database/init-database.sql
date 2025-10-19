@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS userData (
     last_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    title VARCHAR(150),
+    role VARCHAR(150),
     organization VARCHAR(200),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -46,12 +46,12 @@ CREATE TRIGGER update_userData_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 -- Insert sample data for testing
-INSERT INTO userData (first_name, last_name, email, password_hash, title, organization) VALUES
-('Ahmet', 'Büyükberber', 'ahmet@evalify.com', '$2b$12$example_hash_1', 'Lead Developer', 'Evalify Research Team'),
-('Atakan', 'Kaya', 'atakan@evalify.com', '$2b$12$example_hash_2', 'Frontend Developer', 'Evalify Research Team'),
-('Burkay', 'Tunçtürk', 'burkay@evalify.com', '$2b$12$example_hash_3', 'Backend Developer', 'Evalify Research Team'),
-('Melike', 'Kara', 'melike@evalify.com', '$2b$12$example_hash_4', 'UI/UX Designer', 'Evalify Research Team'),
-('Mert', 'Suci', 'mert@evalify.com', '$2b$12$example_hash_5', 'Database Architect', 'Evalify Research Team');
+INSERT INTO userData (first_name, last_name, email, password_hash, role, organization) VALUES
+('Ahmet', 'Büyükberber', 'ahmet@evalify.com', '$2b$12$example_hash_1', 'admin', 'Evalify Research Team'),
+('Atakan', 'Kaya', 'atakan@evalify.com', '$2b$12$example_hash_2', 'researcher', 'Evalify Research Team'),
+('Burkay', 'Tunçtürk', 'burkay@evalify.com', '$2b$12$example_hash_3', 'researcher', 'Evalify Research Team'),
+('Melike', 'Kara', 'melike@evalify.com', '$2b$12$example_hash_4', 'participant', 'Evalify Research Team'),
+('Mert', 'Suci', 'mert@evalify.com', '$2b$12$example_hash_5', 'reviewer', 'Evalify Research Team');
 
 -- Create additional tables for the Evalify platform structure
 
