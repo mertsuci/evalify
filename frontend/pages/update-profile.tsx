@@ -33,7 +33,6 @@ export default function UpdateProfile() {
   const [firstName, setFirstName] = useState('John')
   const [lastName, setLastName] = useState('Doe')
   const [email, setEmail] = useState('user@example.com')
-  const [title] = useState('participant') // readonly
   const [organization, setOrganization] = useState('')
 
   const handleSave = async () => {
@@ -130,10 +129,6 @@ export default function UpdateProfile() {
             <input value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} />
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            <label>Title (readonly)</label>
-            <input value={title} readOnly style={{ width: '100%', padding: 8, marginTop: 6, background: '#f1f5f9' }} />
-          </div>
 
           <div style={{ marginTop: 12 }}>
             <label>Organization</label>

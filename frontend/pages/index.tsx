@@ -193,15 +193,15 @@ const handleLogin = async (e: React.FormEvent) => {
           <form onSubmit={handleLogin} style={styles.form}>
             {/* Username/Email Field */}
             <div style={styles.inputGroup}>
-              <label htmlFor="username" style={styles.label}>Username or Email</label>
+              <label htmlFor="username" style={styles.label}>Email</label>
               <input
                 id="username"
-                type="text"
+                type="email"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 disabled={loading}
-                placeholder="User name"
+                placeholder="you@example.com"
                 style={styles.input}
               />
             </div>
