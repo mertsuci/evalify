@@ -63,18 +63,20 @@ const decodeJwt = (token: string): any | null => {
   }
 };
 
-// Backend’den profil çek (Authorization: Bearer ...)
 const fetchMe = async (apiBase: string, accessToken: string) => {
-  console.log('Fetching /me with access token:', accessToken);
-  const meRes = await fetch(`${apiBase}/api/auth/users/me/`, {
-    method: 'GET',
-    headers: { 'Authorization': `Bearer ${accessToken}` },
-    body: JSON.stringify({ email: username, password }),
-    credentials: 'include',
-  });
-  if (!meRes.ok) return null;
-  try { return await meRes.json(); } catch { return null; }
+  try {
+    const res = await fetch(`${apiBase}/api/auth/users/me/`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      // credentials: 'include', // sadece cookie/sessiyon kullanıyorsanız açın
+    });
+    if (!res.ok) return null;            // 401 ise null döner
+    return await res.json();             // profil JSON
+  } catch {
+    return null;
+  }
 };
+
 
 const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
