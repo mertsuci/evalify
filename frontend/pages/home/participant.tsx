@@ -95,7 +95,7 @@ export default function ParticipantHome() {
       </Head>
 
       <header style={headerStyles.root}>
-        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home/participant')}>
+        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/participant/home')}>
             <img src={(Image as any).src || (Image as unknown as string)} alt="Evalify" width={90} height={45} />
             <div style={{ marginLeft: 12 }} />
         </div>

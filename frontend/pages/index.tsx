@@ -64,10 +64,10 @@ export default function LoginPage() {
   // Role -> path eşleme (ihtiyaca göre düzenleyin)
 const roleToPath = (role?: string) => {
   switch ((role || '').toLowerCase()) {
-    case 'admin': return '/admin';
-    case 'instructor': return '/instructor/home';
-    case 'ta': return '/ta/home';
-    case 'student': return '/home';
+  case 'Participant': return '/participant/home';
+  case 'Researcher': return '/researcher/home';
+  case 'Reviewer': return '/reviewer/home';
+  case 'Project Manager': return '/project-manager/home';
     default: return '/home';
   }
 };
@@ -192,15 +192,15 @@ const handleLogin = async (e: React.FormEvent) => {
           <form onSubmit={handleLogin} style={styles.form}>
             {/* Username/Email Field */}
             <div style={styles.inputGroup}>
-              <label htmlFor="username" style={styles.label}>Username or Email</label>
+              <label htmlFor="username" style={styles.label}>Email</label>
               <input
                 id="username"
-                type="text"
+                type="email"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 disabled={loading}
-                placeholder="User name"
+                placeholder="you@example.com"
                 style={styles.input}
               />
             </div>
