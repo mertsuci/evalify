@@ -160,7 +160,19 @@ export default function UpdateProfile() {
     })();
   };
 
-  const handleCancel = () => router.push('/home')
+  const navigateBackOrRoleHome = () => {
+    // If there's a previous history entry, go back. Otherwise redirect to role-aware home or '/'.
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back()
+      return
+    }
+
+    const role = user?.role
+    if (role) router.push(`/${role}/home`)
+    else router.push('/')
+  }
+
+  const handleCancel = () => navigateBackOrRoleHome()
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>

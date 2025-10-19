@@ -126,8 +126,8 @@ export default function ParticipantHome() {
                 <button style={profileMenuStyles.item} onClick={handleChangeAccount}>Change account</button>
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/update-profile') }}>Update profile info</button>
                 <hr style={{ margin: '6px 0' }} />
-                <div style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>Invitations</div>
-                {invitations.length === 0 && <div style={{ padding: '8px 10px', color: '#718096' }}>No new invitations</div>}
+                <div style={{ padding: '8px 10px', borderBottom: '1px solid #000', fontWeight: 700, color: '#000' }}>Invitations</div>
+                {invitations.length === 0 && <div style={{ padding: '8px 10px', color: '#000' }}>No new invitations</div>}
                 {invitations.map(inv => (
                   <div key={inv.id} style={{ display: 'flex', gap: 8, padding: '8px 10px', alignItems: 'center' }}>
                     <div style={{ flex: 1 }}><strong>{inv.project_title}</strong><div style={{ fontSize: 12, color: '#718096' }}>{inv.inviter_email}</div></div>
@@ -158,10 +158,10 @@ export default function ParticipantHome() {
 
           <div style={{ height: 20 }} />
 
-          <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Invitations</div>
+            <nav style={sideStyles.navCard}>
+            <div style={{ fontWeight: 700, marginBottom: 10, color: '#000' }}>Invitations</div>
             <div style={{ marginTop: 8 }}>
-              {invitations.length === 0 && <div style={{ color: '#718096' }}>No new invitations</div>}
+              {invitations.length === 0 && <div style={{ color: '#000' }}>No new invitations</div>}
               {invitations.map(inv => (
                 <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
                   <div>
@@ -249,6 +249,7 @@ const profileMenuStyles = {
     right: 0,
     top: 40,
     background: 'white',
+    color: '#000',
     borderRadius: 8,
     boxShadow: '0 8px 24px rgba(2,6,23,0.12)',
     padding: 8,
@@ -273,6 +274,7 @@ const notificationStyles = {
     top: 64,
     width: 320,
     background: 'white',
+    color: '#000',
     borderRadius: 8,
     boxShadow: '0 8px 24px rgba(2,6,23,0.12)',
     zIndex: 50,
