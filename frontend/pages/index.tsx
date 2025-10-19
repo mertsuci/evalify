@@ -62,12 +62,13 @@ export default function LoginPage() {
   }, [router.query])
 
   // Role -> path eşleme (ihtiyaca göre düzenleyin)
+
 const roleToPath = (role?: string) => {
   switch ((role || '').toLowerCase()) {
-    case 'Participant': return '/home/admin';
-    case 'Researcher': return '/home/researcher';
-    case 'Reviewer': return '/home/reviewer';
-    case 'Project Manager': return '/home/project-manager';
+    case 'Participant': return '/participant/home';
+    case 'Researcher': return '/researcher/home';
+    case 'Reviewer': return '/reviewer/home';
+    case 'Project Manager': return '/project-manager/home';
     default: return '/home';
   }
 };
