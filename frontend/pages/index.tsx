@@ -2,9 +2,8 @@ import Head from 'next/head';
 import Image from 'next/image'
 import React, { useEffect, useState } from 'react';
 import logo from '../Images/Logo.png'
+import { useAuth } from '../contexts/AuthContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-// We use 'next/router' for Pages Router structure. 
-// If you are using App Router, change this to 'next/navigation'.
 import { useRouter } from 'next/router'; 
 // --- MOCK API Layer ---
 // This simulates the successful response structure expected from the Django JWT endpoint.
@@ -13,32 +12,13 @@ const MOCK_API_RESPONSE = {
     refresh: 'mock_jwt_refresh_token_abcdefg',
 };
 
-const mockLogin = (user: string, pass: string) => {
-    return new Promise((resolve, reject) => {
-        // Simulate network delay
-        setTimeout(() => {
-            // Success condition: Username 'User name' and Password '********'
-            if (user === 'User name' && pass === '********') {
-                resolve({ data: MOCK_API_RESPONSE });
-            } else {
-                // Failure condition: Simulates Django 401 Unauthorized error
-                reject({ 
-                    response: { 
-                        data: { detail: 'No active account found with the given credentials' } 
-                    } 
-                });
-            }
-        }, 1000); 
-    });
-};
-// -----------------------------------
-
 export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { setUser } = useAuth();
   const [showRegisteredInfo, setShowRegisteredInfo] = useState(false)
   const [showLoggedOutInfo, setShowLoggedOutInfo] = useState(false)
 
@@ -104,7 +84,7 @@ const handleLogin = async (e: React.FormEvent) => {
       body: JSON.stringify({ email: username, password }),
       credentials: 'include',
     });
-
+ 
     if (!res.ok) {
       let msg = `Login failed (${res.status})`;
       try { const d = await res.json(); msg = d.detail || JSON.stringify(d); } catch {}
@@ -112,7 +92,7 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    // Guard JSON parsing and log body on failure
+    // --- parse login response
     let data: any;
     try {
       data = await res.json();
@@ -123,32 +103,51 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    // Token’ı sakla
+    // --- store tokens
     const access = data.access || data.token || '';
     const refresh = data.refresh || '';
     try { localStorage.setItem('authToken', access); } catch {}
     try { localStorage.setItem('refreshToken', refresh); } catch {}
     try { localStorage.setItem('userEmail', username); } catch {}
 
-    // 1) Önce response içinden role var mı?
+    // --- 1) ROLE: response -> jwt
     let role: string | undefined =
       data.role ||
       data.user?.role ||
       data.user_role;
 
-    // 2) JWT claim’inde role var mı?
     if (!role && access) {
       const decoded = decodeJwt(access);
       role = decoded?.role || decoded?.user_role;
     }
 
-    // 3) Hâlâ yoksa /me çağır
-    if (!role && access) {
-      const me = await fetchMe(API, access);
-      role = me?.role || me?.user?.role || me?.user_role;
+    // --- 2) /me çağır
+    let me: any = null;
+    if (access) {
+      me = await fetchMe(API, access);
     }
 
-    // Role’a göre yönlendir
+    // --- 3) ROLE: me'den türet (hala yoksa)
+    if (!role && me) {
+      role = me.role || me.user?.role || me.user_role;
+    }
+
+    // --- 4) me yoksa fallback
+    if (!me) {
+      me = { email: username, first_name: '', last_name: '', organization: '' };
+    }
+
+    // --- 5) Context'e yaz
+    setUser({
+      first_name: me.first_name || '',
+      last_name:  me.last_name  || '',
+      role:       role || '',
+      email:      me.email || username,
+      organization: me.organization || '',
+      password:   password, // sadece RAM’de, localStorage'a yazma
+    });
+
+    // --- 6) yönlendir
     const target = roleToPath(role);
     router.replace(target);
 
@@ -158,6 +157,7 @@ const handleLogin = async (e: React.FormEvent) => {
     setLoading(false);
   }
 };
+
 
 
   const handleCreateAccount = () => {
