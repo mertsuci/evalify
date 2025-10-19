@@ -3,6 +3,30 @@ import Image from 'next/image'
 import logo from '../Images/Logo.png'
 import React, { useState } from 'react'
 import { useRouter } from 'next/router'
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const UPDATE_USER_PROFILE_ENDPOINT = '/api/auth/users/me/'; // adjust if different
+
+const getToken = () => {
+  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+};
+
+// optional: pretty-print DRF/FastAPI field errors
+const extractErrorMessage = async (res: Response) => {
+  try {
+    const data = await res.json();
+    if (typeof data === 'string') return data;
+    if (data?.detail) return data.detail;
+    // e.g., {first_name: ["This field is required."] ...}
+    const parts: string[] = [];
+    Object.entries(data || {}).forEach(([k, v]) => {
+      if (Array.isArray(v)) parts.push(`${k}: ${v.join(', ')}`);
+      else if (typeof v === 'string') parts.push(`${k}: ${v}`);
+    });
+    return parts.join(' | ') || `(${res.status})`;
+  } catch {
+    try { return await res.text() } catch { return `(${res.status})` }
+  }
+};
 
 export default function UpdateProfile() {
   const router = useRouter()
@@ -12,29 +36,43 @@ export default function UpdateProfile() {
   const [title] = useState('participant') // readonly
   const [organization, setOrganization] = useState('')
 
-  const handleSave = () => {
-    (async () => {
-      const token = localStorage.getItem('authToken')
-      const payload = { first_name: firstName, last_name: lastName, email, organization }
-      try {
-        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-        const res = await fetch(`${base}/api/auth/user/`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify(payload)
-        })
-        if (res.ok) {
-          alert('Profile updated')
-          router.push('/home')
-        } else {
-          const d = await res.json().catch(() => null)
-          alert('Update failed: ' + (d?.detail || `(${res.status})`))
-        }
-      } catch (e: any) {
-        alert('Update failed: ' + (e?.message || 'unknown'))
-      }
-    })()
+  const handleSave = async () => {
+  const token = getToken();
+  if (!token) {
+    alert('You must be logged in to update your profile.');
+    return;
   }
+
+  // ✅ Send all fields
+  const payload = {
+    first_name: firstName,
+    last_name: lastName,
+    email: email,
+    organization: organization,
+  };
+
+  try {
+    const res = await fetch(`${API}${UPDATE_USER_PROFILE_ENDPOINT}`, {
+      method: 'PATCH', // use 'PUT' if backend requires full replacement
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      alert('Profile updated successfully.');
+      router.push('/home');
+      return;
+    }
+
+    const msg = await extractErrorMessage(res);
+    alert(`Update failed: ${msg}`);
+  } catch (e: any) {
+    alert('Update failed: ' + (e?.message || 'unknown'));
+  }
+};
   const handleCancel = () => router.push('/home')
   const handleDelete = () => {
     if (confirm('Delete account?')) {
