@@ -30,7 +30,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [title, setTitle] = useState('')
+  const [role, setRole] = useState('')
   const [organization, setOrganization] = useState('')
   // role removed per request
   const [error, setError] = useState('')
@@ -64,7 +64,7 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      const payload = { firstName, lastName, email, password, title, organization }
+      const payload = { firstName, lastName, email, password, Role: role, organization }
       const base = process.env.NEXT_PUBLIC_API_BASE_URL || ''
       const res = await fetch(`${base}/api/register/`, {
         method: 'POST',
@@ -130,9 +130,9 @@ export default function RegisterPage() {
             </div>
 
             <div style={styles.inputGroup}>
-              <label style={styles.label}>Title</label>
-              <select value={title} onChange={(e) => setTitle(e.target.value)} style={styles.input} required>
-                <option value="">-- select title --</option>
+              <label style={styles.label}>Role</label>
+              <select value={role} onChange={(e) => setRole(e.target.value)} style={styles.input} required>
+                <option value="">-- Select Role --</option>
                 {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>

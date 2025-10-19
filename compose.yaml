@@ -2,6 +2,7 @@ version: "3.9"
 
 services:
   database:
+  database:
     image: postgres:16
     container_name: evalify-research-database
     restart: unless-stopped
@@ -15,7 +16,7 @@ services:
     ports:
       - "5432:5432" # expose if you want local tooling
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DATABASE"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -33,6 +34,7 @@ services:
     environment:
       # These fall back to .env values; override per environment when needed
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-yourproject.settings}
+      DATABASE_HOST: database
       DATABASE_HOST: database
       DATABASE_PORT: 5432
       DATABASE_NAME: ${DATABASE_NAME:-evalify_research_database}
@@ -54,7 +56,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-appdatabase}
       # Add any public envs, e.g.:
       # NEXT_PUBLIC_API_BASE_URL: "https://api.example.com"
     ports:

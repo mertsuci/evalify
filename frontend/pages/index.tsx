@@ -153,6 +153,16 @@ export default function LoginPage() {
             >
               Create New Account
             </button>
+
+            {/* Forgot password (English, bigger and centered) */}
+            <button
+              type="button"
+              onClick={() => router.push('/forgot-password')}
+              disabled={loading}
+              style={buttonStyles.forgot}
+            >
+              Forgot password
+            </button>
           </form>
 
           <small style={styles.footerText}>
@@ -239,7 +249,17 @@ const styles: { [key: string]: React.CSSProperties } = {
         marginTop: '25px',
         color: '#a0aec0',
         fontSize: '12px',
-    }
+    },
+    forgotLink: {
+        display: 'block',
+        marginTop: '15px',
+        color: '#3182ce',
+        fontSize: '14px',
+        textAlign: 'center',
+        textDecoration: 'none',
+        cursor: 'pointer',
+        transition: 'color 0.3s',
+    } as React.CSSProperties,
 };
 
 const buttonStyles = {
@@ -268,6 +288,19 @@ const buttonStyles = {
         fontWeight: '600',
         marginTop: '10px',
         transition: 'background-color 0.3s',
+    } as React.CSSProperties,
+    forgot: {
+      width: '100%',
+      padding: '14px',
+      backgroundColor: 'transparent',
+      color: '#3182ce',
+      border: 'none',
+      borderRadius: '8px',
+      cursor: 'pointer',
+      fontSize: '16px',
+      fontWeight: '600',
+      marginTop: '14px',
+      textAlign: 'center',
     } as React.CSSProperties,
 };
 
