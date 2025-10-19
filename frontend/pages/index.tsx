@@ -61,10 +61,22 @@ export default function LoginPage() {
   }, [router.query])
 
   const handleLogin = async (e: React.FormEvent) => {
-    // For test mode: prevent the form submission and immediately navigate to /home.
     e.preventDefault();
-    router.push('/home');
-    return; // short-circuit the rest of the login flow in test mode
+    setError('')
+    setLoading(true)
+    try {
+      // Accept only the specified mock researcher credentials
+      if (username === 'melikekara333@gmail.com' && password === '12345678') {
+        // store minimal mock auth info for routing
+        try { localStorage.setItem('userRole', 'researcher'); localStorage.setItem('userEmail', username); localStorage.setItem('authToken', 'mock-token-xyz'); } catch (_) {}
+        // go directly to researcher home
+        router.replace('/home/researcher')
+      } else {
+        setError('Invalid username or password')
+      }
+    } finally {
+      setLoading(false)
+    }
   };
 
   const handleCreateAccount = () => {
