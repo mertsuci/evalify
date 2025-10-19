@@ -103,7 +103,7 @@ export default function ResearcherHome() {
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Your repositories</div>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Your Projects</div>
             <ul style={{ paddingLeft: 16 }}>
               {projects.map((r: any) => <li key={r.id} style={{ marginBottom: 8 }}>{r.title}</li>)}
             </ul>
@@ -112,11 +112,11 @@ export default function ResearcherHome() {
           <div style={{ height: 20 }} />
 
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Explore</div>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Analysis</div>
             <ul style={{ paddingLeft: 16 }}>
-              <li>Trending</li>
-              <li>Topics</li>
-              <li>Collections</li>
+              <li>Artifact Statitcs</li>
+              <li>Participants</li>
+              <li>Evaluation Tests</li>
             </ul>
           </nav>
         </aside>
@@ -163,7 +163,7 @@ const headerStyles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '10px 18px',
-    background: '#4d9decff',
+    background: '#b1d8ffff',
     color: 'white',
   } as React.CSSProperties,
   left: { display: 'flex', alignItems: 'center' } as React.CSSProperties,

@@ -23,7 +23,7 @@ pool = psycopg2.pool.SimpleConnectionPool(
     1, 10,
     host=DATABASE_HOST,
     port=DATABASE_PORT,
-    DATABASEname=DATABASE_NAME,
+    dbname=DATABASE_NAME,
     user=DATABASE_USER,
     password=DATABASE_PASSWORD,
 )
