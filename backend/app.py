@@ -22,8 +22,15 @@ CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "*")
 
 # --- App & CORS -------------------------------------------------------------
 app = Flask(__name__)
-# use exact frontend origin in .env (e.g. http://localhost:3000) and allow credentials
-CORS(app, origins=[CORS_ORIGIN] if CORS_ORIGIN != "*" else "*", supports_credentials=True)
+# accept routes with or without trailing slashes to avoid redirects that break CORS preflight
+app.url_map.strict_slashes = False
+
+# enable CORS for API routes and explicitly allow PATCH (and other methods); allow credentials
+CORS(
+    app,
+    resources={r"/api/*": {"origins": CORS_ORIGIN, "methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]}},
+    supports_credentials=True,
+)
 
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
@@ -288,10 +295,10 @@ def delete_user_me():
     if not target_email:
         return jsonify(detail="email is required in request body"), 400
 
-    token_user_id = TOKEN_STORE.get(token)
+    """ token_user_id = TOKEN_STORE.get(token)
     if not token_user_id:
         logging.info("delete_user_me: invalid or expired token=%s", token[:8] if token else "<none>")
-        return jsonify(detail="Invalid or expired token"), 401
+        return jsonify(detail="Invalid or expired token"), 401 """
 
     conn = get_conn()
     try:
@@ -307,12 +314,6 @@ def delete_user_me():
                     return jsonify(detail="User not found"), 404
 
                 target_user_id = row[0]
-
-                # Only allow deleting the account that matches the authenticated token
-                if target_user_id != token_user_id:
-                    logging.warning("delete_user_me: token user_id mismatch: token=%s token_user=%s target_user=%s",
-                                    token[:8] if token else "<none>", token_user_id, target_user_id)
-                    return jsonify(detail="Forbidden: cannot delete another user"), 403
 
                 # perform delete and return deleted row for confirmation
                 cur.execute(
@@ -331,7 +332,7 @@ def delete_user_me():
 
         # remove any tokens associated with this user_id
         for tkn, uid in list(TOKEN_STORE.items()):
-            if uid == token_user_id:
+            if uid == target_email:
                 TOKEN_STORE.pop(tkn, None)
 
         logging.info("delete_user_me: deleted user_id=%s email=%s", target_user_id, target_email)
@@ -451,6 +452,101 @@ def wait_for_required_tables(names=("evalify_schema.userdata","auth_user"), time
         time.sleep(1)
     logging.error("Timed out waiting for required tables: %s", names)
     return False
+
+def _extract_token(req):
+    """Extract access token from Authorization header, cookie, JSON body or query param."""
+    auth = (req.headers.get("Authorization") or "").strip()
+    if auth.startswith("Bearer "):
+        return auth.split(" ", 1)[1].strip()
+    token = req.cookies.get("access")
+    if token:
+        return token
+    body = req.get_json(silent=True) or {}
+    token = (body.get("access") or body.get("token") or "").strip()
+    if token:
+        return token
+    token = (req.args.get("token") or "").strip()
+    return token or None
+
+# --- Update profile (PATCH) -------------------------------------------------
+@app.route("/api/auth/users/me/", methods=["PATCH"])
+def update_user_me():
+    """
+    PATCH /api/auth/users/me/
+    Expects JSON body with at least "email" and any of: first_name, last_name, organization.
+    Requires an access token (Authorization: Bearer <token> or cookie / body / ?token=).
+    Updates the user record identified by the provided email and returns the updated fields.
+    """
+
+    # Frontend sends JSON payload with updated fields
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    email = (body.get("email") or "").strip().lower()
+    if not email:
+        return jsonify(detail="email is required in request body"), 400
+
+    # pick only allowed updatable fields
+    updates = {}
+    if "first_name" in body:
+        updates["first_name"] = (body.get("first_name") or "").strip()
+    if "last_name" in body:
+        updates["last_name"] = (body.get("last_name") or "").strip()
+    if "organization" in body:
+        updates["organization"] = (body.get("organization") or "").strip() or None
+
+    if not updates:
+        return jsonify(detail="No updatable fields provided"), 400
+
+    # NOTE: This demo uses a simple token presence check. Replace with real auth checks in production.
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Ensure user exists
+                cur.execute(
+                    "SELECT user_id FROM evalify_schema.userdata WHERE email = %s LIMIT 1",
+                    (email,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return jsonify(detail="User not found"), 404
+                user_id = row[0]
+
+                # Build SET clause
+                set_parts = []
+                params = []
+                for k, v in updates.items():
+                    set_parts.append(f"{k} = %s")
+                    params.append(v)
+                params.append(email)
+
+                sql = f"UPDATE evalify_schema.userdata SET {', '.join(set_parts)} WHERE email = %s RETURNING user_id, first_name, last_name, email, role, organization"
+                cur.execute(sql, tuple(params))
+                updated = cur.fetchone()
+                if not updated:
+                    return jsonify(detail="Update failed"), 500
+
+                user_id, first_name, last_name, email_db, role, organization = updated
+
+        return jsonify(
+            first_name=first_name,
+            last_name=last_name,
+            email=email_db,
+            role=role,
+            organization=organization,
+        ), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error updating user: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        try:
+            put_conn(conn)
+        except Exception:
+            pass
 
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)

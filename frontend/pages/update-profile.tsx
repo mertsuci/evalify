@@ -72,10 +72,9 @@ export default function UpdateProfile() {
 
     // Yalın payload: formdaki mevcut değerler
     const payload = {
+      email: email,
       first_name: firstName,
       last_name: lastName,
-      email,
-      organization,
     }
 
     try {
