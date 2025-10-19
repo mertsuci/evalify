@@ -51,7 +51,59 @@ export default function ResearcherHome() {
 
   const handleChangeAccount = () => { alert('Change account (mock)'); setMenuOpen(false) }
   const handleUpdateProfile = () => { setMenuOpen(false); router.push('/update-profile') }
-  const handleDeleteAccount = () => { if (confirm('Delete account?')) { alert('Account deleted (mock)'); setMenuOpen(false) } }
+  // === helper constants & functions (put near the top) ===
+const DELETE_USER_ACCOUNT_ENDPOINT = '/api/auth/users/me/'; 
+// or '/api/auth/users/me/delete/' if your backend uses that route
+
+const getAuthToken = () => {
+  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+};
+
+const clearAuth = () => {
+  try { localStorage.removeItem('authToken') } catch {}
+  try { localStorage.removeItem('refreshToken') } catch {}
+  try { localStorage.removeItem('userEmail') } catch {}
+};
+
+// === main delete handler ===
+const handleDeleteAccount = async () => {
+  if (!confirm('Are you sure you want to delete your account? This action cannot be undone.')) return;
+
+  setMenuOpen(false); // close dropdown for cleaner UX
+
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API}${DELETE_USER_ACCOUNT_ENDPOINT}`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      // credentials: 'include', // uncomment if backend uses session cookies
+    });
+
+    if (res.status === 204 || res.status === 200) {
+      clearAuth();
+      alert('Your account has been successfully deleted.');
+      router.replace('/?account_deleted=1');
+      return;
+    }
+
+    // fallback error handling
+    let msg = `Failed to delete account (${res.status})`;
+    try {
+      const data = await res.json();
+      msg = data.detail || JSON.stringify(data);
+    } catch {
+      try { msg = await res.text() } catch {}
+    }
+
+    setError(msg);
+  } catch {
+    setError('Network error while deleting account.');
+  }
+};
+
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
