@@ -1,35 +1,47 @@
 import Head from 'next/head'
-import Image from 'next/image'
-import logo from '../Images/Logo.png'
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/router'
+import Link from 'next/link'
 
-const repos = [
-  { name: 'evalify-core', desc: 'Core evaluation models and utilities', stars: 42, forks: 7 },
-  { name: 'evalify-frontend', desc: 'Next.js frontend for Evalify', stars: 18, forks: 3 },
-  { name: 'evalify-backend', desc: 'Django backend and APIs', stars: 12, forks: 2 },
-]
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-export default function HomePage() {
+export default function ReviewerHome() {
   const router = useRouter()
-  // determine user role from localStorage (mock). In real app, derive from auth token
-  useEffect(() => {
-    const role = (typeof window !== 'undefined' && localStorage.getItem('userRole')) || undefined
-    // If role available, route to role-specific home pages. Default to researcher for now.
-    const r = role || 'researcher'
-    if (r === 'researcher') router.replace('/home/researcher')
-    else router.replace(`/home/${r}`)
-  }, [])
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
+  const [evaluations, setEvaluations] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const fetchAssigned = async () => {
+      setLoading(true)
+      try {
+        // load evaluations assigned to this reviewer
+        const res = await fetch(`${API}/api/evaluations/assigned/`)
+        if (!res.ok) throw new Error(`Failed to load evaluations (${res.status})`)
+        const data = await res.json()
+        setEvaluations(data)
+      } catch (e: any) {
+        setError(e.message || 'Failed to load evaluations')
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchAssigned()
+  }, [])
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       const target = e.target as Node
-      if (menuRef.current && !menuRef.current.contains(target)) setMenuOpen(false)
-      if (notifRef.current && !notifRef.current.contains(target)) setShowNotifications(false)
+      const insideMenu = menuRef.current && menuRef.current.contains(target)
+      const insideNotif = notifRef.current && notifRef.current.contains(target)
+      if (!insideMenu && !insideNotif) {
+        setMenuOpen(false)
+        setShowNotifications(false)
+      }
     }
     document.addEventListener('click', onDoc)
     return () => document.removeEventListener('click', onDoc)
@@ -39,91 +51,108 @@ export default function HomePage() {
   const handleUpdateProfile = () => { setMenuOpen(false); router.push('/update-profile') }
   const handleDeleteAccount = () => { if (confirm('Delete account?')) { alert('Account deleted (mock)'); setMenuOpen(false) } }
 
+  const handleMarkComplete = async (id: number) => {
+    try {
+      const res = await fetch(`${API}/api/evaluations/${id}/complete/`, { method: 'POST' })
+      if (!res.ok) throw new Error('Failed to mark complete')
+      setEvaluations(evaluations.map(ev => ev.id === id ? { ...ev, status: 'completed' } : ev))
+      alert('Marked as completed')
+    } catch (e: any) {
+      alert(e.message || 'Action failed')
+    }
+  }
+
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
       <Head>
-        <title>Evalify - Home</title>
+        <title>Evalify - Reviewer Home</title>
       </Head>
 
       <header style={headerStyles.root}>
-        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home')}> 
-            <Image src={logo} alt="Evalify" width={90} height={45} />
-          <div style={{ marginLeft: 12 }}>
+        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/reviewer/home')}> 
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div style={{ width: 90, height: 45, background: '#ffffff22', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Evalify</div>
           </div>
         </div>
 
-          <div style={headerStyles.center}>
+        <div style={headerStyles.center}>
           <input placeholder="Search or jump to..." style={headerStyles.search} />
         </div>
 
         <div style={headerStyles.right}>
-          <button style={headerStyles.iconBtn} onClick={(e) => { e.stopPropagation(); setShowNotifications(s => { const next = !s; if (next) setMenuOpen(false); return next }) }} aria-label="Notifications">🔔</button>
-          {/* New button removed per request */}
+          <div style={{ position: 'relative' }} ref={notifRef}>
+            <button style={headerStyles.iconBtn} onClick={(e) => { e.stopPropagation(); setShowNotifications(s => { const next = !s; if (next) setMenuOpen(false); return next }) }} aria-label="Notifications">🔔</button>
+            {showNotifications && (
+              <div style={notificationStyles.panel} role="dialog" aria-label="Notifications">
+                <div style={notificationStyles.header}>Notifications</div>
+                <div style={notificationStyles.body}><div style={{ color: '#718096' }}>No notifications yet.</div></div>
+              </div>
+            )}
+          </div>
+
           <div style={{ position: 'relative' }} ref={menuRef}>
-            <div style={headerStyles.avatar} onClick={(e) => { e.stopPropagation(); setMenuOpen(s => { const next = !s; if (next) setShowNotifications(false); return next }) }}>B</div>
+            <div style={headerStyles.avatar} onClick={(e) => { e.stopPropagation(); setMenuOpen(s => { const next = !s; if (next) setShowNotifications(false); return next }) }}>R</div>
             {menuOpen && (
               <div style={profileMenuStyles.menu} role="menu">
-                <button style={profileMenuStyles.item} onClick={handleChangeAccount}>Change account</button>
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/update-profile') }}>Update profile info</button>
                 <hr style={{ margin: '6px 0' }} />
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/?logged_out=1') }}>Logout</button>
-                <button style={{ ...profileMenuStyles.item, color: '#c53030' }} onClick={handleDeleteAccount}>Delete account</button>
               </div>
             )}
           </div>
         </div>
-        {showNotifications && (
-          <div ref={notifRef} style={notificationStyles.panel} role="dialog" aria-label="Notifications">
-            <div style={notificationStyles.header}>Notifications</div>
-            <div style={notificationStyles.body}>
-              <div style={{ color: '#718096' }}>No notifications yet. This area will show your alerts.</div>
-            </div>
-          </div>
-        )}
       </header>
 
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Your repositories</div>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Assigned evaluations</div>
             <ul style={{ paddingLeft: 16 }}>
-              {repos.map(r => <li key={r.name} style={{ marginBottom: 8 }}>{r.name}</li>)}
+              {evaluations.slice(0,5).map(ev => (
+                <li key={ev.id} style={{ marginBottom: 8 }}>{ev.project_title} — {ev.artifact_title}</li>
+              ))}
             </ul>
           </nav>
 
           <div style={{ height: 20 }} />
 
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Explore</div>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Quick actions</div>
             <ul style={{ paddingLeft: 16 }}>
-              <li>Trending</li>
-              <li>Topics</li>
-              <li>Collections</li>
+              <li><Link href="/reviewer/home">Refresh</Link></li>
+              <li><Link href="/projects">All projects</Link></li>
             </ul>
           </nav>
         </aside>
 
         <section style={mainStyles.content}>
           <div style={contentStyles.headerRow}>
-            <h2 style={{ margin: 0 }}>Projects</h2>
-            <div>
-              <button style={contentStyles.filterBtn}>All</button>
-              <button style={contentStyles.filterBtn}>Public</button>
-              <button style={contentStyles.filterBtn}>Private</button>
-            </div>
+            <h2 style={{ margin: 0 }}>Evaluations assigned to you</h2>
           </div>
 
           <div style={{ marginTop: 16 }}>
-            {repos.map(r => (
-              <div key={r.name} style={contentStyles.repoCard}>
+            {loading && <div>Loading evaluations...</div>}
+            {error && <div style={{ color: 'red' }}>{error}</div>}
+            {!loading && !error && evaluations.map(ev => (
+              <div key={ev.id} style={contentStyles.repoCard}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <div>
-                    <a style={{ fontWeight: 700, color: '#0969da' }} href="#">{r.name}</a>
-                    <div style={{ color: '#57606a', marginTop: 6 }}>{r.desc}</div>
+                    <div style={{ fontWeight: 700 }}>{ev.project_title} · {ev.artifact_title}</div>
+                    <div style={{ color: '#57606a', marginTop: 6 }}>Submitted by {ev.participant_name} • Status: {ev.status}</div>
+                    {ev.summary && <div style={{ marginTop: 8, color: '#2d3748' }}>{ev.summary}</div>}
                   </div>
 
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ color: '#57006a' }}>★ {r.stars}</div>
+                    <div style={{ color: '#57006a' }}>
+                      <Link href={`/projects/${ev.project_id}`}><button style={{ padding: '6px 10px', marginBottom: 8 }}>Open project</button></Link>
+                      <div>
+                        {ev.status !== 'completed' ? (
+                          <button onClick={() => handleMarkComplete(ev.id)} style={{ padding: '8px 12px', background: '#2da44e', color: 'white', border: 'none', borderRadius: 6 }}>Mark complete</button>
+                        ) : (
+                          <span style={{ color: '#38a169', fontWeight: 700 }}>Completed</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -141,14 +170,13 @@ const headerStyles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '10px 18px',
-    background: '#4d9decff',
+    background: '#b1d8ffff',
     color: 'white',
   } as React.CSSProperties,
   left: { display: 'flex', alignItems: 'center' } as React.CSSProperties,
   center: { flex: 1, display: 'flex', justifyContent: 'center' } as React.CSSProperties,
   right: { display: 'flex', gap: 12, alignItems: 'center' } as React.CSSProperties,
   search: { width: 480, padding: 8, borderRadius: 6, border: 'none' } as React.CSSProperties,
-  newBtn: { background: '#2da44e', color: 'white', padding: '6px 10px', borderRadius: 6, border: 'none' } as React.CSSProperties,
   avatar: { width: 32, height: 32, borderRadius: 6, background: '#ffffff22', display: 'flex', alignItems: 'center', justifyContent: 'center' } as React.CSSProperties,
   iconBtn: { background: 'transparent', border: 'none', color: 'white', fontSize: 18, cursor: 'pointer' } as React.CSSProperties,
 }
@@ -178,7 +206,7 @@ const profileMenuStyles = {
     borderRadius: 8,
     boxShadow: '0 8px 24px rgba(2,6,23,0.12)',
     padding: 8,
-    minWidth: 180,
+    minWidth: 280,
     zIndex: 40,
   } as React.CSSProperties,
   item: {

@@ -1,36 +1,50 @@
 import Head from 'next/head'
-import React, { useEffect, useState, useRef } from 'react'
+import Image from '../../Images/Logo.png'
+import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-export default function ReviewerHome() {
+export default function ParticipantHome() {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
-  const [evaluations, setEvaluations] = useState<any[]>([])
+  const [projects, setProjects] = useState<Array<any>>([])
+  const [invitations, setInvitations] = useState<Array<any>>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const fetchAssigned = async () => {
+    const fetchProjects = async () => {
       setLoading(true)
       try {
-        // load evaluations assigned to this reviewer
-        const res = await fetch(`${API}/api/evaluations/assigned/`)
-        if (!res.ok) throw new Error(`Failed to load evaluations (${res.status})`)
+        const res = await fetch(`${API}/api/projects/?role=participant`)
+        if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
         const data = await res.json()
-        setEvaluations(data)
+        setProjects(data)
       } catch (e: any) {
-        setError(e.message || 'Failed to load evaluations')
+        setError(e.message || 'Failed to load projects')
       } finally {
         setLoading(false)
       }
     }
-    fetchAssigned()
+
+    const fetchInvitations = async () => {
+      try {
+        const res = await fetch(`${API}/api/invitations/?status=pending`)
+        if (!res.ok) throw new Error('Failed to load invitations')
+        const data = await res.json()
+        setInvitations(data)
+      } catch (e) {
+        // ignore for now, keep empty
+      }
+    }
+
+    fetchProjects()
+    fetchInvitations()
   }, [])
 
   useEffect(() => {
@@ -47,32 +61,43 @@ export default function ReviewerHome() {
     return () => document.removeEventListener('click', onDoc)
   }, [])
 
+  const handleAccept = async (invId: number) => {
+    try {
+      const res = await fetch(`${API}/api/invitations/${invId}/accept/`, { method: 'POST' })
+      if (!res.ok) throw new Error('Accept failed')
+      setInvitations(invitations.filter(i => i.id !== invId))
+      // refresh projects
+      const updated = await fetch(`${API}/api/projects/?role=participant`)
+      if (updated.ok) setProjects(await updated.json())
+    } catch (e: any) {
+      alert(e.message || 'Accept failed')
+    }
+  }
+
+  const handleReject = async (invId: number) => {
+    try {
+      const res = await fetch(`${API}/api/invitations/${invId}/reject/`, { method: 'POST' })
+      if (!res.ok) throw new Error('Reject failed')
+      setInvitations(invitations.filter(i => i.id !== invId))
+    } catch (e: any) {
+      alert(e.message || 'Reject failed')
+    }
+  }
+
   const handleChangeAccount = () => { alert('Change account (mock)'); setMenuOpen(false) }
   const handleUpdateProfile = () => { setMenuOpen(false); router.push('/update-profile') }
   const handleDeleteAccount = () => { if (confirm('Delete account?')) { alert('Account deleted (mock)'); setMenuOpen(false) } }
 
-  const handleMarkComplete = async (id: number) => {
-    try {
-      const res = await fetch(`${API}/api/evaluations/${id}/complete/`, { method: 'POST' })
-      if (!res.ok) throw new Error('Failed to mark complete')
-      setEvaluations(evaluations.map(ev => ev.id === id ? { ...ev, status: 'completed' } : ev))
-      alert('Marked as completed')
-    } catch (e: any) {
-      alert(e.message || 'Action failed')
-    }
-  }
-
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
       <Head>
-        <title>Evalify - Reviewer Home</title>
+        <title>Evalify - Participant Home</title>
       </Head>
 
       <header style={headerStyles.root}>
-        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/home/reviewer')}> 
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <div style={{ width: 90, height: 45, background: '#ffffff22', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Evalify</div>
-          </div>
+        <div style={{ ...headerStyles.left, cursor: 'pointer' }} onClick={() => router.push('/participant/home')}>
+            <img src={(Image as any).src || (Image as unknown as string)} alt="Evalify" width={90} height={45} />
+            <div style={{ marginLeft: 12 }} />
         </div>
 
         <div style={headerStyles.center}>
@@ -81,7 +106,11 @@ export default function ReviewerHome() {
 
         <div style={headerStyles.right}>
           <div style={{ position: 'relative' }} ref={notifRef}>
-            <button style={headerStyles.iconBtn} onClick={(e) => { e.stopPropagation(); setShowNotifications(s => { const next = !s; if (next) setMenuOpen(false); return next }) }} aria-label="Notifications">🔔</button>
+            <button
+              style={headerStyles.iconBtn}
+              onClick={(e) => { e.stopPropagation(); setShowNotifications(s => { const next = !s; if (next) setMenuOpen(false); return next }) }}
+              aria-label="Notifications"
+            >🔔</button>
             {showNotifications && (
               <div style={notificationStyles.panel} role="dialog" aria-label="Notifications">
                 <div style={notificationStyles.header}>Notifications</div>
@@ -91,12 +120,27 @@ export default function ReviewerHome() {
           </div>
 
           <div style={{ position: 'relative' }} ref={menuRef}>
-            <div style={headerStyles.avatar} onClick={(e) => { e.stopPropagation(); setMenuOpen(s => { const next = !s; if (next) setShowNotifications(false); return next }) }}>R</div>
+            <div style={headerStyles.avatar} onClick={(e) => { e.stopPropagation(); setMenuOpen(s => { const next = !s; if (next) setShowNotifications(false); return next }) }}>P</div>
             {menuOpen && (
               <div style={profileMenuStyles.menu} role="menu">
+                <button style={profileMenuStyles.item} onClick={handleChangeAccount}>Change account</button>
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/update-profile') }}>Update profile info</button>
                 <hr style={{ margin: '6px 0' }} />
+                <div style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>Invitations</div>
+                {invitations.length === 0 && <div style={{ padding: '8px 10px', color: '#718096' }}>No new invitations</div>}
+                {invitations.map(inv => (
+                  <div key={inv.id} style={{ display: 'flex', gap: 8, padding: '8px 10px', alignItems: 'center' }}>
+                    <div style={{ flex: 1 }}><strong>{inv.project_title}</strong><div style={{ fontSize: 12, color: '#718096' }}>{inv.inviter_email}</div></div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button onClick={() => handleAccept(inv.id)} style={{ padding: '6px 8px', background: '#2da44e', color: 'white', border: 'none', borderRadius: 6 }}>Accept</button>
+                      <button onClick={() => handleReject(inv.id)} style={{ padding: '6px 8px', borderRadius: 6 }}>Reject</button>
+                    </div>
+                  </div>
+                ))}
+
+                <hr style={{ margin: '6px 0' }} />
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/?logged_out=1') }}>Logout</button>
+                <button style={{ ...profileMenuStyles.item, color: '#c53030' }} onClick={handleDeleteAccount}>Delete account</button>
               </div>
             )}
           </div>
@@ -106,52 +150,53 @@ export default function ReviewerHome() {
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Assigned evaluations</div>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Your Projects</div>
             <ul style={{ paddingLeft: 16 }}>
-              {evaluations.slice(0,5).map(ev => (
-                <li key={ev.id} style={{ marginBottom: 8 }}>{ev.project_title} — {ev.artifact_title}</li>
-              ))}
+              {projects.map((r: any) => <li key={r.id} style={{ marginBottom: 8 }}>{r.title}</li>)}
             </ul>
           </nav>
 
           <div style={{ height: 20 }} />
 
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 10 }}>Quick actions</div>
-            <ul style={{ paddingLeft: 16 }}>
-              <li><Link href="/home/reviewer">Refresh</Link></li>
-              <li><Link href="/projects">All projects</Link></li>
-            </ul>
+            <div style={{ fontWeight: 700, marginBottom: 10 }}>Invitations</div>
+            <div style={{ marginTop: 8 }}>
+              {invitations.length === 0 && <div style={{ color: '#718096' }}>No new invitations</div>}
+              {invitations.map(inv => (
+                <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>{inv.project_title}</div>
+                    <div style={{ color: '#718096', fontSize: 13 }}>{inv.inviter_email}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button onClick={() => handleAccept(inv.id)} style={{ padding: '6px 8px', background: '#2da44e', color: 'white', border: 'none', borderRadius: 6 }}>Accept</button>
+                    <button onClick={() => handleReject(inv.id)} style={{ padding: '6px 8px', borderRadius: 6 }}>Reject</button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </nav>
         </aside>
 
         <section style={mainStyles.content}>
           <div style={contentStyles.headerRow}>
-            <h2 style={{ margin: 0 }}>Evaluations assigned to you</h2>
+            <h2 style={{ margin: 0 }}>Projects you belong to</h2>
           </div>
 
           <div style={{ marginTop: 16 }}>
-            {loading && <div>Loading evaluations...</div>}
+            {loading && <div>Loading projects...</div>}
             {error && <div style={{ color: 'red' }}>{error}</div>}
-            {!loading && !error && evaluations.map(ev => (
-              <div key={ev.id} style={contentStyles.repoCard}>
+            {!loading && !error && projects.map((p: any) => (
+              <div key={p.id} style={contentStyles.repoCard}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <div>
-                    <div style={{ fontWeight: 700 }}>{ev.project_title} · {ev.artifact_title}</div>
-                    <div style={{ color: '#57606a', marginTop: 6 }}>Submitted by {ev.participant_name} • Status: {ev.status}</div>
-                    {ev.summary && <div style={{ marginTop: 8, color: '#2d3748' }}>{ev.summary}</div>}
+                    <a style={{ fontWeight: 700, color: '#0969da' }} href="#">{p.title}</a>
+                    <div style={{ color: '#57606a', marginTop: 6 }}>{p.artifacts_count} artifacts • {p.participants_count} participants</div>
                   </div>
 
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ color: '#57006a' }}>
-                      <Link href={`/projects/${ev.project_id}`}><button style={{ padding: '6px 10px', marginBottom: 8 }}>Open project</button></Link>
-                      <div>
-                        {ev.status !== 'completed' ? (
-                          <button onClick={() => handleMarkComplete(ev.id)} style={{ padding: '8px 12px', background: '#2da44e', color: 'white', border: 'none', borderRadius: 6 }}>Mark complete</button>
-                        ) : (
-                          <span style={{ color: '#38a169', fontWeight: 700 }}>Completed</span>
-                        )}
-                      </div>
+                      <Link href={`/projects/${p.id}`}><button style={{ padding: '6px 10px' }}>Open</button></Link>
                     </div>
                   </div>
                 </div>
@@ -177,6 +222,7 @@ const headerStyles = {
   center: { flex: 1, display: 'flex', justifyContent: 'center' } as React.CSSProperties,
   right: { display: 'flex', gap: 12, alignItems: 'center' } as React.CSSProperties,
   search: { width: 480, padding: 8, borderRadius: 6, border: 'none' } as React.CSSProperties,
+  newBtn: { background: '#2da44e', color: 'white', padding: '6px 10px', borderRadius: 6, border: 'none' } as React.CSSProperties,
   avatar: { width: 32, height: 32, borderRadius: 6, background: '#ffffff22', display: 'flex', alignItems: 'center', justifyContent: 'center' } as React.CSSProperties,
   iconBtn: { background: 'transparent', border: 'none', color: 'white', fontSize: 18, cursor: 'pointer' } as React.CSSProperties,
 }

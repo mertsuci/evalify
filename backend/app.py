@@ -167,12 +167,12 @@ def password_reset_confirm():
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    username = (body.get("username") or "").strip()
+    email = (body.get("email") or "").strip().lower()
     code = (body.get("code") or "").strip()
     new_password = body.get("new_password") or ""
 
-    if not username or not code or not new_password:
-        return jsonify(detail="username, code and new_password are required"), 400
+    if not email or not code or not new_password:
+        return jsonify(detail="email, code and new_password are required"), 400
     if len(new_password) < 6:
         return jsonify(detail="Password must be at least 6 characters"), 400
 
@@ -180,7 +180,7 @@ def password_reset_confirm():
     try:
         with conn:
             with conn.cursor() as cur:
-                # Try to find user by exact email, otherwise match by local-part (user@domain)
+                # Find user by exact email
                 cur.execute(
                     """
                     SELECT user_id, email FROM evalify_schema.userdata
