@@ -9,7 +9,7 @@ import { useAuth } from '../contexts/AuthContext'
 // ==== config
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 const ME_ENDPOINT = '/api/auth/users/me/';        // GET current user, PATCH to update
-const DELETE_USER_ENDPOINT = '/api/auth/users/me/'; // DELETE current user (optional)
+const DELETE_USER_ENDPOINT = '/api/auth/users/me/delete/'; // DELETE current user (optional)
 
 // ==== utils
 const getToken = () => {
@@ -178,7 +178,7 @@ export default function UpdateProfile() {
         const payload = {
           first_name: firstName,
           last_name: lastName,
-          email,
+          email: email,
           organization,
           // Role bilgisi varsa onu da gönderebiliriz:
           // role: user?.role || '',

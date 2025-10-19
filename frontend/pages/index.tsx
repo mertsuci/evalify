@@ -65,6 +65,7 @@ const decodeJwt = (token: string): any | null => {
 
 // Backend’den profil çek (Authorization: Bearer ...)
 const fetchMe = async (apiBase: string, accessToken: string) => {
+  console.log('Fetching /me with access token:', accessToken);
   const meRes = await fetch(`${apiBase}/api/auth/users/me/`, {
     method: 'GET',
     headers: { 'Authorization': `Bearer ${accessToken}` },
