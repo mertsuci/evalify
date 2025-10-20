@@ -142,13 +142,13 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT user_id, password_hash, role FROM evalify_schema.userdata WHERE email = %s",
+                    "SELECT password_hash, role, email FROM evalify_schema.userdata WHERE email = %s",
                     (email,)
                 )
                 row = cur.fetchone()
                 if not row:
                     return jsonify(detail="No active account found with the given credentials"), 401
-                user_id, pw_hash, role = row
+                pw_hash, role, email = row
                 if not check_password_hash(pw_hash, password):
                     return jsonify(detail="No active account found with the given credentials"), 401
 
@@ -158,7 +158,7 @@ def jwt_create():
 
         # store mapping access -> user_id (development convenience)
         try:
-            TOKEN_STORE["user"] = [user_id, password]
+            TOKEN_STORE["user"] = [email, password]
         except Exception:
             logging.exception("Failed to persist token in TOKEN_STORE")
 
@@ -257,7 +257,7 @@ def password_reset_confirm():
 @app.route("/api/auth/users/me/delete/", methods=["DELETE"])
 def delete_user_me():
     """
-    DELETE /api/auth/users/me/
+    DELETE /api/auth/users/me/delete/
     Accepts token via:
       - Authorization: Bearer <token>
       - cookie named "access"
@@ -363,6 +363,7 @@ def get_user_me():
     if not email or not password:
         return jsonify(detail="email and password required"), 400 """
     [email, password] = TOKEN_STORE.get("user",[None,""])
+    print(email,password)
 
     conn = get_conn()
     try:

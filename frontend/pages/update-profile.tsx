@@ -40,10 +40,13 @@ export default function UpdateProfile() {
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
+  const [role, setRole] = useState('')
 
   // ui state
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const returningPath = '/'+(role || 'user')+'/home';
 
   // --- Sadece Context’ten prefill (backend GET yok)
   useEffect(() => {
@@ -58,6 +61,7 @@ export default function UpdateProfile() {
     setLastName(user.last_name ?? '')
     setEmail(user.email ?? '')
     setOrganization(user.organization ?? '')
+    setRole(user.role ?? '')
   }, [user, router])
 
   // --- Save (yalnızca PATCH gönder)
@@ -97,7 +101,7 @@ export default function UpdateProfile() {
           organization: updated.organization ?? organization,
         })
         alert('Profile updated successfully.')
-        router.push('/home')
+        router.push(returningPath)
         return
       }
 
@@ -160,14 +164,14 @@ export default function UpdateProfile() {
     })();
   };
 
-  const handleCancel = () => router.push('/home')
+  const handleCancel = () => router.push(returningPath)
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
       <Head><title>Update Profile</title></Head>
 
       <header style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', background: '#4d9decff', color: 'white' }}>
-        <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }} onClick={() => router.push('/home')}>
+        <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }} onClick={() => router.push(returningPath)}>
           <Image src={logo} alt="Evalify" width={90} height={45} />
         </div>
       </header>
