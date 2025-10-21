@@ -6,7 +6,7 @@ services:
     container_name: evalify-research-database
     restart: unless-stopped
     environment:
-      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-evalify_research_database}
+      POSTGRES_DB: ${POSTGRES_DB:-evalify_research_database}
       POSTGRES_USER: ${POSTGRES_USER:-evalify_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evalify_secure_pass_2024}
     volumes:
@@ -15,7 +15,7 @@ services:
     ports:
       - "5432:5432" # expose if you want local tooling
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DATABASE -h localhost -p 5432"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost -p 5432"]
       interval: 5s
       timeout: 3s
       retries: 20
