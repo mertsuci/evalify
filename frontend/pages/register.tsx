@@ -25,11 +25,11 @@ const mockRegister = (data: any) => {
 
 export default function RegisterPage() {
   const router = useRouter()
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
+  const [first_name, setFirstName] = useState('')
+  const [last_name, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
+  const [confirm_password, setConfirmPassword] = useState('')
   const [role, setRole] = useState('')
   const [organization, setOrganization] = useState('')
   // role removed per request
@@ -37,7 +37,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false)
 
   const validate = () => {
-    if (!firstName.trim() || !lastName.trim()) {
+    if (!first_name.trim() || !last_name.trim()) {
       setError('Please provide your first and last name.')
       return false
     }
@@ -49,7 +49,7 @@ export default function RegisterPage() {
       setError('Password must be at least 8 characters long.')
       return false
     }
-    if (password !== confirmPassword) {
+    if (password !== confirm_password) {
       setError('Passwords do not match.')
       return false
     }
@@ -73,11 +73,11 @@ export default function RegisterPage() {
       // Esnek payload: role alanı BACKEND_ROLE_FIELD anahtarıyla gönderilir.
       // İstersen aşağıdaki comment'i açıp hem role hem title yollayabilirsin.
       const payload: Record<string, any> = {
-        firstName,
-        lastName,
+        first_name,
+        last_name,
         email,
         password,
-        confirmPassword,
+        confirm_password,
         organization,
         [BACKEND_ROLE_FIELD]: role,
         // title: role, // Backend "title" bekliyorsa bunu açabilirsin.
@@ -137,11 +137,11 @@ export default function RegisterPage() {
             <div style={styles.row}>
               <div style={{ flex: 1, marginRight: 8 }}>
                 <label style={styles.label}>First name</label>
-                <input value={firstName} onChange={(e) => setFirstName(e.target.value)} style={styles.input} required />
+                <input value={first_name} onChange={(e) => setFirstName(e.target.value)} style={styles.input} required />
               </div>
               <div style={{ flex: 1, marginLeft: 8 }}>
                 <label style={styles.label}>Last name</label>
-                <input value={lastName} onChange={(e) => setLastName(e.target.value)} style={styles.input} required />
+                <input value={last_name} onChange={(e) => setLastName(e.target.value)} style={styles.input} required />
               </div>
             </div>
 
@@ -157,7 +157,7 @@ export default function RegisterPage() {
 
             <div style={styles.inputGroup}>
               <label style={styles.label}>Confirm Password</label>
-              <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} style={styles.input} required />
+              <input type="password" value={confirm_password} onChange={(e) => setConfirmPassword(e.target.value)} style={styles.input} required />
             </div>
 
             <div style={styles.inputGroup}>

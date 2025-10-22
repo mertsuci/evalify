@@ -51,13 +51,13 @@ def put_conn(conn):
     pool.putconn(conn)
 
 # --- Helpers ----------------------------------------------------------------
-REQUIRED_FIELDS = ["firstName", "lastName", "email", "password", "confirmPassword", "role"]
+REQUIRED_FIELDS = ["first_name", "last_name", "email", "password", "confirm_password", "role"]
 
 def validate_payload(body: dict):
     missing = [k for k in REQUIRED_FIELDS if not (body.get(k) or "").strip()]
     if missing:
         return f"Missing fields: {', '.join(missing)}"
-    if body["password"] != body["confirmPassword"]:
+    if body["password"] != body["confirm_password"]:
         return "Passwords do not match"
     return None
 
@@ -73,8 +73,8 @@ def register():
     if err:
         return jsonify(detail=err), 400
 
-    first = body["firstName"].strip()
-    last = body["lastName"].strip()
+    first = body["first_name"].strip()
+    last = body["last_name"].strip()
     email = body["email"].strip().lower()
     role = body["role"].strip()
     org = (body.get("organization") or "").strip()
@@ -104,12 +104,12 @@ def register():
             ok=True,
             user={
                 "id": user_id,
-                "firstName": first,
-                "lastName": last,
+                "first_name": first,
+                "last_name": last,
                 "email": email,
                 "role": role,
                 "organization": org or None,
-                "createdAt": created_at.isoformat(),
+                "created_at": created_at.isoformat(),
             },
         ), 201
 

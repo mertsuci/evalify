@@ -33,8 +33,8 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
   const router = useRouter()
   const { user, updateUser } = useAuth()
 
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
+  const [first_name, setFirstName] = useState('')
+  const [last_name, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
   const [saving, setSaving] = useState(false)
@@ -59,8 +59,8 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
 
     const payload = {
       email: email,
-      first_name: firstName,
-      last_name: lastName,
+      first_name: first_name,
+      last_name: last_name,
       organization,
     }
 
@@ -77,8 +77,8 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
       if (res.ok) {
         const updated = await res.json().catch(() => payload)
         updateUser?.({
-          first_name:   updated.first_name ?? firstName,
-          last_name:    updated.last_name  ?? lastName,
+          first_name:   updated.first_name ?? first_name,
+          last_name:    updated.last_name  ?? last_name,
           email:        updated.email      ?? email,
           organization: updated.organization ?? organization,
         })
@@ -139,12 +139,12 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
 
       <div style={{ marginTop: 12 }}>
         <label>First name</label>
-        <input value={firstName} onChange={(e) => setFirstName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="given-name" />
+        <input value={first_name} onChange={(e) => setFirstName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="given-name" />
       </div>
 
       <div style={{ marginTop: 12 }}>
         <label>Last name</label>
-        <input value={lastName} onChange={(e) => setLastName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="family-name" />
+        <input value={last_name} onChange={(e) => setLastName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="family-name" />
       </div>
 
       <div style={{ marginTop: 12 }}>
