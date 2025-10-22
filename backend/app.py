@@ -11,6 +11,8 @@ from datetime import datetime, timedelta
 import logging
 import sys
 import time
+from typing import Any, Dict, List, Type, TypeVar, Optional
+from psycopg2.extras import RealDictCursor
 
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
@@ -549,6 +551,115 @@ def update_user_me():
         except Exception:
             pass
 
+T = TypeVar("T", bound="BaseModel")
+
+class BaseModel:
+    """
+    Minimal, inheritable DB-backed model.
+    Subclasses MUST define:
+        table_name: str
+        fields: List[str]  # columns except primary key
+    Optional:
+        pk_name: str = "id"
+    """
+
+    table_name: str = None
+    fields: List[str] = []
+    pk_name: str = "id"
+
+    def __init__(self, **kwargs):
+        # set all fields and pk (if provided)
+        setattr(self, self.pk_name, kwargs.get(self.pk_name))
+        for f in self.fields:
+            setattr(self, f, kwargs.get(f))
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return dict of all columns (including pk)."""
+        d = {self.pk_name: getattr(self, self.pk_name, None)}
+        for f in self.fields:
+            d[f] = getattr(self, f, None)
+        return d
+
+    @classmethod
+    def _ensure_meta(cls):
+        if cls.table_name is None or not isinstance(cls.fields, (list, tuple)):
+            raise NotImplementedError("Subclasses must set table_name and fields.")
+
+    @classmethod
+    def from_row(cls: Type[T], row: Dict[str, Any]) -> T:
+        """Create instance from dict-like row (e.g. RealDictCursor result)."""
+        params = {**row}
+        return cls(**params)
+
+    @classmethod
+    def from_db(cls: Type[T], conn: psycopg2.extensions.connection, pk_value: Any) -> Optional[T]:
+        """
+        Fetch a single row by primary key and return a model instance, or None if not found.
+        conn: psycopg2 connection
+        """
+        cls._ensure_meta()
+        query = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name} WHERE {cls.pk_name} = %s"
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(query, (pk_value,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            return cls.from_row(row)
+
+    @classmethod
+    def bulk_from_query(cls: Type[T], conn: psycopg2.extensions.connection, where_clause: str = "", params: tuple = ()):
+        """
+        Return list of instances filtered by where_clause (string WITHOUT leading 'WHERE',
+        e.g. "project_id = %s", params=(42,))
+        """
+        cls._ensure_meta()
+        base = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name}"
+        q = base + ((" WHERE " + where_clause) if where_clause else "")
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(q, params)
+            rows = cur.fetchall()
+            return [cls.from_row(r) for r in rows]
+
+    def save(self, conn: psycopg2.extensions.connection):
+        """
+        INSERT or UPDATE depending on whether pk is set.
+        This method commits the transaction (caller can use conn.autocommit=False to control)
+        """
+        self._ensure_meta()
+        pk_val = getattr(self, self.pk_name, None)
+
+        if pk_val is None:
+            # INSERT
+            cols = ", ".join(self.fields)
+            placeholders = ", ".join(["%s"] * len(self.fields))
+            values = [getattr(self, f) for f in self.fields]
+            sql = f"INSERT INTO {self.table_name} ({cols}) VALUES ({placeholders}) RETURNING {self.pk_name}"
+            with conn.cursor() as cur:
+                cur.execute(sql, values)
+                new_id = cur.fetchone()[0]
+                setattr(self, self.pk_name, new_id)
+            conn.commit()
+        else:
+            # UPDATE
+            set_pairs = ", ".join([f"{f} = %s" for f in self.fields])
+            values = [getattr(self, f) for f in self.fields]
+            values.append(pk_val)
+            sql = f"UPDATE {self.table_name} SET {set_pairs} WHERE {self.pk_name} = %s"
+            with conn.cursor() as cur:
+                cur.execute(sql, values)
+            conn.commit()
+
+    def delete(self, conn: psycopg2.extensions.connection):
+        """Delete the row by primary key. After delete, pk remains but row no longer exists."""
+        pk_val = getattr(self, self.pk_name, None)
+        if pk_val is None:
+            raise ValueError("Cannot delete object without primary key set.")
+        sql = f"DELETE FROM {self.table_name} WHERE {self.pk_name} = %s"
+        with conn.cursor() as cur:
+            cur.execute(sql, (pk_val,))
+        conn.commit()
+        
+        
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
