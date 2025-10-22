@@ -27,7 +27,29 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
   // create state moved into CreateStudyPanel component
+
+  // Load theme from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
+      if (saved) {
+        setTheme(saved)
+        document.documentElement.setAttribute('data-theme', saved)
+      }
+    } catch {}
+  }, [])
+
+  // Toggle theme
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light'
+    setTheme(newTheme)
+    document.documentElement.setAttribute('data-theme', newTheme)
+    try {
+      localStorage.setItem('theme', newTheme)
+    } catch {}
+  }
 
   useEffect(() => {
     // Prefer context-provided studies from login; fallback to fetching.
@@ -90,7 +112,7 @@ const clearAuth = () => {
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
   const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: '#B0003A', color: 'white', borderColor: '#B0003A' } : {}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--panel-bg)', borderColor: 'var(--accent)' } : {}),
   })
 
   // file handlers moved into CreateStudyPanel
@@ -108,7 +130,7 @@ const clearAuth = () => {
   }
 
   return (
-    <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
+    <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
       <Head>
         <title>Evalify - Researcher Home</title>
       </Head>
@@ -125,6 +147,14 @@ const clearAuth = () => {
         </div>
 
         <div style={headerStyles.right}>
+          <button
+            onClick={toggleTheme}
+            style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--panel-bg)', color: 'var(--text)', cursor: 'pointer', marginRight: 12 }}
+            aria-label="Toggle theme"
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+          >
+            {theme === 'light' ? '🌙' : '☀️'}
+          </button>
           <div style={{ position: 'relative' }} ref={notifRef}>
             <button
               style={headerStyles.iconBtn}
@@ -134,7 +164,7 @@ const clearAuth = () => {
             {showNotifications && (
               <div style={notificationStyles.panel} role="dialog" aria-label="Notifications">
                 <div style={notificationStyles.header}>Notifications</div>
-                <div style={notificationStyles.body}><div style={{ color: '#718096' }}>No notifications yet.</div></div>
+                <div style={notificationStyles.body}><div style={{ color: 'var(--muted)' }}>No notifications yet.</div></div>
               </div>
             )}
           </div>
@@ -151,7 +181,7 @@ const clearAuth = () => {
               <div
                 style={{
                   ...sideStyles.sectionTitle,
-                  ...(isActive('welcome') ? { background: '#B0003A', color: 'white' } : {}),
+                  ...(isActive('welcome') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
                 }}
                 onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
               >
@@ -188,7 +218,7 @@ const clearAuth = () => {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: '#000', color: 'white', border: '1px solid #000' }}>Logout</button>
+                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--text)', color: 'var(--panel-bg)', border: '1px solid var(--text)' }}>Logout</button>
                 </div>
               )}
             </div>
@@ -198,7 +228,7 @@ const clearAuth = () => {
             <div style={{ fontWeight: 700, marginTop: 6 }}>Your Projects</div>
             <ul style={{ paddingLeft: 16, marginTop: 8 }}>
               {projects.slice(0, 8).map((r: any) => <li key={r.id} style={{ marginBottom: 8 }}>{r.title}</li>)}
-              {projects.length === 0 && <li style={{ color: '#718096' }}>No projects yet</li>}
+              {projects.length === 0 && <li style={{ color: 'var(--muted)' }}>No projects yet</li>}
             </ul>
           </nav>
         </aside>
@@ -217,7 +247,7 @@ const clearAuth = () => {
               <button
                 aria-label="Create Study"
                 title="Create Study"
-                style={{ padding: '6px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer' }}
+                style={{ padding: '6px 12px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer' }}
                 onClick={() => setSelectedPanel('create')}
               >
                 +
@@ -234,13 +264,13 @@ const clearAuth = () => {
                   placeholder="Search for study..."
                   value={manageSearch}
                   onChange={(e) => setManageSearch(e.target.value)}
-                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de', flex: 1 }}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', flex: 1 }}
                 />
                 <select
                   aria-label="Study filter (artifact type)"
                   value={manageTypeFilter}
                   onChange={(e) => setManageTypeFilter(e.target.value)}
-                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de' }}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}
                 >
                   <option value="">All artifact types</option>
                   <option value="image">Has image</option>
@@ -260,17 +290,17 @@ const clearAuth = () => {
                 <h3>Welcome{user?.first_name ? `, ${user.first_name}` : user?.email ? `, ${user.email}` : ''}!</h3>
                 <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
                 <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
-                  <div style={{ padding: 12, background: '#fff', borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.04)' }}>
+                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                     <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.length}</div>
-                    <div style={{ color: '#57606a' }}>Projects</div>
+                    <div style={{ color: 'var(--muted)' }}>Projects</div>
                   </div>
-                  <div style={{ padding: 12, background: '#fff', borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.04)' }}>
+                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                     <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.reduce((s, p: any) => s + (p.artifacts_count || 0), 0)}</div>
-                    <div style={{ color: '#57606a' }}>Artifacts</div>
+                    <div style={{ color: 'var(--muted)' }}>Artifacts</div>
                   </div>
-                  <div style={{ padding: 12, background: '#fff', borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.04)' }}>
+                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                     <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.reduce((s, p: any) => s + (p.participants_count || 0), 0)}</div>
-                    <div style={{ color: '#57606a' }}>Participants</div>
+                    <div style={{ color: 'var(--muted)' }}>Participants</div>
                   </div>
                 </div>
               </div>
@@ -288,16 +318,16 @@ const clearAuth = () => {
               <div style={{ padding: 16 }}>
                 <h3 style={{ margin: '0 0 16px' }}>Manage Studies</h3>
                 {loading && <div>Loading studies...</div>}
-                {error && <div style={{ color: 'red' }}>{error}</div>}
+                {error && <div style={{ color: 'var(--danger)' }}>{error}</div>}
                 {!loading && !error && (
                   <div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
                       {/* Create New Study Card */}
                       <div 
-                        style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
+                        style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed var(--border)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
                         onClick={() => setSelectedPanel('create')}>
-                        <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
-                        <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
+                        <div style={{ fontSize: 48, color: 'var(--link)', marginBottom: 8 }}>+</div>
+                        <div style={{ fontWeight: 600, color: 'var(--link)' }}>Create Study</div>
                       </div>
 
                       {/* Existing Studies (filtered) */}
@@ -320,10 +350,10 @@ const clearAuth = () => {
                         .map((p: any) => (
                           <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
                             <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
-                            <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                            <div style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                               {p.description || 'No description available'}
                             </div>
-                            <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
+                            <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)' }}>
                               {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
                             </div>
                           </div>
@@ -389,16 +419,16 @@ const headerStyles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '10px 18px',
-    background: '#ffffff',
-    color: 'var(--text)',
+    background: 'var(--menu-bg)',
+    color: 'var(--menu-text)',
   } as React.CSSProperties,
   left: { display: 'flex', alignItems: 'center' } as React.CSSProperties,
   center: { flex: 1, display: 'flex', justifyContent: 'center' } as React.CSSProperties,
   right: { display: 'flex', gap: 12, alignItems: 'center' } as React.CSSProperties,
   search: { width: 480, padding: 8, borderRadius: 6, border: 'none' } as React.CSSProperties,
-  newBtn: { background: '#2da44e', color: 'white', padding: '6px 10px', borderRadius: 6, border: 'none' } as React.CSSProperties,
-  avatar: { width: 32, height: 32, borderRadius: 6, background: '#ffffff22', display: 'flex', alignItems: 'center', justifyContent: 'center' } as React.CSSProperties,
-  iconBtn: { background: 'transparent', border: 'none', color: 'white', fontSize: 18, cursor: 'pointer' } as React.CSSProperties,
+  newBtn: { background: 'var(--success)', color: 'var(--panel-bg)', padding: '6px 10px', borderRadius: 6, border: 'none' } as React.CSSProperties,
+  avatar: { width: 32, height: 32, borderRadius: 6, background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' } as React.CSSProperties,
+  iconBtn: { background: 'transparent', border: 'none', color: 'var(--menu-text)', fontSize: 18, cursor: 'pointer' } as React.CSSProperties,
 }
 
 const mainStyles = {
@@ -408,20 +438,20 @@ const mainStyles = {
 }
 
 const sideStyles = {
-  navCard: { background: 'white', padding: 16, borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.06)' } as React.CSSProperties,
-  navBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid #dbeafe', background: 'white', cursor: 'pointer', textAlign: 'left' } as React.CSSProperties,
-  sectionTitle: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', cursor: 'pointer', borderRadius: 6, background: '#f8fafc' } as React.CSSProperties,
-  subItem: { padding: '8px 10px', borderRadius: 6, background: 'white', border: '1px solid #eef2f7', textAlign: 'left', cursor: 'pointer' } as React.CSSProperties,
+  navCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, boxShadow: 'var(--card-shadow)' } as React.CSSProperties,
+  navBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel-bg)', cursor: 'pointer', textAlign: 'left' } as React.CSSProperties,
+  sectionTitle: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', cursor: 'pointer', borderRadius: 6, background: 'var(--bg)' } as React.CSSProperties,
+  subItem: { padding: '8px 10px', borderRadius: 6, background: 'var(--panel-bg)', border: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer' } as React.CSSProperties,
 }
 
 const contentStyles = {
   headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } as React.CSSProperties,
-  filterBtn: { marginLeft: 8, padding: '6px 10px', borderRadius: 6, border: '1px solid #d0d7de', background: 'white' } as React.CSSProperties,
-  repoCard: { background: 'white', padding: 16, borderRadius: 8, marginBottom: 12, boxShadow: '0 6px 20px rgba(2,6,23,0.04)' } as React.CSSProperties,
-  panelCard: { background: 'white', padding: 16, borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.04)', marginBottom: 12 } as React.CSSProperties,
-  primaryBtn: { padding: '8px 12px', background: '#0b66ff', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
-  secondaryBtn: { padding: '8px 12px', background: '#eef2ff', color: '#0b66ff', border: '1px solid #dbeafe', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
-  studyCard: { background: 'white', padding: 16, borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', cursor: 'pointer', display: 'flex', flexDirection: 'column', minHeight: 160, transition: 'box-shadow 0.2s, transform 0.2s' } as React.CSSProperties,
+  filterBtn: { marginLeft: 8, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--panel-bg)' } as React.CSSProperties,
+  repoCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, marginBottom: 12, boxShadow: 'var(--card-shadow)' } as React.CSSProperties,
+  panelCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, boxShadow: 'var(--card-shadow)', marginBottom: 12 } as React.CSSProperties,
+  primaryBtn: { padding: '8px 12px', background: 'var(--link)', color: 'var(--panel-bg)', border: 'none', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
+  secondaryBtn: { padding: '8px 12px', background: 'var(--bg)', color: 'var(--link)', border: '1px solid var(--border)', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
+  studyCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, boxShadow: 'var(--card-shadow)', cursor: 'pointer', display: 'flex', flexDirection: 'column', minHeight: 160, transition: 'box-shadow 0.2s, transform 0.2s' } as React.CSSProperties,
 }
 
 const profileMenuStyles = {
@@ -429,9 +459,9 @@ const profileMenuStyles = {
     position: 'absolute',
     right: 0,
     top: 40,
-    background: 'white',
+    background: 'var(--panel-bg)',
     borderRadius: 8,
-    boxShadow: '0 8px 24px rgba(2,6,23,0.12)',
+    boxShadow: 'var(--card-shadow)',
     padding: 8,
     minWidth: 180,
     zIndex: 40,
@@ -453,12 +483,12 @@ const notificationStyles = {
     right: 20,
     top: 64,
     width: 320,
-    background: 'white',
+    background: 'var(--panel-bg)',
     borderRadius: 8,
-    boxShadow: '0 8px 24px rgba(2,6,23,0.12)',
+    boxShadow: 'var(--card-shadow)',
     zIndex: 50,
   } as React.CSSProperties,
-  header: { padding: '10px 12px', borderBottom: '1px solid #e6eef6', fontWeight: 700 } as React.CSSProperties,
+  header: { padding: '10px 12px', borderBottom: '1px solid var(--border)', fontWeight: 700 } as React.CSSProperties,
   body: { padding: 12, minHeight: 120 } as React.CSSProperties,
 }
 
