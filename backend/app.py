@@ -85,14 +85,14 @@ def register():
         with conn:
             with conn.cursor() as cur:
                 # Check existing email (unique constraint also enforced in DATABASE)
-                cur.execute("SELECT 1 FROM evalify_schema.userdata WHERE email = %s", (email,))
+                cur.execute("SELECT 1 FROM evalify_schema.users WHERE email = %s", (email,))
                 if cur.fetchone():
                     return jsonify(detail="Email already registered"), 409
 
                 # TODO: the title field is currently unused, it must become role
                 cur.execute(
                     """
-                    INSERT INTO evalify_schema.userdata (first_name, last_name, email, password_hash, role, organization)
+                    INSERT INTO evalify_schema.users (first_name, last_name, email, password_hash, role, organization)
                     VALUES (%s, %s, %s, %s, %s, NULLIF(%s, ''))
                     RETURNING user_id, created_at
                     """,
@@ -144,7 +144,7 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT password_hash, role, email FROM evalify_schema.userdata WHERE email = %s",
+                    "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s",
                     (email,)
                 )
                 row = cur.fetchone()
@@ -202,7 +202,7 @@ def password_reset_confirm():
                 # Find user by exact email
                 cur.execute(
                     """
-                    SELECT user_id, email FROM evalify_schema.userdata
+                    SELECT user_id, email FROM evalify_schema.users
                     WHERE email = %s OR email LIKE %s || '@%%'
                     LIMIT 1
                     """,
@@ -231,7 +231,7 @@ def password_reset_confirm():
                     # update user's password and mark code used
                     new_hash = generate_password_hash(new_password)
                     cur.execute(
-                        "UPDATE evalify_schema.userdata SET password_hash = %s WHERE user_id = %s",
+                        "UPDATE evalify_schema.users SET password_hash = %s WHERE user_id = %s",
                         (new_hash, user_id)
                     )
                     cur.execute(
@@ -245,7 +245,7 @@ def password_reset_confirm():
                         return jsonify(detail="Invalid or expired code"), 400
                     new_hash = generate_password_hash(new_password)
                     cur.execute(
-                        "UPDATE evalify_schema.userdata SET password_hash = %s WHERE user_id = %s",
+                        "UPDATE evalify_schema.users SET password_hash = %s WHERE user_id = %s",
                         (new_hash, user_id)
                     )
 
@@ -265,7 +265,7 @@ def delete_user_me():
       - cookie named "access"
       - JSON body { "access": "<token>" }
       - query ?token=<token>
-    Deletes user row from evalify_schema.userdata and related password_reset rows (if table exists).
+    Deletes user row from evalify_schema.users and related password_reset rows (if table exists).
     Returns 204 on success.
     """
     # 1) Authorization header
@@ -308,7 +308,7 @@ def delete_user_me():
             with conn.cursor() as cur:
                 # resolve the user_id for the supplied email
                 cur.execute(
-                    "SELECT user_id FROM evalify_schema.userdata WHERE email = %s LIMIT 1",
+                    "SELECT user_id FROM evalify_schema.users WHERE email = %s LIMIT 1",
                     (target_email,)
                 )
                 row = cur.fetchone()
@@ -319,7 +319,7 @@ def delete_user_me():
 
                 # perform delete and return deleted row for confirmation
                 cur.execute(
-                    "DELETE FROM evalify_schema.userdata WHERE user_id = %s RETURNING user_id, email",
+                    "DELETE FROM evalify_schema.users WHERE user_id = %s RETURNING user_id, email",
                     (target_user_id,)
                 )
                 deleted = cur.fetchone()
@@ -328,7 +328,7 @@ def delete_user_me():
 
                 # attempt to clean up password_reset rows (if table exists)
                 try:
-                    cur.execute("DELETE FROM evalify_schema.userdata WHERE user_id = %s", (target_user_id,))
+                    cur.execute("DELETE FROM evalify_schema.users WHERE user_id = %s", (target_user_id,))
                 except psycopg2.errors.UndefinedTable:
                     pass
 
@@ -354,7 +354,7 @@ def get_user_me():
     """
     GET /api/auth/users/me
     Accepts JSON body { "email": "...", "password": "..." } or query params ?email=...&password=...
-    Verifies credentials against evalify_schema.userdata and returns:
+    Verifies credentials against evalify_schema.users and returns:
       { first_name, last_name, email, role, organization }
     """
     # read JSON body (if any) and fallback to query params
@@ -374,7 +374,7 @@ def get_user_me():
                 cur.execute(
                     """
                     SELECT user_id, first_name, last_name, email, password_hash, role, organization
-                    FROM evalify_schema.userdata
+                    FROM evalify_schema.users
                     WHERE email = %s
                     LIMIT 1
                     """,
@@ -432,7 +432,7 @@ def table_exists(conn, table_name):
         )
         return cur.fetchone()[0]
 
-def wait_for_required_tables(names=("evalify_schema.userdata","auth_user"), timeout=60):
+def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout=60):
     start = time.time()
     while time.time() - start < timeout:
         conn = None
@@ -510,7 +510,7 @@ def update_user_me():
             with conn.cursor() as cur:
                 # Ensure user exists
                 cur.execute(
-                    "SELECT user_id FROM evalify_schema.userdata WHERE email = %s LIMIT 1",
+                    "SELECT user_id FROM evalify_schema.users WHERE email = %s LIMIT 1",
                     (email,)
                 )
                 row = cur.fetchone()
@@ -526,7 +526,7 @@ def update_user_me():
                     params.append(v)
                 params.append(email)
 
-                sql = f"UPDATE evalify_schema.userdata SET {', '.join(set_parts)} WHERE email = %s RETURNING user_id, first_name, last_name, email, role, organization"
+                sql = f"UPDATE evalify_schema.users SET {', '.join(set_parts)} WHERE email = %s RETURNING user_id, first_name, last_name, email, role, organization"
                 cur.execute(sql, tuple(params))
                 updated = cur.fetchone()
                 if not updated:
