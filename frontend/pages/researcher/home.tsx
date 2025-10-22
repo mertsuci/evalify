@@ -16,7 +16,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'delete'|'account'|'configure'>('welcome')
+  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'account'|'configure'>('welcome')
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
@@ -74,10 +74,6 @@ export default function ResearcherHome() {
     return () => document.removeEventListener('click', onDoc)
   }, [])
 
-  // === helper constants & functions (put near the top) ===
-const DELETE_USER_ACCOUNT_ENDPOINT = '/api/auth/users/me/'; 
-// or '/api/auth/users/me/delete/' if your backend uses that route
-
 const getAuthToken = () => {
   try { return localStorage.getItem('authToken') || '' } catch { return '' }
 };
@@ -86,48 +82,6 @@ const clearAuth = () => {
   try { localStorage.removeItem('authToken') } catch {}
   try { localStorage.removeItem('refreshToken') } catch {}
   try { localStorage.removeItem('userEmail') } catch {}
-};
-
-// === main delete handler ===
-const handleDeleteAccount = async () => {
-  if (!confirm('Are you sure you want to delete your account? This action cannot be undone.')) return;
-
-  setMenuOpen(false); // close dropdown for cleaner UX
-
-  try {
-    const token = getAuthToken();
-    const res = await fetch(`${API}${DELETE_USER_ACCOUNT_ENDPOINT}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      // credentials: 'include', // uncomment if backend uses session cookies
-
-    });
-
-    if (res.status === 204 || res.status === 200) {
-      clearAuth();
-      alert('Your account has been successfully deleted.');
-      router.replace('/?account_deleted=1');
-      return;
-    }
-
-      
-
-    // fallback error handling
-    let msg = `Failed to delete account (${res.status})`;
-    try {
-      const data = await res.json();
-      msg = data.detail || JSON.stringify(data);
-    } catch {
-      try { msg = await res.text() } catch {}
-    }
-
-    setError(msg);
-  } catch {
-    setError('Network error while deleting account.');
-  }
 };
 
   // Helpers for sidebar active styling
@@ -232,7 +186,6 @@ const handleDeleteAccount = async () => {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => setSelectedPanel('delete')} style={subItemStyle('delete')}>Delete account</button>
                   <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: '#000', color: 'white', border: '1px solid #000' }}>Logout</button>
                 </div>
               )}
@@ -338,14 +291,6 @@ const handleDeleteAccount = async () => {
                   onCancel={() => setSelectedPanel('welcome')} 
                   onSaved={() => setSelectedPanel('welcome')} 
                 />
-              </div>
-            )}
-
-            {selectedPanel === 'delete' && (
-              <div style={contentStyles.panelCard}>
-                <h3>Delete account</h3>
-                <p>This will permanently delete your account.</p>
-                <button style={{ ...contentStyles.secondaryBtn, color: '#c53030', borderColor: '#fecaca' }} onClick={handleDeleteAccount}>Delete account</button>
               </div>
             )}
 
