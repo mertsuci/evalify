@@ -86,17 +86,27 @@ def register():
             with conn.cursor() as cur:
                 # Check existing email (unique constraint also enforced in DATABASE)
                 cur.execute("SELECT 1 FROM evalify_schema.users WHERE email = %s", (email,))
+                cur.execute("SELECT 1 FROM evalify_schema.users WHERE email = %s", (email,))
                 if cur.fetchone():
                     return jsonify(detail="Email already registered"), 409
 
-                # TODO: the title field is currently unused, it must become role
+                # Generate username from email (local part before @)
+                username = email.split('@')[0]
+
+                # Check if username exists, if so append number
+                cur.execute("SELECT 1 FROM evalify_schema.users WHERE username = %s", (username,))
+                if cur.fetchone():
+                    import random
+                    username = f"{username}{random.randint(100, 999)}"
+
+                # Insert into users table (username is now required, organization removed from users table)
                 cur.execute(
                     """
                     INSERT INTO evalify_schema.users (first_name, last_name, email, password_hash, role, organization)
                     VALUES (%s, %s, %s, %s, %s, NULLIF(%s, ''))
                     RETURNING user_id, created_at
                     """,
-                    (first, last, email, pwd_hash, role, org),
+                    (first, last, email, username, pwd_hash, role),
                 )
                 user_id, created_at = cur.fetchone()
 
@@ -144,6 +154,7 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
+                    "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s",
                     "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s",
                     (email,)
                 )
@@ -266,6 +277,7 @@ def delete_user_me():
       - JSON body { "access": "<token>" }
       - query ?token=<token>
     Deletes user row from evalify_schema.users and related password_reset rows (if table exists).
+    Deletes user row from evalify_schema.users and related password_reset rows (if table exists).
     Returns 204 on success.
     """
     # 1) Authorization header
@@ -355,6 +367,7 @@ def get_user_me():
     GET /api/auth/users/me
     Accepts JSON body { "email": "...", "password": "..." } or query params ?email=...&password=...
     Verifies credentials against evalify_schema.users and returns:
+    Verifies credentials against evalify_schema.users and returns:
       { first_name, last_name, email, role, organization }
     """
     # read JSON body (if any) and fallback to query params
@@ -384,7 +397,7 @@ def get_user_me():
                 if not row:
                     return jsonify(detail="User not found"), 404
 
-                user_id, first_name, last_name, email_db, pw_hash, role, organization = row
+                user_id, first_name, last_name, email_db, pw_hash, role = row
 
                 if not check_password_hash(pw_hash, password):
                     return jsonify(detail="Invalid credentials"), 401
@@ -395,7 +408,7 @@ def get_user_me():
                 last_name=last_name,
                 email=email_db,
                 role=role,
-                organization=organization,
+                organization=None,  # organization removed from users table
             ),
             200,
         )
@@ -432,6 +445,7 @@ def table_exists(conn, table_name):
         )
         return cur.fetchone()[0]
 
+def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout=60):
 def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout=60):
     start = time.time()
     while time.time() - start < timeout:
@@ -518,12 +532,13 @@ def update_user_me():
                     return jsonify(detail="User not found"), 404
                 user_id = row[0]
 
-                # Build SET clause
+                # Build SET clause (remove organization as it's not in users table)
                 set_parts = []
                 params = []
                 for k, v in updates.items():
-                    set_parts.append(f"{k} = %s")
-                    params.append(v)
+                    if k != 'organization':  # skip organization field
+                        set_parts.append(f"{k} = %s")
+                        params.append(v)
                 params.append(email)
 
                 sql = f"UPDATE evalify_schema.users SET {', '.join(set_parts)} WHERE email = %s RETURNING user_id, first_name, last_name, email, role, organization"
@@ -532,14 +547,14 @@ def update_user_me():
                 if not updated:
                     return jsonify(detail="Update failed"), 500
 
-                user_id, first_name, last_name, email_db, role, organization = updated
+                user_id, first_name, last_name, email_db, role = updated
 
         return jsonify(
             first_name=first_name,
             last_name=last_name,
             email=email_db,
             role=role,
-            organization=organization,
+            organization=None,  # organization removed from users table
         ), 200
 
     except psycopg2.Error as e:
@@ -658,7 +673,159 @@ class BaseModel:
         with conn.cursor() as cur:
             cur.execute(sql, (pk_val,))
         conn.commit()
-        
+
+# --- Study / Project endpoints -------------------------------------------------
+from psycopg2.extras import RealDictCursor
+
+class Study(BaseModel):
+    table_name = "evalify_schema.studies"
+    pk_name = "id"
+    fields = [
+        "title",
+        "description",
+        "objectives",
+        "created_by",
+        "status",
+        "start_date",
+        "end_date",
+        "max_participants",
+        "min_participants",
+        "blind_evaluation",
+        "anonymization_settings",
+        "instructions",
+    ]
+
+
+@app.route("/api/projects/", methods=["POST"])
+def create_project():
+    """
+    Create a new study (frontend: CreateStudyPanel)
+    Accepts FormData with description + artifacts[] files
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM evalify_schema.userdata WHERE email = %s", (email,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify(detail="User not found"), 404
+            user_id = u[0]
+
+        title = request.form.get("title") or f"Untitled {int(time.time())}"
+        description = request.form.get("description") or ""
+
+        # create study record
+        study = Study(
+            title=title,
+            description=description,
+            objectives=None,
+            created_by=user_id,
+            status="draft",
+            start_date=None,
+            end_date=None,
+            max_participants=None,
+            min_participants=None,
+            blind_evaluation=False,
+            anonymization_settings=None,
+            instructions=None,
+        )
+        study.save(conn)
+
+        # handle artifact uploads
+        files = request.files.getlist("artifacts")
+        saved_files = []
+        upload_dir = "uploads"
+        os.makedirs(upload_dir, exist_ok=True)
+        for f in files:
+            safe_name = f.filename.replace(" ", "_")
+            path = os.path.join(upload_dir, safe_name)
+            f.save(path)
+            saved_files.append(safe_name)
+
+        return jsonify(
+            id=study.id,
+            title=study.title,
+            description=study.description,
+            artifacts=saved_files,
+            created_by=user_id,
+            status=study.status,
+        ), 201
+
+    except Exception as e:
+        logging.exception("create_project error: %s", e)
+        return jsonify(detail="Server error creating project"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/", methods=["GET"])
+def list_projects():
+    """Return all studies"""
+    conn = get_conn()
+    try:
+        studies = Study.bulk_from_query(conn)
+        return jsonify([s.to_dict() for s in studies]), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["GET"])
+def get_project(study_id):
+    """Get single study by ID"""
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        return jsonify(s.to_dict()), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
+def update_project(study_id):
+    """Update study title/description"""
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+    body = request.get_json(silent=True) or {}
+
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        if "title" in body:
+            s.title = body["title"]
+        if "description" in body:
+            s.description = body["description"]
+        s.save(conn)
+        return jsonify(s.to_dict()), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["DELETE"])
+def delete_project(study_id):
+    """Delete study by ID"""
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        s.delete(conn)
+        return ("", 204)
+    finally:
+        put_conn(conn)
+
         
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
