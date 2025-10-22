@@ -6,6 +6,7 @@ import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -24,9 +25,7 @@ export default function ResearcherHome() {
   const [projects, setProjects] = useState<Array<any>>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [createTitle, setCreateTitle] = useState('')
-  const [createDesc, setCreateDesc] = useState('')
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  // create state moved into CreateStudyPanel component
 
   useEffect(() => {
     // Prefer context-provided studies from login; fallback to fetching.
@@ -75,8 +74,6 @@ export default function ResearcherHome() {
     return () => document.removeEventListener('click', onDoc)
   }, [])
 
-  const handleChangeAccount = () => { alert('Change account (mock)'); setMenuOpen(false) }
-  const handleUpdateProfile = () => { setMenuOpen(false); router.push('/update-profile') }
   // === helper constants & functions (put near the top) ===
 const DELETE_USER_ACCOUNT_ENDPOINT = '/api/auth/users/me/'; 
 // or '/api/auth/users/me/delete/' if your backend uses that route
@@ -140,56 +137,7 @@ const handleDeleteAccount = async () => {
     ...(isActive(panel) ? { background: '#B0003A', color: 'white', borderColor: '#B0003A' } : {}),
   })
 
-  // Create Study submit handler
-  const handleCreateStudy = async () => {
-    const token = getAuthToken()
-    if (!token) { alert('You must be logged in to create a study.'); return }
-    if (!createTitle.trim()) { alert('Please enter a title.'); return }
-    const fd = new FormData()
-    fd.append('title', createTitle)
-    fd.append('description', createDesc)
-    selectedFiles.forEach((f) => {
-      fd.append('artifacts', f)
-      fd.append('artifacts[]', f)
-    })
-
-    try {
-      const res = await fetch(`${API}/api/projects/`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      })
-      if (!res.ok) {
-        let msg = `Failed to create study (${res.status})`
-        try { const d = await res.json(); msg = d.detail || JSON.stringify(d) } catch {}
-        alert(msg)
-        return
-      }
-      const created = await res.json().catch(() => null)
-      const updated = [created, ...projects]
-      setProjects(updated)
-      try { setStudies(updated) } catch {}
-      setCreateTitle('')
-      setCreateDesc('')
-      setSelectedFiles([])
-      setSelectedPanel('manage')
-      alert('Study created successfully.')
-    } catch (e: any) {
-      alert('Network error while creating study.')
-    }
-  }
-
-  const handleDropFiles = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const files = Array.from(e.dataTransfer.files || [])
-    if (files.length) setSelectedFiles(prev => [...prev, ...files])
-  }
-
-  const handlePickFiles = (filesList: FileList | null) => {
-    if (!filesList) return
-    const files = Array.from(filesList)
-    if (files.length) setSelectedFiles(prev => [...prev, ...files])
-  }
+  // file handlers moved into CreateStudyPanel
 
   const loadArtifactsForStudy = async (studyId: any) => {
     const token = getAuthToken()
@@ -348,37 +296,7 @@ const handleDeleteAccount = async () => {
               <div style={contentStyles.panelCard}>
                 <h3>Create a new study</h3>
                 <p>Fill in the details and upload artifacts for your study.</p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 12 }}>
-                  <div>
-                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Title</label>
-                    <input value={createTitle} onChange={(e) => setCreateTitle(e.target.value)} placeholder="Enter study title" style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Short Description</label>
-                    <textarea value={createDesc} onChange={(e) => setCreateDesc(e.target.value)} placeholder="Enter a brief description" rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de', resize: 'vertical' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Import Artifacts</label>
-                    <div style={{ border: '2px dashed #d0d7de', borderRadius: 8, padding: 24, textAlign: 'center', background: '#f6f8fa', cursor: 'pointer' }}
-                         onDragOver={(e) => e.preventDefault()}
-                         onDrop={handleDropFiles}
-                         onClick={() => document.getElementById('artifact-upload')?.click()}>
-                      <div style={{ fontSize: 32, marginBottom: 8 }}>📁</div>
-                      <div style={{ color: '#57606a', marginBottom: 8 }}>Drag and drop files here or click to browse</div>
-                      <div style={{ fontSize: 12, color: '#8b949e' }}>Supported: code files, UML diagrams, documents, etc.</div>
-                      <input id="artifact-upload" type="file" multiple style={{ display: 'none' }} onChange={(e) => handlePickFiles(e.target.files)} />
-                    </div>
-                    {selectedFiles.length > 0 && (
-                      <ul style={{ marginTop: 8, fontSize: 13, color: '#57606a' }}>
-                        {selectedFiles.map((f, idx) => <li key={idx}>{f.name}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                  <div>
-                    <button style={{ ...contentStyles.primaryBtn, background: '#B0003A' }} onClick={handleCreateStudy}>Create Study</button>
-                    <button style={{ ...contentStyles.secondaryBtn, marginLeft: 8 }} onClick={() => setSelectedPanel('manage')}>Cancel</button>
-                  </div>
-                </div>
+                <CreateStudyPanel onCancel={() => setSelectedPanel('manage')} onCreated={(c) => { if (c) setProjects(prev => [c, ...prev]); setSelectedPanel('manage') }} />
               </div>
             )}
 
