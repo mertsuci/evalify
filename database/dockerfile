@@ -1,0 +1,24 @@
+# Custom PostgreSQL Database for Evalify
+# This Dockerfile embeds the database schema into a custom PostgreSQL image
+
+FROM postgres:16
+
+# Set environment labels
+LABEL maintainer="Evalify Team"
+LABEL description="Custom PostgreSQL database with Evalify schema pre-loaded"
+LABEL version="1.0"
+
+# Copy the initialization SQL script
+# PostgreSQL will automatically run any .sql files in /docker-entrypoint-initdb.d/
+COPY init-database.sql /docker-entrypoint-initdb.d/01-init-database.sql
+
+# Set default environment variables (can be overridden by docker-compose)
+ENV POSTGRES_DB=evalify_research_database
+ENV POSTGRES_USER=evalify_admin
+ENV POSTGRES_PASSWORD=evalify_secure_pass_2024
+
+# Expose PostgreSQL port
+EXPOSE 5432
+
+# The base postgres:16 image already has the correct ENTRYPOINT and CMD
+# No need to override them

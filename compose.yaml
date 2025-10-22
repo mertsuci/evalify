@@ -2,7 +2,10 @@ version: "3.9"
 
 services:
   database:
-    image: postgres:16
+    build:
+      context: ./database
+      dockerfile: dockerfile
+    image: evalify-database:latest
     container_name: evalify-research-database
     restart: unless-stopped
     environment:
@@ -11,7 +14,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evalify_secure_pass_2024}
     volumes:
       - evalify_database_data:/var/lib/postgresql/data
-      - ./database/init-database.sql:/docker-entrypoint-initdb.d/init-database.sql
     ports:
       - "5432:5432" # expose if you want local tooling
     healthcheck:
