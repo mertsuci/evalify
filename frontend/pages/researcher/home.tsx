@@ -6,6 +6,7 @@ import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import { useStudies } from '../../contexts/StudiesContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -13,7 +14,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
-  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'delete'|'account'>('welcome')
+  const { studies, setStudies, setArtifactsForStudy } = useStudies()
+  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'delete'|'account'|'configure'>('welcome')
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
@@ -22,15 +24,28 @@ export default function ResearcherHome() {
   const [projects, setProjects] = useState<Array<any>>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [createTitle, setCreateTitle] = useState('')
+  const [createDesc, setCreateDesc] = useState('')
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
 
   useEffect(() => {
+    // Prefer context-provided studies from login; fallback to fetching.
+    if (studies && studies.length > 0) {
+      setProjects(studies as any)
+      return
+    }
     const fetchProjects = async () => {
       setLoading(true)
       try {
-        const res = await fetch(`${API}/api/projects/`)
+        const token = getAuthToken()
+        const res = await fetch(`${API}/api/projects/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
         if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
         const data = await res.json()
         setProjects(data)
+        // Seed context if empty
+        if (!studies || studies.length === 0) setStudies(data)
       } catch (e: any) {
         setError(e.message || 'Failed to load projects')
       } finally {
@@ -38,7 +53,8 @@ export default function ResearcherHome() {
       }
     }
     fetchProjects()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studies])
 
   // sidebar accordion state: which section keys are expanded
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ studies: true, account: false, welcome: false })
@@ -90,6 +106,7 @@ const handleDeleteAccount = async () => {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       // credentials: 'include', // uncomment if backend uses session cookies
+
     });
 
     if (res.status === 204 || res.status === 200) {
@@ -98,6 +115,8 @@ const handleDeleteAccount = async () => {
       router.replace('/?account_deleted=1');
       return;
     }
+
+      
 
     // fallback error handling
     let msg = `Failed to delete account (${res.status})`;
@@ -114,6 +133,75 @@ const handleDeleteAccount = async () => {
   }
 };
 
+  // Helpers for sidebar active styling
+  const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
+  const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
+    ...sideStyles.subItem,
+    ...(isActive(panel) ? { background: '#B0003A', color: 'white', borderColor: '#B0003A' } : {}),
+  })
+
+  // Create Study submit handler
+  const handleCreateStudy = async () => {
+    const token = getAuthToken()
+    if (!token) { alert('You must be logged in to create a study.'); return }
+    if (!createTitle.trim()) { alert('Please enter a title.'); return }
+    const fd = new FormData()
+    fd.append('title', createTitle)
+    fd.append('description', createDesc)
+    selectedFiles.forEach((f) => {
+      fd.append('artifacts', f)
+      fd.append('artifacts[]', f)
+    })
+
+    try {
+      const res = await fetch(`${API}/api/projects/`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      })
+      if (!res.ok) {
+        let msg = `Failed to create study (${res.status})`
+        try { const d = await res.json(); msg = d.detail || JSON.stringify(d) } catch {}
+        alert(msg)
+        return
+      }
+      const created = await res.json().catch(() => null)
+      const updated = [created, ...projects]
+      setProjects(updated)
+      try { setStudies(updated) } catch {}
+      setCreateTitle('')
+      setCreateDesc('')
+      setSelectedFiles([])
+      setSelectedPanel('manage')
+      alert('Study created successfully.')
+    } catch (e: any) {
+      alert('Network error while creating study.')
+    }
+  }
+
+  const handleDropFiles = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const files = Array.from(e.dataTransfer.files || [])
+    if (files.length) setSelectedFiles(prev => [...prev, ...files])
+  }
+
+  const handlePickFiles = (filesList: FileList | null) => {
+    if (!filesList) return
+    const files = Array.from(filesList)
+    if (files.length) setSelectedFiles(prev => [...prev, ...files])
+  }
+
+  const loadArtifactsForStudy = async (studyId: any) => {
+    const token = getAuthToken()
+    try {
+      const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (!res.ok) return
+      const arts = await res.json()
+      setArtifactsForStudy(studyId, arts)
+    } catch {}
+  }
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: '#f6f8fa' }}>
@@ -156,7 +244,13 @@ const handleDeleteAccount = async () => {
 
             {/* Welcome & Statistics as a top-level clickable section */}
             <div>
-              <div style={sideStyles.sectionTitle} onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}>
+              <div
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(isActive('welcome') ? { background: '#B0003A', color: 'white' } : {}),
+                }}
+                onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
+              >
                 <span>Welcome & Statistics</span>
                 <span>{expanded['welcome'] ? '▾' : '▸'}</span>
               </div>
@@ -172,8 +266,9 @@ const handleDeleteAccount = async () => {
               </div>
               {expanded['studies'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button onClick={() => setSelectedPanel('create')} style={sideStyles.subItem}>Create Study</button>
-                  <button onClick={() => setSelectedPanel('manage')} style={sideStyles.subItem}>Manage Study</button>
+                  <button onClick={() => setSelectedPanel('create')} style={subItemStyle('create')}>Create Study</button>
+                  <button onClick={() => setSelectedPanel('manage')} style={subItemStyle('manage')}>Manage Study</button>
+                  <button onClick={() => setSelectedPanel('configure')} style={subItemStyle('configure')}>Configure Artifact Evaluation Tasks</button>
                 </div>
               )}
             </div>
@@ -188,9 +283,9 @@ const handleDeleteAccount = async () => {
               </div>
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button onClick={() => setSelectedPanel('profile')} style={sideStyles.subItem}>Update profile</button>
-                  <button onClick={() => setSelectedPanel('delete')} style={sideStyles.subItem}>Delete account</button>
-                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: '#B0003A', color: 'white', border: 'none' }}>Logout</button>
+                  <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
+                  <button onClick={() => setSelectedPanel('delete')} style={subItemStyle('delete')}>Delete account</button>
+                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: '#000', color: 'white', border: '1px solid #000' }}>Logout</button>
                 </div>
               )}
             </div>
@@ -208,10 +303,23 @@ const handleDeleteAccount = async () => {
         <section style={mainStyles.content}>
           {/* Panel area: left-side small menu is the aside; this content shows the selected panel */}
           <div style={contentStyles.headerRow}>
-            <h2 style={{ margin: 0 }}>{selectedPanel === 'projects' ? 'Projects' : selectedPanel === 'create' ? 'Create Study' : selectedPanel === 'manage' ? 'Manage Study' : 'Account'}</h2>
-            <div>
-              <button style={contentStyles.filterBtn} onClick={() => setSelectedPanel('projects')}>All</button>
-            </div>
+            <h2 style={{ margin: 0 }}>
+              {selectedPanel === 'projects' ? 'Projects'
+                : selectedPanel === 'create' ? 'Create Study'
+                : selectedPanel === 'manage' ? 'Manage Study'
+                : selectedPanel === 'configure' ? 'Configure Artifact Evaluation Tasks'
+                : 'Account'}
+            </h2>
+            {selectedPanel === 'manage' && (
+              <button
+                aria-label="Create Study"
+                title="Create Study"
+                style={{ padding: '6px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer' }}
+                onClick={() => setSelectedPanel('create')}
+              >
+                +
+              </button>
+            )}
           </div>
 
           <div style={{ marginTop: 16 }}>
@@ -239,36 +347,69 @@ const handleDeleteAccount = async () => {
             {selectedPanel === 'create' && (
               <div style={contentStyles.panelCard}>
                 <h3>Create a new study</h3>
-                <p>Fill in the form below to create a new study.</p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-                  <input placeholder="Study title" style={{ padding: 8 }} />
-                  <textarea placeholder="Short description" style={{ padding: 8 }} />
+                <p>Fill in the details and upload artifacts for your study.</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 12 }}>
                   <div>
-                    <button style={contentStyles.primaryBtn}>Create study</button>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Title</label>
+                    <input value={createTitle} onChange={(e) => setCreateTitle(e.target.value)} placeholder="Enter study title" style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Short Description</label>
+                    <textarea value={createDesc} onChange={(e) => setCreateDesc(e.target.value)} placeholder="Enter a brief description" rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de', resize: 'vertical' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Import Artifacts</label>
+                    <div style={{ border: '2px dashed #d0d7de', borderRadius: 8, padding: 24, textAlign: 'center', background: '#f6f8fa', cursor: 'pointer' }}
+                         onDragOver={(e) => e.preventDefault()}
+                         onDrop={handleDropFiles}
+                         onClick={() => document.getElementById('artifact-upload')?.click()}>
+                      <div style={{ fontSize: 32, marginBottom: 8 }}>📁</div>
+                      <div style={{ color: '#57606a', marginBottom: 8 }}>Drag and drop files here or click to browse</div>
+                      <div style={{ fontSize: 12, color: '#8b949e' }}>Supported: code files, UML diagrams, documents, etc.</div>
+                      <input id="artifact-upload" type="file" multiple style={{ display: 'none' }} onChange={(e) => handlePickFiles(e.target.files)} />
+                    </div>
+                    {selectedFiles.length > 0 && (
+                      <ul style={{ marginTop: 8, fontSize: 13, color: '#57606a' }}>
+                        {selectedFiles.map((f, idx) => <li key={idx}>{f.name}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <button style={{ ...contentStyles.primaryBtn, background: '#B0003A' }} onClick={handleCreateStudy}>Create Study</button>
+                    <button style={{ ...contentStyles.secondaryBtn, marginLeft: 8 }} onClick={() => setSelectedPanel('manage')}>Cancel</button>
                   </div>
                 </div>
               </div>
             )}
 
             {selectedPanel === 'manage' && (
-              <div style={contentStyles.panelCard}>
-                <h3>Manage your studies</h3>
-                <p>List of studies and quick actions.</p>
-                {loading && <div>Loading projects...</div>}
+              <div style={{ padding: 16 }}>
+                <h3 style={{ margin: '0 0 16px' }}>Manage Studies</h3>
+                {loading && <div>Loading studies...</div>}
                 {error && <div style={{ color: 'red' }}>{error}</div>}
-                {!loading && !error && projects.map((p: any) => (
-                  <div key={p.id} style={contentStyles.repoCard}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ fontWeight: 700 }}>{p.title}</div>
-                        <div style={{ color: '#57606a', marginTop: 6 }}>{p.artifacts_count} artifacts • {p.participants_count} participants</div>
-                      </div>
-                      <div>
-                        <button style={{ padding: '6px 10px' }} onClick={() => alert(`Open manager for ${p.title}`)}>Open</button>
-                      </div>
+                {!loading && !error && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+                    {/* Create New Study Card */}
+                    <div 
+                      style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
+                      onClick={() => setSelectedPanel('create')}>
+                      <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
+                      <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
                     </div>
+                    {/* Existing Studies */}
+                    {projects.map((p: any) => (
+                      <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
+                        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
+                        <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                          {p.description || 'No description available'}
+                        </div>
+                        <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
+                          {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
 
@@ -287,6 +428,39 @@ const handleDeleteAccount = async () => {
                 <h3>Delete account</h3>
                 <p>This will permanently delete your account.</p>
                 <button style={{ ...contentStyles.secondaryBtn, color: '#c53030', borderColor: '#fecaca' }} onClick={handleDeleteAccount}>Delete account</button>
+              </div>
+            )}
+
+            {selectedPanel === 'configure' && (
+              <div style={contentStyles.panelCard}>
+                <h3>Configure Artifact Evaluation Tasks</h3>
+                <p>Select a study to view its artifacts and configuration options.</p>
+                <div style={{ marginTop: 12 }}>
+                  {(studies && studies.length > 0 ? studies : projects).map((s: any) => (
+                    <div key={s.id} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{s.title}</div>
+                          <div style={{ color: '#6b7280', fontSize: 13 }}>{s.description || 'No description'}</div>
+                        </div>
+                        <button style={{ ...contentStyles.secondaryBtn }} onClick={() => loadArtifactsForStudy(s.id)}>Load Artifacts</button>
+                      </div>
+                      <div style={{ marginTop: 8 }}>
+                        {Array.isArray(s.artifacts) && s.artifacts.length > 0 ? (
+                          <ul style={{ marginLeft: 18 }}>
+                            {s.artifacts.map((a: any) => (
+                              <li key={a.id}>{a.name || a.filename || a.url || a.id}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div style={{ color: '#6b7280', fontSize: 13 }}>
+                            No artifacts loaded.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -334,6 +508,7 @@ const contentStyles = {
   panelCard: { background: 'white', padding: 16, borderRadius: 8, boxShadow: '0 6px 20px rgba(2,6,23,0.04)', marginBottom: 12 } as React.CSSProperties,
   primaryBtn: { padding: '8px 12px', background: '#0b66ff', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
   secondaryBtn: { padding: '8px 12px', background: '#eef2ff', color: '#0b66ff', border: '1px solid #dbeafe', borderRadius: 8, cursor: 'pointer' } as React.CSSProperties,
+  studyCard: { background: 'white', padding: 16, borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', cursor: 'pointer', display: 'flex', flexDirection: 'column', minHeight: 160, transition: 'box-shadow 0.2s, transform 0.2s' } as React.CSSProperties,
 }
 
 const profileMenuStyles = {

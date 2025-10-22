@@ -3,6 +3,7 @@ import Image from 'next/image'
 import React, { useEffect, useState } from 'react';
 import logo from '../Images/Logo.png'
 import { useAuth } from '../contexts/AuthContext'
+import { useStudies } from '../contexts/StudiesContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 import { useRouter } from 'next/router'; 
 // --- MOCK API Layer ---
@@ -19,6 +20,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { setUser } = useAuth();
+  const { setStudies, clear: clearStudies } = useStudies();
   const [showRegisteredInfo, setShowRegisteredInfo] = useState(false)
   const [showLoggedOutInfo, setShowLoggedOutInfo] = useState(false)
 
@@ -135,7 +137,7 @@ const handleLogin = async (e: React.FormEvent) => {
     // 6) Rol yoksa /me'den al
     if (!role && me) role = me.role || me.user?.role || me.user_role;
 
-    // 7) Profil alanlarını farklı isimlere göre eşle
+  // 7) Profil alanlarını farklı isimlere göre eşle
     const raw = me || {};
     const first =
       raw.first_name ??
@@ -158,7 +160,7 @@ const handleLogin = async (e: React.FormEvent) => {
 
     const emailVal = raw.email || username;
 
-    // 8) AuthContext’e yaz
+  // 8) AuthContext’e yaz
     setUser({
       first_name: first || '',
       last_name:  last  || '',
@@ -168,9 +170,34 @@ const handleLogin = async (e: React.FormEvent) => {
       password:   password, // sadece RAM’de; storage’a yazma
     });
 
-    // 9) Yönlendir
-    const target = roleToPath(role);
-    router.replace(target);
+    // 9) Oturum içeriğini doldur (studies/artifacts)
+    try {
+      if (access) {
+        const resProjects = await fetch(`${API}/api/projects/`, {
+          headers: { Authorization: `Bearer ${access}` },
+        })
+        if (resProjects.ok) {
+          const projects = await resProjects.json()
+          // Minimal shape normalization
+          const normalized = Array.isArray(projects) ? projects.map((p: any) => ({
+            id: p.id,
+            title: p.title || p.name || 'Untitled',
+            description: p.description || '',
+            artifacts_count: p.artifacts_count || 0,
+            participants_count: p.participants_count || 0,
+          })) : []
+          setStudies(normalized)
+        } else {
+          clearStudies()
+        }
+      }
+    } catch {
+      clearStudies()
+    }
+
+    // 10) Yönlendir
+    const target = roleToPath(role)
+    router.replace(target)
 
   } catch (err: any) {
     setError('Network error while logging in.');
@@ -368,7 +395,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     forgotLink: {
         display: 'block',
         marginTop: '15px',
-        color: '#3182ce',
+        color: '#B0003A',
         fontSize: '14px',
         textAlign: 'center',
         textDecoration: 'none',
@@ -381,7 +408,7 @@ const buttonStyles = {
     primary: {
         width: '100%',
         padding: '12px',
-        backgroundColor: '#3182ce', // Blue
+    backgroundColor: '#000000', // Login button black per spec
         color: 'white',
         border: 'none',
         borderRadius: '8px',
@@ -395,8 +422,8 @@ const buttonStyles = {
         width: '100%',
         padding: '12px',
         backgroundColor: 'transparent',
-        color: '#3182ce',
-        border: '1px solid #3182ce',
+        color: '#B0003A',
+        border: '1px solid #B0003A',
         borderRadius: '8px',
         cursor: 'pointer',
         fontSize: '14px',
@@ -408,7 +435,7 @@ const buttonStyles = {
       width: '100%',
       padding: '14px',
       backgroundColor: 'transparent',
-      color: '#3182ce',
+      color: '#B0003A',
       border: 'none',
       borderRadius: '8px',
       cursor: 'pointer',
