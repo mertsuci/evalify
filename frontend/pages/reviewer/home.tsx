@@ -75,9 +75,6 @@ export default function ReviewerHome() {
           </div>
         </div>
 
-        <div style={headerStyles.center}>
-          <input placeholder="Search or jump to..." style={headerStyles.search} />
-        </div>
 
         <div style={headerStyles.right}>
           <div style={{ position: 'relative' }} ref={notifRef}>
