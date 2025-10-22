@@ -31,7 +31,11 @@ type Props = {
 
 export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
   const router = useRouter()
-  const { user, updateUser } = useAuth()
+  const { user, updateUser, clearUser } = useAuth()
+  // studies context clear in case we need to remove session data after account deletion
+  // lazily import to avoid circular issues
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const { clear: clearStudies } = require('../contexts/StudiesContext').useStudies ? require('../contexts/StudiesContext').useStudies() : { clear: () => {} }
 
   const [first_name, setFirstName] = useState('')
   const [last_name, setLastName] = useState('')
@@ -105,28 +109,47 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
     if (!token) { alert('Not authenticated.'); return }
 
     try {
-      const res = await fetch(`${API}/api/auth/users/me/delete/`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ email }),
-      })
+      // Try the common delete endpoint first, then fallback to the other path if needed.
+      const endpoints = [`${API}/api/auth/users/me/delete/`, `${API}/api/auth/users/me/`]
+      let success = false
+      let lastRes: Response | null = null
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ email }),
+          })
+          lastRes = res
+          if (res.ok || res.status === 204) { success = true; break }
+          // if 404 try next
+          if (res.status === 404) continue
+        } catch (err) {
+          // network error for this endpoint, try next
+          lastRes = null
+          continue
+        }
+      }
 
-      if (res.ok || res.status === 204) {
+      if (success) {
         try {
           localStorage.removeItem('authToken');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('userEmail');
         } catch {}
-        alert('Your account has been deleted successfully.');
-        // If embedded, call onCancel to let parent decide navigation
-        onCancel?.()
+        // clear auth context and studies/session data
+        try { clearUser?.() } catch {}
+        try { clearStudies?.() } catch {}
+        alert('Your account has been deleted successfully.')
+        // redirect to login page
+        router.replace('/');
         return
       }
 
-      const msg = await extractErrorMessage(res)
+      const msg = lastRes ? await extractErrorMessage(lastRes) : 'Unknown error'
       alert('Delete failed: ' + msg)
     } catch (e: any) {
       alert('Delete failed: ' + (e?.message || 'unknown'))
