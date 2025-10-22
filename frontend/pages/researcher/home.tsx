@@ -16,7 +16,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'delete'|'account'|'configure'>('welcome')
+  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'account'|'configure'>('welcome')
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
@@ -25,6 +25,8 @@ export default function ResearcherHome() {
   const [projects, setProjects] = useState<Array<any>>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [manageSearch, setManageSearch] = useState<string>('')
+  const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   // create state moved into CreateStudyPanel component
 
   useEffect(() => {
@@ -74,10 +76,6 @@ export default function ResearcherHome() {
     return () => document.removeEventListener('click', onDoc)
   }, [])
 
-  // === helper constants & functions (put near the top) ===
-const DELETE_USER_ACCOUNT_ENDPOINT = '/api/auth/users/me/'; 
-// or '/api/auth/users/me/delete/' if your backend uses that route
-
 const getAuthToken = () => {
   try { return localStorage.getItem('authToken') || '' } catch { return '' }
 };
@@ -86,48 +84,6 @@ const clearAuth = () => {
   try { localStorage.removeItem('authToken') } catch {}
   try { localStorage.removeItem('refreshToken') } catch {}
   try { localStorage.removeItem('userEmail') } catch {}
-};
-
-// === main delete handler ===
-const handleDeleteAccount = async () => {
-  if (!confirm('Are you sure you want to delete your account? This action cannot be undone.')) return;
-
-  setMenuOpen(false); // close dropdown for cleaner UX
-
-  try {
-    const token = getAuthToken();
-    const res = await fetch(`${API}${DELETE_USER_ACCOUNT_ENDPOINT}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      // credentials: 'include', // uncomment if backend uses session cookies
-
-    });
-
-    if (res.status === 204 || res.status === 200) {
-      clearAuth();
-      alert('Your account has been successfully deleted.');
-      router.replace('/?account_deleted=1');
-      return;
-    }
-
-      
-
-    // fallback error handling
-    let msg = `Failed to delete account (${res.status})`;
-    try {
-      const data = await res.json();
-      msg = data.detail || JSON.stringify(data);
-    } catch {
-      try { msg = await res.text() } catch {}
-    }
-
-    setError(msg);
-  } catch {
-    setError('Network error while deleting account.');
-  }
 };
 
   // Helpers for sidebar active styling
@@ -232,7 +188,6 @@ const handleDeleteAccount = async () => {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => setSelectedPanel('delete')} style={subItemStyle('delete')}>Delete account</button>
                   <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: '#000', color: 'white', border: '1px solid #000' }}>Logout</button>
                 </div>
               )}
@@ -270,6 +225,35 @@ const handleDeleteAccount = async () => {
             )}
           </div>
 
+          {/* Center-top filters for Manage panel */}
+          {selectedPanel === 'manage' && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  aria-label="Search for study"
+                  placeholder="Search for study..."
+                  value={manageSearch}
+                  onChange={(e) => setManageSearch(e.target.value)}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de', flex: 1 }}
+                />
+                <select
+                  aria-label="Study filter (artifact type)"
+                  value={manageTypeFilter}
+                  onChange={(e) => setManageTypeFilter(e.target.value)}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de' }}
+                >
+                  <option value="">All artifact types</option>
+                  <option value="image">Has image</option>
+                  <option value="text">Has text</option>
+                  <option value="audio">Has audio</option>
+                  <option value="video">Has video</option>
+                  <option value="code">Has code</option>
+                </select>
+                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }} style={contentStyles.filterBtn}>Clear</button>
+              </div>
+            </div>
+          )}
+
           <div style={{ marginTop: 16 }}>
             {selectedPanel === 'welcome' && (
               <div style={contentStyles.panelCard}>
@@ -306,26 +290,45 @@ const handleDeleteAccount = async () => {
                 {loading && <div>Loading studies...</div>}
                 {error && <div style={{ color: 'red' }}>{error}</div>}
                 {!loading && !error && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
-                    {/* Create New Study Card */}
-                    <div 
-                      style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
-                      onClick={() => setSelectedPanel('create')}>
-                      <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
-                      <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
-                    </div>
-                    {/* Existing Studies */}
-                    {projects.map((p: any) => (
-                      <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
-                        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
-                        <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                          {p.description || 'No description available'}
-                        </div>
-                        <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
-                          {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
-                        </div>
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+                      {/* Create New Study Card */}
+                      <div 
+                        style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
+                        onClick={() => setSelectedPanel('create')}>
+                        <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
+                        <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
                       </div>
-                    ))}
+
+                      {/* Existing Studies (filtered) */}
+                      {projects
+                        .filter((p: any) => {
+                          // search by title
+                          const q = manageSearch.trim().toLowerCase()
+                          if (q && !(p.title || '').toLowerCase().includes(q)) return false
+                          // filter by artifact type if set (check project.artifacts types if available, or artifacts_count fallback)
+                          if (manageTypeFilter) {
+                            // if artifacts array is present, check their types
+                            if (Array.isArray(p.artifacts) && p.artifacts.length > 0) {
+                              return p.artifacts.some((a: any) => (a.type || a.file_type || '').toLowerCase().includes(manageTypeFilter))
+                            }
+                            // otherwise, keep the project (we don't have artifact details) so user can load artifacts
+                            return true
+                          }
+                          return true
+                        })
+                        .map((p: any) => (
+                          <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
+                            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
+                            <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                              {p.description || 'No description available'}
+                            </div>
+                            <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
+                              {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
+                            </div>
+                          </div>
+                        ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -338,14 +341,6 @@ const handleDeleteAccount = async () => {
                   onCancel={() => setSelectedPanel('welcome')} 
                   onSaved={() => setSelectedPanel('welcome')} 
                 />
-              </div>
-            )}
-
-            {selectedPanel === 'delete' && (
-              <div style={contentStyles.panelCard}>
-                <h3>Delete account</h3>
-                <p>This will permanently delete your account.</p>
-                <button style={{ ...contentStyles.secondaryBtn, color: '#c53030', borderColor: '#fecaca' }} onClick={handleDeleteAccount}>Delete account</button>
               </div>
             )}
 

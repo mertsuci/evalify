@@ -141,13 +141,13 @@ const handleLogin = async (e: React.FormEvent) => {
     const raw = me || {};
     const first =
       raw.first_name ??
-      raw.firstName ??
+      raw.first_name ??
       raw.given_name ??
       (typeof raw.full_name === 'string' ? raw.full_name.split(' ')[0] : '') ??
       '';
     const last =
       raw.last_name ??
-      raw.lastName ??
+      raw.last_name ??
       raw.family_name ??
       (typeof raw.full_name === 'string' ? raw.full_name.split(' ').slice(1).join(' ') : '') ??
       '';

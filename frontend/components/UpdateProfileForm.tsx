@@ -31,10 +31,14 @@ type Props = {
 
 export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
   const router = useRouter()
-  const { user, updateUser } = useAuth()
+  const { user, updateUser, clearUser } = useAuth()
+  // studies context clear in case we need to remove session data after account deletion
+  // lazily import to avoid circular issues
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const { clear: clearStudies } = require('../contexts/StudiesContext').useStudies ? require('../contexts/StudiesContext').useStudies() : { clear: () => {} }
 
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
+  const [first_name, setFirstName] = useState('')
+  const [last_name, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
   const [saving, setSaving] = useState(false)
@@ -59,8 +63,8 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
 
     const payload = {
       email: email,
-      first_name: firstName,
-      last_name: lastName,
+      first_name: first_name,
+      last_name: last_name,
       organization,
     }
 
@@ -77,8 +81,8 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
       if (res.ok) {
         const updated = await res.json().catch(() => payload)
         updateUser?.({
-          first_name:   updated.first_name ?? firstName,
-          last_name:    updated.last_name  ?? lastName,
+          first_name:   updated.first_name ?? first_name,
+          last_name:    updated.last_name  ?? last_name,
           email:        updated.email      ?? email,
           organization: updated.organization ?? organization,
         })
@@ -105,28 +109,47 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
     if (!token) { alert('Not authenticated.'); return }
 
     try {
-      const res = await fetch(`${API}/api/auth/users/me/delete/`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ email }),
-      })
+      // Try the common delete endpoint first, then fallback to the other path if needed.
+      const endpoints = [`${API}/api/auth/users/me/delete/`, `${API}/api/auth/users/me/`]
+      let success = false
+      let lastRes: Response | null = null
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ email }),
+          })
+          lastRes = res
+          if (res.ok || res.status === 204) { success = true; break }
+          // if 404 try next
+          if (res.status === 404) continue
+        } catch (err) {
+          // network error for this endpoint, try next
+          lastRes = null
+          continue
+        }
+      }
 
-      if (res.ok || res.status === 204) {
+      if (success) {
         try {
           localStorage.removeItem('authToken');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('userEmail');
         } catch {}
-        alert('Your account has been deleted successfully.');
-        // If embedded, call onCancel to let parent decide navigation
-        onCancel?.()
+        // clear auth context and studies/session data
+        try { clearUser?.() } catch {}
+        try { clearStudies?.() } catch {}
+        alert('Your account has been deleted successfully.')
+        // redirect to login page
+        router.replace('/');
         return
       }
 
-      const msg = await extractErrorMessage(res)
+      const msg = lastRes ? await extractErrorMessage(lastRes) : 'Unknown error'
       alert('Delete failed: ' + msg)
     } catch (e: any) {
       alert('Delete failed: ' + (e?.message || 'unknown'))
@@ -139,12 +162,12 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
 
       <div style={{ marginTop: 12 }}>
         <label>First name</label>
-        <input value={firstName} onChange={(e) => setFirstName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="given-name" />
+        <input value={first_name} onChange={(e) => setFirstName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="given-name" />
       </div>
 
       <div style={{ marginTop: 12 }}>
         <label>Last name</label>
-        <input value={lastName} onChange={(e) => setLastName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="family-name" />
+        <input value={last_name} onChange={(e) => setLastName(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} autoComplete="family-name" />
       </div>
 
       <div style={{ marginTop: 12 }}>
