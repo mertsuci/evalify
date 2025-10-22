@@ -658,7 +658,159 @@ class BaseModel:
         with conn.cursor() as cur:
             cur.execute(sql, (pk_val,))
         conn.commit()
-        
+
+# --- Study / Project endpoints -------------------------------------------------
+from psycopg2.extras import RealDictCursor
+
+class Study(BaseModel):
+    table_name = "evalify_schema.studies"
+    pk_name = "id"
+    fields = [
+        "title",
+        "description",
+        "objectives",
+        "created_by",
+        "status",
+        "start_date",
+        "end_date",
+        "max_participants",
+        "min_participants",
+        "blind_evaluation",
+        "anonymization_settings",
+        "instructions",
+    ]
+
+
+@app.route("/api/projects/", methods=["POST"])
+def create_project():
+    """
+    Create a new study (frontend: CreateStudyPanel)
+    Accepts FormData with description + artifacts[] files
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM evalify_schema.userdata WHERE email = %s", (email,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify(detail="User not found"), 404
+            user_id = u[0]
+
+        title = request.form.get("title") or f"Untitled {int(time.time())}"
+        description = request.form.get("description") or ""
+
+        # create study record
+        study = Study(
+            title=title,
+            description=description,
+            objectives=None,
+            created_by=user_id,
+            status="draft",
+            start_date=None,
+            end_date=None,
+            max_participants=None,
+            min_participants=None,
+            blind_evaluation=False,
+            anonymization_settings=None,
+            instructions=None,
+        )
+        study.save(conn)
+
+        # handle artifact uploads
+        files = request.files.getlist("artifacts")
+        saved_files = []
+        upload_dir = "uploads"
+        os.makedirs(upload_dir, exist_ok=True)
+        for f in files:
+            safe_name = f.filename.replace(" ", "_")
+            path = os.path.join(upload_dir, safe_name)
+            f.save(path)
+            saved_files.append(safe_name)
+
+        return jsonify(
+            id=study.id,
+            title=study.title,
+            description=study.description,
+            artifacts=saved_files,
+            created_by=user_id,
+            status=study.status,
+        ), 201
+
+    except Exception as e:
+        logging.exception("create_project error: %s", e)
+        return jsonify(detail="Server error creating project"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/", methods=["GET"])
+def list_projects():
+    """Return all studies"""
+    conn = get_conn()
+    try:
+        studies = Study.bulk_from_query(conn)
+        return jsonify([s.to_dict() for s in studies]), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["GET"])
+def get_project(study_id):
+    """Get single study by ID"""
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        return jsonify(s.to_dict()), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
+def update_project(study_id):
+    """Update study title/description"""
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+    body = request.get_json(silent=True) or {}
+
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        if "title" in body:
+            s.title = body["title"]
+        if "description" in body:
+            s.description = body["description"]
+        s.save(conn)
+        return jsonify(s.to_dict()), 200
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["DELETE"])
+def delete_project(study_id):
+    """Delete study by ID"""
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+    conn = get_conn()
+    try:
+        s = Study.from_db(conn, study_id)
+        if not s:
+            return jsonify(detail="Not found"), 404
+        s.delete(conn)
+        return ("", 204)
+    finally:
+        put_conn(conn)
+
         
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
