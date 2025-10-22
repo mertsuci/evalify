@@ -25,6 +25,8 @@ export default function ResearcherHome() {
   const [projects, setProjects] = useState<Array<any>>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [manageSearch, setManageSearch] = useState<string>('')
+  const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   // create state moved into CreateStudyPanel component
 
   useEffect(() => {
@@ -223,6 +225,35 @@ const clearAuth = () => {
             )}
           </div>
 
+          {/* Center-top filters for Manage panel */}
+          {selectedPanel === 'manage' && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  aria-label="Search for study"
+                  placeholder="Search for study..."
+                  value={manageSearch}
+                  onChange={(e) => setManageSearch(e.target.value)}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de', flex: 1 }}
+                />
+                <select
+                  aria-label="Study filter (artifact type)"
+                  value={manageTypeFilter}
+                  onChange={(e) => setManageTypeFilter(e.target.value)}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid #d0d7de' }}
+                >
+                  <option value="">All artifact types</option>
+                  <option value="image">Has image</option>
+                  <option value="text">Has text</option>
+                  <option value="audio">Has audio</option>
+                  <option value="video">Has video</option>
+                  <option value="code">Has code</option>
+                </select>
+                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }} style={contentStyles.filterBtn}>Clear</button>
+              </div>
+            </div>
+          )}
+
           <div style={{ marginTop: 16 }}>
             {selectedPanel === 'welcome' && (
               <div style={contentStyles.panelCard}>
@@ -259,26 +290,45 @@ const clearAuth = () => {
                 {loading && <div>Loading studies...</div>}
                 {error && <div style={{ color: 'red' }}>{error}</div>}
                 {!loading && !error && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
-                    {/* Create New Study Card */}
-                    <div 
-                      style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
-                      onClick={() => setSelectedPanel('create')}>
-                      <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
-                      <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
-                    </div>
-                    {/* Existing Studies */}
-                    {projects.map((p: any) => (
-                      <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
-                        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
-                        <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                          {p.description || 'No description available'}
-                        </div>
-                        <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
-                          {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
-                        </div>
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+                      {/* Create New Study Card */}
+                      <div 
+                        style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed #d0d7de', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
+                        onClick={() => setSelectedPanel('create')}>
+                        <div style={{ fontSize: 48, color: '#0969da', marginBottom: 8 }}>+</div>
+                        <div style={{ fontWeight: 600, color: '#0969da' }}>Create Study</div>
                       </div>
-                    ))}
+
+                      {/* Existing Studies (filtered) */}
+                      {projects
+                        .filter((p: any) => {
+                          // search by title
+                          const q = manageSearch.trim().toLowerCase()
+                          if (q && !(p.title || '').toLowerCase().includes(q)) return false
+                          // filter by artifact type if set (check project.artifacts types if available, or artifacts_count fallback)
+                          if (manageTypeFilter) {
+                            // if artifacts array is present, check their types
+                            if (Array.isArray(p.artifacts) && p.artifacts.length > 0) {
+                              return p.artifacts.some((a: any) => (a.type || a.file_type || '').toLowerCase().includes(manageTypeFilter))
+                            }
+                            // otherwise, keep the project (we don't have artifact details) so user can load artifacts
+                            return true
+                          }
+                          return true
+                        })
+                        .map((p: any) => (
+                          <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
+                            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
+                            <div style={{ color: '#57606a', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                              {p.description || 'No description available'}
+                            </div>
+                            <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#8b949e' }}>
+                              {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
+                            </div>
+                          </div>
+                        ))}
+                    </div>
                   </div>
                 )}
               </div>
