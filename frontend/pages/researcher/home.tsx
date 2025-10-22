@@ -11,6 +11,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 export default function ResearcherHome() {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
@@ -149,6 +150,9 @@ const handleDeleteAccount = async () => {
               </div>
             )}
           </div>
+          <div>
+            <button onClick={() => setDrawerOpen(s => !s)} style={{ ...headerStyles.newBtn, marginLeft: 8 }}>Studies</button>
+          </div>
         </div>
       </header>
 
@@ -174,6 +178,18 @@ const handleDeleteAccount = async () => {
         </aside>
 
         <section style={mainStyles.content}>
+          {/* Right side drawer overlay */}
+          <div style={{ position: 'fixed', right: drawerOpen ? 0 : -320, top: 0, height: '100%', width: 320, background: '#fff', boxShadow: '0 0 30px rgba(2,6,23,0.2)', transition: 'right 220ms ease', zIndex: 60 }}>
+            <div style={{ padding: 16, borderBottom: '1px solid #eef2f7', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 700 }}>Studies</div>
+              <button onClick={() => setDrawerOpen(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>✕</button>
+            </div>
+
+            <div style={{ padding: 16 }}>
+              <Link href="/researcher/create-study"><a><button style={{ width: '100%', padding: '10px 12px', background: '#0b66ff', color: 'white', borderRadius: 8, border: 'none', marginBottom: 12 }}>Create Study</button></a></Link>
+              <Link href="/researcher/manage-study"><a><button style={{ width: '100%', padding: '10px 12px', background: '#e6eef6', color: '#0b66ff', borderRadius: 8, border: '1px solid #dbeafe' }}>Manage Study</button></a></Link>
+            </div>
+          </div>
           <div style={contentStyles.headerRow}>
             <h2 style={{ margin: 0 }}>Projects</h2>
             <div>
