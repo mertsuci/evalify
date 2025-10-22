@@ -8,9 +8,10 @@ LABEL maintainer="Evalify Team"
 LABEL description="Custom PostgreSQL database with Evalify schema pre-loaded"
 LABEL version="1.0"
 
-# Copy the initialization SQL script
+# Copy the modular initialization SQL scripts
 # PostgreSQL will automatically run any .sql files in /docker-entrypoint-initdb.d/
 COPY init-database.sql /docker-entrypoint-initdb.d/01-init-database.sql
+COPY modules/ /docker-entrypoint-initdb.d/modules/
 
 # Set default environment variables (can be overridden by docker-compose)
 ENV POSTGRES_DB=evalify_research_database
