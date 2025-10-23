@@ -6,10 +6,10 @@
 	--text: #0b1220;
 	--panel-bg: #ffffff;
 	--muted: #57606a;
-	--accent: #B0003A;
-	--card-shadow: 0 6px 18px rgba(15,23,42,0.06);
+	--accent: #49225e;
+	--card-shadow: 0 6px 18px rgba(94, 133, 224, 1);
 	--border: #d0d7de;
-	--menu-bg: #6366f1;
+	--menu-bg: #49225e;
 	--menu-text: #ffffff;
 	--success: #2da44e;
 	--danger: #c53030;
@@ -18,18 +18,18 @@
 
 html[data-theme="dark"] {
 	/* Dark Mode Variables */
-	--bg: #0b1629;
+	--bg: #2b2b2b;
 	--text: #ffffff;
-	--panel-bg: #1a2942;
+	--panel-bg: #3d3d3d;
 	--muted: #8b949e;
 	--accent: #B0003A;
 	--card-shadow: 0 6px 18px rgba(0,0,0,0.3);
-	--border: #30363d;
+	--border: #383838;
 	--menu-bg: #B0003A;
 	--menu-text: #ffffff;
 	--success: #2da44e;
 	--danger: #f87171;
-	--link: #58a6ff;
+	--link: #ba97d5;
 }
 
 body {
