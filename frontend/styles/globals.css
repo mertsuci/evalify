@@ -1,37 +1,39 @@
 :root {
 	font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
 	
-	/* Light Mode Variables (default) */
-	--bg: #f6f8fa;
-	--text: #0b1220;
-	--panel-bg: #ffffff;
-	--contrast-text:#ffffff;
-	--muted: #57606a;
-	--accent: #1e720b;
-	--card-shadow: 0 6px 18px rgba(94, 133, 224, 1);
-	--border: #d0d7de;
-	--menu-bg: #99b7f6;
-	--menu-text: #ffffff;
-	--success: #2da44e;
-	--danger: #c53030;
-	--link: #0969da;
+	/* Light Mode Variables (default) - Clean & Professional */
+	--bg: #f8f9fa;              /* Soft light gray background */
+	--text: #1a202c;            /* Dark gray text for readability */
+	--panel-bg: #ffffff;        /* Pure white panels/cards */
+	--contrast-text: #000;   /* White text for colored backgrounds */
+	--muted: #6b7280;           /* Medium gray for secondary text */
+	--accent: #6366f1;          /* Vibrant indigo accent */
+	--card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); /* Subtle shadow */
+	--border: #e5e7eb;          /* Light border */
+	--menu-bg: #6366f1;         /* Indigo menu bar */
+	--menu-text: #ffffff;       /* White menu text */
+	--success: #10b981;         /* Fresh green for success */
+	--danger: #ef4444;          /* Clear red for errors */
+	--link: #3b82f6;            /* Bright blue for links */
+	--hover-bg: #f3f4f6;        /* Subtle hover background */
 }
 
 html[data-theme="dark"] {
-	/* Dark Mode Variables */
-	--bg: #393838;
-	--text: #ffffff;
-	--contrast-text:#ffffff;
-	--panel-bg: #494949;
-	--muted: #8b949e;
-	--accent: #650022;
-	--card-shadow: 0 6px 18px rgba(0,0,0,0.3);
-	--border: #383838;
-	--menu-bg: #848484;
-	--menu-text: #ffffff;
-	--success: #2da44e;
-	--danger: #f87171;
-	--link: #ba97d5;
+	/* Dark Mode Variables - Comfortable & Modern */
+	--bg: #0f172a;              /* Deep navy background (not pure black) */
+	--text: #f1f5f9;            /* Soft white text (not harsh) */
+	--contrast-text: #fff;   /* Dark text for light backgrounds */
+	--panel-bg: #1e293b;        /* Elevated slate panels */
+	--muted: #94a3b8;           /* Lighter gray for dark mode readability */
+	--accent: #818cf8;          /* Softer indigo accent for dark mode */
+	--card-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); /* Deeper shadow */
+	--border: #334155;          /* Visible but subtle border */
+	--menu-bg: #1e293b;         /* Slate menu bar */
+	--menu-text: #f1f5f9;       /* Soft white menu text */
+	--success: #34d399;         /* Brighter green for dark mode */
+	--danger: #f87171;          /* Softer red for dark mode */
+	--link: #60a5fa;            /* Lighter blue for dark mode */
+	--hover-bg: #334155;        /* Subtle hover in dark mode */
 }
 
 body {
@@ -64,3 +66,101 @@ body {
 .intro-logo { animation: logo-bounce 700ms cubic-bezier(.2,.9,.2,1) both }
 .intro-title { animation: fade-in-up 700ms ease both; font-size: 28px; margin: 8px 0 }
 .intro-sub { animation: fade-in-up 900ms ease both; color: var(--muted) !important }
+
+/* Global element styling with CSS variables */
+* {
+	box-sizing: border-box;
+}
+
+h1, h2, h3, h4, h5, h6 {
+	color: var(--text) !important;
+	margin: 0;
+}
+
+p {
+	color: var(--text);
+	line-height: 1.6;
+}
+
+a {
+	color: var(--link) !important;
+	text-decoration: none;
+	transition: opacity 0.2s;
+}
+
+a:hover {
+	opacity: 0.8;
+}
+
+button {
+	font-family: inherit;
+	cursor: pointer;
+	transition: opacity 0.2s, transform 0.1s;
+	border: none;
+	border-radius: 6px;
+}
+
+button:hover:not(:disabled) {
+	opacity: 0.9;
+}
+
+button:active:not(:disabled) {
+	transform: scale(0.98);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+input, textarea, select {
+	font-family: inherit;
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	border-radius: 6px;
+	padding: 8px 12px;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+input:focus, textarea:focus, select:focus {
+	outline: none;
+	border-color: var(--accent) !important;
+	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+input::placeholder, textarea::placeholder {
+	color: var(--muted);
+	opacity: 0.7;
+}
+
+/* Card styling */
+.card, [class*="Card"], [class*="Panel"] {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	box-shadow: var(--card-shadow);
+}
+
+/* Utility classes */
+.text-muted {
+	color: var(--muted) !important;
+}
+
+.text-success {
+	color: var(--success) !important;
+}
+
+.text-danger {
+	color: var(--danger) !important;
+}
+
+.bg-accent {
+	background: var(--accent) !important;
+	color: var(--contrast-text) !important;
+}
+
+.hover-bg:hover {
+	background: var(--hover-bg) !important;
+}
