@@ -112,7 +112,7 @@ const clearAuth = () => {
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
   const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--panel-bg)', borderColor: 'var(--accent)' } : {}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--contrast-text)', borderColor: 'var(--accent)' } : { color: 'var(--contrast-text)'}),
   })
 
   // avoid TypeScript narrowing inside JSX blocks

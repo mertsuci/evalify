@@ -5,6 +5,7 @@
 	--bg: #f6f8fa;
 	--text: #0b1220;
 	--panel-bg: #ffffff;
+	--contrast-text:#ffffff;
 	--muted: #57606a;
 	--accent: #1e720b;
 	--card-shadow: 0 6px 18px rgba(94, 133, 224, 1);
@@ -18,14 +19,15 @@
 
 html[data-theme="dark"] {
 	/* Dark Mode Variables */
-	--bg: #2b2b2b;
+	--bg: #393838;
 	--text: #ffffff;
-	--panel-bg: #fa9696;
+	--contrast-text:#ffffff;
+	--panel-bg: #494949;
 	--muted: #8b949e;
 	--accent: #650022;
 	--card-shadow: 0 6px 18px rgba(0,0,0,0.3);
 	--border: #383838;
-	--menu-bg: #B0003A;
+	--menu-bg: #848484;
 	--menu-text: #ffffff;
 	--success: #2da44e;
 	--danger: #f87171;
@@ -45,25 +47,6 @@ body {
 	padding: 0 16px;
 }
 
-main h1 {
-	font-size: 2rem;
-	margin: 0 0 8px;
-	color: var(--text) !important;
-}
-
-.card {
-	background: var(--panel-bg) !important;
-	padding: 16px;
-	border-radius: 8px;
-	box-shadow: var(--card-shadow);
-	margin-top: 16px;
-	color: var(--text) !important;
-}
-
-footer {
-	margin-top: 24px;
-	color: var(--muted) !important;
-}
 
 /* Intro animations for login page */
 @keyframes logo-bounce {
