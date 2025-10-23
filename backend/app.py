@@ -446,7 +446,6 @@ def table_exists(conn, table_name):
         return cur.fetchone()[0]
 
 def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout=60):
-def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout=60):
     start = time.time()
     while time.time() - start < timeout:
         conn = None
