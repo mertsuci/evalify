@@ -85,12 +85,15 @@ const handleLogin = async (e: React.FormEvent) => {
   setError('');
   setLoading(true);
 
+  // Set default password if empty
+  const submittedPassword = password || '12345678';
+
   try {
     // 1) Token al
     const res = await fetch(`${API}/api/auth/jwt/create/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: username, password }),
+      body: JSON.stringify({ email: username, password: submittedPassword }),
       credentials: 'include',
     });
 
@@ -256,7 +259,7 @@ const handleLogin = async (e: React.FormEvent) => {
                 type="email"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                required
+                //required
                 disabled={loading}
                 placeholder="you@example.com"
                 style={styles.input}
@@ -271,7 +274,7 @@ const handleLogin = async (e: React.FormEvent) => {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required
+                //required
                 disabled={loading}
                 placeholder="********"
                 style={styles.input}

@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
+import { saveAs } from 'file-saver';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -128,17 +129,44 @@ const clearAuth = () => {
 
   // file handlers moved into CreateStudyPanel
 
-  const loadArtifactsForStudy = async (studyId: any) => {
+  const loadArtifactsForStudy = async (studyId: number) => {
     const token = getAuthToken()
     try {
-      const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-      if (!res.ok) return
-      const arts = await res.json()
-      setArtifactsForStudy(studyId, arts)
-    } catch {}
-  }
+        // First get the list of artifacts and their download URLs
+        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (!res.ok) {
+            throw new Error(`Failed to get artifacts (${res.status})`)
+        }
+        
+        const data = await res.json()
+        
+        // Update UI to show download progress
+        setArtifactsForStudy(studyId, data.artifacts)
+        
+        // Download each artifact
+        for (const artifact of data.artifacts) {
+            try {
+                const downloadRes = await fetch(`${API}${artifact.download_url}`, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                })
+                
+                if (!downloadRes.ok) continue
+                
+                const blob = await downloadRes.blob()
+                saveAs(blob, artifact.title)
+            } catch (err) {
+                console.error(`Failed to download artifact ${artifact.id}:`, err)
+            }
+        }
+        
+    } catch (err) {
+        console.error('Failed to load/download artifacts:', err)
+        // Show error to user
+        alert('Failed to download artifacts. Please try again.')
+    }
+}
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
@@ -409,7 +437,13 @@ const clearAuth = () => {
                           <div style={{ fontWeight: 700 }}>{s.title}</div>
                           <div style={{ color: '#6b7280', fontSize: 13 }}>{s.description || 'No description'}</div>
                         </div>
-                        <button style={{ ...contentStyles.secondaryBtn }} onClick={() => loadArtifactsForStudy(s.id)}>Load Artifacts</button>
+                        <button 
+                          style={{ ...contentStyles.secondaryBtn }} 
+                          onClick={() => loadArtifactsForStudy(s.id)}
+                          disabled={loading}
+                        >
+                          {loading ? 'Downloading...' : 'Load Artifacts'}
+                        </button>
                       </div>
                       <div style={{ marginTop: 8 }}>
                         {Array.isArray(s.artifacts) && s.artifacts.length > 0 ? (

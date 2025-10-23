@@ -45,11 +45,8 @@ export default function RegisterPage() {
       setError('Please enter a valid email address.')
       return false
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.')
-      return false
-    }
-    if (password !== confirm_password) {
+    // Remove password length check since we'll use default
+    if (password && password !== confirm_password) {
       setError('Passwords do not match.')
       return false
     }
@@ -66,21 +63,22 @@ export default function RegisterPage() {
     setError('')
     if (!validate()) return
 
+    // Set default password if either field is empty
+    const submittedPassword = password || '12345678'
+    const submittedConfirmPassword = confirm_password || '12345678'
+
     setLoading(true)
     try {
       const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-      // Esnek payload: role alanı BACKEND_ROLE_FIELD anahtarıyla gönderilir.
-      // İstersen aşağıdaki comment'i açıp hem role hem title yollayabilirsin.
       const payload: Record<string, any> = {
         first_name,
         last_name,
         email,
-        password,
-        confirm_password,
+        password: submittedPassword,
+        confirm_password: submittedConfirmPassword,
         organization,
         [BACKEND_ROLE_FIELD]: role,
-        // title: role, // Backend "title" bekliyorsa bunu açabilirsin.
       }
 
       const res = await fetch(`${base}/api/auth/register/`, {
@@ -152,12 +150,12 @@ export default function RegisterPage() {
 
             <div style={styles.inputGroup}>
               <label style={styles.label}>Password</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} required />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} />
             </div>
 
             <div style={styles.inputGroup}>
               <label style={styles.label}>Confirm Password</label>
-              <input type="password" value={confirm_password} onChange={(e) => setConfirmPassword(e.target.value)} style={styles.input} required />
+              <input type="password" value={confirm_password} onChange={(e) => setConfirmPassword(e.target.value)} style={styles.input} />
             </div>
 
             <div style={styles.inputGroup}>

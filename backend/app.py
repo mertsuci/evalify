@@ -1,6 +1,9 @@
 import os
 import json
-from flask import Flask, request, jsonify
+import shutil
+import hashlib
+from werkzeug.utils import secure_filename
+from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 import psycopg2
 import psycopg2.pool
@@ -13,6 +16,7 @@ import sys
 import time
 from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
+from pathlib import Path
 
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
@@ -60,6 +64,42 @@ def validate_payload(body: dict):
     if body["password"] != body["confirm_password"]:
         return "Passwords do not match"
     return None
+
+ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts'}
+UPLOAD_BASE = "/app/uploads"
+UPLOAD_TEMP = os.path.join(UPLOAD_BASE, "temp")
+UPLOAD_ARTIFACTS = os.path.join(UPLOAD_BASE, "artifacts")
+
+# Ensure directories exist
+os.makedirs(UPLOAD_TEMP, exist_ok=True)
+os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
+    
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def get_file_hash(file_path):
+    """Calculate SHA-256 hash of file"""
+    sha256_hash = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for byte_block in iter(lambda: f.read(4096), b""):
+            sha256_hash.update(byte_block)
+    return sha256_hash.hexdigest()
+
+def save_artifact_file(temp_path, filename):
+    """Move file from temp to permanent storage, return permanent path"""
+    safe_name = secure_filename(filename)
+    # Create date-based subdirectories to prevent too many files in one dir
+    today = datetime.now().strftime('%Y/%m/%d')
+    artifact_dir = os.path.join(UPLOAD_ARTIFACTS, today)
+    os.makedirs(artifact_dir, exist_ok=True)
+    
+    # Add timestamp to filename to ensure uniqueness
+    timestamp = datetime.now().strftime('%H%M%S')
+    final_name = f"{timestamp}_{safe_name}"
+    final_path = os.path.join(artifact_dir, final_name)
+    
+    shutil.move(temp_path, final_path)
+    return final_path
 
 # --- Routes -----------------------------------------------------------------
 @app.route("/api/auth/register/", methods=["POST"])
@@ -530,9 +570,8 @@ def update_user_me():
                 set_parts = []
                 params = []
                 for k, v in updates.items():
-                    if k != 'organization':  # skip organization field
-                        set_parts.append(f"{k} = %s")
-                        params.append(v)
+                    set_parts.append(f"{k} = %s")
+                    params.append(v)
                 params.append(email)
 
                 sql = f"UPDATE evalify_schema.users SET {', '.join(set_parts)} WHERE email = %s RETURNING user_id, first_name, last_name, email, role, organization"
@@ -541,14 +580,14 @@ def update_user_me():
                 if not updated:
                     return jsonify(detail="Update failed"), 500
 
-                user_id, first_name, last_name, email_db, role = updated
+                user_id, first_name, last_name, email_db, role, organization = updated
 
         return jsonify(
             first_name=first_name,
             last_name=last_name,
             email=email_db,
             role=role,
-            organization=None,  # organization removed from users table
+            organization=organization,  # organization removed from users table
         ), 200
 
     except psycopg2.Error as e:
@@ -696,6 +735,10 @@ def create_project():
     Create a new study (frontend: CreateStudyPanel)
     Accepts FormData with description + artifacts[] files
     """
+    # Defensive: ensure directories exist at runtime (in case a volume shadows image dirs)
+    os.makedirs(UPLOAD_TEMP, exist_ok=True)
+    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
+
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -705,52 +748,93 @@ def create_project():
     try:
         with conn:
             with conn.cursor() as cur:
-                # Lookup the user id in the users table (userdata does not exist)
+                # Lookup the user id
                 cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
                 u = cur.fetchone()
                 if not u:
                     return jsonify(detail="User not found"), 404
                 user_id = u[0]
 
-            title = request.form.get("title") or f"Untitled {int(time.time())}"
-            description = request.form.get("description") or ""
+                # Create study
+                title = request.form.get("title") or f"Untitled {int(time.time())}"
+                description = request.form.get("description") or ""
 
-        # create study record
-        study = Study(
-            title=title,
-            description=description,
-            objectives=None,
-            created_by=user_id,
-            status="draft",
-            start_date=None,
-            end_date=None,
-            max_participants=None,
-            min_participants=None,
-            blind_evaluation=False,
-            anonymization_settings=None,
-            instructions=None,
-        )
-        study.save(conn)
+                study = Study(
+                    title=title,
+                    description=description,
+                    created_by=user_id,
+                    status="draft"
+                )
+                study.save(conn)
 
-        # handle artifact uploads
-        files = request.files.getlist("artifacts")
-        saved_files = []
-        upload_dir = "uploads"
-        os.makedirs(upload_dir, exist_ok=True)
-        for f in files:
-            safe_name = f.filename.replace(" ", "_")
-            path = os.path.join(upload_dir, safe_name)
-            f.save(path)
-            saved_files.append(safe_name)
+                # Handle artifacts
+                files = request.files.getlist("artifacts")
+                metadata_list = request.form.getlist("artifact_metadata")  # JSON strings aligned with files
+                saved_artifacts = []
 
-        return jsonify(
-            id=study.id,
-            title=study.title,
-            description=study.description,
-            artifacts=saved_files,
-            created_by=user_id,
-            status=study.status,
-        ), 201
+                for i, file in enumerate(files):
+                    if not file or not allowed_file(file.filename):
+                        continue
+
+                    # Save to temp location first (STRING PATHS ONLY)
+                    safe_name = secure_filename(file.filename)
+                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
+                    file.save(temp_path)
+
+                    # Get file info (string-path safe)
+                    file_size = os.path.getsize(temp_path)
+                    file_hash = get_file_hash(temp_path)
+
+                    # Move to permanent location (assumes this returns a string file path)
+                    permanent_path = save_artifact_file(temp_path, safe_name)
+
+                    # Parse metadata if provided
+                    try:
+                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
+                    except (ValueError, TypeError):
+                        metadata = {}
+
+                    # Insert artifact record
+                    cur.execute("""
+                        INSERT INTO evalify_schema.artifacts (
+                            title, description, type, file_path, storage_type,
+                            file_size, file_hash, mime_type, uploaded_by, is_public
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (
+                        metadata.get('title', safe_name),
+                        metadata.get('description', ''),
+                        metadata.get('type', 'source_code'),
+                        permanent_path,
+                        'filesystem',
+                        file_size,
+                        file_hash,
+                        metadata.get('mime_type', getattr(file, "content_type", None) or getattr(file, "mimetype", None) or "application/octet-stream"),
+                        user_id,
+                        False
+                    ))
+                    artifact_id = cur.fetchone()[0]
+
+                    # Link artifact to study
+                    cur.execute("""
+                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
+                        VALUES (%s, %s)
+                    """, (study.id, artifact_id))
+
+                    saved_artifacts.append({
+                        'id': artifact_id,
+                        'name': safe_name,
+                        'size': file_size
+                    })
+
+                return jsonify({
+                    'id': study.id,
+                    'title': study.title,
+                    'description': study.description,
+                    'artifacts': saved_artifacts,
+                    'created_by': user_id,
+                    'status': study.status
+                }), 201
 
     except Exception as e:
         logging.exception("create_project error: %s", e)
@@ -769,6 +853,67 @@ def list_projects():
     finally:
         put_conn(conn)
 
+@app.route("/api/projects/artifacts/", methods=["GET"])
+def list_project_artifacts():
+    """
+    Get all studies with their related artifacts and artifact counts.
+    Returns: {
+        studies: [{
+            id: int,
+            title: str,
+            artifact_count: int,
+            artifacts: [{
+                id: int,
+                title: str,
+                type: str,
+                file_path: str,
+                ...
+            }, ...]
+        }, ...]
+    }
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # First get studies with their artifact counts
+            cur.execute("""
+                SELECT 
+                    s.id,
+                    s.title,
+                    s.description,
+                    s.status,
+                    COUNT(DISTINCT sa.artifact_id) as artifact_count,
+                    COALESCE(json_agg(
+                        json_build_object(
+                            'id', a.id,
+                            'title', a.title,
+                            'type', a.type,
+                            'file_path', a.file_path,
+                            'file_size', a.file_size,
+                            'mime_type', a.mime_type,
+                            'created_at', a.created_at
+                        ) 
+                        ORDER BY a.created_at DESC
+                    ) FILTER (WHERE a.id IS NOT NULL), '[]') as artifacts
+                FROM evalify_schema.studies s
+                LEFT JOIN evalify_schema.study_artifacts sa ON s.id = sa.study_id
+                LEFT JOIN evalify_schema.artifacts a ON sa.artifact_id = a.id
+                GROUP BY s.id, s.title, s.description, s.status
+                ORDER BY s.created_at DESC
+            """)
+            studies = cur.fetchall()
+            
+            return jsonify({
+                "studies": studies,
+                "total_studies": len(studies),
+                "total_artifacts": sum(s["artifact_count"] for s in studies)
+            }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error listing project artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
 
 @app.route("/api/projects/<int:study_id>/", methods=["GET"])
 def get_project(study_id):
@@ -822,6 +967,93 @@ def delete_project(study_id):
     finally:
         put_conn(conn)
 
+@app.route("/api/projects/<int:study_id>/artifacts/", methods=["GET"])
+def download_study_artifacts(study_id):
+    """
+    Download all artifacts for a study as individual files.
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Get study info and verify it exists
+            cur.execute("""
+                SELECT s.id, s.title 
+                FROM evalify_schema.studies s
+                WHERE s.id = %s
+            """, (study_id,))
+            study = cur.fetchone()
+            if not study:
+                return jsonify(detail="Study not found"), 404
+
+            # Get all artifacts for this study
+            cur.execute("""
+                SELECT 
+                    a.id,
+                    a.title,
+                    a.file_path,
+                    a.mime_type,
+                    a.file_size
+                FROM evalify_schema.artifacts a
+                JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
+                WHERE sa.study_id = %s
+            """, (study_id,))
+            artifacts = cur.fetchall()
+
+            if not artifacts:
+                return jsonify(detail="No artifacts found"), 404
+
+            # Return file paths and metadata for frontend to download
+            return jsonify({
+                "study_title": study["title"],
+                "artifacts": [{
+                    "id": art["id"],
+                    "title": art["title"],
+                    "download_url": f"/api/artifacts/{art['id']}/download",
+                    "mime_type": art["mime_type"],
+                    "size": art["file_size"]
+                } for art in artifacts]
+            }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error downloading artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+# Add a new endpoint to handle individual artifact downloads
+@app.route("/api/artifacts/<int:artifact_id>/download")
+def download_artifact(artifact_id):
+    """
+    Download a single artifact file.
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("""
+                SELECT title, file_path, mime_type
+                FROM evalify_schema.artifacts
+                WHERE id = %s
+            """, (artifact_id,))
+            artifact = cur.fetchone()
+            
+            if not artifact or not artifact["file_path"]:
+                return jsonify(detail="Artifact not found"), 404
+
+            try:
+                return send_file(
+                    artifact["file_path"],
+                    mimetype=artifact["mime_type"],
+                    as_attachment=True,
+                    download_name=secure_filename(artifact["title"])
+                )
+            except FileNotFoundError:
+                return jsonify(detail="Artifact file not found"), 404
+
+    except psycopg2.Error as e:
+        logging.exception("Database error downloading artifact: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
         
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)

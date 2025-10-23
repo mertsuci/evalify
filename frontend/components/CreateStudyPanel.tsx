@@ -31,17 +31,27 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
   }
 
   const handleCreate = async () => {
-    // prevent double-submit when already saving
     if (saving) return
     if (!title.trim()) { alert('Please provide a title'); return }
     const token = getAuthToken()
     if (!token) { alert('You must be logged in'); return }
     setSaving(true)
+    
     const fd = new FormData()
     fd.append('title', title)
     fd.append('description', description)
-    // append each file once under a single field name expected by the backend
-    files.forEach(f => fd.append('artifacts', f))
+    
+    // Add each file with metadata
+    files.forEach((file, index) => {
+      fd.append(`artifacts`, file)
+      fd.append(`artifact_metadata`, JSON.stringify({
+        title: file.name,
+        file_size: file.size,
+        mime_type: file.type,
+        type: 'source_code', // You might want to detect this based on file extension
+        description: `Uploaded as part of study: ${title}`
+      }))
+    })
 
     try {
       const res = await fetch(`${API}/api/projects/`, {
