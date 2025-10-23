@@ -120,8 +120,11 @@ const clearAuth = () => {
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
   const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--panel-bg)', borderColor: 'var(--accent)' } : {}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--contrast-text)', borderColor: 'var(--accent)' } : { color: 'var(--contrast-text)'}),
   })
+
+  // avoid TypeScript narrowing inside JSX blocks
+  const isCreate = selectedPanel === 'create'
 
   // file handlers moved into CreateStudyPanel
 
@@ -226,7 +229,7 @@ const clearAuth = () => {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--text)', color: 'var(--panel-bg)', border: '1px solid var(--text)' }}>Logout</button>
+                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--text)' }}>Logout</button>
                 </div>
               )}
             </div>
@@ -331,11 +334,23 @@ const clearAuth = () => {
                   <div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
                       {/* Create New Study Card */}
-                      <div 
-                        style={{ ...contentStyles.studyCard, cursor: 'pointer', border: '2px dashed var(--border)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
-                        onClick={() => setSelectedPanel('create')}>
-                        <div style={{ fontSize: 48, color: 'var(--link)', marginBottom: 8 }}>+</div>
-                        <div style={{ fontWeight: 600, color: 'var(--link)' }}>Create Study</div>
+                      <div
+                        onClick={() => setSelectedPanel('create')}
+                        style={{
+                          ...contentStyles.studyCard,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          minHeight: 160,
+                          ...(isCreate
+                            ? { background: 'var(--accent)', color: 'var(--panel-bg)', border: '2px solid var(--accent)' }
+                            : { border: '2px dashed var(--border)' }),
+                        }}
+                      >
+                        <div style={{ fontSize: 48, marginBottom: 8, color: 'inherit' }}>+</div>
+                        <div style={{ fontWeight: 600, color: 'inherit' }}>Create Study</div>
                       </div>
 
                       {/* Existing Studies (filtered) */}

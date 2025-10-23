@@ -78,17 +78,17 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Title</label>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de' }} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }} />
       </div>
 
       <div>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Short Description</label>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #d0d7de' }} />
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }} />
       </div>
 
       <div>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Import Artifacts</label>
-        <div onDragOver={(e) => e.preventDefault()} onDrop={handleDropFiles} onClick={() => document.getElementById('create-artifact-upload')?.click()} style={{ border: '2px dashed #d0d7de', borderRadius: 8, padding: 24, textAlign: 'center', background: '#f6f8fa', cursor: 'pointer' }}>
+        <div onDragOver={(e) => e.preventDefault()} onDrop={handleDropFiles} onClick={() => document.getElementById('create-artifact-upload')?.click()} style={{ border: '2px dashed var(--menu-bg)', borderRadius: 8, padding: 24, textAlign: 'center', background: 'var(--menu-bg)', cursor: 'pointer' }}>
           <div style={{ fontSize: 32, marginBottom: 8 }}>📁</div>
           <div style={{ color: '#57606a', marginBottom: 8 }}>Drag and drop files here or click to browse</div>
           <input id="create-artifact-upload" type="file" multiple style={{ display: 'none' }} onChange={(e) => handlePickFiles(e.target.files)} />

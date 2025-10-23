@@ -408,7 +408,7 @@ const buttonStyles = {
     primary: {
         width: '100%',
         padding: '12px',
-    backgroundColor: '#FFFFFF', // Login button white per spec
+    backgroundColor: '#6366f1', // Login button white per spec
         color: 'white',
         border: '1px solid #B0003A',
         borderRadius: '8px',
