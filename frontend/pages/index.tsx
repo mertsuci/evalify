@@ -217,8 +217,8 @@ const handleLogin = async (e: React.FormEvent) => {
   return (
     <div style={styles.fullPageContainer}>
       <Head>
-        <title>Evalify - Sign In</title>
-        <meta name="description" content="Sign In Page for the Evalify Project" />
+        <title >Evalify - Sign In</title>
+        <meta name="description" content="Sign In Page for the Evalify Project"/>
       </Head>
 
       {/* Registered info box (top-right) */}
@@ -308,7 +308,7 @@ const handleLogin = async (e: React.FormEvent) => {
           </form>
 
           <small style={styles.footerText}>
-            Demo credentials for MOCK mode: U: **User name**, P: ************.
+            Official Evalify Project &copy; {new Date().getFullYear()}
           </small>
         </div>
       </main>
@@ -390,7 +390,7 @@ const styles: { [key: string]: React.CSSProperties } = {
         display: 'block',
         marginTop: '25px',
         color: '#a0aec0',
-        fontSize: '12px',
+        fontSize: '14px',
     },
     forgotLink: {
         display: 'block',
@@ -403,14 +403,14 @@ const styles: { [key: string]: React.CSSProperties } = {
         transition: 'color 0.3s',
     } as React.CSSProperties,
 };
-
+//Sign in, forgot password, create account button styles
 const buttonStyles = {
     primary: {
         width: '100%',
         padding: '12px',
-    backgroundColor: '#000000', // Login button black per spec
+    backgroundColor: '#FFFFFF', // Login button white per spec
         color: 'white',
-        border: 'none',
+        border: '1px solid #B0003A',
         borderRadius: '8px',
         cursor: 'pointer',
         fontSize: '16px',
@@ -426,22 +426,22 @@ const buttonStyles = {
         border: '1px solid #B0003A',
         borderRadius: '8px',
         cursor: 'pointer',
-        fontSize: '14px',
+        fontSize: '16px',
         fontWeight: '600',
         marginTop: '10px',
         transition: 'background-color 0.3s',
     } as React.CSSProperties,
     forgot: {
       width: '100%',
-      padding: '14px',
+      padding: '12px',
       backgroundColor: 'transparent',
       color: '#B0003A',
-      border: 'none',
+      border: '1px solid #B0003A',
       borderRadius: '8px',
       cursor: 'pointer',
       fontSize: '16px',
       fontWeight: '600',
-      marginTop: '14px',
+      marginTop: '10px',
       textAlign: 'center',
     } as React.CSSProperties,
 };
