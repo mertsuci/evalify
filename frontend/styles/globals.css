@@ -6,10 +6,10 @@
 	--text: #0b1220;
 	--panel-bg: #ffffff;
 	--muted: #57606a;
-	--accent: #4f4455;
+	--accent: #1e720b;
 	--card-shadow: 0 6px 18px rgba(94, 133, 224, 1);
 	--border: #d0d7de;
-	--menu-bg: #4f4455;
+	--menu-bg: #99b7f6;
 	--menu-text: #ffffff;
 	--success: #2da44e;
 	--danger: #c53030;
@@ -20,9 +20,9 @@ html[data-theme="dark"] {
 	/* Dark Mode Variables */
 	--bg: #2b2b2b;
 	--text: #ffffff;
-	--panel-bg: #3d3d3d;
+	--panel-bg: #fa9696;
 	--muted: #8b949e;
-	--accent: #B0003A;
+	--accent: #650022;
 	--card-shadow: 0 6px 18px rgba(0,0,0,0.3);
 	--border: #383838;
 	--menu-bg: #B0003A;
@@ -81,26 +81,3 @@ footer {
 .intro-logo { animation: logo-bounce 700ms cubic-bezier(.2,.9,.2,1) both }
 .intro-title { animation: fade-in-up 700ms ease both; font-size: 28px; margin: 8px 0 }
 .intro-sub { animation: fade-in-up 900ms ease both; color: var(--muted) !important }
-
-/* Global overrides to ensure CSS variables control all colors */
-* {
-	color: inherit;
-}
-
-input, textarea, select {
-	background: var(--panel-bg) !important;
-	color: var(--text) !important;
-	border-color: var(--border) !important;
-}
-
-button {
-	color: var(--text) !important;
-}
-
-a {
-	color: var(--link) !important;
-}
-
-div, section, aside, nav, header, main {
-	color: var(--text);
-}
