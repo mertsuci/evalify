@@ -31,6 +31,8 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
   }
 
   const handleCreate = async () => {
+    // prevent double-submit when already saving
+    if (saving) return
     if (!title.trim()) { alert('Please provide a title'); return }
     const token = getAuthToken()
     if (!token) { alert('You must be logged in'); return }
@@ -38,10 +40,8 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
     const fd = new FormData()
     fd.append('title', title)
     fd.append('description', description)
-    files.forEach(f => {
-      fd.append('artifacts', f)
-      fd.append('artifacts[]', f)
-    })
+    // append each file once under a single field name expected by the backend
+    files.forEach(f => fd.append('artifacts', f))
 
     try {
       const res = await fetch(`${API}/api/projects/`, {
@@ -59,8 +59,8 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       const created = await res.json().catch(() => null)
       // update global studies list (optimistic): fetch fresh list if setStudies expects full array
       try {
-        // Attempt to prepend if setStudies accepts an array directly
-        setStudies([created, ...([] as any)])
+        // Prepend created study to existing studies safely
+        setStudies(prev => [created, ...prev])
       } catch {}
       onCreated?.(created)
       setTitle('')
@@ -101,8 +101,8 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       </div>
 
       <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={handleCreate} disabled={saving} style={{ padding: '8px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 8 }}>{saving ? 'Creating…' : 'Create Study'}</button>
-        <button onClick={() => onCancel?.()} style={{ padding: '8px 12px', borderRadius: 8 }}>Cancel</button>
+  <button type="button" onClick={handleCreate} disabled={saving} style={{ padding: '8px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 8 }}>{saving ? 'Creating…' : 'Create Study'}</button>
+  <button type="button" onClick={() => onCancel?.()} style={{ padding: '8px 12px', borderRadius: 8 }}>Cancel</button>
       </div>
     </div>
   )

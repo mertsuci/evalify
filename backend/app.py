@@ -703,15 +703,17 @@ def create_project():
     email, password = TOKEN_STORE["user"]
     conn = get_conn()
     try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT user_id FROM evalify_schema.userdata WHERE email = %s", (email,))
-            u = cur.fetchone()
-            if not u:
-                return jsonify(detail="User not found"), 404
-            user_id = u[0]
+        with conn:
+            with conn.cursor() as cur:
+                # Lookup the user id in the users table (userdata does not exist)
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                u = cur.fetchone()
+                if not u:
+                    return jsonify(detail="User not found"), 404
+                user_id = u[0]
 
-        title = request.form.get("title") or f"Untitled {int(time.time())}"
-        description = request.form.get("description") or ""
+            title = request.form.get("title") or f"Untitled {int(time.time())}"
+            description = request.form.get("description") or ""
 
         # create study record
         study = Study(

@@ -18,7 +18,8 @@ export type Study = {
 
 type StudiesContextType = {
   studies: Study[]
-  setStudies: (s: Study[]) => void
+  // accept direct array or functional updater (like React's setState)
+  setStudies: React.Dispatch<React.SetStateAction<Study[]>>
   setArtifactsForStudy: (studyId: Study['id'], artifacts: Artifact[]) => void
   clear: () => void
 }

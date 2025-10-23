@@ -52,11 +52,8 @@ export default function ResearcherHome() {
   }
 
   useEffect(() => {
-    // Prefer context-provided studies from login; fallback to fetching.
-    if (studies && studies.length > 0) {
-      setProjects(studies as any)
-      return
-    }
+    // Run once on mount: prefer context-provided studies (if set by login), otherwise fetch projects.
+    let mounted = true
     const fetchProjects = async () => {
       setLoading(true)
       try {
@@ -66,18 +63,29 @@ export default function ResearcherHome() {
         })
         if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
         const data = await res.json()
+        if (!mounted) return
         setProjects(data)
         // Seed context if empty
-        if (!studies || studies.length === 0) setStudies(data)
+        setStudies(prev => (prev && prev.length > 0) ? prev : data)
       } catch (e: any) {
+        if (!mounted) return
         setError(e.message || 'Failed to load projects')
       } finally {
+        if (!mounted) return
         setLoading(false)
       }
     }
-    fetchProjects()
+
+    if (studies && studies.length > 0) {
+      setProjects(studies as any)
+    } else {
+      fetchProjects()
+    }
+
+    return () => { mounted = false }
+    // run only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studies])
+  }, [])
 
   // sidebar accordion state: which section keys are expanded
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ studies: true, account: false, welcome: false })
