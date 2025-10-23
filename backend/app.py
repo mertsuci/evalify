@@ -90,14 +90,10 @@ def register():
                 if cur.fetchone():
                     return jsonify(detail="Email already registered"), 409
 
-                # Generate username from email (local part before @)
-                username = email.split('@')[0]
-
                 # Check if username exists, if so append number
-                cur.execute("SELECT 1 FROM evalify_schema.users WHERE username = %s", (username,))
+                cur.execute("SELECT 1 FROM evalify_schema.users WHERE email = %s", (email,))
                 if cur.fetchone():
                     import random
-                    username = f"{username}{random.randint(100, 999)}"
 
                 # Insert into users table (username is now required, organization removed from users table)
                 cur.execute(
@@ -106,7 +102,7 @@ def register():
                     VALUES (%s, %s, %s, %s, %s, NULLIF(%s, ''))
                     RETURNING user_id, created_at
                     """,
-                    (first, last, email, username, pwd_hash, role),
+                    (first, last, email,pwd_hash, role, org),
                 )
                 user_id, created_at = cur.fetchone()
 
@@ -154,7 +150,6 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s",
                     "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s",
                     (email,)
                 )
@@ -397,7 +392,7 @@ def get_user_me():
                 if not row:
                     return jsonify(detail="User not found"), 404
 
-                user_id, first_name, last_name, email_db, pw_hash, role = row
+                user_id, first_name, last_name, email_db, pw_hash, role, organization = row
 
                 if not check_password_hash(pw_hash, password):
                     return jsonify(detail="Invalid credentials"), 401
@@ -408,7 +403,7 @@ def get_user_me():
                 last_name=last_name,
                 email=email_db,
                 role=role,
-                organization=None,  # organization removed from users table
+                organization=organization,  # organization removed from users table
             ),
             200,
         )
