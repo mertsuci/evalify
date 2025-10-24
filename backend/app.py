@@ -1008,6 +1008,7 @@ def download_study_artifacts(study_id):
                 "artifacts": [{
                     "id": art["id"],
                     "title": art["title"],
+                    "name": art["title"],
                     "download_url": f"/api/artifacts/{art['id']}/download",
                     "mime_type": art["mime_type"],
                     "size": art["file_size"]

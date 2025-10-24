@@ -1,3 +1,4 @@
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -7,6 +8,8 @@ import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
+import { useArtifacts } from '../../contexts/ArtifactsContext'
+import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
 import { saveAs } from 'file-saver';
 
@@ -14,10 +17,34 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 
 export default function ResearcherHome() {
+  const { artifacts, refreshArtifacts } = useArtifacts();
+  // Tüm projelerin artifactlerini tutacak state
+  const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
+  // Proje artifactlerini backendden çek
+  useEffect(() => {
+    const fetchArtifacts = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/projects/artifacts/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error('Failed to load project artifacts');
+        const data = await res.json();
+        if (data && Array.isArray(data.studies)) {
+          setProjectArtifacts(data.studies);
+        }
+      } catch (e) {
+        // Hata durumunda artifacts boş kalsın
+        setProjectArtifacts([]);
+      }
+    };
+    fetchArtifacts();
+  }, []);
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const [selectedPanel, setSelectedPanel] = useState<'welcome'|'projects'|'create'|'manage'|'profile'|'account'|'configure'>('welcome')
+  const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
+  const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
@@ -63,8 +90,10 @@ export default function ResearcherHome() {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
-        const data = await res.json()
+        let data = await res.json()
         if (!mounted) return
+        // Artifactler varsa her projede dizi olarak ekle
+        data = Array.isArray(data) ? data.map(p => ({ ...p, artifacts: Array.isArray(p.artifacts) ? p.artifacts : (p.artifacts ? [p.artifacts] : []) })) : data
         setProjects(data)
         // Seed context if empty
         setStudies(prev => (prev && prev.length > 0) ? prev : data)
@@ -167,6 +196,24 @@ const clearAuth = () => {
         alert('Failed to download artifacts. Please try again.')
     }
 }
+  //TODO: Backend endpoint eksikliği nedeniyle test edilemedi.
+  // Study silme fonksiyonu, Yeni Eklendi
+  const handleDeleteStudy = async (studyId: number) => {
+    if (!confirm('Bu çalışmayı silmek istediğinize emin misiniz?')) return;
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API}/api/projects/${studyId}/`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Silme başarısız!');
+      setProjects(prev => prev.filter(p => p.id !== studyId));
+      setStudies(prev => prev.filter((p: any) => p.id !== studyId));
+      alert('Çalışma silindi.');
+    } catch (err: any) {
+      alert('Silme işlemi başarısız: ' + (err.message || err));
+    }
+  };
 
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
@@ -330,15 +377,15 @@ const clearAuth = () => {
                 <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
                 <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.length}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.length}</div>
                     <div style={{ color: 'var(--muted)' }}>Projects</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.reduce((s, p: any) => s + (p.artifacts_count || 0), 0)}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{artifacts.length}</div>
                     <div style={{ color: 'var(--muted)' }}>Artifacts</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{projects.reduce((s, p: any) => s + (p.participants_count || 0), 0)}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.reduce((s, p) => s + (p.participants_count || 0), 0)}</div>
                     <div style={{ color: 'var(--muted)' }}>Participants</div>
                   </div>
                 </div>
@@ -349,7 +396,28 @@ const clearAuth = () => {
               <div style={contentStyles.panelCard}>
                 <h3>Create a new study</h3>
                 <p>Fill in the details and upload artifacts for your study.</p>
-                <CreateStudyPanel onCancel={() => setSelectedPanel('manage')} onCreated={(c) => { if (c) setProjects(prev => [c, ...prev]); setSelectedPanel('manage') }} />
+                <CreateStudyPanel
+                  onCancel={() => setSelectedPanel('manage')}
+                  onCreated={async (c) => {
+                    if (c) setProjects(prev => [c, ...prev]);
+                    setSelectedPanel('manage');
+                    // Yeni study eklenince contextleri güncelle
+                    await refreshArtifacts();
+                    // Manage paneldeki projeleri de güncelle
+                    try {
+                      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : '';
+                      const res = await fetch(`${API}/api/projects/artifacts/`, {
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (res.ok) {
+                        const data = await res.json();
+                        if (data && Array.isArray(data.studies)) {
+                          setProjectArtifacts(data.studies);
+                        }
+                      }
+                    } catch {}
+                  }}
+                />
               </div>
             )}
 
@@ -382,30 +450,41 @@ const clearAuth = () => {
                       </div>
 
                       {/* Existing Studies (filtered) */}
-                      {projects
+                      {projectArtifacts
                         .filter((p: any) => {
                           // search by title
                           const q = manageSearch.trim().toLowerCase()
                           if (q && !(p.title || '').toLowerCase().includes(q)) return false
                           // filter by artifact type if set (check project.artifacts types if available, or artifacts_count fallback)
                           if (manageTypeFilter) {
-                            // if artifacts array is present, check their types
                             if (Array.isArray(p.artifacts) && p.artifacts.length > 0) {
-                              return p.artifacts.some((a: any) => (a.type || a.file_type || '').toLowerCase().includes(manageTypeFilter))
+                              return p.artifacts.some((a: any) => (a.type || '').toLowerCase().includes(manageTypeFilter))
                             }
-                            // otherwise, keep the project (we don't have artifact details) so user can load artifacts
                             return true
                           }
                           return true
                         })
                         .map((p: any) => (
-                          <div key={p.id} style={contentStyles.studyCard} onClick={() => alert(`Open study: ${p.title}`)}>
+                          <div key={p.id} style={contentStyles.studyCard}>
                             <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
                             <div style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                               {p.description || 'No description available'}
                             </div>
                             <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)' }}>
-                              {p.artifacts_count || 0} artifacts • {p.participants_count || 0} participants
+                              {(Array.isArray(p.artifacts) ? p.artifacts.length : (p.artifact_count || 0))} artifacts
+                            </div>
+                            {/* Artifactleri göster */}
+                            {Array.isArray(p.artifacts) && p.artifacts.length > 0 && (
+                              <ul style={{ marginTop: 8 }}>
+                                {p.artifacts.map((a: any) => (
+                                  <li key={a.id}>{a.title || a.name || a.id} <span style={{ color: '#888', fontSize: 12 }}>({a.type})</span></li>
+                                ))}
+                              </ul>
+                            )}
+                            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                              <button style={contentStyles.secondaryBtn} onClick={() => { setOpenedStudy(p); setSelectedPanel('study'); }}>Open</button>
+                              {/* Silme işlemi için projects state'i kullanılmalı */}
+                              <button style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} onClick={() => handleDeleteStudy(p.id)}>Delete</button>
                             </div>
                           </div>
                         ))}
@@ -428,38 +507,35 @@ const clearAuth = () => {
             {selectedPanel === 'configure' && (
               <div style={contentStyles.panelCard}>
                 <h3>Configure Artifact Evaluation Tasks</h3>
-                <p>Select a study to view its artifacts and configuration options.</p>
+                <p>All artifacts in the system:</p>
                 <div style={{ marginTop: 12 }}>
-                  {(studies && studies.length > 0 ? studies : projects).map((s: any) => (
-                    <div key={s.id} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <div style={{ fontWeight: 700 }}>{s.title}</div>
-                          <div style={{ color: '#6b7280', fontSize: 13 }}>{s.description || 'No description'}</div>
-                        </div>
-                        <button 
-                          style={{ ...contentStyles.secondaryBtn }} 
-                          onClick={() => loadArtifactsForStudy(s.id)}
-                          disabled={loading}
-                        >
-                          {loading ? 'Downloading...' : 'Load Artifacts'}
-                        </button>
-                      </div>
-                      <div style={{ marginTop: 8 }}>
-                        {Array.isArray(s.artifacts) && s.artifacts.length > 0 ? (
-                          <ul style={{ marginLeft: 18 }}>
-                            {s.artifacts.map((a: any) => (
-                              <li key={a.id}>{a.name || a.filename || a.url || a.id}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <div style={{ color: '#6b7280', fontSize: 13 }}>
-                            No artifacts loaded.
-                          </div>
-                        )}
-                      </div>
+                  {artifacts.length > 0 ? (
+                    <ul style={{ marginLeft: 18 }}>
+                      {artifacts.map((a: any) => {
+                        // Artifactin study'sini bul
+                        const study = projectArtifacts.find(s => Array.isArray(s.artifacts) && s.artifacts.some(art => art.id === a.id));
+                        return (
+                          <li key={a.id} style={{ marginBottom: 10 }}>
+                            <span style={{ fontWeight: 600 }}>{a.title || a.name || a.id}</span>
+                            <span style={{ color: '#888', fontSize: 12 }}> ({a.type})</span>
+                            {study && <span style={{ marginLeft: 8, color: '#B0003A', fontWeight: 500 }}>Study: {study.title}</span>}
+                            <button
+                              style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
+                              onClick={() => window.open(`${API}/api/artifacts/${a.id}/download`, '_blank')}
+                            >Download Artifact</button>
+                            <button
+                              style={{ marginLeft: 8, background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
+                              disabled
+                            >Configure Evaluation Task</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div style={{ color: '#6b7280', fontSize: 13 }}>
+                      No artifacts loaded.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             )}
