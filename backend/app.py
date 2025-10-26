@@ -1099,6 +1099,83 @@ def download_artifact(artifact_id):
     finally:
         put_conn(conn)
         
+
+#================================================================    
+# Start of Email Service Endpoints
+#================================================================
+
+@app.route("/api/email/send/", methods=["POST"])
+def send_email():
+    """
+    Send email using configured mail service.
+    Expects JSON:
+    {
+        "to_email": str,
+        "subject": str,
+        "body_html": str,  # optional
+        "body_text": str,  # optional (required if no html)
+        "template_name": str,  # optional
+        "template_data": dict  # optional, used with template
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    to_email = (body.get("to_email") or "").strip()
+    subject = (body.get("subject") or "").strip()
+    body_html = body.get("body_html")
+    body_text = body.get("body_text")
+    template_name = body.get("template_name")
+    template_data = body.get("template_data", {})
+
+    if not to_email or not subject:
+        return jsonify(detail="to_email and subject are required"), 400
+    
+    if not body_html and not body_text and not template_name:
+        return jsonify(detail="Either body_html, body_text, or template_name is required"), 400
+
+    try:
+        msg = Message(
+            subject=subject,
+            recipients=[to_email],
+            sender=app.config['MAIL_DEFAULT_SENDER']
+        )
+
+        if template_name:
+            # Use service's template functionality
+            result = send_welcome_email(mail, {
+                'email': to_email,
+                **template_data
+            }, None)  # None for conn as welcome email handles its own connection
+            
+            if not result['success']:
+                return jsonify(detail=f"Failed to send template email: {result['message']}"), 500
+                
+        else:
+            # Direct email content
+            if body_html:
+                msg.html = body_html
+            if body_text:
+                msg.body = body_text
+
+            mail.send(msg)
+
+        return jsonify({
+            "message": "Email sent successfully",
+            "to": to_email,
+            "subject": subject
+        }), 200
+
+    except Exception as e:
+        logging.exception("Error sending email: %s", str(e))
+        return jsonify(detail="Failed to send email"), 500
+
+#================================================================    
+# End of Email Service Endpoints
+#================================================================
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
