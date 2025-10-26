@@ -16,7 +16,7 @@
 
 ## Overview
 
-The Evalify Email Notification System is a comprehensive email delivery solution integrated into the platform to automatically send transactional emails to users. The system is built using **Flask-Mail** for email delivery and **Mailtrap.io** for development/testing, with full database logging and error handling capabilities.
+The Evalify Email Notification System is a comprehensive email delivery solution integrated into the platform to automatically send transactional emails to users. The system is built using **Flask-Mail** for email delivery and **Gmail SMTP** for production email delivery, with full database logging and error handling capabilities.
 
 ### Key Features
 
@@ -25,13 +25,13 @@ The Evalify Email Notification System is a comprehensive email delivery solution
 ✅ **Database Logging** - All emails tracked in PostgreSQL
 ✅ **Error Handling** - Graceful degradation, non-blocking operation
 ✅ **Role-Based Content** - Personalized emails based on user role
-✅ **Test Environment** - Mailtrap.io integration for safe testing
-✅ **Production Ready** - Easy switch to real SMTP providers
+✅ **Gmail SMTP Integration** - Production-ready email delivery
+✅ **Real Email Delivery** - Sends to actual user email addresses
 
 ### Technology Stack
 
 - **Email Library**: Flask-Mail 0.9.1
-- **Testing Service**: Mailtrap.io (sandbox SMTP)
+- **Email Provider**: Gmail SMTP (smtp.gmail.com:587)
 - **Database**: PostgreSQL 15 (email_queue table)
 - **Backend**: Flask 3.0.3 (Python 3.12)
 - **Template Engine**: Python f-strings (HTML/Text)
@@ -92,23 +92,23 @@ The Evalify Email Notification System is a comprehensive email delivery solution
 │                                      ▼                               │
 └──────────────────────────────────────┼───────────────────────────────┘
                                        │
-                                       │ TLS/SSL Connection
-                                       │ Port 2525
+                                       │ TLS Connection
+                                       │ Port 587
                                        ▼
                          ┌────────────────────────┐
-                         │    MAILTRAP.IO         │
-                         │  (Email Sandbox)       │
+                         │    GMAIL SMTP          │
+                         │  (smtp.gmail.com)      │
                          │                        │
-                         │  ✉ Captures emails     │
-                         │  ✉ No real delivery    │
-                         │  ✉ Preview & inspect   │
+                         │  ✉ Sends real emails   │
+                         │  ✉ Production ready    │
+                         │  ✉ 500 emails/day      │
                          └────────────────────────┘
                                        │
-                                       │ View in browser
+                                       │ Email delivery
                                        ▼
                          ┌────────────────────────┐
-                         │  Developer / Tester    │
-                         │  https://mailtrap.io   │
+                         │  User Email Inbox      │
+                         │  (Gmail, Outlook, etc) │
                          └────────────────────────┘
 ```
 
@@ -198,14 +198,14 @@ S1-T7-IGroup-Evalify/
 #### 1. **Environment Configuration** (`.env`)
 
 ```env
-# Email Configuration (Flask-Mail with Mailtrap.io)
-MAIL_SERVER=sandbox.smtp.mailtrap.io
-MAIL_PORT=2525
+# Email Configuration (Gmail SMTP - PRODUCTION)
+MAIL_SERVER=smtp.gmail.com
+MAIL_PORT=587
 MAIL_USE_TLS=True
 MAIL_USE_SSL=False
-MAIL_USERNAME=8124ebbf03c05a
+MAIL_USERNAME=evalifymail@gmail.com
 MAIL_PASSWORD=REDACTED
-MAIL_DEFAULT_SENDER=noreply@evalify.com
+MAIL_DEFAULT_SENDER=evalifymail@gmail.com
 MAIL_DEFAULT_SENDER_NAME=Evalify Platform
 ```
 
@@ -213,8 +213,10 @@ MAIL_DEFAULT_SENDER_NAME=Evalify Platform
 
 **Security Notes**:
 - Never commit real credentials to Git
-- Use different credentials for production
-- Mailtrap credentials shown here are sandbox/testing only
+- Password shown is Gmail App Password (not regular password)
+- Requires 2-Factor Authentication enabled on Gmail account
+- Can revoke app password anytime at https://myaccount.google.com/apppasswords
+- Gmail limit: 500 emails per day for free accounts
 
 #### 2. **Database Schema** (`database/modules/09_notification_system.sql`)
 
