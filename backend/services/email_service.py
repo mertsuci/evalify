@@ -1,0 +1,427 @@
+"""
+Email Service Module for Evalify Platform
+Handles email sending, templating, and database logging
+"""
+
+import logging
+from datetime import datetime
+from typing import Optional, Dict, Any
+from flask_mail import Message
+from flask import render_template_string
+import psycopg2
+
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
+
+def send_email(
+    mail_instance,
+    recipient: str,
+    subject: str,
+    body_html: str,
+    body_text: str,
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send an email and optionally log to database.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Email address of recipient
+        subject: Email subject line
+        body_html: HTML version of email body
+        body_text: Plain text version of email body
+        conn: Database connection for logging (optional)
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success' (bool), 'message' (str), and optional 'email_id' (int)
+    """
+    try:
+        # Create message
+        msg = Message(
+            subject=subject,
+            recipients=[recipient],
+            body=body_text,
+            html=body_html
+        )
+
+        # Log to database before sending (status: pending)
+        email_id = None
+        if log_to_db and conn:
+            try:
+                email_id = _log_email_to_queue(
+                    conn=conn,
+                    recipient=recipient,
+                    subject=subject,
+                    body_html=body_html,
+                    body_text=body_text,
+                    status='sending'
+                )
+            except Exception as e:
+                logger.warning(f"Failed to log email to database: {e}")
+
+        # Send email
+        mail_instance.send(msg)
+
+        # Update database log (status: sent)
+        if log_to_db and conn and email_id:
+            try:
+                _update_email_status(
+                    conn=conn,
+                    email_id=email_id,
+                    status='sent',
+                    sent_at=datetime.now()
+                )
+            except Exception as e:
+                logger.warning(f"Failed to update email status in database: {e}")
+
+        logger.info(f"Email sent successfully to {recipient}")
+        return {
+            'success': True,
+            'message': 'Email sent successfully',
+            'email_id': email_id
+        }
+
+    except Exception as e:
+        error_msg = f"Failed to send email to {recipient}: {str(e)}"
+        logger.error(error_msg)
+
+        # Update database log (status: failed)
+        if log_to_db and conn and email_id:
+            try:
+                _update_email_status(
+                    conn=conn,
+                    email_id=email_id,
+                    status='failed',
+                    error_message=str(e)
+                )
+            except Exception as db_error:
+                logger.warning(f"Failed to log email error to database: {db_error}")
+
+        return {
+            'success': False,
+            'message': error_msg,
+            'email_id': email_id
+        }
+
+
+def send_welcome_email(
+    mail_instance,
+    user_data: Dict[str, Any],
+    conn: Optional[psycopg2.extensions.connection] = None
+) -> Dict[str, Any]:
+    """
+    Send a welcome email to a newly registered user.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        user_data: Dictionary containing user information (email, first_name, last_name, role)
+        conn: Database connection for logging (optional)
+
+    Returns:
+        Dict with 'success' (bool), 'message' (str), and optional 'email_id' (int)
+    """
+    email = user_data.get('email')
+    first_name = user_data.get('first_name', 'User')
+    last_name = user_data.get('last_name', '')
+    role = user_data.get('role', 'participant')
+
+    if not email:
+        return {
+            'success': False,
+            'message': 'Email address is required'
+        }
+
+    # Email subject
+    subject = "Welcome to Evalify - Your Account is Ready!"
+
+    # HTML email body
+    body_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            body {{
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                line-height: 1.6;
+                color: #333;
+                max-width: 600px;
+                margin: 0 auto;
+                padding: 20px;
+            }}
+            .header {{
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                padding: 30px;
+                text-align: center;
+                border-radius: 10px 10px 0 0;
+            }}
+            .header h1 {{
+                margin: 0;
+                font-size: 28px;
+            }}
+            .content {{
+                background: #f9f9f9;
+                padding: 30px;
+                border-radius: 0 0 10px 10px;
+            }}
+            .welcome-message {{
+                background: white;
+                padding: 20px;
+                border-radius: 8px;
+                margin-bottom: 20px;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            }}
+            .role-badge {{
+                display: inline-block;
+                background: #667eea;
+                color: white;
+                padding: 5px 15px;
+                border-radius: 20px;
+                font-size: 14px;
+                font-weight: bold;
+                margin: 10px 0;
+            }}
+            .features {{
+                background: white;
+                padding: 20px;
+                border-radius: 8px;
+                margin-bottom: 20px;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            }}
+            .features h3 {{
+                color: #667eea;
+                margin-top: 0;
+            }}
+            .features ul {{
+                list-style: none;
+                padding-left: 0;
+            }}
+            .features li {{
+                padding: 8px 0;
+                border-bottom: 1px solid #eee;
+            }}
+            .features li:before {{
+                content: "✓ ";
+                color: #667eea;
+                font-weight: bold;
+                margin-right: 10px;
+            }}
+            .cta-button {{
+                display: inline-block;
+                background: #667eea;
+                color: white;
+                padding: 12px 30px;
+                text-decoration: none;
+                border-radius: 5px;
+                font-weight: bold;
+                margin: 20px 0;
+            }}
+            .footer {{
+                text-align: center;
+                padding: 20px;
+                color: #666;
+                font-size: 14px;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <h1>🎉 Welcome to Evalify!</h1>
+        </div>
+        <div class="content">
+            <div class="welcome-message">
+                <h2>Hello {first_name} {last_name}!</h2>
+                <p>Thank you for joining <strong>Evalify</strong>, the premier platform for conducting human-subject studies on software artifacts.</p>
+                <p>Your account has been successfully created with the role:</p>
+                <div class="role-badge">{role.upper()}</div>
+            </div>
+
+            <div class="features">
+                <h3>What You Can Do:</h3>
+                <ul>
+                    {'<li>Create and manage research studies</li>' if role == 'researcher' else ''}
+                    {'<li>Upload and organize software artifacts</li>' if role == 'researcher' else ''}
+                    {'<li>Participate in evaluation tasks</li>' if role == 'participant' else ''}
+                    {'<li>Complete competency assessments</li>' if role == 'participant' else ''}
+                    {'<li>Review evaluation quality</li>' if role == 'reviewer' else ''}
+                    {'<li>Manage system settings and users</li>' if role == 'admin' else ''}
+                    <li>Track your progress and contributions</li>
+                    <li>Access detailed analytics and reports</li>
+                    <li>Collaborate with the research community</li>
+                </ul>
+            </div>
+
+            <div class="welcome-message">
+                <h3>Getting Started</h3>
+                <p>Log in to your account to explore the platform and access your personalized dashboard.</p>
+                <center>
+                    <a href="http://localhost:3000/login" class="cta-button">Go to Dashboard</a>
+                </center>
+            </div>
+
+            <div class="welcome-message">
+                <p><strong>Need Help?</strong></p>
+                <p>If you have any questions or need assistance, please don't hesitate to reach out to our support team.</p>
+            </div>
+        </div>
+        <div class="footer">
+            <p>This email was sent by Evalify Platform</p>
+            <p>© 2024 Evalify - Research Study Evaluation Platform</p>
+        </div>
+    </body>
+    </html>
+    """
+
+    # Plain text email body (fallback)
+    body_text = f"""
+Welcome to Evalify!
+
+Hello {first_name} {last_name},
+
+Thank you for joining Evalify, the premier platform for conducting human-subject studies on software artifacts.
+
+Your account has been successfully created with the role: {role.upper()}
+
+What You Can Do:
+- {'Create and manage research studies' if role == 'researcher' else ''}
+- {'Upload and organize software artifacts' if role == 'researcher' else ''}
+- {'Participate in evaluation tasks' if role == 'participant' else ''}
+- {'Complete competency assessments' if role == 'participant' else ''}
+- {'Review evaluation quality' if role == 'reviewer' else ''}
+- {'Manage system settings and users' if role == 'admin' else ''}
+- Track your progress and contributions
+- Access detailed analytics and reports
+- Collaborate with the research community
+
+Getting Started:
+Log in to your account at http://localhost:3000/login to explore the platform.
+
+Need Help?
+If you have any questions, please reach out to our support team.
+
+---
+Evalify Platform
+© 2024 Evalify - Research Study Evaluation Platform
+    """
+
+    # Send the email
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=email,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=True
+    )
+
+
+def _log_email_to_queue(
+    conn: psycopg2.extensions.connection,
+    recipient: str,
+    subject: str,
+    body_html: str,
+    body_text: str,
+    status: str = 'pending'
+) -> int:
+    """
+    Log email to database queue.
+
+    Args:
+        conn: Database connection
+        recipient: Email recipient
+        subject: Email subject
+        body_html: HTML body
+        body_text: Plain text body
+        status: Email status (pending, sending, sent, failed)
+
+    Returns:
+        int: Email ID from database
+    """
+    with conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO evalify_schema.email_queue
+            (recipient_email, subject, body_html, body_text, status, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """, (recipient, subject, body_html, body_text, status, datetime.now()))
+        email_id = cur.fetchone()[0]
+        conn.commit()
+        return email_id
+
+
+def _update_email_status(
+    conn: psycopg2.extensions.connection,
+    email_id: int,
+    status: str,
+    sent_at: Optional[datetime] = None,
+    error_message: Optional[str] = None
+):
+    """
+    Update email status in database.
+
+    Args:
+        conn: Database connection
+        email_id: Email ID from database
+        status: New status (sent, failed)
+        sent_at: Timestamp when email was sent
+        error_message: Error message if failed
+    """
+    with conn.cursor() as cur:
+        cur.execute("""
+            UPDATE evalify_schema.email_queue
+            SET status = %s,
+                sent_at = %s,
+                error_message = %s,
+                attempts = attempts + 1
+            WHERE id = %s
+        """, (status, sent_at, error_message, email_id))
+        conn.commit()
+
+
+def get_email_history(
+    conn: psycopg2.extensions.connection,
+    recipient: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 100
+) -> list:
+    """
+    Get email history from database.
+
+    Args:
+        conn: Database connection
+        recipient: Filter by recipient email (optional)
+        status: Filter by status (optional)
+        limit: Maximum number of records to return
+
+    Returns:
+        List of email records
+    """
+    with conn.cursor() as cur:
+        query = "SELECT * FROM evalify_schema.email_queue WHERE 1=1"
+        params = []
+
+        if recipient:
+            query += " AND recipient_email = %s"
+            params.append(recipient)
+
+        if status:
+            query += " AND status = %s"
+            params.append(status)
+
+        query += " ORDER BY created_at DESC LIMIT %s"
+        params.append(limit)
+
+        cur.execute(query, tuple(params))
+        columns = [desc[0] for desc in cur.description]
+        results = []
+        for row in cur.fetchall():
+            results.append(dict(zip(columns, row)))
+
+        return results

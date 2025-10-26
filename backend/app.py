@@ -5,6 +5,7 @@ import hashlib
 from werkzeug.utils import secure_filename
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
+from flask_mail import Mail, Message
 import psycopg2
 import psycopg2.pool
 import psycopg2.errors
@@ -18,6 +19,9 @@ from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
+# Import email service
+from services.email_service import send_welcome_email
+
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
 DATABASE_PORT = int(os.environ.get("DATABASE_PORT", "5432"))
@@ -25,6 +29,16 @@ DATABASE_NAME = os.environ.get("DATABASE_NAME", "appdatabase")
 DATABASE_USER = os.environ.get("DATABASE_USER", "appuser")
 DATABASE_PASSWORD = os.environ.get("DATABASE_PASSWORD", "supersecret")
 CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "*")
+
+# Email configuration
+MAIL_SERVER = os.environ.get("MAIL_SERVER", "sandbox.smtp.mailtrap.io")
+MAIL_PORT = int(os.environ.get("MAIL_PORT", "2525"))
+MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "True").lower() == "true"
+MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "False").lower() == "true"
+MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
+MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "noreply@evalify.com")
+MAIL_DEFAULT_SENDER_NAME = os.environ.get("MAIL_DEFAULT_SENDER_NAME", "Evalify Platform")
 
 # --- App & CORS -------------------------------------------------------------
 app = Flask(__name__)
@@ -37,6 +51,18 @@ CORS(
     resources={r"/api/*": {"origins": CORS_ORIGIN, "methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]}},
     supports_credentials=True,
 )
+
+# --- Flask-Mail Configuration -----------------------------------------------
+app.config['MAIL_SERVER'] = MAIL_SERVER
+app.config['MAIL_PORT'] = MAIL_PORT
+app.config['MAIL_USE_TLS'] = MAIL_USE_TLS
+app.config['MAIL_USE_SSL'] = MAIL_USE_SSL
+app.config['MAIL_USERNAME'] = MAIL_USERNAME
+app.config['MAIL_PASSWORD'] = MAIL_PASSWORD
+app.config['MAIL_DEFAULT_SENDER'] = (MAIL_DEFAULT_SENDER_NAME, MAIL_DEFAULT_SENDER)
+
+# Initialize Flask-Mail
+mail = Mail(app)
 
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
@@ -145,6 +171,23 @@ def register():
                     (first, last, email,pwd_hash, role, org),
                 )
                 user_id, created_at = cur.fetchone()
+
+        # Send welcome email (non-blocking - don't fail registration if email fails)
+        try:
+            user_data = {
+                'email': email,
+                'first_name': first,
+                'last_name': last,
+                'role': role
+            }
+            email_result = send_welcome_email(mail, user_data, conn)
+            if email_result['success']:
+                logging.info(f"Welcome email sent to {email}")
+            else:
+                logging.warning(f"Failed to send welcome email to {email}: {email_result['message']}")
+        except Exception as e:
+            # Log error but don't fail the registration
+            logging.error(f"Error sending welcome email to {email}: {str(e)}")
 
         return jsonify(
             ok=True,
