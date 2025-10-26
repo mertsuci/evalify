@@ -1,7 +1,7 @@
 
 import React from 'react'
 
-export default function ManageStudyPanel({ projects, onDelete, onCreate }) {
+export default function ManageStudyPanel({ projects, onDelete, onOpen, onCreate }) {
   return (
     <div style={{ padding: 16 }}>
       <h3 style={{ margin: '0 0 16px' }}>Manage Studies</h3>
@@ -22,12 +22,18 @@ export default function ManageStudyPanel({ projects, onDelete, onCreate }) {
             <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: '#57606a' }}>
               {(p.artifacts_count ?? (Array.isArray(p.artifacts) ? p.artifacts.length : 0))} artifacts • {p.participants_count || 0} participants
             </div>
-            <button
-              style={{ position: 'absolute', top: 8, right: 8, padding: '4px 10px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
-              onClick={() => {
-                if (window.confirm('Delete this study?')) onDelete(p.id);
-              }}
-            >Delete</button>
+            <div style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 4 }}>
+              <button
+                style={{ padding: '4px 10px', background: '#10b981', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                onClick={() => onOpen(p)}
+              >Open</button>
+              <button
+                style={{ padding: '4px 10px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                onClick={() => {
+                  if (window.confirm('Delete this study?')) onDelete(p.id);
+                }}
+              >Delete</button>
+            </div>
           </div>
         ))}
       </div>
