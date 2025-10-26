@@ -23,7 +23,7 @@ export type StudyPanelProps = {
     participants?: Participant[];
   };
   onClose: () => void;
-  onInviteParticipant?: () => void;
+  onInviteParticipant?: () => void; //TODO: implement
   onDeleteArtifact?: (artifactId: number | string) => void;
   onPreviewArtifact?: (artifact: Artifact) => void;
   onDownloadArtifact?: (artifact: Artifact) => void;

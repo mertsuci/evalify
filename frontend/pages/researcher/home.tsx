@@ -165,19 +165,27 @@ const clearAuth = () => {
         const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-        if (!res.ok) {
-            throw new Error(`Failed to get artifacts (${res.status})`)
-        }
+    // Gracefully handle "no artifacts" (backend may return 404 in this case)
+    if (res.status === 404) {
+      setArtifactsForStudy(studyId, [])
+      return
+    }
+    if (!res.ok) {
+      // Non-404 errors: log and fall back silently
+      console.warn(`Failed to get artifacts (${res.status})`)
+      setArtifactsForStudy(studyId, [])
+      return
+    }
 
-        const data = await res.json()
+    const data = await res.json().catch(() => ({ artifacts: [] }))
 
-        // Update UI to show artifacts (without downloading)
-        setArtifactsForStudy(studyId, data.artifacts)
+    // Update UI to show artifacts (without downloading)
+    setArtifactsForStudy(studyId, Array.isArray(data?.artifacts) ? data.artifacts : [])
 
     } catch (err) {
-        console.error('Failed to load artifacts:', err)
-        // Show error to user
-        alert('Failed to load artifacts. Please try again.')
+    console.warn('Failed to load artifacts, continuing without alert:', err)
+    // Fail silently and set empty
+    setArtifactsForStudy(studyId, [])
     }
 }
   // Load artifacts for a study when opened
@@ -191,8 +199,19 @@ const clearAuth = () => {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
+      // Remove study from all related states
       setProjects(prev => prev.filter(p => p.id !== studyId));
       setStudies(prev => prev.filter((p: any) => p.id !== studyId));
+      setProjectArtifacts(prev => prev.filter((p: any) => p.id !== studyId));
+
+      // If currently viewing the deleted study, close it and return to Manage panel
+      setOpenedStudy(curr => {
+        if (curr && curr.id === studyId) {
+          setSelectedPanel('manage')
+          return null
+        }
+        return curr
+      })
       alert('Study deleted.');
     } catch (err: any) {
       alert('Deletion failed: ' + (err.message || err));
@@ -201,8 +220,52 @@ const clearAuth = () => {
 
   // Study panel functions
   const handleInviteParticipant = async () => {
-    // TODO: Implement invite participant functionality
-    alert('Invite participant functionality will be implemented');
+    try {
+      if (!openedStudy) {
+        alert('Please open a study first.');
+        return;
+      }
+      const email = (window.prompt('Enter participant email:') || '').trim().toLowerCase();
+      if (!email) return; // cancelled or empty
+      // Basic validation
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        alert('Please enter a valid email address.');
+        return;
+      }
+
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/projects/${openedStudy.id}/invite/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ email }),
+      });
+
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({} as any));
+        throw new Error(d.detail || `Invite failed (${res.status})`);
+      }
+      const data = await res.json();
+
+      // Optimistically update opened study participants in UI (if present)
+      setOpenedStudy((curr) => {
+        if (!curr) return curr;
+        const next = {
+          ...curr,
+          participants: [
+            ...(Array.isArray(curr.participants) ? curr.participants : []),
+            { id: data.user_id ?? data.participant_user_id ?? email, email },
+          ],
+        } as any;
+        return next;
+      });
+
+      alert('Invitation sent.');
+    } catch (e: any) {
+      alert(e.message || 'Invite failed');
+    }
   };
 
   const handleDeleteArtifact = async (artifactId: number | string) => {
