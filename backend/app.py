@@ -18,6 +18,10 @@ from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
+#================================================================    
+# Start of Configuration
+#================================================================
+
 # --- Env config -------------------------------------------------------------
 DATABASE_HOST = os.environ.get("DATABASE_HOST", "localhost")
 DATABASE_PORT = int(os.environ.get("DATABASE_PORT", "5432"))
@@ -38,6 +42,15 @@ CORS(
     supports_credentials=True,
 )
 
+#================================================================    
+# End of Configuration
+#================================================================
+
+
+#================================================================    
+# Start of Database Connection Management 
+#================================================================
+
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
     1, 10,
@@ -53,6 +66,15 @@ def get_conn():
 
 def put_conn(conn):
     pool.putconn(conn)
+
+#================================================================    
+# End of Database Connection Management
+#================================================================
+
+
+#================================================================    
+# Start of Helper Functions & Base Classes
+#================================================================
 
 # --- Helpers ----------------------------------------------------------------
 REQUIRED_FIELDS = ["first_name", "last_name", "email", "password", "confirm_password", "role"]
@@ -100,6 +122,123 @@ def save_artifact_file(temp_path, filename):
     
     shutil.move(temp_path, final_path)
     return final_path
+
+T = TypeVar("T", bound="BaseModel")
+
+class BaseModel:
+    """
+    Minimal, inheritable DB-backed model.
+    Subclasses MUST define:
+        table_name: str
+        fields: List[str]  # columns except primary key
+    Optional:
+        pk_name: str = "id"
+    """
+
+    table_name: str = None
+    fields: List[str] = []
+    pk_name: str = "id"
+
+    def __init__(self, **kwargs):
+        # set all fields and pk (if provided)
+        setattr(self, self.pk_name, kwargs.get(self.pk_name))
+        for f in self.fields:
+            setattr(self, f, kwargs.get(f))
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return dict of all columns (including pk)."""
+        d = {self.pk_name: getattr(self, self.pk_name, None)}
+        for f in self.fields:
+            d[f] = getattr(self, f, None)
+        return d
+
+    @classmethod
+    def _ensure_meta(cls):
+        if cls.table_name is None or not isinstance(cls.fields, (list, tuple)):
+            raise NotImplementedError("Subclasses must set table_name and fields.")
+
+    @classmethod
+    def from_row(cls: Type[T], row: Dict[str, Any]) -> T:
+        """Create instance from dict-like row (e.g. RealDictCursor result)."""
+        params = {**row}
+        return cls(**params)
+
+    @classmethod
+    def from_db(cls: Type[T], conn: psycopg2.extensions.connection, pk_value: Any) -> Optional[T]:
+        """
+        Fetch a single row by primary key and return a model instance, or None if not found.
+        conn: psycopg2 connection
+        """
+        cls._ensure_meta()
+        query = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name} WHERE {cls.pk_name} = %s"
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(query, (pk_value,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            return cls.from_row(row)
+
+    @classmethod
+    def bulk_from_query(cls: Type[T], conn: psycopg2.extensions.connection, where_clause: str = "", params: tuple = ()):
+        """
+        Return list of instances filtered by where_clause (string WITHOUT leading 'WHERE',
+        e.g. "project_id = %s", params=(42,))
+        """
+        cls._ensure_meta()
+        base = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name}"
+        q = base + ((" WHERE " + where_clause) if where_clause else "")
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(q, params)
+            rows = cur.fetchall()
+            return [cls.from_row(r) for r in rows]
+
+    def save(self, conn: psycopg2.extensions.connection):
+        """
+        INSERT or UPDATE depending on whether pk is set.
+        This method commits the transaction (caller can use conn.autocommit=False to control)
+        """
+        self._ensure_meta()
+        pk_val = getattr(self, self.pk_name, None)
+
+        if pk_val is None:
+            # INSERT
+            cols = ", ".join(self.fields)
+            placeholders = ", ".join(["%s"] * len(self.fields))
+            values = [getattr(self, f) for f in self.fields]
+            sql = f"INSERT INTO {self.table_name} ({cols}) VALUES ({placeholders}) RETURNING {self.pk_name}"
+            with conn.cursor() as cur:
+                cur.execute(sql, values)
+                new_id = cur.fetchone()[0]
+                setattr(self, self.pk_name, new_id)
+            conn.commit()
+        else:
+            # UPDATE
+            set_pairs = ", ".join([f"{f} = %s" for f in self.fields])
+            values = [getattr(self, f) for f in self.fields]
+            values.append(pk_val)
+            sql = f"UPDATE {self.table_name} SET {set_pairs} WHERE {self.pk_name} = %s"
+            with conn.cursor() as cur:
+                cur.execute(sql, values)
+            conn.commit()
+
+    def delete(self, conn: psycopg2.extensions.connection):
+        """Delete the row by primary key. After delete, pk remains but row no longer exists."""
+        pk_val = getattr(self, self.pk_name, None)
+        if pk_val is None:
+            raise ValueError("Cannot delete object without primary key set.")
+        sql = f"DELETE FROM {self.table_name} WHERE {self.pk_name} = %s"
+        with conn.cursor() as cur:
+            cur.execute(sql, (pk_val,))
+        conn.commit()
+
+#================================================================    
+# End of Helper Functions & Base Classes
+#================================================================
+
+
+#================================================================    
+# Start of Authentication & User Management Endpoints
+#================================================================
 
 # --- Routes -----------------------------------------------------------------
 @app.route("/api/auth/register/", methods=["POST"])
@@ -599,113 +738,14 @@ def update_user_me():
         except Exception:
             pass
 
-T = TypeVar("T", bound="BaseModel")
+#================================================================    
+# End of Authentication & User Management Endpoints
+#================================================================
 
-class BaseModel:
-    """
-    Minimal, inheritable DB-backed model.
-    Subclasses MUST define:
-        table_name: str
-        fields: List[str]  # columns except primary key
-    Optional:
-        pk_name: str = "id"
-    """
 
-    table_name: str = None
-    fields: List[str] = []
-    pk_name: str = "id"
-
-    def __init__(self, **kwargs):
-        # set all fields and pk (if provided)
-        setattr(self, self.pk_name, kwargs.get(self.pk_name))
-        for f in self.fields:
-            setattr(self, f, kwargs.get(f))
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return dict of all columns (including pk)."""
-        d = {self.pk_name: getattr(self, self.pk_name, None)}
-        for f in self.fields:
-            d[f] = getattr(self, f, None)
-        return d
-
-    @classmethod
-    def _ensure_meta(cls):
-        if cls.table_name is None or not isinstance(cls.fields, (list, tuple)):
-            raise NotImplementedError("Subclasses must set table_name and fields.")
-
-    @classmethod
-    def from_row(cls: Type[T], row: Dict[str, Any]) -> T:
-        """Create instance from dict-like row (e.g. RealDictCursor result)."""
-        params = {**row}
-        return cls(**params)
-
-    @classmethod
-    def from_db(cls: Type[T], conn: psycopg2.extensions.connection, pk_value: Any) -> Optional[T]:
-        """
-        Fetch a single row by primary key and return a model instance, or None if not found.
-        conn: psycopg2 connection
-        """
-        cls._ensure_meta()
-        query = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name} WHERE {cls.pk_name} = %s"
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(query, (pk_value,))
-            row = cur.fetchone()
-            if not row:
-                return None
-            return cls.from_row(row)
-
-    @classmethod
-    def bulk_from_query(cls: Type[T], conn: psycopg2.extensions.connection, where_clause: str = "", params: tuple = ()):
-        """
-        Return list of instances filtered by where_clause (string WITHOUT leading 'WHERE',
-        e.g. "project_id = %s", params=(42,))
-        """
-        cls._ensure_meta()
-        base = f"SELECT {cls.pk_name}, {', '.join(cls.fields)} FROM {cls.table_name}"
-        q = base + ((" WHERE " + where_clause) if where_clause else "")
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(q, params)
-            rows = cur.fetchall()
-            return [cls.from_row(r) for r in rows]
-
-    def save(self, conn: psycopg2.extensions.connection):
-        """
-        INSERT or UPDATE depending on whether pk is set.
-        This method commits the transaction (caller can use conn.autocommit=False to control)
-        """
-        self._ensure_meta()
-        pk_val = getattr(self, self.pk_name, None)
-
-        if pk_val is None:
-            # INSERT
-            cols = ", ".join(self.fields)
-            placeholders = ", ".join(["%s"] * len(self.fields))
-            values = [getattr(self, f) for f in self.fields]
-            sql = f"INSERT INTO {self.table_name} ({cols}) VALUES ({placeholders}) RETURNING {self.pk_name}"
-            with conn.cursor() as cur:
-                cur.execute(sql, values)
-                new_id = cur.fetchone()[0]
-                setattr(self, self.pk_name, new_id)
-            conn.commit()
-        else:
-            # UPDATE
-            set_pairs = ", ".join([f"{f} = %s" for f in self.fields])
-            values = [getattr(self, f) for f in self.fields]
-            values.append(pk_val)
-            sql = f"UPDATE {self.table_name} SET {set_pairs} WHERE {self.pk_name} = %s"
-            with conn.cursor() as cur:
-                cur.execute(sql, values)
-            conn.commit()
-
-    def delete(self, conn: psycopg2.extensions.connection):
-        """Delete the row by primary key. After delete, pk remains but row no longer exists."""
-        pk_val = getattr(self, self.pk_name, None)
-        if pk_val is None:
-            raise ValueError("Cannot delete object without primary key set.")
-        sql = f"DELETE FROM {self.table_name} WHERE {self.pk_name} = %s"
-        with conn.cursor() as cur:
-            cur.execute(sql, (pk_val,))
-        conn.commit()
+#================================================================    
+# Start of Project/Study endpoints
+#================================================================   
 
 # --- Study / Project endpoints -------------------------------------------------
 from psycopg2.extras import RealDictCursor
@@ -950,7 +990,6 @@ def update_project(study_id):
     finally:
         put_conn(conn)
 
-
 @app.route("/api/projects/<int:study_id>/", methods=["DELETE"])
 def delete_project(study_id):
     """Delete study by ID"""
@@ -1020,6 +1059,16 @@ def download_study_artifacts(study_id):
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
+        
+#================================================================    
+# End of Project/Study endpoints
+#================================================================   
+
+
+#================================================================    
+# Start of Artifact Endpoints
+#================================================================   
+
 
 # Add a new endpoint to handle individual artifact downloads
 @app.route("/api/artifacts/<int:artifact_id>/download")
@@ -1056,6 +1105,252 @@ def download_artifact(artifact_id):
     finally:
         put_conn(conn)
         
+#================================================================    
+# End of Artifact Endpoints
+#================================================================   
+
+#================================================================    
+# Start of Participants Endpoints
+#================================================================   
+
+@app.route("/api/participants/register", methods=["POST"])
+def register_participant():
+    """
+    Register a participant in a study
+    Expects JSON:
+    {
+        "user_id": int,
+        "study_id": int,
+        "enrollment_status": str,  # optional
+        "quiz_score": float,       # optional
+        "background_info": dict    # optional
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    # Required fields
+    user_id = body.get("user_id")
+    study_id = body.get("study_id")
+
+    if not user_id or not study_id:
+        return jsonify(detail="user_id and study_id are required"), 400
+
+    # Optional fields with defaults
+    enrollment_status = body.get("enrollment_status", "invited")
+    quiz_score = body.get("quiz_score")
+    background_info = body.get("background_info")
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Verify user exists
+                cur.execute(
+                    "SELECT user_id FROM evalify_schema.users WHERE user_id = %s",
+                    (user_id,)
+                )
+                if not cur.fetchone():
+                    return jsonify(detail="User not found"), 404
+
+                # Verify study exists
+                cur.execute(
+                    "SELECT id FROM evalify_schema.studies WHERE id = %s",
+                    (study_id,)
+                )
+                if not cur.fetchone():
+                    return jsonify(detail="Study not found"), 404
+
+                # Check if already registered
+                cur.execute(
+                    """
+                    SELECT id, enrollment_status 
+                    FROM evalify_schema.study_participants 
+                    WHERE user_id = %s AND study_id = %s
+                    """,
+                    (user_id, study_id)
+                )
+                existing = cur.fetchone()
+                if existing:
+                    return jsonify(
+                        detail="Participant already registered",
+                        current_status=existing[1]
+                    ), 409
+
+                # Insert new participant
+                cur.execute(
+                    """
+                    INSERT INTO evalify_schema.study_participants (
+                        study_id,
+                        user_id,
+                        enrollment_status,
+                        quiz_score,
+                        background_info,
+                        invitation_sent_at
+                    ) VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                    RETURNING id, enrollment_status, created_at
+                    """,
+                    (
+                        study_id,
+                        user_id,
+                        enrollment_status,
+                        quiz_score,
+                        json.dumps(background_info) if background_info else None
+                    )
+                )
+                
+                participant_id, status, created_at = cur.fetchone()
+
+                return jsonify({
+                    "id": participant_id,
+                    "study_id": study_id,
+                    "user_id": user_id,
+                    "enrollment_status": status,
+                    "quiz_score": quiz_score,
+                    "created_at": created_at.isoformat(),
+                    "message": "Successfully registered participant"
+                }), 201
+
+    except psycopg2.errors.UniqueViolation:
+        return jsonify(detail="Participant already registered for this study"), 409
+    except psycopg2.Error as e:
+        logging.exception("Database error registering participant: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route("/api/participants/<int:participant_id>/modify", methods=["PATCH"])
+def modify_participant_registration(participant_id):
+    """
+    Modify a participant's registration details.
+    Expects JSON with any of these optional fields:
+    {
+        "quiz_score": float,
+        "enrollment_status": str,
+        "approved_by": int,
+        "approved_at": str,  # ISO timestamp
+        "enrolled_at": str,  # ISO timestamp
+        "completed_at": str, # ISO timestamp
+        "dropped_at": str,   # ISO timestamp
+        "drop_reason": str,
+        "background_info": dict,
+        "notes": str
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    # Define updatable fields and their types/validation
+    UPDATABLE_FIELDS = {
+        "quiz_score": float,
+        "enrollment_status": str,
+        "approved_by": int,
+        "approved_at": "timestamp",
+        "enrolled_at": "timestamp",
+        "completed_at": "timestamp",
+        "dropped_at": "timestamp",
+        "drop_reason": str,
+        "background_info": dict,
+        "notes": str
+    }
+
+    # Build update dict with only provided fields
+    updates = {}
+    for field, field_type in UPDATABLE_FIELDS.items():
+        if field in body:
+            value = body[field]
+            
+            # Skip None values to allow clearing fields
+            if value is None:
+                updates[field] = None
+                continue
+                
+            # Type validation and conversion
+            try:
+                if field_type == "timestamp" and value:
+                    # Parse ISO timestamp string to datetime
+                    updates[field] = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                elif field_type == dict and value:
+                    # Ensure JSON serializable
+                    updates[field] = json.dumps(value)
+                else:
+                    # Basic type conversion
+                    updates[field] = field_type(value)
+            except (ValueError, TypeError):
+                return jsonify(detail=f"Invalid value for field: {field}"), 400
+
+    if not updates:
+        return jsonify(detail="No valid fields to update"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Verify participant exists
+                cur.execute("""
+                    SELECT sp.*, u.email as user_email, s.title as study_title
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.user_id
+                    JOIN evalify_schema.studies s ON sp.study_id = s.id
+                    WHERE sp.id = %s
+                """, (participant_id,))
+                
+                participant = cur.fetchone()
+                if not participant:
+                    return jsonify(detail="Participant registration not found"), 404
+
+                # Build and execute update query
+                set_parts = []
+                params = []
+                for field, value in updates.items():
+                    set_parts.append(f"{field} = %s")
+                    params.append(value)
+
+                # Add updated_at timestamp
+                set_parts.append("updated_at = CURRENT_TIMESTAMP")
+                
+                # Add WHERE clause parameter
+                params.append(participant_id)
+
+                query = f"""
+                    UPDATE evalify_schema.study_participants 
+                    SET {', '.join(set_parts)}
+                    WHERE id = %s
+                    RETURNING *
+                """
+                
+                cur.execute(query, params)
+                updated = cur.fetchone()
+
+                # Convert datetime objects to ISO strings for JSON response
+                for key, value in updated.items():
+                    if isinstance(value, datetime):
+                        updated[key] = value.isoformat()
+
+                return jsonify({
+                    "message": "Registration updated successfully",
+                    "participant": {
+                        **updated,
+                        "user_email": participant["user_email"],
+                        "study_title": participant["study_title"]
+                    }
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error modifying participant: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+        
+        
+#================================================================    
+# End of Participants Endpoints
+#================================================================   
+   
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
