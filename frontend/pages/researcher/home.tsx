@@ -18,9 +18,9 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 export default function ResearcherHome() {
   const { artifacts, refreshArtifacts } = useArtifacts();
-  // Tüm projelerin artifactlerini tutacak state
+  // State to hold artifacts for all projects
   const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
-  // Proje artifactlerini backendden çek
+  // Fetch project artifacts from backend
   useEffect(() => {
     const fetchArtifacts = async () => {
       try {
@@ -34,7 +34,7 @@ export default function ResearcherHome() {
           setProjectArtifacts(data.studies);
         }
       } catch (e) {
-        // Hata durumunda artifacts boş kalsın
+        // Keep artifacts empty on error
         setProjectArtifacts([]);
       }
     };
@@ -161,57 +161,190 @@ const clearAuth = () => {
   const loadArtifactsForStudy = async (studyId: number) => {
     const token = getAuthToken()
     try {
-        // First get the list of artifacts and their download URLs
+        // Get the list of artifacts for the study (without downloading)
         const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-        if (!res.ok) {
-            throw new Error(`Failed to get artifacts (${res.status})`)
-        }
-        
-        const data = await res.json()
-        
-        // Update UI to show download progress
-        setArtifactsForStudy(studyId, data.artifacts)
-        
-        // Download each artifact
-        for (const artifact of data.artifacts) {
-            try {
-                const downloadRes = await fetch(`${API}${artifact.download_url}`, {
-                    headers: token ? { Authorization: `Bearer ${token}` } : {},
-                })
-                
-                if (!downloadRes.ok) continue
-                
-                const blob = await downloadRes.blob()
-                saveAs(blob, artifact.title)
-            } catch (err) {
-                console.error(`Failed to download artifact ${artifact.id}:`, err)
-            }
-        }
-        
+    // Gracefully handle "no artifacts" (backend may return 404 in this case)
+    if (res.status === 404) {
+      setArtifactsForStudy(studyId, [])
+      return
+    }
+    if (!res.ok) {
+      // Non-404 errors: log and fall back silently
+      console.warn(`Failed to get artifacts (${res.status})`)
+      setArtifactsForStudy(studyId, [])
+      return
+    }
+
+    const data = await res.json().catch(() => ({ artifacts: [] }))
+
+    // Update UI to show artifacts (without downloading)
+    setArtifactsForStudy(studyId, Array.isArray(data?.artifacts) ? data.artifacts : [])
+
     } catch (err) {
-        console.error('Failed to load/download artifacts:', err)
-        // Show error to user
-        alert('Failed to download artifacts. Please try again.')
+    console.warn('Failed to load artifacts, continuing without alert:', err)
+    // Fail silently and set empty
+    setArtifactsForStudy(studyId, [])
     }
 }
-  //TODO: Backend endpoint eksikliği nedeniyle test edilemedi.
-  // Study silme fonksiyonu, Yeni Eklendi
+  // Load artifacts for a study when opened
+  // Study deletion function
   const handleDeleteStudy = async (studyId: number) => {
-    if (!confirm('Bu çalışmayı silmek istediğinize emin misiniz?')) return;
+    if (!confirm('Are you sure you want to delete this study?')) return;
     const token = getAuthToken();
     try {
       const res = await fetch(`${API}/api/projects/${studyId}/`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!res.ok) throw new Error('Silme başarısız!');
+      if (!res.ok) throw new Error('Deletion failed!');
+      // Remove study from all related states
       setProjects(prev => prev.filter(p => p.id !== studyId));
       setStudies(prev => prev.filter((p: any) => p.id !== studyId));
-      alert('Çalışma silindi.');
+      setProjectArtifacts(prev => prev.filter((p: any) => p.id !== studyId));
+
+      // If currently viewing the deleted study, close it and return to Manage panel
+      setOpenedStudy(curr => {
+        if (curr && curr.id === studyId) {
+          setSelectedPanel('manage')
+          return null
+        }
+        return curr
+      })
+      alert('Study deleted.');
     } catch (err: any) {
-      alert('Silme işlemi başarısız: ' + (err.message || err));
+      alert('Deletion failed: ' + (err.message || err));
+    }
+  };
+
+  // Study panel functions
+  const handleInviteParticipant = async () => {
+    try {
+      if (!openedStudy) {
+        alert('Please open a study first.');
+        return;
+      }
+      const email = (window.prompt('Enter participant email:') || '').trim().toLowerCase();
+      if (!email) return; // cancelled or empty
+      // Basic validation
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        alert('Please enter a valid email address.');
+        return;
+      }
+
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/projects/${openedStudy.id}/invite/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ email }),
+      });
+
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({} as any));
+        throw new Error(d.detail || `Invite failed (${res.status})`);
+      }
+      const data = await res.json();
+
+      // Optimistically update opened study participants in UI (if present)
+      setOpenedStudy((curr) => {
+        if (!curr) return curr;
+        const next = {
+          ...curr,
+          participants: [
+            ...(Array.isArray(curr.participants) ? curr.participants : []),
+            { id: data.user_id ?? data.participant_user_id ?? email, email },
+          ],
+        } as any;
+        return next;
+      });
+
+      alert('Invitation sent.');
+    } catch (e: any) {
+      alert(e.message || 'Invite failed');
+    }
+  };
+
+  const handleDeleteArtifact = async (artifactId: number | string) => {
+    if (!confirm('Are you sure you want to delete this artifact?')) return;
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API}/api/artifacts/${artifactId}/`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Deletion failed!');
+      
+      // Remove artifact from state
+      if (openedStudy) {
+        const updatedStudy = {
+          ...openedStudy,
+          artifacts: openedStudy.artifacts.filter((a: any) => a.id !== artifactId)
+        };
+        setOpenedStudy(updatedStudy);
+        
+        // Update projectArtifacts as well
+        setProjectArtifacts(prev => prev.map(p => 
+          p.id === openedStudy.id ? updatedStudy : p
+        ));
+      }
+      
+      alert('Artifact deleted.');
+    } catch (err: any) {
+      alert('Deletion failed: ' + (err.message || err));
+    }
+  };
+
+  const handlePreviewArtifact = async (artifact: any) => {
+    // Open artifact in new tab for preview
+    if (artifact.url) {
+      window.open(artifact.url, '_blank', 'noopener,noreferrer');
+    } else {
+      // If no direct URL, try to get it from API
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.url) {
+            window.open(data.url, '_blank', 'noopener,noreferrer');
+          } else {
+            alert('Preview not available for this artifact type');
+          }
+        } else {
+          alert('Failed to load artifact preview');
+        }
+      } catch (err) {
+        alert('Error loading preview: ' + (err.message || err));
+      }
+    }
+  };
+
+  const handleDownloadArtifact = async (artifact: any) => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      
+      if (!res.ok) throw new Error('Download failed');
+      
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = artifact.filename || artifact.title || `artifact_${artifact.id}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      alert('Download failed: ' + (err.message || err));
     }
   };
 
@@ -381,7 +514,7 @@ const clearAuth = () => {
                     <div style={{ color: 'var(--muted)' }}>Projects</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{artifacts.length}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{projectArtifacts.reduce((total, study) => total + (Array.isArray(study.artifacts) ? study.artifacts.length : 0), 0)}</div>
                     <div style={{ color: 'var(--muted)' }}>Artifacts</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
@@ -482,8 +615,11 @@ const clearAuth = () => {
                               </ul>
                             )}
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                              <button style={contentStyles.secondaryBtn} onClick={() => { setOpenedStudy(p); setSelectedPanel('study'); }}>Open</button>
-                              {/* Silme işlemi için projects state'i kullanılmalı */}
+                              <button style={contentStyles.secondaryBtn} onClick={async () => { 
+                                await loadArtifactsForStudy(p.id); 
+                                setOpenedStudy(p); 
+                                setSelectedPanel('study'); 
+                              }}>Open</button>
                               <button style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} onClick={() => handleDeleteStudy(p.id)}>Delete</button>
                             </div>
                           </div>
@@ -494,12 +630,26 @@ const clearAuth = () => {
               </div>
             )}
 
+
             {selectedPanel === 'profile' && (
               <div style={contentStyles.panelCard}>
                 <h3>Update Profile</h3>
                 <UpdateProfileForm 
                   onCancel={() => setSelectedPanel('welcome')} 
                   onSaved={() => setSelectedPanel('welcome')} 
+                />
+              </div>
+            )}
+
+            {selectedPanel === 'study' && openedStudy && (
+              <div style={contentStyles.panelCard}>
+                <StudyPanel
+                  study={openedStudy}
+                  onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
+                  onInviteParticipant={handleInviteParticipant}
+                  onDeleteArtifact={handleDeleteArtifact}
+                  onPreviewArtifact={handlePreviewArtifact}
+                  onDownloadArtifact={handleDownloadArtifact}
                 />
               </div>
             )}

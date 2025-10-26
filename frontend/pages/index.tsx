@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Image from 'next/image'
 import React, { useEffect, useState } from 'react';
-import logo from '../Images/Logo.png'
+import logo from '../Images/Logo_black.png'
 import { useAuth } from '../contexts/AuthContext'
 import { useStudies } from '../contexts/StudiesContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'

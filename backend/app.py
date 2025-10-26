@@ -1104,6 +1104,67 @@ def download_artifact(artifact_id):
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
+
+
+@app.route("/api/artifacts/<int:artifact_id>/", methods=["DELETE"])
+def delete_artifact(artifact_id: int):
+    """
+    Delete an artifact by ID. Also removes study linkage and file from filesystem if present.
+    Requires authentication (same lightweight check as other endpoints).
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get artifact to know its file path
+                cur.execute(
+                    """
+                    SELECT id, file_path
+                    FROM evalify_schema.artifacts
+                    WHERE id = %s
+                    """,
+                    (artifact_id,)
+                )
+                art = cur.fetchone()
+                if not art:
+                    return jsonify(detail="Artifact not found"), 404
+
+                # Remove study links
+                cur.execute(
+                    "DELETE FROM evalify_schema.study_artifacts WHERE artifact_id = %s",
+                    (artifact_id,)
+                )
+
+                # Delete artifact row
+                cur.execute(
+                    "DELETE FROM evalify_schema.artifacts WHERE id = %s",
+                    (artifact_id,)
+                )
+
+        # Commit before attempting file removal
+        put_conn(conn)
+        conn = None
+
+        # Best-effort: delete the file from disk
+        try:
+            file_path = art.get("file_path") if isinstance(art, dict) else None
+            if file_path and os.path.isfile(file_path):
+                os.remove(file_path)
+        except Exception:
+            # Ignore filesystem errors; record is already deleted
+            pass
+
+        return ("", 204)
+    except psycopg2.Error as e:
+        logging.exception("Database error deleting artifact: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        if conn:
+            put_conn(conn)
         
 #================================================================    
 # End of Artifact Endpoints

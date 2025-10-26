@@ -17,7 +17,31 @@ export default function ParticipantHome() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Helper to read auth token & email from localStorage (best-effort)
+  const getAuthToken = () => {
+    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  }
+  const getUserEmail = () => {
+    try { return localStorage.getItem('userEmail') || '' } catch { return '' }
+  }
+
   useEffect(() => {
+    // Fire-and-forget: notify backend that participant has opened their account/home
+    (async () => {
+      try {
+        const token = getAuthToken();
+        const email = getUserEmail();
+        await fetch(`${API}/api/notifications/participant-login/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ email }),
+        }).catch(() => {});
+      } catch {}
+    })();
+
     const fetchProjects = async () => {
       setLoading(true)
       try {
