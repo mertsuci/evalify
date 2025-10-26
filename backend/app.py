@@ -5,6 +5,7 @@ import hashlib
 from werkzeug.utils import secure_filename
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
+from flask_mail import Mail, Message
 import psycopg2
 import psycopg2.pool
 import psycopg2.errors
@@ -18,6 +19,9 @@ from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
+# Import email service
+from services.email_service import send_welcome_email
+
 #================================================================    
 # Start of Configuration
 #================================================================
@@ -30,6 +34,16 @@ DATABASE_USER = os.environ.get("DATABASE_USER", "appuser")
 DATABASE_PASSWORD = os.environ.get("DATABASE_PASSWORD", "supersecret")
 CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "*")
 
+# Email configuration
+MAIL_SERVER = os.environ.get("MAIL_SERVER", "sandbox.smtp.mailtrap.io")
+MAIL_PORT = int(os.environ.get("MAIL_PORT", "2525"))
+MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "True").lower() == "true"
+MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "False").lower() == "true"
+MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
+MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "noreply@evalify.com")
+MAIL_DEFAULT_SENDER_NAME = os.environ.get("MAIL_DEFAULT_SENDER_NAME", "Evalify Platform")
+
 # --- App & CORS -------------------------------------------------------------
 app = Flask(__name__)
 # accept routes with or without trailing slashes to avoid redirects that break CORS preflight
@@ -41,6 +55,18 @@ CORS(
     resources={r"/api/*": {"origins": CORS_ORIGIN, "methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]}},
     supports_credentials=True,
 )
+
+# --- Flask-Mail Configuration -----------------------------------------------
+app.config['MAIL_SERVER'] = MAIL_SERVER
+app.config['MAIL_PORT'] = MAIL_PORT
+app.config['MAIL_USE_TLS'] = MAIL_USE_TLS
+app.config['MAIL_USE_SSL'] = MAIL_USE_SSL
+app.config['MAIL_USERNAME'] = MAIL_USERNAME
+app.config['MAIL_PASSWORD'] = MAIL_PASSWORD
+app.config['MAIL_DEFAULT_SENDER'] = (MAIL_DEFAULT_SENDER_NAME, MAIL_DEFAULT_SENDER)
+
+# Initialize Flask-Mail
+mail = Mail(app)
 
 #================================================================    
 # End of Configuration
@@ -284,6 +310,23 @@ def register():
                     (first, last, email,pwd_hash, role, org),
                 )
                 user_id, created_at = cur.fetchone()
+
+        # Send welcome email (non-blocking - don't fail registration if email fails)
+        try:
+            user_data = {
+                'email': email,
+                'first_name': first,
+                'last_name': last,
+                'role': role
+            }
+            email_result = send_welcome_email(mail, user_data, conn)
+            if email_result['success']:
+                logging.info(f"Welcome email sent to {email}")
+            else:
+                logging.warning(f"Failed to send welcome email to {email}: {email_result['message']}")
+        except Exception as e:
+            # Log error but don't fail the registration
+            logging.error(f"Error sending welcome email to {email}: {str(e)}")
 
         return jsonify(
             ok=True,
@@ -1425,6 +1468,84 @@ def modify_participant_registration(participant_id):
 # End of Participants Endpoints
 #================================================================   
    
+        
+
+#================================================================    
+# Start of Email Service Endpoints
+#================================================================
+
+@app.route("/api/email/send/", methods=["POST"])
+def send_email():
+    """
+    Send email using configured mail service.
+    Expects JSON:
+    {
+        "to_email": str,
+        "subject": str,
+        "body_html": str,  # optional
+        "body_text": str,  # optional (required if no html)
+        "template_name": str,  # optional
+        "template_data": dict  # optional, used with template
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    to_email = (body.get("to_email") or "").strip()
+    subject = (body.get("subject") or "").strip()
+    body_html = body.get("body_html")
+    body_text = body.get("body_text")
+    template_name = body.get("template_name")
+    template_data = body.get("template_data", {})
+
+    if not to_email or not subject:
+        return jsonify(detail="to_email and subject are required"), 400
+    
+    if not body_html and not body_text and not template_name:
+        return jsonify(detail="Either body_html, body_text, or template_name is required"), 400
+
+    try:
+        msg = Message(
+            subject=subject,
+            recipients=[to_email],
+            sender=app.config['MAIL_DEFAULT_SENDER']
+        )
+
+        if template_name:
+            # Use service's template functionality
+            result = send_welcome_email(mail, {
+                'email': to_email,
+                **template_data
+            }, None)  # None for conn as welcome email handles its own connection
+            
+            if not result['success']:
+                return jsonify(detail=f"Failed to send template email: {result['message']}"), 500
+                
+        else:
+            # Direct email content
+            if body_html:
+                msg.html = body_html
+            if body_text:
+                msg.body = body_text
+
+            mail.send(msg)
+
+        return jsonify({
+            "message": "Email sent successfully",
+            "to": to_email,
+            "subject": subject
+        }), 200
+
+    except Exception as e:
+        logging.exception("Error sending email: %s", str(e))
+        return jsonify(detail="Failed to send email"), 500
+
+#================================================================    
+# End of Email Service Endpoints
+#================================================================
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():

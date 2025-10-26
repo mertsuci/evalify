@@ -7,6 +7,7 @@ SET search_path TO evalify_schema, public;
 
 -- Notification types enum
 CREATE TYPE notification_type AS ENUM (
+    'user_registration',
     'study_invitation',
     'task_assigned',
     'task_reminder',
