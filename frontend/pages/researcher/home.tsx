@@ -165,27 +165,19 @@ const clearAuth = () => {
         const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-    // Gracefully handle "no artifacts" (backend may return 404 in this case)
-    if (res.status === 404) {
-      setArtifactsForStudy(studyId, [])
-      return
-    }
-    if (!res.ok) {
-      // Non-404 errors: log and fall back silently
-      console.warn(`Failed to get artifacts (${res.status})`)
-      setArtifactsForStudy(studyId, [])
-      return
-    }
+        if (!res.ok) {
+            throw new Error(`Failed to get artifacts (${res.status})`)
+        }
 
-    const data = await res.json().catch(() => ({ artifacts: [] }))
+        const data = await res.json()
 
-    // Update UI to show artifacts (without downloading)
-    setArtifactsForStudy(studyId, Array.isArray(data?.artifacts) ? data.artifacts : [])
+        // Update UI to show artifacts (without downloading)
+        setArtifactsForStudy(studyId, data.artifacts)
 
     } catch (err) {
-    console.warn('Failed to load artifacts, continuing without alert:', err)
-    // Fail silently and set empty
-    setArtifactsForStudy(studyId, [])
+        console.error('Failed to load artifacts:', err)
+        // Show error to user
+        alert('Failed to load artifacts. Please try again.')
     }
 }
   // Load artifacts for a study when opened
