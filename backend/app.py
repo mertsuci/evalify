@@ -885,18 +885,41 @@ def create_project():
 
 @app.route("/api/projects/", methods=["GET"])
 def list_projects():
-    """Return all studies"""
+    """
+    Return only the studies created by the authenticated user.
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
     conn = get_conn()
     try:
-        studies = Study.bulk_from_query(conn)
+        with conn.cursor() as cur:
+            # Get current user id
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row[0]
+
+        # Fetch only studies created by this user
+        studies = Study.bulk_from_query(conn, "created_by = %s", (current_user_id,))
         return jsonify([s.to_dict() for s in studies]), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error listing projects: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+
     finally:
         put_conn(conn)
+
 
 @app.route("/api/projects/artifacts/", methods=["GET"])
 def list_project_artifacts():
     """
-    Get all studies with their related artifacts and artifact counts.
+    Get all studies (owned by the authenticated user) with their related artifacts and artifact counts.
     Returns: {
         studies: [{
             id: int,
@@ -912,17 +935,31 @@ def list_project_artifacts():
         }, ...]
     }
     """
+    # --- Authentication check ---
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # First get studies with their artifact counts
+            # --- Get current user's ID ---
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row["user_id"]
+
+            # --- Main query: get studies created by this user with artifact details ---
             cur.execute("""
                 SELECT 
                     s.id,
                     s.title,
                     s.description,
                     s.status,
-                    COUNT(DISTINCT sa.artifact_id) as artifact_count,
+                    COUNT(DISTINCT sa.artifact_id) AS artifact_count,
                     COALESCE(json_agg(
                         json_build_object(
                             'id', a.id,
@@ -932,17 +969,20 @@ def list_project_artifacts():
                             'file_size', a.file_size,
                             'mime_type', a.mime_type,
                             'created_at', a.created_at
-                        ) 
+                        )
                         ORDER BY a.created_at DESC
-                    ) FILTER (WHERE a.id IS NOT NULL), '[]') as artifacts
+                    ) FILTER (WHERE a.id IS NOT NULL), '[]') AS artifacts
                 FROM evalify_schema.studies s
                 LEFT JOIN evalify_schema.study_artifacts sa ON s.id = sa.study_id
                 LEFT JOIN evalify_schema.artifacts a ON sa.artifact_id = a.id
+                WHERE s.created_by = %s
                 GROUP BY s.id, s.title, s.description, s.status
                 ORDER BY s.created_at DESC
-            """)
+            """, (current_user_id,))
+
             studies = cur.fetchall()
-            
+
+            # --- Prepare response JSON ---
             return jsonify({
                 "studies": studies,
                 "total_studies": len(studies),
@@ -955,18 +995,6 @@ def list_project_artifacts():
     finally:
         put_conn(conn)
 
-@app.route("/api/projects/<int:study_id>/", methods=["GET"])
-def get_project(study_id):
-    """Get single study by ID"""
-    conn = get_conn()
-    try:
-        s = Study.from_db(conn, study_id)
-        if not s:
-            return jsonify(detail="Not found"), 404
-        return jsonify(s.to_dict()), 200
-    finally:
-        put_conn(conn)
-
 
 @app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
 def update_project(study_id):
@@ -976,8 +1004,28 @@ def update_project(study_id):
         return jsonify(detail="Authentication required"), 401
     body = request.get_json(silent=True) or {}
 
+    # --- get current user info ---
+    email, password = TOKEN_STORE["user"]
+
     conn = get_conn()
     try:
+        with conn.cursor() as cur:
+            # get current user_id
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row[0]
+
+            # verify ownership of study
+            cur.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+            owner = cur.fetchone()
+            if not owner:
+                return jsonify(detail="Study not found"), 404
+            if owner[0] != current_user_id:
+                return jsonify(detail="Forbidden: you can only update your own studies"), 403
+
+        # perform update
         s = Study.from_db(conn, study_id)
         if not s:
             return jsonify(detail="Not found"), 404
@@ -990,14 +1038,36 @@ def update_project(study_id):
     finally:
         put_conn(conn)
 
+
 @app.route("/api/projects/<int:study_id>/", methods=["DELETE"])
 def delete_project(study_id):
     """Delete study by ID"""
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
+
+    # --- get current user info ---
+    email, password = TOKEN_STORE["user"]
+
     conn = get_conn()
     try:
+        with conn.cursor() as cur:
+            # get current user_id
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row[0]
+
+            # verify ownership of study
+            cur.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+            owner = cur.fetchone()
+            if not owner:
+                return jsonify(detail="Study not found"), 404
+            if owner[0] != current_user_id:
+                return jsonify(detail="Forbidden: you can only delete your own studies"), 403
+
+        # perform deletion
         s = Study.from_db(conn, study_id)
         if not s:
             return jsonify(detail="Not found"), 404
@@ -1005,6 +1075,7 @@ def delete_project(study_id):
         return ("", 204)
     finally:
         put_conn(conn)
+
 
 @app.route("/api/projects/<int:study_id>/artifacts/", methods=["GET"])
 def download_study_artifacts(study_id):
