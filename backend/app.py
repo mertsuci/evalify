@@ -1291,13 +1291,15 @@ def modify_participant_registration(participant_id):
         "quiz_score": float,
         "enrollment_status": str,
         "approved_by": int,
-        "approved_at": str,  # ISO timestamp
-        "enrolled_at": str,  # ISO timestamp
-        "completed_at": str, # ISO timestamp
-        "dropped_at": str,   # ISO timestamp
+        "approved_at": str,        # ISO timestamp
+        "enrolled_at": str,        # ISO timestamp
+        "completed_at": str,       # ISO timestamp
+        "dropped_at": str,         # ISO timestamp
         "drop_reason": str,
         "background_info": dict,
-        "notes": str
+        "notes": str,
+        "invitation_sent_at": str, # ISO timestamp
+        "invitation_token": str
     }
     """
     try:
@@ -1316,7 +1318,9 @@ def modify_participant_registration(participant_id):
         "dropped_at": "timestamp",
         "drop_reason": str,
         "background_info": dict,
-        "notes": str
+        "notes": str,
+        "invitation_sent_at": "timestamp",
+        "invitation_token": str
     }
 
     # Build update dict with only provided fields
@@ -1351,6 +1355,15 @@ def modify_participant_registration(participant_id):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Check if invitation_token is being updated and is unique
+                if "invitation_token" in updates:
+                    cur.execute("""
+                        SELECT 1 FROM evalify_schema.study_participants 
+                        WHERE invitation_token = %s AND id != %s
+                    """, (updates["invitation_token"], participant_id))
+                    if cur.fetchone():
+                        return jsonify(detail="Invitation token must be unique"), 409
+
                 # Verify participant exists
                 cur.execute("""
                     SELECT sp.*, u.email as user_email, s.title as study_title
