@@ -851,21 +851,23 @@ def create_project():
 
         # If files were included, call the artifact upload endpoint
         if request.files.getlist("artifacts"):
-            # Create a new request context for the upload
-            with app.test_request_context(
-                '/api/artifacts/upload',
-                method='POST',
-                data={
+            with app.test_client() as client:
+                data = {
                     **request.form,
-                    'study_id': study.id
-                },
-                files=request.files
-            ) as ctx:
-                ctx.request.headers = {
-                    'Authorization': request.headers.get('Authorization')
+                    'study_id': study.id,
+                    'artifacts': [
+                        (f, f.filename) for f in request.files.getlist("artifacts")
+                    ]
                 }
-                upload_response = upload_artifacts()
-                artifacts = upload_response[0].json['artifacts'] if upload_response[1] == 201 else []
+                headers = {'Authorization': request.headers.get('Authorization')}
+                upload_response = client.post(
+                    '/api/artifacts/upload',
+                    data=data,
+                    content_type='multipart/form-data',
+                    headers=headers
+                )
+                artifacts = upload_response.json.get('artifacts', []) if upload_response.status_code == 201 else []
+
         else:
             artifacts = []
 
@@ -1123,7 +1125,7 @@ def download_study_artifacts(study_id):
                 return text or "file"
 
             # Build ZIP in a spooled temp file (spills to disk after threshold)
-            zip_buffer = io.SpooledTemporaryFile(max_size=100 * 1024 * 1024)  # 100MB in-memory cap
+            zip_buffer = io.BytesIO()
             compression = zipfile.ZIP_DEFLATED if zipfile.is_zipfile != True else zipfile.ZIP_STORED  # conservative fallback
             with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
                 used_names = set()

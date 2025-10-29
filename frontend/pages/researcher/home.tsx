@@ -160,19 +160,27 @@ const clearAuth = () => {
 
   const loadArtifactsForStudy = async (studyId: number) => {
     const token = getAuthToken()
-    try {
-        // Get the list of artifacts for the study (without downloading)
-        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+      try {
+                // Get the list of artifacts for the study (without downloading)
+                const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-        if (!res.ok) {
-            throw new Error(`Failed to get artifacts (${res.status})`)
-        }
 
-        const data = await res.json()
+        if (!res.ok) throw new Error(`Failed to download artifacts (${res.status})`)
 
+        // Turn response into blob
+        const blob = await res.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${studyId}-artifacts.zip`
+        a.click()
+        window.URL.revokeObjectURL(url)
+
+
+        // TODO: Atakan was here and probably broke something refer to the second commit of the Issue-16 branch for changes
         // Update UI to show artifacts (without downloading)
-        setArtifactsForStudy(studyId, data.artifacts)
+        //setArtifactsForStudy(studyId, data.artifacts)
 
     } catch (err) {
         console.error('Failed to load artifacts:', err)
