@@ -2,6 +2,7 @@ import os
 import json
 import shutil
 import hashlib
+import unicodedata
 from werkzeug.utils import secure_filename
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
@@ -18,6 +19,9 @@ import time
 from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
+
+from werkzeug.utils import secure_filename
+import os, io, zipfile, unicodedata
 
 # Import email service
 from services.email_service import send_welcome_email
@@ -1080,12 +1084,12 @@ def delete_project(study_id):
 @app.route("/api/projects/<int:study_id>/artifacts/", methods=["GET"])
 def download_study_artifacts(study_id):
     """
-    Download all artifacts for a study as individual files.
+    Download all artifacts for a study as a single ZIP file.
     """
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # Get study info and verify it exists
+            # Verify study exists
             cur.execute("""
                 SELECT s.id, s.title 
                 FROM evalify_schema.studies s
@@ -1095,7 +1099,7 @@ def download_study_artifacts(study_id):
             if not study:
                 return jsonify(detail="Study not found"), 404
 
-            # Get all artifacts for this study
+            # Get artifacts
             cur.execute("""
                 SELECT 
                     a.id,
@@ -1108,29 +1112,70 @@ def download_study_artifacts(study_id):
                 WHERE sa.study_id = %s
             """, (study_id,))
             artifacts = cur.fetchall()
-
             if not artifacts:
                 return jsonify(detail="No artifacts found"), 404
 
-            # Return file paths and metadata for frontend to download
-            return jsonify({
-                "study_title": study["title"],
-                "artifacts": [{
-                    "id": art["id"],
-                    "title": art["title"],
-                    "name": art["title"],
-                    "download_url": f"/api/artifacts/{art['id']}/download",
-                    "mime_type": art["mime_type"],
-                    "size": art["file_size"]
-                } for art in artifacts]
-            }), 200
+            # Helper: safe-ish slug for titles (unicode-friendly, ASCII fallback)
+            def _slug(text: str) -> str:
+                text = unicodedata.normalize("NFKD", text).strip()
+                text = "".join(ch for ch in text if ch.isalnum() or ch in (" ", "-", "_", "."))
+                text = "-".join(text.split())
+                return text or "file"
+
+            # Build ZIP in a spooled temp file (spills to disk after threshold)
+            zip_buffer = io.SpooledTemporaryFile(max_size=100 * 1024 * 1024)  # 100MB in-memory cap
+            compression = zipfile.ZIP_DEFLATED if zipfile.is_zipfile != True else zipfile.ZIP_STORED  # conservative fallback
+            with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+                used_names = set()
+                root_folder = _slug(study["title"]) or f"study-{study['id']}"
+
+                included_any = False
+                for art in artifacts:
+                    file_path = art["file_path"]
+                    if not file_path or not os.path.isfile(file_path):
+                        # Skip missing files; you can log this if you want
+                        continue
+
+                    base_name = secure_filename(_slug(art["title"])) or f"artifact-{art['id']}"
+                    ext = os.path.splitext(file_path)[1]  # keep original extension if present
+                    candidate = f"{base_name}{ext}"
+
+                    # Ensure unique filename inside the zip
+                    i = 1
+                    arcname = f"{root_folder}/{candidate}"
+                    while arcname in used_names:
+                        candidate = f"{base_name}_{i}{ext}"
+                        arcname = f"{root_folder}/{candidate}"
+                        i += 1
+                    used_names.add(arcname)
+
+                    # Add file by path (does not load whole file into RAM)
+                    zf.write(file_path, arcname)
+                    included_any = True
+
+            if not included_any:
+                return jsonify(detail="No artifact files exist on disk to include."), 404
+
+            # Prepare response
+            zip_buffer.seek(0)
+            download_name = f"{_slug(study['title']) or f'study-{study['id']}'}-artifacts.zip"
+            return send_file(
+                zip_buffer,
+                mimetype="application/zip",
+                as_attachment=True,
+                download_name=download_name
+            )
 
     except psycopg2.Error as e:
         logging.exception("Database error downloading artifacts: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
+    except Exception as e:
+        logging.exception("Error creating artifact ZIP: %s", str(e))
+        return jsonify(detail="Failed to build ZIP"), 500
     finally:
         put_conn(conn)
         
+           
 #================================================================    
 # End of Project/Study endpoints
 #================================================================   
