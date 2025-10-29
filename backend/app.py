@@ -815,13 +815,8 @@ class Study(BaseModel):
 @app.route("/api/projects/", methods=["POST"])
 def create_project():
     """
-    Create a new study (frontend: CreateStudyPanel)
-    Accepts FormData with description + artifacts[] files
+    Create a new study and optionally upload artifacts.
     """
-    # Defensive: ensure directories exist at runtime (in case a volume shadows image dirs)
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -831,7 +826,7 @@ def create_project():
     try:
         with conn:
             with conn.cursor() as cur:
-                # Lookup the user id
+                # Get user ID
                 cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
                 u = cur.fetchone()
                 if not u:
@@ -850,74 +845,34 @@ def create_project():
                 )
                 study.save(conn)
 
-                # Handle artifacts
-                files = request.files.getlist("artifacts")
-                metadata_list = request.form.getlist("artifact_metadata")  # JSON strings aligned with files
-                saved_artifacts = []
+        # If files were included, call the artifact upload endpoint
+        if request.files.getlist("artifacts"):
+            # Create a new request context for the upload
+            with app.test_request_context(
+                '/api/artifacts/upload',
+                method='POST',
+                data={
+                    **request.form,
+                    'study_id': study.id
+                },
+                files=request.files
+            ) as ctx:
+                ctx.request.headers = {
+                    'Authorization': request.headers.get('Authorization')
+                }
+                upload_response = upload_artifacts()
+                artifacts = upload_response[0].json['artifacts'] if upload_response[1] == 201 else []
+        else:
+            artifacts = []
 
-                for i, file in enumerate(files):
-                    if not file or not allowed_file(file.filename):
-                        continue
-
-                    # Save to temp location first (STRING PATHS ONLY)
-                    safe_name = secure_filename(file.filename)
-                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
-                    file.save(temp_path)
-
-                    # Get file info (string-path safe)
-                    file_size = os.path.getsize(temp_path)
-                    file_hash = get_file_hash(temp_path)
-
-                    # Move to permanent location (assumes this returns a string file path)
-                    permanent_path = save_artifact_file(temp_path, safe_name)
-
-                    # Parse metadata if provided
-                    try:
-                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
-                    except (ValueError, TypeError):
-                        metadata = {}
-
-                    # Insert artifact record
-                    cur.execute("""
-                        INSERT INTO evalify_schema.artifacts (
-                            title, description, type, file_path, storage_type,
-                            file_size, file_hash, mime_type, uploaded_by, is_public
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (
-                        metadata.get('title', safe_name),
-                        metadata.get('description', ''),
-                        metadata.get('type', 'source_code'),
-                        permanent_path,
-                        'filesystem',
-                        file_size,
-                        file_hash,
-                        metadata.get('mime_type', getattr(file, "content_type", None) or getattr(file, "mimetype", None) or "application/octet-stream"),
-                        user_id,
-                        False
-                    ))
-                    artifact_id = cur.fetchone()[0]
-
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study.id, artifact_id))
-
-                    saved_artifacts.append({
-                        'id': artifact_id,
-                        'name': safe_name,
-                        'size': file_size
-                    })
-
-                return jsonify({
-                    'id': study.id,
-                    'title': study.title,
-                    'description': study.description,
-                    'artifacts': saved_artifacts,
-                    'created_by': user_id,
-                    'status': study.status
-                }), 201
+        return jsonify({
+            'id': study.id,
+            'title': study.title,
+            'description': study.description,
+            'artifacts': artifacts,
+            'created_by': user_id,
+            'status': study.status
+        }), 201
 
     except Exception as e:
         logging.exception("create_project error: %s", e)
@@ -1041,7 +996,9 @@ def list_project_artifacts():
 
 @app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
 def update_project(study_id):
-    """Update study title/description"""
+    """
+    Update study title/description
+    """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -1184,7 +1141,118 @@ def download_study_artifacts(study_id):
 #================================================================   
 
 
-# Add a new endpoint to handle individual artifact downloads
+@app.route("/api/artifacts/upload", methods=["POST"])
+def upload_artifacts():
+    """
+    Upload artifacts and create DB records.
+    Expects multipart/form-data with:
+    - artifacts[]: files to upload
+    - artifact_metadata[]: JSON strings with metadata for each file
+    - study_id: ID of study to link artifacts to
+    Returns: { artifacts: [{ id, name, size }] }
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    study_id = request.form.get("study_id")
+    if not study_id:
+        return jsonify(detail="study_id is required"), 400
+
+    # Ensure upload directories exist
+    os.makedirs(UPLOAD_TEMP, exist_ok=True)
+    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Verify study exists and user has access
+                cur.execute("""
+                    SELECT id FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Study not found or access denied"), 404
+
+                files = request.files.getlist("artifacts")
+                metadata_list = request.form.getlist("artifact_metadata")
+                saved_artifacts = []
+
+                for i, file in enumerate(files):
+                    if not file or not allowed_file(file.filename):
+                        continue
+
+                    # Save to temp location
+                    safe_name = secure_filename(file.filename)
+                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
+                    file.save(temp_path)
+
+                    # Get file info
+                    file_size = os.path.getsize(temp_path)
+                    file_hash = get_file_hash(temp_path)
+
+                    # Move to permanent location
+                    permanent_path = save_artifact_file(temp_path, safe_name)
+
+                    # Parse metadata
+                    try:
+                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
+                    except (ValueError, TypeError):
+                        metadata = {}
+
+                    # Insert artifact record
+                    cur.execute("""
+                        INSERT INTO evalify_schema.artifacts (
+                            title, description, type, file_path, storage_type,
+                            file_size, file_hash, mime_type, uploaded_by, is_public
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (
+                        metadata.get('title', safe_name),
+                        metadata.get('description', ''),
+                        metadata.get('type', 'source_code'),
+                        permanent_path,
+                        'filesystem',
+                        file_size,
+                        file_hash,
+                        metadata.get('mime_type', file.content_type),
+                        user_id,
+                        False
+                    ))
+                    artifact_id = cur.fetchone()[0]
+
+                    # Link artifact to study
+                    cur.execute("""
+                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
+                        VALUES (%s, %s)
+                    """, (study_id, artifact_id))
+
+                    saved_artifacts.append({
+                        'id': artifact_id,
+                        'name': safe_name,
+                        'size': file_size
+                    })
+
+                return jsonify({
+                    'artifacts': saved_artifacts
+                }), 201
+
+    except Exception as e:
+        logging.exception("Error uploading artifacts: %s", e)
+        return jsonify(detail="Server error uploading artifacts"), 500
+    finally:
+        put_conn(conn)
+
+
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
     """
@@ -1279,6 +1347,94 @@ def delete_artifact(artifact_id: int):
     finally:
         if conn:
             put_conn(conn)
+
+@app.route("/api/artifacts/bulk-delete", methods=["POST"])
+def bulk_delete_artifacts():
+    """
+    Delete multiple artifacts by their IDs.
+    Expects JSON: { "artifact_ids": [int] }
+    Removes:
+    1. Study-artifact relationships
+    2. Files from filesystem
+    3. Artifact records from database
+    Returns count of deleted artifacts.
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    artifact_ids = body.get("artifact_ids", [])
+    if not artifact_ids or not isinstance(artifact_ids, list):
+        return jsonify(detail="artifact_ids must be a non-empty list"), 400
+
+    conn = get_conn()
+    deleted_files = []
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # First get all file paths (we'll need these to delete files)
+                cur.execute(
+                    """
+                    SELECT id, file_path 
+                    FROM evalify_schema.artifacts 
+                    WHERE id = ANY(%s)
+                    """,
+                    (artifact_ids,)
+                )
+                artifacts = cur.fetchall()
+                
+                if not artifacts:
+                    return jsonify(detail="No artifacts found"), 404
+
+                # Store file paths for later deletion
+                deleted_files = [art["file_path"] for art in artifacts if art["file_path"]]
+
+                # Remove study relationships first (due to foreign key constraints)
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.study_artifacts 
+                    WHERE artifact_id = ANY(%s)
+                    """,
+                    (artifact_ids,)
+                )
+
+                # Delete the artifact records
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.artifacts 
+                    WHERE id = ANY(%s)
+                    RETURNING id
+                    """,
+                    (artifact_ids,)
+                )
+                deleted = cur.fetchall()
+
+        # After successful DB transaction, remove files
+        failed_deletes = []
+        for file_path in deleted_files:
+            try:
+                if file_path and os.path.isfile(file_path):
+                    os.remove(file_path)
+            except Exception as e:
+                failed_deletes.append({"path": file_path, "error": str(e)})
+
+        return jsonify({
+            "message": "Artifacts deleted successfully",
+            "deleted_count": len(deleted),
+            "deleted_ids": [d["id"] for d in deleted],
+            "failed_file_deletes": failed_deletes
+        }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error in bulk delete: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
         
 #================================================================    
 # End of Artifact Endpoints
