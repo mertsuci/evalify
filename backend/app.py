@@ -269,6 +269,37 @@ class BaseModel:
 # --- Routes -----------------------------------------------------------------
 @app.route("/api/auth/register/", methods=["POST"])
 def register():
+    """
+    Register a new user account.
+    
+    Input: {
+        "first_name": str (required),
+        "last_name": str (required),
+        "email": str (required, unique, lowercase),
+        "password": str (required, min 6 chars),
+        "confirm_password": str (required, must match password),
+        "role": str (required, e.g., "researcher", "admin"),
+        "organization": str (optional)
+    }
+    
+    Returns (201): {
+        "ok": true,
+        "user": {
+            "id": int,
+            "first_name": str,
+            "last_name": str,
+            "email": str,
+            "role": str,
+            "organization": str | null,
+            "created_at": ISO8601 timestamp
+        }
+    }
+    
+    Errors:
+        400: Missing fields, passwords don't match
+        409: Email already registered
+        500: Database error
+    """
     try:
         body = request.get_json(force=True, silent=False)
     except Exception:
@@ -353,8 +384,23 @@ TOKEN_STORE: dict = {}
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
     """
-    Expect JSON { email, password }.
-    Verifies the user's password and returns a simple access/refresh token pair.
+    Authenticate user and return access/refresh tokens.
+    
+    Input: {
+        "email": str (required),
+        "password": str (required)
+    }
+    
+    Returns (200): {
+        "access": str (token),
+        "refresh": str (token),
+        "role": str
+    }
+    
+    Errors:
+        400: Email or password missing
+        401: Invalid credentials
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -403,11 +449,22 @@ def jwt_create():
 @app.route("/api/auth/password-reset/confirm/", methods=["POST"])
 def password_reset_confirm():
     """
-    Expect JSON { username, code, new_password }.
-    Finds the user by email (or by matching local-part), validates a code in password_reset table,
-    updates the user's password_hash and marks the code used.
-
-    If a password_reset table doesn't exist, accepts code "000000" as a demo fallback.
+    Reset user password with reset code.
+    
+    Input: {
+        "email": str (required),
+        "code": str (required, "000000" for demo),
+        "new_password": str (required, min 6 chars)
+    }
+    
+    Returns (200): {
+        "detail": "Password has been reset"
+    }
+    
+    Errors:
+        400: Missing fields, password too short, invalid code
+        404: User not found
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -487,15 +544,20 @@ def password_reset_confirm():
 @app.route("/api/auth/users/me/delete/", methods=["DELETE"])
 def delete_user_me():
     """
-    DELETE /api/auth/users/me/delete/
-    Accepts token via:
-      - Authorization: Bearer <token>
-      - cookie named "access"
-      - JSON body { "access": "<token>" }
-      - query ?token=<token>
-    Deletes user row from evalify_schema.users and related password_reset rows (if table exists).
-    Deletes user row from evalify_schema.users and related password_reset rows (if table exists).
-    Returns 204 on success.
+    Delete authenticated user account.
+    
+    Input: {
+        "email": str (required, target user email)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (204): Empty response
+    
+    Errors:
+        400: Email not provided
+        401: No token provided
+        404: User not found
+        500: Database error
     """
     # 1) Authorization header
     auth = (request.headers.get("Authorization") or "").strip()
@@ -581,11 +643,22 @@ def delete_user_me():
 @app.route("/api/auth/users/me/", methods=["GET"])
 def get_user_me():
     """
-    GET /api/auth/users/me
-    Accepts JSON body { "email": "...", "password": "..." } or query params ?email=...&password=...
-    Verifies credentials against evalify_schema.users and returns:
-    Verifies credentials against evalify_schema.users and returns:
-      { first_name, last_name, email, role, organization }
+    Get authenticated user profile.
+    
+    Input: Authorization: Bearer <token> (or via TOKEN_STORE)
+    
+    Returns (200): {
+        "first_name": str,
+        "last_name": str,
+        "email": str,
+        "role": str,
+        "organization": str | null
+    }
+    
+    Errors:
+        401: Invalid credentials
+        404: User not found
+        500: Database error
     """
     # read JSON body (if any) and fallback to query params
     """ body = request.get_json(silent=True) or {}
@@ -641,6 +714,19 @@ def get_user_me():
 
 @app.route("/healthz", methods=["GET"])
 def health():
+    """
+    Health check endpoint for Docker container orchestration.
+    
+    Input: None
+    
+    Returns (200): {
+        "ok": true
+    }
+    
+    Or (500): {
+        "ok": false
+    }
+    """
     # quick health check for compose
     try:
         conn = get_conn()
@@ -705,12 +791,28 @@ def _extract_token(req):
 @app.route("/api/auth/users/me/", methods=["PATCH"])
 def update_user_me():
     """
-    PATCH /api/auth/users/me/
-    Expects JSON body with at least "email" and any of: first_name, last_name, organization.
-    Requires an access token (Authorization: Bearer <token> or cookie / body / ?token=).
-    Updates the user record identified by the provided email and returns the updated fields.
+    Update authenticated user profile.
+    
+    Input: {
+        "email": str (required),
+        "first_name": str (optional),
+        "last_name": str (optional),
+        "organization": str (optional)
+    }
+    
+    Returns (200): {
+        "first_name": str,
+        "last_name": str,
+        "email": str,
+        "role": str,
+        "organization": str | null
+    }
+    
+    Errors:
+        400: No updatable fields provided
+        404: User not found
+        500: Database error
     """
-
     # Frontend sends JSON payload with updated fields
     try:
         body = request.get_json(force=True, silent=False)
@@ -815,8 +917,43 @@ class Study(BaseModel):
 @app.route("/api/projects/", methods=["POST"])
 def create_project():
     """
-    Create a new study (frontend: CreateStudyPanel)
-    Accepts FormData with description + artifacts[] files
+    Create a new study with optional artifact uploads.
+    
+    Input: FormData {
+        "title": str (optional, defaults to "Untitled {timestamp}"),
+        "description": str (optional),
+        "artifacts[]": file[] (optional),
+        "artifact_metadata[]": JSON string[] (optional, aligned with artifacts)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Artifact metadata schema: {
+        "title": str,
+        "description": str,
+        "type": str (default "source_code"),
+        "mime_type": str
+    }
+    
+    Returns (201): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "artifacts": [
+            {
+                "id": int,
+                "name": str,
+                "size": int
+            }
+        ],
+        "created_by": int,
+        "status": str
+    }
+    
+    Errors:
+        400: Invalid FormData
+        401: Authentication required
+        404: User not found
+        500: Server error
     """
     # Defensive: ensure directories exist at runtime (in case a volume shadows image dirs)
     os.makedirs(UPLOAD_TEMP, exist_ok=True)
@@ -929,7 +1066,32 @@ def create_project():
 @app.route("/api/projects/", methods=["GET"])
 def list_projects():
     """
-    Return only the studies created by the authenticated user.
+    List all studies created by authenticated user.
+    
+    Input: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": int,
+            "title": str,
+            "description": str,
+            "objectives": str | null,
+            "created_by": int,
+            "status": str,
+            "start_date": ISO8601 | null,
+            "end_date": ISO8601 | null,
+            "max_participants": int | null,
+            "min_participants": int | null,
+            "blind_evaluation": bool,
+            "anonymization_settings": dict | null,
+            "instructions": str | null
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -962,21 +1124,39 @@ def list_projects():
 @app.route("/api/projects/artifacts/", methods=["GET"])
 def list_project_artifacts():
     """
-    Get all studies (owned by the authenticated user) with their related artifacts and artifact counts.
-    Returns: {
-        studies: [{
-            id: int,
-            title: str,
-            artifact_count: int,
-            artifacts: [{
-                id: int,
-                title: str,
-                type: str,
-                file_path: str,
-                ...
-            }, ...]
-        }, ...]
+    Get all studies with related artifacts and counts (user's own studies only).
+    
+    Input: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "studies": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "status": str,
+                "artifact_count": int,
+                "artifacts": [
+                    {
+                        "id": int,
+                        "title": str,
+                        "type": str,
+                        "file_path": str,
+                        "file_size": int,
+                        "mime_type": str,
+                        "created_at": ISO8601
+                    }
+                ]
+            }
+        ],
+        "total_studies": int,
+        "total_artifacts": int
     }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     # --- Authentication check ---
     token = _extract_token(request)
@@ -1041,7 +1221,33 @@ def list_project_artifacts():
 
 @app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
 def update_project(study_id):
-    """Update study title/description"""
+    """
+    Update study (title/description). Ownership required.
+    
+    Input: {
+        "title": str (optional),
+        "description": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "objectives": str | null,
+        "created_by": int,
+        "status": str,
+        ...
+    }
+    
+    Errors:
+        400: Invalid JSON
+        401: Authentication required
+        403: Forbidden (not owner)
+        404: Study not found
+        500: Database error
+    """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -1084,7 +1290,21 @@ def update_project(study_id):
 
 @app.route("/api/projects/<int:study_id>/", methods=["DELETE"])
 def delete_project(study_id):
-    """Delete study by ID"""
+    """
+    Delete study (ownership required). Artifacts remain.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (204): Empty response
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not owner)
+        404: Study not found
+        500: Database error
+    """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -1123,7 +1343,28 @@ def delete_project(study_id):
 @app.route("/api/projects/<int:study_id>/artifacts/", methods=["GET"])
 def download_study_artifacts(study_id):
     """
-    Download all artifacts for a study as individual files.
+    Get downloadable artifact list for study.
+    
+    Input: 
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "study_title": str,
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "name": str,
+                "download_url": str,
+                "mime_type": str,
+                "size": int
+            }
+        ]
+    }
+    
+    Errors:
+        404: Study not found or no artifacts
+        500: Database error
     """
     conn = get_conn()
     try:
@@ -1188,7 +1429,16 @@ def download_study_artifacts(study_id):
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
     """
-    Download a single artifact file.
+    Download single artifact file.
+    
+    Input: 
+    URL param: artifact_id (int)
+    
+    Returns (200): File binary with Content-Disposition attachment header
+    
+    Errors:
+        404: Artifact not found or file missing
+        500: Database error
     """
     conn = get_conn()
     try:
@@ -1223,8 +1473,18 @@ def download_artifact(artifact_id):
 @app.route("/api/artifacts/<int:artifact_id>/", methods=["DELETE"])
 def delete_artifact(artifact_id: int):
     """
-    Delete an artifact by ID. Also removes study linkage and file from filesystem if present.
-    Requires authentication (same lightweight check as other endpoints).
+    Delete artifact and remove from studies. Delete file from filesystem.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    
+    Returns (204): Empty response
+    
+    Errors:
+        401: Authentication required
+        404: Artifact not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -1280,9 +1540,1001 @@ def delete_artifact(artifact_id: int):
         if conn:
             put_conn(conn)
         
+
+@app.route("/api/artifacts/<int:artifact_id>/tags", methods=["POST"])
+def add_artifact_tag(artifact_id):
+    """
+    Add tag to artifact (ownership required, no duplicates).
+    
+    Input: {
+        "tag_name": str (required, lowercase, unique per artifact)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    
+    Returns (201): {
+        "id": int,
+        "artifact_id": int,
+        "tag_name": str,
+        "created_at": ISO8601
+    }
+    
+    Errors:
+        400: tag_name required or duplicate tag
+        401: Authentication required
+        403: Forbidden (not owner)
+        404: Artifact not found
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    tag_name = (body.get("tag_name") or "").strip().lower()
+    if not tag_name:
+        return jsonify(detail="tag_name is required"), 400
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Verify artifact exists and user has access
+                cur.execute("""
+                    SELECT id, uploaded_by FROM evalify_schema.artifacts WHERE id = %s
+                """, (artifact_id,))
+                artifact = cur.fetchone()
+                if not artifact:
+                    return jsonify(detail="Artifact not found"), 404
+                
+                # Only owner or admin can add tags
+                if artifact[1] != user_id:
+                    return jsonify(detail="Forbidden: you can only tag your own artifacts"), 403
+
+                # Check if tag already exists for this artifact
+                cur.execute("""
+                    SELECT id FROM evalify_schema.artifact_tags 
+                    WHERE artifact_id = %s AND tag_name = %s
+                """, (artifact_id, tag_name))
+                if cur.fetchone():
+                    return jsonify(detail="Tag already exists for this artifact"), 400
+
+                # Add the tag
+                cur.execute("""
+                    INSERT INTO evalify_schema.artifact_tags (artifact_id, tag_name, created_by)
+                    VALUES (%s, %s, %s)
+                    RETURNING id, tag_name, created_at
+                """, (artifact_id, tag_name, user_id))
+                tag = cur.fetchone()
+
+                return jsonify({
+                    "id": tag[0],
+                    "artifact_id": artifact_id,
+                    "tag_name": tag[1],
+                    "created_at": tag[2].isoformat()
+                }), 201
+
+    except psycopg2.Error as e:
+        logging.exception("Database error adding tag: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+        
+
+@app.route("/api/artifacts/<int:artifact_id>/tags/<int:tag_id>", methods=["DELETE"])
+def remove_artifact_tag(artifact_id, tag_id):
+    """
+    Remove tag from artifact (ownership required).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL params: artifact_id (int), tag_id (int)
+    
+    Returns (200): {
+        "message": "Tag removed successfully",
+        "deleted_id": int
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not owner)
+        404: Tag not found
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Verify artifact and tag exist
+                cur.execute("""
+                    SELECT at.id, a.uploaded_by 
+                    FROM evalify_schema.artifact_tags at
+                    JOIN evalify_schema.artifacts a ON at.artifact_id = a.id
+                    WHERE at.id = %s AND at.artifact_id = %s
+                """, (tag_id, artifact_id))
+                tag = cur.fetchone()
+                if not tag:
+                    return jsonify(detail="Tag not found"), 404
+
+                # Check ownership
+                if tag[1] != user_id:
+                    return jsonify(detail="Forbidden: you can only remove tags from your own artifacts"), 403
+
+                # Delete the tag
+                cur.execute("""
+                    DELETE FROM evalify_schema.artifact_tags 
+                    WHERE id = %s
+                    RETURNING id
+                """, (tag_id,))
+                deleted = cur.fetchone()
+
+                return jsonify({
+                    "message": "Tag removed successfully",
+                    "deleted_id": deleted[0]
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error removing tag: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/artifacts/filter", methods=["POST"])
+def filter_artifacts():
+    """
+    Filter user's artifacts by tags, types, date range (ownership enforced).
+    
+    Input: {
+        "tags": str[] (optional, lowercase),
+        "types": str[] (optional),
+        "start_date": ISO8601 (optional),
+        "end_date": ISO8601 (optional),
+        "limit": int (optional, default 50, max 500),
+        "offset": int (optional, default 0)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "type": str,
+                "file_path": str,
+                "file_size": int,
+                "mime_type": str,
+                "created_at": ISO8601,
+                "tags": [
+                    {
+                        "id": int,
+                        "tag_name": str,
+                        "created_at": ISO8601
+                    }
+                ]
+            }
+        ],
+        "total": int,
+        "limit": int,
+        "offset": int
+    }
+    
+    Errors:
+        400: Invalid date format
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    tags = body.get("tags", [])
+    types = body.get("types", [])
+    start_date = body.get("start_date")
+    end_date = body.get("end_date")
+    limit = min(body.get("limit", 50), 500)  # Cap at 500
+    offset = body.get("offset", 0)
+
+    # Normalize input
+    tags = [t.strip().lower() for t in tags if isinstance(t, str) and t.strip()]
+    types = [t.strip() for t in types if isinstance(t, str) and t.strip()]
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Build dynamic query
+                where_clauses = ["a.uploaded_by = %s"]  # Only user's artifacts
+                params = [user_id]
+
+                # Tag filter
+                if tags:
+                    placeholders = ','.join(['%s'] * len(tags))
+                    where_clauses.append(f"""
+                        a.id IN (
+                            SELECT DISTINCT artifact_id 
+                            FROM evalify_schema.artifact_tags 
+                            WHERE tag_name IN ({placeholders})
+                        )
+                    """)
+                    params.extend(tags)
+
+                # Type filter
+                if types:
+                    placeholders = ','.join(['%s'] * len(types))
+                    where_clauses.append(f"a.type IN ({placeholders})")
+                    params.extend(types)
+
+                # Date range filter
+                if start_date:
+                    try:
+                        start = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                        where_clauses.append("a.created_at >= %s")
+                        params.append(start)
+                    except ValueError:
+                        return jsonify(detail="Invalid start_date format"), 400
+
+                if end_date:
+                    try:
+                        end = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
+                        where_clauses.append("a.created_at <= %s")
+                        params.append(end)
+                    except ValueError:
+                        return jsonify(detail="Invalid end_date format"), 400
+
+                where_sql = "WHERE " + " AND ".join(where_clauses)
+
+                # Get total count
+                count_query = f"""
+                    SELECT COUNT(*) as count
+                    FROM evalify_schema.artifacts a
+                    {where_sql}
+                """
+                cur.execute(count_query, params)
+                total_count = cur.fetchone()["count"]
+
+                # Get filtered artifacts with tags
+                query = f"""
+                    SELECT 
+                        a.id,
+                        a.title,
+                        a.description,
+                        a.type,
+                        a.file_path,
+                        a.file_size,
+                        a.mime_type,
+                        a.created_at,
+                        COALESCE(json_agg(
+                            json_build_object(
+                                'id', t.id,
+                                'tag_name', t.tag_name,
+                                'created_at', t.created_at
+                            ) 
+                            ORDER BY t.created_at
+                        ) FILTER (WHERE t.id IS NOT NULL), '[]') as tags
+                    FROM evalify_schema.artifacts a
+                    LEFT JOIN evalify_schema.artifact_tags t ON a.id = t.artifact_id
+                    {where_sql}
+                    GROUP BY a.id, a.title, a.description, a.type, a.file_path, a.file_size, a.mime_type, a.created_at
+                    ORDER BY a.created_at DESC
+                    LIMIT %s OFFSET %s
+                """
+                params.extend([limit, offset])
+                cur.execute(query, params)
+                artifacts = cur.fetchall()
+
+                return jsonify({
+                    "artifacts": artifacts,
+                    "total": total_count,
+                    "limit": limit,
+                    "offset": offset
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error filtering artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/artifacts/<int:artifact_id>", methods=["GET"])
+def get_artifact_details(artifact_id):
+    """
+    Get artifact details with all tags (ownership enforced).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "type": str,
+        "file_path": str,
+        "file_size": int,
+        "mime_type": str,
+        "file_hash": str,
+        "created_at": ISO8601,
+        "updated_at": ISO8601,
+        "uploaded_by": int,
+        "tags": [
+            {
+                "id": int,
+                "tag_name": str,
+                "created_at": ISO8601
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Artifact not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                query = """
+                    SELECT 
+                        a.id,
+                        a.title,
+                        a.description,
+                        a.type,
+                        a.file_path,
+                        a.file_size,
+                        a.mime_type,
+                        a.file_hash,
+                        a.created_at,
+                        a.updated_at,
+                        a.uploaded_by,
+                        COALESCE(json_agg(
+                            json_build_object(
+                                'id', t.id,
+                                'tag_name', t.tag_name,
+                                'created_at', t.created_at
+                            )
+                            ORDER BY t.created_at
+                        ) FILTER (WHERE t.id IS NOT NULL), '[]') as tags
+                    FROM evalify_schema.artifacts a
+                    LEFT JOIN evalify_schema.artifact_tags t ON a.id = t.artifact_id
+                    WHERE a.id = %s AND a.uploaded_by = %s
+                    GROUP BY a.id
+                """
+                cur.execute(query, (artifact_id, user_id))
+                artifact = cur.fetchone()
+
+                if not artifact:
+                    return jsonify(detail="Artifact not found or access denied"), 404
+
+                return jsonify(artifact), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting artifact: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+        
+
+@app.route("/api/artifacts/bulk-delete", methods=["POST"])
+def bulk_delete_artifacts():
+    """
+    Delete multiple artifacts (ownership enforced). Cascades to studies, collections, tags, files.
+    
+    Input: {
+        "artifact_ids": int[] (required, non-empty)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "message": "Artifacts deleted successfully",
+        "deleted_count": int,
+        "deleted_ids": int[],
+        "failed_file_deletes": [
+            {
+                "path": str,
+                "error": str
+            }
+        ]
+    }
+    
+    Errors:
+        400: artifact_ids required and must be list
+        401: Authentication required
+        404: No artifacts found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    artifact_ids = body.get("artifact_ids", [])
+    if not artifact_ids or not isinstance(artifact_ids, list):
+        return jsonify(detail="artifact_ids must be a non-empty list"), 400
+
+    conn = get_conn()
+    deleted_files = []
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # First get all file paths (verify ownership)
+                cur.execute(
+                    """
+                    SELECT id, file_path 
+                    FROM evalify_schema.artifacts 
+                    WHERE id = ANY(%s) AND uploaded_by = %s
+                    """,
+                    (artifact_ids, user_id)
+                )
+                artifacts = cur.fetchall()
+                
+                if not artifacts:
+                    return jsonify(detail="No artifacts found or access denied"), 404
+
+                actual_ids = [art["id"] for art in artifacts]
+                deleted_files = [art["file_path"] for art in artifacts if art["file_path"]]
+
+                # Remove study relationships
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.study_artifacts 
+                    WHERE artifact_id = ANY(%s)
+                    """,
+                    (actual_ids,)
+                )
+
+                # Remove collection relationships
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.collection_artifacts 
+                    WHERE artifact_id = ANY(%s)
+                    """,
+                    (actual_ids,)
+                )
+
+                # Remove tags
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.artifact_tags 
+                    WHERE artifact_id = ANY(%s)
+                    """,
+                    (actual_ids,)
+                )
+
+                # Delete the artifact records
+                cur.execute(
+                    """
+                    DELETE FROM evalify_schema.artifacts 
+                    WHERE id = ANY(%s)
+                    RETURNING id
+                    """,
+                    (actual_ids,)
+                )
+                deleted = cur.fetchall()
+
+        # After successful DB transaction, remove files
+        failed_deletes = []
+        for file_path in deleted_files:
+            try:
+                if file_path and os.path.isfile(file_path):
+                    os.remove(file_path)
+            except Exception as e:
+                failed_deletes.append({"path": file_path, "error": str(e)})
+
+        return jsonify({
+            "message": "Artifacts deleted successfully",
+            "deleted_count": len(deleted),
+            "deleted_ids": [d["id"] for d in deleted],
+            "failed_file_deletes": failed_deletes
+        }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error in bulk delete: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+        
+# --- COLLECTIONS ---
+
+@app.route("/api/collections/", methods=["POST"])
+def create_collection():
+    """
+    Create artifact collection/group (ownership enforced).
+    
+    Input: {
+        "name": str (required, non-empty),
+        "description": str (optional),
+        "artifact_ids": int[] (optional, ownership verified)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": int,
+        "name": str,
+        "description": str,
+        "artifact_count": int,
+        "created_at": ISO8601
+    }
+    
+    Errors:
+        400: Collection name required
+        401: Authentication required
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    name = (body.get("name") or "").strip()
+    description = (body.get("description") or "").strip()
+    artifact_ids = body.get("artifact_ids", [])
+
+    if not name:
+        return jsonify(detail="Collection name is required"), 400
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Create collection
+                cur.execute("""
+                    INSERT INTO evalify_schema.artifact_collections (
+                        name, description, created_by
+                    ) VALUES (%s, %s, %s)
+                    RETURNING id, created_at
+                """, (name, description, user_id))
+                collection_id, created_at = cur.fetchone()
+
+                # Verify and add artifacts (only user's own artifacts)
+                added_count = 0
+                if artifact_ids:
+                    for artifact_id in artifact_ids:
+                        try:
+                            # Verify artifact ownership
+                            cur.execute("""
+                                SELECT id FROM evalify_schema.artifacts 
+                                WHERE id = %s AND uploaded_by = %s
+                            """, (artifact_id, user_id))
+                            if cur.fetchone():
+                                cur.execute("""
+                                    INSERT INTO evalify_schema.collection_artifacts (
+                                        collection_id, artifact_id
+                                    ) VALUES (%s, %s)
+                                """, (collection_id, artifact_id))
+                                added_count += 1
+                        except psycopg2.Error:
+                            pass  # Silently skip if already exists
+
+                return jsonify({
+                    "id": collection_id,
+                    "name": name,
+                    "description": description,
+                    "artifact_count": added_count,
+                    "created_at": created_at.isoformat()
+                }), 201
+
+    except psycopg2.Error as e:
+        logging.exception("Database error creating collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/", methods=["GET"])
+def list_collections():
+    """
+    List all collections created by user with artifact counts.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "collections": [
+            {
+                "id": int,
+                "name": str,
+                "description": str,
+                "created_at": ISO8601,
+                "updated_at": ISO8601,
+                "artifact_count": int
+            }
+        ],
+        "total": int
+    }
+    
+    Errors:
+        401: Authentication required
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                cur.execute("""
+                    SELECT 
+                        c.id,
+                        c.name,
+                        c.description,
+                        c.created_at,
+                        c.updated_at,
+                        COUNT(ca.artifact_id) as artifact_count
+                    FROM evalify_schema.artifact_collections c
+                    LEFT JOIN evalify_schema.collection_artifacts ca ON c.id = ca.collection_id
+                    WHERE c.created_by = %s
+                    GROUP BY c.id, c.name, c.description, c.created_at, c.updated_at
+                    ORDER BY c.created_at DESC
+                """, (user_id,))
+                collections = cur.fetchall()
+
+                return jsonify({
+                    "collections": collections,
+                    "total": len(collections)
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error listing collections: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/<int:collection_id>", methods=["GET"])
+def get_collection(collection_id):
+    """
+    Get collection details with all artifacts and tags (ownership enforced).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+    
+    Returns (200): {
+        "id": int,
+        "name": str,
+        "description": str,
+        "created_at": ISO8601,
+        "updated_at": ISO8601,
+        "artifact_count": int,
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "type": str,
+                "file_size": int,
+                "created_at": ISO8601,
+                "tags": [
+                    {
+                        "id": int,
+                        "tag_name": str
+                    }
+                ]
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                cur.execute("""
+                    SELECT 
+                        c.id,
+                        c.name,
+                        c.description,
+                        c.created_at,
+                        c.updated_at,
+                        COUNT(ca.artifact_id) as artifact_count,
+                        COALESCE(json_agg(
+                            json_build_object(
+                                'id', a.id,
+                                'title', a.title,
+                                'type', a.type,
+                                'file_size', a.file_size,
+                                'created_at', a.created_at,
+                                'tags', COALESCE(json_agg(
+                                    json_build_object(
+                                        'id', t.id,
+                                        'tag_name', t.tag_name
+                                    )
+                                ) FILTER (WHERE t.id IS NOT NULL), '[]')
+                            )
+                            ORDER BY a.created_at DESC
+                        ) FILTER (WHERE a.id IS NOT NULL), '[]') as artifacts
+                    FROM evalify_schema.artifact_collections c
+                    LEFT JOIN evalify_schema.collection_artifacts ca ON c.id = ca.collection_id
+                    LEFT JOIN evalify_schema.artifacts a ON ca.artifact_id = a.id
+                    LEFT JOIN evalify_schema.artifact_tags t ON a.id = t.artifact_id
+                    WHERE c.id = %s AND c.created_by = %s
+                    GROUP BY c.id, c.name, c.description, c.created_at, c.updated_at
+                """, (collection_id, user_id))
+                collection = cur.fetchone()
+
+                if not collection:
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                return jsonify(collection), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/<int:collection_id>", methods=["PATCH"])
+def update_collection(collection_id):
+    """
+    Update collection name/description (ownership enforced).
+    
+    Input: {
+        "name": str (optional),
+        "description": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+    
+    Returns (200): {
+        "message": "Collection updated successfully",
+        "collection": {
+            "id": int,
+            "name": str,
+            "description": str,
+            "created_at": ISO8601,
+            "updated_at": ISO8601,
+            ...
+        }
+    }
+    
+    Errors:
+        400: No fields to update
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Verify collection ownership
+                cur.execute("""
+                    SELECT id FROM evalify_schema.artifact_collections 
+                    WHERE id = %s AND created_by = %s
+                """, (collection_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                # Build update query
+                updates = {}
+                if "name" in body:
+                    updates["name"] = (body.get("name") or "").strip()
+                if "description" in body:
+                    updates["description"] = (body.get("description") or "").strip()
+
+                if not updates:
+                    return jsonify(detail="No fields to update"), 400
+
+                set_parts = []
+                params = []
+                for field, value in updates.items():
+                    set_parts.append(f"{field} = %s")
+                    params.append(value)
+
+                set_parts.append("updated_at = CURRENT_TIMESTAMP")
+                params.append(collection_id)
+
+                query = f"""
+                    UPDATE evalify_schema.artifact_collections 
+                    SET {', '.join(set_parts)}
+                    WHERE id = %s
+                    RETURNING *
+                """
+                
+                cur.execute(query, params)
+                updated = cur.fetchone()
+
+                return jsonify({
+                    "message": "Collection updated successfully",
+                    "collection": updated
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error updating collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/<int:collection_id>", methods=["DELETE"])
+def delete_collection(collection_id):
+    """
+    Delete collection (artifacts preserved, ownership enforced).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+    
+    Returns (200): {
+        "message": "Collection deleted successfully",
+        "deleted_id": int
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user[0]
+
+                # Verify collection ownership
+                cur.execute("""
+                    SELECT id FROM evalify_schema.artifact_collections 
+                    WHERE id = %s AND created_by = %s
+                """, (collection_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                # Delete the collection
+                cur.execute("""
+                    DELETE FROM evalify_schema.artifact_collections 
+                    WHERE id = %s
+                    RETURNING id
+                """, (collection_id,))
+                deleted = cur.fetchone()
+
+                return jsonify({
+                    "message": "Collection deleted successfully",
+                    "deleted_id": deleted[0]
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error deleting collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
 #================================================================    
-# End of Artifact Endpoints
-#================================================================   
+# End of Artifact Collections Endpoints
+#================================================================
 
 #================================================================    
 # Start of Participants Endpoints
@@ -1291,15 +2543,31 @@ def delete_artifact(artifact_id: int):
 @app.route("/api/participants/register", methods=["POST"])
 def register_participant():
     """
-    Register a participant in a study
-    Expects JSON:
-    {
-        "user_id": int,
-        "study_id": int,
-        "enrollment_status": str,  # optional
-        "quiz_score": float,       # optional
-        "background_info": dict    # optional
+    Register participant in study.
+    
+    Input: {
+        "user_id": int (required),
+        "study_id": int (required),
+        "enrollment_status": str (optional, default "invited"),
+        "quiz_score": float (optional),
+        "background_info": dict (optional)
     }
+    
+    Returns (201): {
+        "id": int,
+        "study_id": int,
+        "user_id": int,
+        "enrollment_status": str,
+        "quiz_score": float | null,
+        "created_at": ISO8601,
+        "message": "Successfully registered participant"
+    }
+    
+    Errors:
+        400: user_id or study_id missing
+        404: User or study not found
+        409: Already registered
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -1399,22 +2667,54 @@ def register_participant():
 @app.route("/api/participants/<int:participant_id>/modify", methods=["PATCH"])
 def modify_participant_registration(participant_id):
     """
-    Modify a participant's registration details.
-    Expects JSON with any of these optional fields:
-    {
-        "quiz_score": float,
-        "enrollment_status": str,
-        "approved_by": int,
-        "approved_at": str,        # ISO timestamp
-        "enrolled_at": str,        # ISO timestamp
-        "completed_at": str,       # ISO timestamp
-        "dropped_at": str,         # ISO timestamp
-        "drop_reason": str,
-        "background_info": dict,
-        "notes": str,
-        "invitation_sent_at": str, # ISO timestamp
-        "invitation_token": str
+    Update participant registration details (flexible field updates).
+    
+    Input: {
+        "quiz_score": float (optional),
+        "enrollment_status": str (optional),
+        "approved_by": int (optional),
+        "approved_at": ISO8601 (optional),
+        "enrolled_at": ISO8601 (optional),
+        "completed_at": ISO8601 (optional),
+        "dropped_at": ISO8601 (optional),
+        "drop_reason": str (optional),
+        "background_info": dict (optional),
+        "notes": str (optional),
+        "invitation_sent_at": ISO8601 (optional),
+        "invitation_token": str (optional, must be unique)
     }
+    URL param: participant_id (int)
+    
+    Returns (200): {
+        "message": "Registration updated successfully",
+        "participant": {
+            "id": int,
+            "study_id": int,
+            "user_id": int,
+            "enrollment_status": str,
+            "quiz_score": float | null,
+            "approved_by": int | null,
+            "approved_at": ISO8601 | null,
+            "enrolled_at": ISO8601 | null,
+            "completed_at": ISO8601 | null,
+            "dropped_at": ISO8601 | null,
+            "drop_reason": str | null,
+            "background_info": JSON string | null,
+            "notes": str | null,
+            "invitation_sent_at": ISO8601 | null,
+            "invitation_token": str | null,
+            "created_at": ISO8601,
+            "updated_at": ISO8601,
+            "user_email": str,
+            "study_title": str
+        }
+    }
+    
+    Errors:
+        400: Invalid field value
+        404: Participant not found
+        409: Invitation token not unique
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -1538,7 +2838,6 @@ def modify_participant_registration(participant_id):
 #================================================================    
 # End of Participants Endpoints
 #================================================================   
-   
         
 
 #================================================================    
@@ -1548,16 +2847,27 @@ def modify_participant_registration(participant_id):
 @app.route("/api/email/send/", methods=["POST"])
 def send_email():
     """
-    Send email using configured mail service.
-    Expects JSON:
-    {
-        "to_email": str,
-        "subject": str,
-        "body_html": str,  # optional
-        "body_text": str,  # optional (required if no html)
-        "template_name": str,  # optional
-        "template_data": dict  # optional, used with template
+    Send email with content or template.
+    
+    Input: {
+        "to_email": str (required),
+        "subject": str (required),
+        "body_html": str (optional, HTML content),
+        "body_text": str (optional, plain text),
+        "template_name": str (optional, uses service template),
+        "template_data": dict (optional, for template rendering)
     }
+    Note: At least one of body_html, body_text, or template_name required.
+    
+    Returns (200): {
+        "message": "Email sent successfully",
+        "to": str,
+        "subject": str
+    }
+    
+    Errors:
+        400: Missing required fields or no body/template
+        500: Email send failed
     """
     try:
         body = request.get_json(force=True, silent=False)
