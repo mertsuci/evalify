@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'createQuiz' | 'quizBuilder';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -12,6 +12,8 @@ import { useArtifacts } from '../../contexts/ArtifactsContext'
 import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
 import { saveAs } from 'file-saver';
+import CreateQuizPanel from '../../components/CreateQuizPanel'
+import QuizBuilderPanel from '../../components/QuizBuilderPanel'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -56,6 +58,9 @@ export default function ResearcherHome() {
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  // Quiz states
+  const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
+  const [quizQuestions, setQuizQuestions] = useState<any[]>([])
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -340,6 +345,113 @@ const clearAuth = () => {
     }
   };
 
+  // Quiz handlers
+  const handleCreateQuiz = () => {
+    if (!openedStudy) {
+      alert('Please open a study first.');
+      return;
+    }
+    setSelectedPanel('createQuiz');
+  };
+
+  const handleQuizCreated = (quizData: { title: string; description: string }) => {
+    setCurrentQuiz(quizData);
+    setQuizQuestions([]);
+    setSelectedPanel('quizBuilder');
+  };
+
+  const handleQuizCreatedWithAI = async (quizData: { title: string; description: string }) => {
+    try {
+      // Set quiz data
+      setCurrentQuiz(quizData);
+      
+      // Generate AI questions
+      const aiQuestions = await generateAIQuestions(quizData);
+      setQuizQuestions(aiQuestions);
+      
+      // Navigate to quiz builder with pre-filled questions
+      setSelectedPanel('quizBuilder');
+    } catch (err: any) {
+      alert('Failed to generate AI quiz: ' + (err.message || err));
+    }
+  };
+
+  const generateAIQuestions = async (quizData: { title: string; description: string }) => {
+    // Simulate AI generation with sample questions
+    // In production, this would call your AI API
+    
+    const sampleQuestions = [
+      {
+        id: `q-${Date.now()}-1`,
+        type: 'multiple-choice' as const,
+        question: `What is the main focus of "${quizData.title}"?`,
+        options: [
+          quizData.description.split(' ')[0] || 'Option A',
+          'Understanding core concepts',
+          'Practical application',
+          'All of the above'
+        ],
+        correctAnswer: 3
+      },
+      {
+        id: `q-${Date.now()}-2`,
+        type: 'true-false' as const,
+        question: `The topic "${quizData.title}" requires practical understanding.`,
+        correctAnswer: 'true'
+      },
+      {
+        id: `q-${Date.now()}-3`,
+        type: 'open-ended' as const,
+        question: `Explain your understanding of ${quizData.title} based on the following: ${quizData.description}`,
+      },
+      {
+        id: `q-${Date.now()}-4`,
+        type: 'multiple-choice' as const,
+        question: `Which approach best describes the methodology in "${quizData.title}"?`,
+        options: [
+          'Theoretical framework',
+          'Empirical analysis',
+          'Mixed methods',
+          'Case study approach'
+        ],
+        correctAnswer: 2
+      }
+    ];
+
+    // Simulate API delay
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    return sampleQuestions;
+  };
+
+  const handleSaveQuiz = async (questions: any[]) => {
+    try {
+      if (!openedStudy || !currentQuiz) {
+        alert('Invalid quiz data');
+        return;
+      }
+
+      const token = getAuthToken();
+      const quizPayload = {
+        study_id: openedStudy.id,
+        title: currentQuiz.title,
+        description: currentQuiz.description,
+        questions: questions
+      };
+
+      // TODO: Implement API call to save quiz
+      console.log('Quiz to be saved:', quizPayload);
+      
+      // For now, just show success and go back to study
+      alert('Quiz created successfully!');
+      setCurrentQuiz(null);
+      setQuizQuestions([]);
+      setSelectedPanel('study');
+    } catch (err: any) {
+      alert('Failed to save quiz: ' + (err.message || err));
+    }
+  };
+
   return (
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
       <Head>
@@ -490,7 +602,7 @@ const clearAuth = () => {
                   <option value="video">Has video</option>
                   <option value="code">Has code</option>
                 </select>
-                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }} style={contentStyles.filterBtn}>Clear</button>
+                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }}>Clear</button>
               </div>
             </div>
           )}
@@ -639,11 +751,39 @@ const clearAuth = () => {
                   study={openedStudy}
                   onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
                   onInviteParticipant={handleInviteParticipant}
+                  onCreateQuiz={handleCreateQuiz}
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
                 />
               </div>
+            )}
+
+            {selectedPanel === 'createQuiz' && openedStudy && (
+              <div style={contentStyles.panelCard}>
+                <CreateQuizPanel
+                  studyId={openedStudy.id}
+                  onClose={() => setSelectedPanel('study')}
+                  onCreateQuiz={handleQuizCreated}
+                  onCreateQuizWithAI={handleQuizCreatedWithAI}
+                />
+              </div>
+            )}
+
+            {selectedPanel === 'quizBuilder' && currentQuiz && (
+              <QuizBuilderPanel
+                quizTitle={currentQuiz.title}
+                quizDescription={currentQuiz.description}
+                initialQuestions={quizQuestions}
+                onClose={() => {
+                  if (confirm('Are you sure you want to close? Unsaved changes will be lost.')) {
+                    setCurrentQuiz(null);
+                    setQuizQuestions([]);
+                    setSelectedPanel('study');
+                  }
+                }}
+                onSaveQuiz={handleSaveQuiz}
+              />
             )}
 
             {selectedPanel === 'configure' && (
