@@ -13,6 +13,8 @@ import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
 import { saveAs } from 'file-saver'
 import UploadArtifactModal from '../../components/UploadArtifactModal'
+import EditArtifactModal from '../../components/EditArtifactModal'
+import ArtifactDetailsModal from '../../components/ArtifactDetailsModal'
 import {
   getArtifactIcon,
   getArtifactColor,
@@ -104,6 +106,9 @@ export default function ResearcherHome() {
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [artifactPage, setArtifactPage] = useState(0)
   const [showUploadModal, setShowUploadModal] = useState(false)
+  const [editingArtifact, setEditingArtifact] = useState<any | null>(null)
+  const [viewingArtifact, setViewingArtifact] = useState<any | null>(null)
+  const [selectedArtifactIds, setSelectedArtifactIds] = useState<number[]>([])
   const ARTIFACTS_PER_PAGE = 10
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
@@ -434,6 +439,11 @@ const clearAuth = () => {
   const handleArtifactUploaded = async (artifact: any) => {
     await refreshAllArtifacts();
     alert('Artifact uploaded successfully!');
+  };
+
+  const handleArtifactUpdated = async (artifact: any) => {
+    await refreshAllArtifacts();
+    alert('Artifact updated successfully!');
   };
 
   // Quiz handlers
@@ -1053,6 +1063,84 @@ const clearAuth = () => {
                   return null
                 })()}
 
+                {/* Bulk Actions Bar */}
+                {selectedArtifactIds.length > 0 && (
+                  <div style={{
+                    padding: '12px 16px',
+                    marginBottom: 12,
+                    background: '#dbeafe',
+                    border: '2px solid #3b82f6',
+                    borderRadius: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 12
+                  }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: '#1e40af' }}>
+                      {selectedArtifactIds.length} artifact{selectedArtifactIds.length > 1 ? 's' : ''} selected
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        onClick={() => setSelectedArtifactIds([])}
+                        style={{
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 6,
+                          border: '1px solid #3b82f6',
+                          background: 'white',
+                          color: '#3b82f6',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Clear Selection
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (confirm(`Are you sure you want to delete ${selectedArtifactIds.length} artifact(s)? This action cannot be undone.`)) {
+                            try {
+                              const token = getAuthToken();
+                              const res = await fetch(`${API}/api/artifacts/bulk-delete`, {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${token}`,
+                                },
+                                body: JSON.stringify({ artifact_ids: selectedArtifactIds }),
+                              });
+
+                              if (res.ok) {
+                                const result = await res.json();
+                                alert(`Successfully deleted ${result.deleted_count} artifact(s)`);
+                                setSelectedArtifactIds([]);
+                                await refreshAllArtifacts();
+                              } else {
+                                const error = await res.json();
+                                alert(`Failed to delete artifacts: ${error.detail || 'Unknown error'}`);
+                              }
+                            } catch (err: any) {
+                              alert(`Error deleting artifacts: ${err.message}`);
+                            }
+                          }
+                        }}
+                        style={{
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 6,
+                          border: 'none',
+                          background: '#ef4444',
+                          color: 'white',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        🗑️ Delete Selected
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Artifacts table */}
                 {allArtifacts.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
@@ -1066,13 +1154,57 @@ const clearAuth = () => {
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
                           <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, width: '40px' }}>
+                              <input
+                                type="checkbox"
+                                checked={selectedArtifactIds.length > 0 && allArtifacts
+                                  .filter((a) => {
+                                    const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                                    const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                                    const matchesTags = selectedTags.length === 0 || (
+                                      Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                        selectedTags.includes(t.tag_name || t)
+                                      )
+                                    );
+                                    return matchesSearch && matchesType && matchesTags;
+                                  })
+                                  .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
+                                  .every(a => selectedArtifactIds.includes(a.id))}
+                                onChange={(e) => {
+                                  const currentPageArtifacts = allArtifacts
+                                    .filter((a) => {
+                                      const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                                      const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                                      const matchesTags = selectedTags.length === 0 || (
+                                        Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                          selectedTags.includes(t.tag_name || t)
+                                        )
+                                      );
+                                      return matchesSearch && matchesType && matchesTags;
+                                    })
+                                    .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE);
+
+                                  if (e.target.checked) {
+                                    // Select all on current page
+                                    const newIds = currentPageArtifacts.map(a => a.id);
+                                    setSelectedArtifactIds(prev => [...new Set([...prev, ...newIds])]);
+                                  } else {
+                                    // Deselect all on current page
+                                    const pageIds = currentPageArtifacts.map(a => a.id);
+                                    setSelectedArtifactIds(prev => prev.filter(id => !pageIds.includes(id)));
+                                  }
+                                }}
+                                style={{ cursor: 'pointer', width: 18, height: 18 }}
+                                title="Select all on this page"
+                              />
+                            </th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Generation</th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Size</th>
                             <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Uploaded</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1094,8 +1226,23 @@ const clearAuth = () => {
                             .map((artifact) => {
                               const typeColor = getArtifactColor(artifact.type || 'other')
                               const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
+                              const isSelected = selectedArtifactIds.includes(artifact.id)
                               return (
-                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)', background: isSelected ? 'rgba(99, 102, 241, 0.05)' : 'transparent' }}>
+                                <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setSelectedArtifactIds(prev => [...prev, artifact.id]);
+                                      } else {
+                                        setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
+                                      }
+                                    }}
+                                    style={{ cursor: 'pointer', width: 18, height: 18 }}
+                                  />
+                                </td>
                                 <td style={{ padding: '12px 16px' }}>
                                   <div style={{ fontWeight: 600, fontSize: 14 }}>
                                     {artifact.title || artifact.name || `Artifact ${artifact.id}`}
@@ -1180,20 +1327,34 @@ const clearAuth = () => {
                                   {formatDate(artifact.created_at)}
                                 </td>
                                 <td style={{ padding: '12px 16px' }}>
-                                  <div style={{ display: 'flex', gap: 6 }}>
+                                  <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                    <button
+                                      onClick={() => setViewingArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="View Details"
+                                    >
+                                      👁️ View
+                                    </button>
+                                    <button
+                                      onClick={() => setEditingArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Edit"
+                                    >
+                                      ✏️ Edit
+                                    </button>
                                     <button
                                       onClick={() => handleDownloadArtifact(artifact)}
                                       style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="Download"
                                     >
-                                      ⬇️ Download
+                                      ⬇️
                                     </button>
                                     <button
                                       onClick={() => handleDeleteArtifact(artifact.id)}
                                       style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="Delete"
                                     >
-                                      🗑️ Delete
+                                      🗑️
                                     </button>
                                   </div>
                                 </td>
@@ -1269,6 +1430,32 @@ const clearAuth = () => {
                   <UploadArtifactModal
                     onClose={() => setShowUploadModal(false)}
                     onUploaded={handleArtifactUploaded}
+                  />
+                )}
+
+                {/* Edit Modal */}
+                {editingArtifact && (
+                  <EditArtifactModal
+                    artifact={editingArtifact}
+                    onClose={() => setEditingArtifact(null)}
+                    onUpdated={handleArtifactUpdated}
+                  />
+                )}
+
+                {/* Details Modal */}
+                {viewingArtifact && (
+                  <ArtifactDetailsModal
+                    artifact={viewingArtifact}
+                    onClose={() => setViewingArtifact(null)}
+                    onEdit={() => {
+                      setEditingArtifact(viewingArtifact)
+                      setViewingArtifact(null)
+                    }}
+                    onDownload={() => handleDownloadArtifact(viewingArtifact)}
+                    onDelete={() => {
+                      handleDeleteArtifact(viewingArtifact.id)
+                      setViewingArtifact(null)
+                    }}
                   />
                 )}
               </div>
