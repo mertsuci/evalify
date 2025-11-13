@@ -3354,6 +3354,30 @@ def get_evaluation_tasks():
                 }
                 
                 for task in tasks:
+                    # Get artifacts for this task
+                    cursor.execute("""
+                        SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                               a.description, a.file_size
+                        FROM evalify_schema.artifacts a
+                        JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                        WHERE ta.task_id = %s
+                        ORDER BY ta.display_position, a.title
+                    """, (task["id"],))
+                    
+                    artifacts_rows = cursor.fetchall()
+                    artifacts = []
+                    for art in artifacts_rows:
+                        # Extract filename from file_path
+                        filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                        artifacts.append({
+                            "id": art["id"],
+                            "title": art["title"],
+                            "filename": filename,
+                            "type": art["artifact_type"],
+                            "description": art["description"],
+                            "file_size": art["file_size"]
+                        })
+                    
                     result.append({
                         "id": task["id"],
                         "study_id": task["study_id"],
@@ -3368,6 +3392,7 @@ def get_evaluation_tasks():
                         "rating_questions": [],
                         "time_limit": task["time_limit_minutes"] or 0,
                         "instructions": task["instructions"],
+                        "artifacts": artifacts,
                         "created_at": task["created_at"].isoformat() if task["created_at"] else None,
                         "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None
                     })
@@ -3428,15 +3453,26 @@ def create_evaluation_task():
                     "custom": "mixed"
                 }
 
-                # Create a study for this task
-                cursor.execute("""
-                    INSERT INTO evalify_schema.studies (created_by, title, description, status)
-                    VALUES (%s, %s, %s, 'draft')
-                    RETURNING id
-                """, (current_user_id, f"Evaluation Study: {data['title']}", data.get('description', '')))
-                
-                study_result = cursor.fetchone()
-                study_id = study_result["id"]
+                # Get or create study
+                study_id = data.get("study_id")
+                if study_id:
+                    # Verify study exists and user owns it
+                    cursor.execute("""
+                        SELECT id FROM evalify_schema.studies 
+                        WHERE id = %s AND created_by = %s
+                    """, (study_id, current_user_id))
+                    if not cursor.fetchone():
+                        return jsonify({"detail": "Study not found or access denied"}), 404
+                else:
+                    # Create a new study for this task
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.studies (created_by, title, description, status)
+                        VALUES (%s, %s, %s, 'draft')
+                        RETURNING id
+                    """, (current_user_id, f"Evaluation Study: {data['title']}", data.get('description', '')))
+                    
+                    study_result = cursor.fetchone()
+                    study_id = study_result["id"]
 
                 # Create the evaluation task
                 cursor.execute("""
@@ -3457,11 +3493,31 @@ def create_evaluation_task():
                 ))
 
                 task_result = cursor.fetchone()
+                task_id = task_result["id"]
+                
+                # Add artifacts if provided
+                artifact_ids = data.get("artifacts", [])
+                if artifact_ids:
+                    for idx, artifact_id in enumerate(artifact_ids):
+                        # First, link artifact to study if not already linked
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
+                            VALUES (%s, %s)
+                            ON CONFLICT (study_id, artifact_id) DO NOTHING
+                        """, (study_id, artifact_id))
+                        
+                        # Then link artifact to task
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.task_artifacts 
+                            (task_id, artifact_id, display_position, group_id)
+                            VALUES (%s, %s, %s, 1)
+                            ON CONFLICT (task_id, artifact_id, group_id) DO NOTHING
+                        """, (task_id, artifact_id, idx))
                 
                 conn.commit()
 
                 return jsonify({
-                    "id": task_result["id"],
+                    "id": task_id,
                     "study_id": study_id,
                     "title": data["title"],
                     "description": data["description"],
@@ -3485,7 +3541,7 @@ def create_evaluation_task():
         logging.exception("Error creating evaluation task: %s", str(e))
         return jsonify({"detail": "Failed to create evaluation task"}), 500
 
-@app.route("/api/evaluation-tasks/<int:task_id>/", methods=["PUT"])
+@app.route("/api/evaluation-tasks/<int:task_id>/", methods=["PUT", "PATCH"])
 def update_evaluation_task(task_id):
     """Update an existing evaluation task"""
     try:
@@ -3519,6 +3575,72 @@ def update_evaluation_task(task_id):
                 if not cursor.fetchone():
                     return jsonify({"detail": "Task not found or access denied"}), 404
 
+                # If only updating artifacts (PATCH with artifacts key)
+                if "artifacts" in data and len(data) == 1:
+                    # This is handled by the separate artifacts endpoint
+                    # But we can support it here too for convenience
+                    artifact_ids = data["artifacts"]
+                    
+                    # Get study_id for this task
+                    cursor.execute("""
+                        SELECT study_id FROM evalify_schema.evaluation_tasks WHERE id = %s
+                    """, (task_id,))
+                    task_row = cursor.fetchone()
+                    study_id = task_row["study_id"]
+                    
+                    # Delete existing task_artifacts
+                    cursor.execute("""
+                        DELETE FROM evalify_schema.task_artifacts WHERE task_id = %s
+                    """, (task_id,))
+                    
+                    # Add new artifacts
+                    for idx, artifact_id in enumerate(artifact_ids):
+                        # Link artifact to study if not already
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
+                            VALUES (%s, %s)
+                            ON CONFLICT (study_id, artifact_id) DO NOTHING
+                        """, (study_id, artifact_id))
+                        
+                        # Link artifact to task
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.task_artifacts 
+                            (task_id, artifact_id, display_position, group_id)
+                            VALUES (%s, %s, %s, 1)
+                        """, (task_id, artifact_id, idx))
+                    
+                    conn.commit()
+                    
+                    # Fetch and return the updated artifacts list
+                    cursor.execute("""
+                        SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                               a.description, a.file_size
+                        FROM evalify_schema.artifacts a
+                        JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                        WHERE ta.task_id = %s
+                        ORDER BY ta.display_position, a.title
+                    """, (task_id,))
+                    
+                    artifacts_rows = cursor.fetchall()
+                    artifacts = []
+                    for art in artifacts_rows:
+                        filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                        artifacts.append({
+                            "id": art["id"],
+                            "title": art["title"],
+                            "filename": filename,
+                            "type": art["artifact_type"],
+                            "description": art["description"],
+                            "file_size": art["file_size"]
+                        })
+                    
+                    return jsonify({
+                        "detail": "Artifacts updated successfully",
+                        "task_id": task_id,
+                        "artifact_count": len(artifact_ids),
+                        "artifacts": artifacts
+                    }), 200
+
                 # Map frontend field names to database field names
                 task_type_mapping = {
                     "side-by-side": "side_by_side",
@@ -3535,29 +3657,53 @@ def update_evaluation_task(task_id):
                     "custom": "mixed"
                 }
 
+                # Build dynamic UPDATE query based on provided fields
+                update_fields = []
+                update_values = []
+                
+                if "title" in data:
+                    update_fields.append("title = %s")
+                    update_values.append(data["title"])
+                
+                if "description" in data:
+                    update_fields.append("description = %s")
+                    update_values.append(data["description"])
+                
+                if "taskType" in data:
+                    update_fields.append("task_type = %s")
+                    update_values.append(task_type_mapping.get(data["taskType"], "side_by_side"))
+                
+                if "comparisonMode" in data:
+                    update_fields.append("evaluation_method = %s")
+                    update_values.append(evaluation_method_mapping.get(data["comparisonMode"], "multiple_choice"))
+                
+                if "timeLimit" in data:
+                    update_fields.append("time_limit_minutes = %s")
+                    update_values.append(data.get("timeLimit", 0))
+                
+                if "instructions" in data:
+                    update_fields.append("instructions = %s")
+                    update_values.append(data.get("instructions", ""))
+                
+                if "ratingScale" in data:
+                    update_fields.append("rating_criteria = %s")
+                    update_values.append(json.dumps({"scale": data.get("ratingScale", "1-5")}))
+                
+                if not update_fields:
+                    return jsonify({"detail": "No fields to update"}), 400
+                
+                update_fields.append("updated_at = CURRENT_TIMESTAMP")
+                update_values.append(task_id)
+
                 # Update the evaluation task
-                cursor.execute("""
+                query = f"""
                     UPDATE evalify_schema.evaluation_tasks SET
-                        title = %s,
-                        description = %s,
-                        task_type = %s,
-                        evaluation_method = %s,
-                        time_limit_minutes = %s,
-                        instructions = %s,
-                        rating_criteria = %s,
-                        updated_at = CURRENT_TIMESTAMP
+                        {', '.join(update_fields)}
                     WHERE id = %s
                     RETURNING updated_at
-                """, (
-                    data["title"],
-                    data["description"],
-                    task_type_mapping.get(data["taskType"], "side_by_side"),
-                    evaluation_method_mapping.get(data["comparisonMode"], "multiple_choice"),
-                    data.get("timeLimit", 0),
-                    data.get("instructions", ""),
-                    json.dumps({"scale": data.get("ratingScale", "1-5")}),
-                    task_id
-                ))
+                """
+                
+                cursor.execute(query, update_values)
 
                 update_result = cursor.fetchone()
                 
@@ -3628,6 +3774,228 @@ def delete_evaluation_task(task_id):
     except Exception as e:
         logging.exception("Error deleting evaluation task: %s", str(e))
         return jsonify({"detail": "Failed to delete evaluation task"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/add-task/", methods=["POST"])
+def add_task_to_study(study_id):
+    """Add an existing evaluation task to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data or "task_id" not in data:
+            return jsonify({"detail": "task_id is required"}), 400
+        
+        task_id = data["task_id"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Verify task exists and user owns it
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                # Update task's study_id
+                cursor.execute("""
+                    UPDATE evalify_schema.evaluation_tasks 
+                    SET study_id = %s, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, (study_id, task_id))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Task added to study successfully",
+                    "study_id": study_id,
+                    "task_id": task_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error adding task to study: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error adding task to study: %s", str(e))
+        return jsonify({"detail": "Failed to add task to study"}), 500
+
+
+@app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
+def get_evaluation_task_artifacts_for_edit(task_id):
+    """Get artifacts associated with an evaluation task for editing"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify task exists and belongs to user
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                # Get artifacts for this task
+                cursor.execute("""
+                    SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                           a.description, a.file_size,
+                           ta.display_position
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                    WHERE ta.task_id = %s
+                    ORDER BY ta.display_position, a.title
+                """, (task_id,))
+                
+                artifacts = cursor.fetchall()
+                
+                result = []
+                for artifact in artifacts:
+                    # Extract filename from file_path
+                    filename = artifact["file_path"].split('/')[-1] if artifact.get("file_path") else "unknown"
+                    result.append({
+                        "id": artifact["id"],
+                        "title": artifact["title"],
+                        "filename": filename,
+                        "type": artifact["artifact_type"],
+                        "description": artifact["description"],
+                        "file_size": artifact["file_size"]
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching task artifacts: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching task artifacts: %s", str(e))
+        return jsonify({"detail": "Failed to fetch task artifacts"}), 500
+
+
+@app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["POST"])
+def update_evaluation_task_artifacts(task_id):
+    """Update artifacts associated with an evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data or "artifacts" not in data:
+            return jsonify({"detail": "No artifacts data provided"}), 400
+
+        artifact_ids = data["artifacts"]  # List of artifact IDs
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify task exists and belongs to user
+                cursor.execute("""
+                    SELECT et.study_id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+                
+                task_row = cursor.fetchone()
+                if not task_row:
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                study_id = task_row["study_id"]
+
+                # Delete existing task_artifacts for this task
+                cursor.execute("""
+                    DELETE FROM evalify_schema.task_artifacts
+                    WHERE task_id = %s
+                """, (task_id,))
+
+                # Add new artifacts
+                for idx, artifact_id in enumerate(artifact_ids):
+                    # Verify artifact exists and belongs to the study
+                    cursor.execute("""
+                        SELECT a.id FROM evalify_schema.artifacts a
+                        JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
+                        WHERE a.id = %s AND sa.study_id = %s
+                    """, (artifact_id, study_id))
+                    
+                    if cursor.fetchone():
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.task_artifacts 
+                            (task_id, artifact_id, display_position)
+                            VALUES (%s, %s, %s)
+                            ON CONFLICT (task_id, artifact_id, group_id) DO NOTHING
+                        """, (task_id, artifact_id, idx))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Artifacts updated successfully",
+                    "task_id": task_id,
+                    "artifact_count": len(artifact_ids)
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error updating task artifacts: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating task artifacts: %s", str(e))
+        return jsonify({"detail": "Failed to update task artifacts"}), 500
+
 
 #================================================================    
 # End of Evaluation Task Endpoints
@@ -3751,15 +4119,17 @@ def get_evaluation_task_artifacts(task_id):
                 
                 result = []
                 for artifact in artifacts:
+                    # Extract filename from file_path
+                    filename = artifact["file_path"].split('/')[-1] if artifact.get("file_path") else "unknown"
                     result.append({
                         "id": artifact["id"],
                         "title": artifact["title"],
                         "description": artifact["description"],
-                        "filename": artifact["filename"],
+                        "filename": filename,
                         "file_path": artifact["file_path"],
                         "file_size": artifact["file_size"],
                         "mime_type": artifact["mime_type"],
-                        "artifact_type": artifact["artifact_type"],
+                        "artifact_type": artifact["type"],
                         "display_position": artifact["display_position"],
                         "group_id": artifact["group_id"],
                         "is_control": artifact["is_control"]

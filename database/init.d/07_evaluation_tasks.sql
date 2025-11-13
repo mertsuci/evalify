@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS task_artifacts (
     task_id INTEGER NOT NULL REFERENCES evaluation_tasks(id) ON DELETE CASCADE,
     artifact_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
     display_position INTEGER,
-    group_id INTEGER,
+    group_id INTEGER DEFAULT 1,
     is_control BOOLEAN DEFAULT false,
     metadata JSONB,
     UNIQUE(task_id, artifact_id, group_id)

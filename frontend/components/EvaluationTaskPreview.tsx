@@ -62,6 +62,13 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
     onUpdate(editingTask);
   }, [editingTask, onUpdate]);
 
+  // Update selectedArtifacts when task changes
+  useEffect(() => {
+    if (task.artifacts && task.artifacts.length > 0) {
+      setSelectedArtifacts(task.artifacts);
+    }
+  }, [task.artifacts]);
+
   // Load artifact content
   const loadArtifactContent = async (artifact: Artifact) => {
     if (artifactContents[artifact.id] !== undefined) return; // Already loaded or marked as unsupported
@@ -214,8 +221,14 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       });
 
       if (res.ok) {
-        const updatedTask = await res.json();
-        setEditingTask(prev => ({ ...prev, artifacts: updatedTask.artifacts }));
+        const response = await res.json();
+        // Update task with returned artifacts
+        const updatedTask = {
+          ...editingTask,
+          artifacts: response.artifacts || selectedArtifacts
+        };
+        setEditingTask(updatedTask);
+        onUpdate(updatedTask);
         alert('Artifacts saved successfully!');
       } else {
         const error = await res.json();
