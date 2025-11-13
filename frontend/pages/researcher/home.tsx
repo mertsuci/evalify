@@ -139,6 +139,9 @@ export default function ResearcherHome() {
   // Evaluation task preview state
   const [previewTask, setPreviewTask] = useState<any | null>(null)
   const [showPreviewPanel, setShowPreviewPanel] = useState(false)
+  const [showAddToStudyModal, setShowAddToStudyModal] = useState(false)
+  const [taskToAddToStudy, setTaskToAddToStudy] = useState<any | null>(null)
+  const [selectedStudyForTask, setSelectedStudyForTask] = useState<number | null>(null)
 
   const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
@@ -642,6 +645,44 @@ const clearAuth = () => {
       }
     } catch (err: any) {
       alert(`Error deleting task: ${err.message}`);
+    }
+  };
+
+  const handleAddTaskToStudy = (task: any) => {
+    setTaskToAddToStudy(task);
+    setShowAddToStudyModal(true);
+  };
+
+  const confirmAddTaskToStudy = async () => {
+    if (!taskToAddToStudy || !selectedStudyForTask) {
+      alert('Please select a study');
+      return;
+    }
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${selectedStudyForTask}/add-task/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          task_id: taskToAddToStudy.id
+        }),
+      });
+
+      if (res.ok) {
+        alert(`Task "${taskToAddToStudy.title}" added to study successfully!`);
+        setShowAddToStudyModal(false);
+        setTaskToAddToStudy(null);
+        setSelectedStudyForTask(null);
+      } else {
+        const error = await res.json();
+        alert(`Failed to add task to study: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error adding task to study: ${err.message}`);
     }
   };
 
@@ -1236,13 +1277,15 @@ const clearAuth = () => {
                           </span>
                           <span style={{
                             padding: '4px 8px',
-                            background: '#dcfce7',
-                            color: '#166534',
+                            background: task.comparison_mode === 'multiple-choice' ? '#dbeafe' : '#dcfce7',
+                            color: task.comparison_mode === 'multiple-choice' ? '#1e40af' : '#166534',
                             borderRadius: 4,
                             fontSize: 11,
                             fontWeight: 500
                           }}>
-                            {task.comparison_mode === 'readability' ? '📖 Readability' :
+                            {task.comparison_mode === 'multiple-choice' ? '🔘 Multiple Choice' :
+                             task.comparison_mode === 'rating' ? '⭐ Rating' :
+                             task.comparison_mode === 'readability' ? '📖 Readability' :
                              task.comparison_mode === 'correctness' ? '✅ Correctness' :
                              task.comparison_mode === 'completeness' ? '🎯 Completeness' :
                              'Custom'}
@@ -1267,25 +1310,43 @@ const clearAuth = () => {
                           {task.time_limit > 0 && <div>Time Limit: {task.time_limit} min</div>}
                         </div>
 
-                        <button
-                          onClick={() => {
-                            setPreviewTask(task);
-                            setShowPreviewPanel(true);
-                          }}
-                          style={{
-                            width: '100%',
-                            padding: '8px 16px',
-                            background: 'var(--accent)',
-                            color: 'var(--panel-bg)',
-                            border: 'none',
-                            borderRadius: 6,
-                            cursor: 'pointer',
-                            fontWeight: 500,
-                            fontSize: 13
-                          }}
-                        >
-                          👁️ Preview Comparison Task
-                        </button>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            onClick={() => {
+                              setPreviewTask(task);
+                              setShowPreviewPanel(true);
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '8px 16px',
+                              background: 'var(--accent)',
+                              color: 'var(--panel-bg)',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontWeight: 500,
+                              fontSize: 13
+                            }}
+                          >
+                            👁️ Preview
+                          </button>
+                          <button
+                            onClick={() => handleAddTaskToStudy(task)}
+                            style={{
+                              flex: 1,
+                              padding: '8px 16px',
+                              background: '#10b981',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontWeight: 500,
+                              fontSize: 13
+                            }}
+                          >
+                            ➕ Add to Study
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2421,6 +2482,109 @@ const clearAuth = () => {
           }}
           allArtifacts={allArtifacts}
         />
+      )}
+
+      {/* Add Task to Study Modal */}
+      {showAddToStudyModal && taskToAddToStudy && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            padding: 24,
+            maxWidth: 500,
+            width: '90%',
+            boxShadow: '0 10px 40px rgba(0,0,0,0.3)'
+          }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: 20 }}>
+              Add Task to Study
+            </h3>
+            
+            <div style={{ marginBottom: 20 }}>
+              <p style={{ margin: '0 0 12px 0', color: 'var(--muted)', fontSize: 14 }}>
+                Task: <strong>{taskToAddToStudy.title}</strong>
+              </p>
+              
+              <label style={{
+                display: 'block',
+                fontSize: 14,
+                fontWeight: 600,
+                marginBottom: 8,
+                color: 'var(--text)'
+              }}>
+                Select Study:
+              </label>
+              
+              <select
+                value={selectedStudyForTask || ''}
+                onChange={(e) => setSelectedStudyForTask(Number(e.target.value))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  fontSize: 14,
+                  background: 'var(--bg)',
+                  color: 'var(--text)'
+                }}
+              >
+                <option value="">Choose a study...</option>
+                {studies.map((study: any) => (
+                  <option key={study.id} value={study.id}>
+                    {study.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => {
+                  setShowAddToStudyModal(false);
+                  setTaskToAddToStudy(null);
+                  setSelectedStudyForTask(null);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: 'transparent',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmAddTaskToStudy}
+                disabled={!selectedStudyForTask}
+                style={{
+                  padding: '8px 16px',
+                  background: selectedStudyForTask ? '#10b981' : '#d1d5db',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: selectedStudyForTask ? 'pointer' : 'not-allowed',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                Add to Study
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Evaluation Task Preview Panel */}
