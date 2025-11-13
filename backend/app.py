@@ -3621,6 +3621,452 @@ def delete_evaluation_task(task_id):
 # End of Evaluation Task Endpoints
 #================================================================
 
+
+#================================================================    
+# Start of Participant Evaluation Endpoints
+#================================================================
+
+@app.route("/api/participant/evaluation-tasks/", methods=["GET"])
+def get_participant_evaluation_tasks():
+    """Get all evaluation tasks available for the authenticated participant"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get evaluation tasks from all studies (for testing purposes)
+                # TODO: In production, filter by study_participants membership
+                cursor.execute("""
+                    SELECT DISTINCT et.*, s.title as study_title, s.description as study_description,
+                           e.id as evaluation_id, e.status as evaluation_status,
+                           e.started_at, e.completed_at
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON et.id = e.task_id AND e.participant_id = %s
+                    ORDER BY et.created_at DESC
+                """, (current_user_id,))
+                
+                tasks = cursor.fetchall()
+                
+                # Convert to list of dicts and format the data
+                result = []
+                for task in tasks:
+                    result.append({
+                        "id": task["id"],
+                        "study_id": task["study_id"],
+                        "study_title": task["study_title"],
+                        "study_description": task["study_description"],
+                        "title": task["title"],
+                        "description": task["description"],
+                        "task_type": task["task_type"],
+                        "evaluation_method": task["evaluation_method"],
+                        "time_limit_minutes": task["time_limit_minutes"],
+                        "instructions": task["instructions"],
+                        "rating_criteria": task["rating_criteria"],
+                        "is_required": task["is_required"],
+                        "evaluation_id": task["evaluation_id"],
+                        "evaluation_status": task["evaluation_status"],
+                        "started_at": task["started_at"].isoformat() if task.get("started_at") else None,
+                        "completed_at": task["completed_at"].isoformat() if task.get("completed_at") else None,
+                        "created_at": task["created_at"].isoformat() if task["created_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching participant evaluation tasks: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching participant evaluation tasks: %s", str(e))
+        return jsonify({"detail": "Failed to fetch evaluation tasks"}), 500
+
+
+@app.route("/api/participant/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
+def get_evaluation_task_artifacts(task_id):
+    """Get artifacts for a specific evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify task exists (relaxed for testing - no participant check)
+                # TODO: In production, verify participant membership
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    WHERE et.id = %s
+                """, (task_id,))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found"}), 404
+
+                # Get artifacts for this task
+                cursor.execute("""
+                    SELECT a.*, ta.display_position, ta.group_id, ta.is_control
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                    WHERE ta.task_id = %s
+                    ORDER BY ta.display_position, a.title
+                """, (task_id,))
+                
+                artifacts = cursor.fetchall()
+                
+                result = []
+                for artifact in artifacts:
+                    result.append({
+                        "id": artifact["id"],
+                        "title": artifact["title"],
+                        "description": artifact["description"],
+                        "filename": artifact["filename"],
+                        "file_path": artifact["file_path"],
+                        "file_size": artifact["file_size"],
+                        "mime_type": artifact["mime_type"],
+                        "artifact_type": artifact["artifact_type"],
+                        "display_position": artifact["display_position"],
+                        "group_id": artifact["group_id"],
+                        "is_control": artifact["is_control"]
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching task artifacts: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching task artifacts: %s", str(e))
+        return jsonify({"detail": "Failed to fetch task artifacts"}), 500
+
+
+@app.route("/api/evaluations/", methods=["POST"])
+def start_evaluation():
+    """Start or create an evaluation for a participant"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        task_id = data.get("task_id")
+
+        if not task_id:
+            return jsonify({"detail": "task_id is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get task and study_id (relaxed for testing - no participant check)
+                # TODO: In production, verify participant membership
+                cursor.execute("""
+                    SELECT et.study_id FROM evalify_schema.evaluation_tasks et
+                    WHERE et.id = %s
+                """, (task_id,))
+                
+                task_row = cursor.fetchone()
+                if not task_row:
+                    return jsonify({"detail": "Task not found"}), 404
+
+                study_id = task_row["study_id"]
+
+                # Check if evaluation already exists
+                cursor.execute("""
+                    SELECT id, status, started_at FROM evalify_schema.evaluations
+                    WHERE task_id = %s AND participant_id = %s
+                """, (task_id, current_user_id))
+                
+                existing = cursor.fetchone()
+                
+                if existing:
+                    # Update to in_progress if not started
+                    if existing["status"] == "not_started":
+                        cursor.execute("""
+                            UPDATE evalify_schema.evaluations 
+                            SET status = 'in_progress', started_at = CURRENT_TIMESTAMP
+                            WHERE id = %s
+                            RETURNING id, status, started_at
+                        """, (existing["id"],))
+                        updated = cursor.fetchone()
+                        conn.commit()
+                        return jsonify({
+                            "id": updated["id"],
+                            "task_id": task_id,
+                            "status": updated["status"],
+                            "started_at": updated["started_at"].isoformat() if updated["started_at"] else None
+                        }), 200
+                    else:
+                        return jsonify({
+                            "id": existing["id"],
+                            "task_id": task_id,
+                            "status": existing["status"],
+                            "started_at": existing["started_at"].isoformat() if existing["started_at"] else None
+                        }), 200
+                else:
+                    # Create new evaluation
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.evaluations 
+                        (task_id, participant_id, study_id, status, started_at)
+                        VALUES (%s, %s, %s, 'in_progress', CURRENT_TIMESTAMP)
+                        RETURNING id, status, started_at
+                    """, (task_id, current_user_id, study_id))
+                    
+                    new_eval = cursor.fetchone()
+                    conn.commit()
+                    
+                    return jsonify({
+                        "id": new_eval["id"],
+                        "task_id": task_id,
+                        "status": new_eval["status"],
+                        "started_at": new_eval["started_at"].isoformat() if new_eval["started_at"] else None
+                    }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error starting evaluation: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error starting evaluation: %s", str(e))
+        return jsonify({"detail": "Failed to start evaluation"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["POST"])
+def create_annotation(evaluation_id):
+    """Create an annotation for an artifact in an evaluation"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        artifact_id = data.get("artifact_id")
+        annotation_text = data.get("annotation_text")
+        highlighted_text = data.get("highlighted_text")
+        start_position = data.get("start_position")
+        end_position = data.get("end_position")
+        line_number = data.get("line_number")
+        annotation_type = data.get("annotation_type", "comment")
+
+        if not artifact_id or not annotation_text:
+            return jsonify({"detail": "artifact_id and annotation_text are required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify participant owns this evaluation
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.evaluations
+                    WHERE id = %s AND participant_id = %s
+                """, (evaluation_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Evaluation not found or access denied"}), 404
+
+                # Create annotation
+                cursor.execute("""
+                    INSERT INTO evalify_schema.annotations 
+                    (evaluation_id, artifact_id, annotation_text, highlighted_text, 
+                     start_position, end_position, line_number, annotation_type)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id, created_at
+                """, (evaluation_id, artifact_id, annotation_text, highlighted_text,
+                      start_position, end_position, line_number, annotation_type))
+                
+                annotation = cursor.fetchone()
+                conn.commit()
+                
+                return jsonify({
+                    "id": annotation["id"],
+                    "evaluation_id": evaluation_id,
+                    "artifact_id": artifact_id,
+                    "annotation_text": annotation_text,
+                    "highlighted_text": highlighted_text,
+                    "start_position": start_position,
+                    "end_position": end_position,
+                    "line_number": line_number,
+                    "annotation_type": annotation_type,
+                    "created_at": annotation["created_at"].isoformat() if annotation["created_at"] else None
+                }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error creating annotation: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating annotation: %s", str(e))
+        return jsonify({"detail": "Failed to create annotation"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["GET"])
+def get_annotations(evaluation_id):
+    """Get all annotations for an evaluation"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify participant owns this evaluation
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.evaluations
+                    WHERE id = %s AND participant_id = %s
+                """, (evaluation_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Evaluation not found or access denied"}), 404
+
+                # Get annotations
+                cursor.execute("""
+                    SELECT * FROM evalify_schema.annotations
+                    WHERE evaluation_id = %s
+                    ORDER BY created_at ASC
+                """, (evaluation_id,))
+                
+                annotations = cursor.fetchall()
+                
+                result = []
+                for ann in annotations:
+                    result.append({
+                        "id": ann["id"],
+                        "evaluation_id": ann["evaluation_id"],
+                        "artifact_id": ann["artifact_id"],
+                        "annotation_text": ann["annotation_text"],
+                        "highlighted_text": ann["highlighted_text"],
+                        "start_position": ann["start_position"],
+                        "end_position": ann["end_position"],
+                        "line_number": ann["line_number"],
+                        "annotation_type": ann["annotation_type"],
+                        "created_at": ann["created_at"].isoformat() if ann["created_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching annotations: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching annotations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch annotations"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/complete/", methods=["POST"])
+def complete_evaluation(evaluation_id):
+    """Mark an evaluation as completed"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Update evaluation status
+                cursor.execute("""
+                    UPDATE evalify_schema.evaluations 
+                    SET status = 'completed', 
+                        completed_at = CURRENT_TIMESTAMP,
+                        submitted_at = CURRENT_TIMESTAMP
+                    WHERE id = %s AND participant_id = %s
+                    RETURNING id, status, completed_at
+                """, (evaluation_id, current_user_id))
+                
+                result = cursor.fetchone()
+                if not result:
+                    return jsonify({"detail": "Evaluation not found or access denied"}), 404
+                
+                conn.commit()
+                
+                return jsonify({
+                    "id": result["id"],
+                    "status": result["status"],
+                    "completed_at": result["completed_at"].isoformat() if result["completed_at"] else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error completing evaluation: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error completing evaluation: %s", str(e))
+        return jsonify({"detail": "Failed to complete evaluation"}), 500
+
+#================================================================    
+# End of Participant Evaluation Endpoints
+#================================================================
+
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
