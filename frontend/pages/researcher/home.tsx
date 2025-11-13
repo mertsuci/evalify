@@ -464,11 +464,6 @@ const clearAuth = () => {
           <div style={{ marginLeft: 12 }}>
           </div>
         </div>
-
-        <div style={headerStyles.center}>
-          <input placeholder="Search or jump to..." style={headerStyles.search} />
-        </div>
-
         <div style={headerStyles.right}>
           <button
             onClick={toggleTheme}
