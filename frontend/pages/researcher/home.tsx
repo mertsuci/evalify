@@ -105,6 +105,8 @@ export default function ResearcherHome() {
   const [artifactPage, setArtifactPage] = useState(0)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const ARTIFACTS_PER_PAGE = 10
+  const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
+  const [artifactPreviewContent, setArtifactPreviewContent] = useState<string | null>(null)
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
@@ -343,29 +345,58 @@ const clearAuth = () => {
   };
 
   const handlePreviewArtifact = async (artifact: any) => {
-    // Open artifact in new tab for preview
-    if (artifact.url) {
-      window.open(artifact.url, '_blank', 'noopener,noreferrer');
-    } else {
-      // If no direct URL, try to get it from API
-      try {
-        const token = getAuthToken();
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/`, {
+    try {
+      const token = getAuthToken();
+      const filename = artifact.filename || artifact.title || '';
+      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+      
+      // Image types için içeriği fetch et ve blob URL oluştur
+      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
+        
         if (res.ok) {
-          const data = await res.json();
-          if (data.url) {
-            window.open(data.url, '_blank', 'noopener,noreferrer');
-          } else {
-            alert('Preview not available for this artifact type');
-          }
-        } else {
-          alert('Failed to load artifact preview');
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setPreviewArtifact(artifact);
+          setArtifactPreviewContent(blobUrl);
+          return;
         }
-      } catch (err) {
-        alert('Error loading preview: ' + (err.message || err));
       }
+
+      // PDF için içeriği fetch et ve blob URL oluştur
+      if (fileExt === 'pdf') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setPreviewArtifact(artifact);
+          setArtifactPreviewContent(blobUrl);
+          return;
+        }
+      }
+
+      // Text-based types için içeriği fetch et
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
+      if (textExtensions.includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        
+        if (res.ok) {
+          const text = await res.text();
+          setPreviewArtifact(artifact);
+          setArtifactPreviewContent(text);
+          return;
+        }
+      }
+    } catch (err: any) {
+      console.error('Preview error:', err);
+      alert('Error loading preview: ' + (err.message || err));
     }
   };
 
@@ -992,7 +1023,7 @@ const clearAuth = () => {
                   </select>
                   <button
                     onClick={() => { setArtifactSearch(''); setArtifactTypeFilter(''); setSelectedTags([]); setArtifactPage(0); }}
-                    style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel-bg)', cursor: 'pointer', fontSize: 14, fontWeight: 500 }}
+                    style={{ padding: '10px 16px', borderRadius: 8, color: 'var(--text)', border: '1px solid var(--border)', background: 'var(--danger)', cursor: 'pointer', fontSize: 14, fontWeight: 500 }}
                   >
                     Clear All
                   </button>
@@ -1182,6 +1213,13 @@ const clearAuth = () => {
                                 <td style={{ padding: '12px 16px' }}>
                                   <div style={{ display: 'flex', gap: 6 }}>
                                     <button
+                                      onClick={() => handlePreviewArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Preview"
+                                    >
+                                      👁️ Preview
+                                    </button>
+                                    <button
                                       onClick={() => handleDownloadArtifact(artifact)}
                                       style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="Download"
@@ -1270,6 +1308,285 @@ const clearAuth = () => {
                     onClose={() => setShowUploadModal(false)}
                     onUploaded={handleArtifactUploaded}
                   />
+                )}
+
+                {/* Preview Modal */}
+                {previewArtifact && (
+                  <div
+                    style={{
+                      position: 'fixed',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: 'rgba(0, 0, 0, 0.8)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 1000,
+                      padding: 20,
+                    }}
+                    onClick={() => {
+                      setPreviewArtifact(null);
+                      // Blob URL'lerini temizle
+                      if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                        URL.revokeObjectURL(artifactPreviewContent);
+                      }
+                      setArtifactPreviewContent(null);
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: 12,
+                        maxWidth: '90%',
+                        maxHeight: '90%',
+                        overflow: 'auto',
+                        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)',
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Header */}
+                      <div
+                        style={{
+                          padding: '16px 20px',
+                          borderBottom: '2px solid var(--border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          background: 'var(--bg)',
+                          borderTopLeftRadius: 12,
+                          borderTopRightRadius: 12,
+                        }}
+                      >
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+                            {previewArtifact.title || previewArtifact.name || `Artifact ${previewArtifact.id}`}
+                          </h3>
+                          <div style={{ marginTop: 4, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '3px 8px',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: getArtifactColor(previewArtifact.type || 'other').bg,
+                              color: getArtifactColor(previewArtifact.type || 'other').text
+                            }}>
+                              {getArtifactIcon(previewArtifact.type || 'other')} {getArtifactTypeLabel(previewArtifact.type || 'other')}
+                            </span>
+                            {previewArtifact.programming_language && (
+                              <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                {getProgrammingLanguageIcon(previewArtifact.programming_language)} {previewArtifact.programming_language}
+                              </span>
+                            )}
+                            {previewArtifact.file_size && (
+                              <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                📦 {formatFileSize(previewArtifact.file_size)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setPreviewArtifact(null);
+                            // Blob URL'lerini temizle
+                            if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                              URL.revokeObjectURL(artifactPreviewContent);
+                            }
+                            setArtifactPreviewContent(null);
+                          }}
+                          style={{
+                            padding: '8px 12px',
+                            background: 'transparent',
+                            border: '1px solid var(--border)',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontSize: 20,
+                            color: 'var(--text)',
+                          }}
+                          title="Close"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {/* Artifact Info */}
+                      {previewArtifact.description && (
+                        <div style={{ padding: '12px 20px', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{previewArtifact.description}</div>
+                        </div>
+                      )}
+
+                      {/* Tags */}
+                      {Array.isArray(previewArtifact.tags) && previewArtifact.tags.length > 0 && (
+                        <div style={{ padding: '12px 20px', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {previewArtifact.tags.map((tag: any) => (
+                              <span
+                                key={tag.id || tag.tag_name || tag}
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 4,
+                                  background: '#dbeafe',
+                                  color: '#1e40af',
+                                  fontSize: 11,
+                                  fontWeight: 500,
+                                }}
+                              >
+                                🏷️ {tag.tag_name || tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Preview Content */}
+                      <div style={{ padding: 20, minWidth: 600, maxWidth: 1200 }}>
+                        {/* Image Preview */}
+                        {(() => {
+                          const filename = previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
+                          
+                          if (isImage && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center' }}>
+                                <img
+                                  src={artifactPreviewContent}
+                                  alt={previewArtifact.title || 'Artifact preview'}
+                                  style={{
+                                    maxWidth: '100%',
+                                    maxHeight: '70vh',
+                                    borderRadius: 8,
+                                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+                                  }}
+                                  onError={(e) => {
+                                    const parent = e.currentTarget.parentElement;
+                                    if (parent) {
+                                      parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ Failed to load image</div>';
+                                    }
+                                  }}
+                                />
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        {/* PDF Preview */}
+                        {(() => {
+                          const filename = previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          
+                          if (fileExt === 'pdf' && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                                <iframe
+                                  src={artifactPreviewContent}
+                                  style={{
+                                    width: '100%',
+                                    height: '70vh',
+                                    border: 'none',
+                                    borderRadius: 8,
+                                  }}
+                                  title="PDF Preview"
+                                  onError={(e) => {
+                                    const parent = e.currentTarget.parentElement;
+                                    if (parent) {
+                                      parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + artifactPreviewContent + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">Open PDF</button></div>';
+                                    }
+                                  }}
+                                />
+                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                                  📄 PDF Document Preview
+                                </div>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        {/* Text/Code Preview */}
+                        {artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && (
+                          <div
+                            style={{
+                              background: '#1e1e1e',
+                              color: '#d4d4d4',
+                              padding: 16,
+                              borderRadius: 8,
+                              fontSize: 13,
+                              fontFamily: "'Monaco', 'Menlo', 'Ubuntu Mono', monospace",
+                              lineHeight: 1.6,
+                              maxHeight: '60vh',
+                              overflow: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            <div style={{ marginBottom: 12, fontSize: 12, color: '#888', borderBottom: '1px solid #333', paddingBottom: 8 }}>
+                              📄 {previewArtifact.filename || 'Text File'} - Preview Mode
+                            </div>
+                            {artifactPreviewContent}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div
+                        style={{
+                          padding: '16px 20px',
+                          borderTop: '2px solid var(--border)',
+                          display: 'flex',
+                          gap: 12,
+                          justifyContent: 'flex-end',
+                          background: 'var(--bg)',
+                          borderBottomLeftRadius: 12,
+                          borderBottomRightRadius: 12,
+                        }}
+                      >
+                        <button
+                          onClick={() => handleDownloadArtifact(previewArtifact)}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#3b82f6',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          ⬇️ Download
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm('Are you sure you want to delete this artifact?')) {
+                              handleDeleteArtifact(previewArtifact.id);
+                              setPreviewArtifact(null);
+                              setArtifactPreviewContent(null);
+                            }
+                          }}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#ef4444',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          🗑️ Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
