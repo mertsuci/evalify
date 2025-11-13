@@ -24,6 +24,7 @@ export type StudyPanelProps = {
   };
   onClose: () => void;
   onInviteParticipant?: () => void; //TODO: implement
+  onCreateQuiz?: () => void;
   onDeleteArtifact?: (artifactId: number | string) => void;
   onPreviewArtifact?: (artifact: Artifact) => void;
   onDownloadArtifact?: (artifact: Artifact) => void;
@@ -33,6 +34,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   study,
   onClose,
   onInviteParticipant,
+  onCreateQuiz,
   onDeleteArtifact,
   onPreviewArtifact,
   onDownloadArtifact
@@ -54,12 +56,18 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         <div style={{ color: 'var(--muted)' }}>No participants.</div>
       )}
 
-      <div style={{ marginTop: 24, marginBottom: 16 }}>
+      <div style={{ marginTop: 24, marginBottom: 16, display: 'flex', gap: 12 }}>
         <button
           style={{ background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
           onClick={onInviteParticipant}
         >
           Invite Participant
+        </button>
+        <button
+          style={{ background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
+          onClick={onCreateQuiz}
+        >
+          Create Quiz
         </button>
       </div>
 
