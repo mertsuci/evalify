@@ -28,6 +28,9 @@ import {
 } from '../../utils/artifactHelpers';
 import CreateQuizPanel from '../../components/CreateQuizPanel'
 import QuizBuilderPanel from '../../components/QuizBuilderPanel'
+import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
+import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
+import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -111,6 +114,33 @@ export default function ResearcherHome() {
   const ARTIFACTS_PER_PAGE = 10
   const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
   const [artifactPreviewContent, setArtifactPreviewContent] = useState<string | null>(null)
+
+  // Evaluation task configuration state
+  const [evaluationTasks, setEvaluationTasks] = useState<any[]>([])
+  const [showCreateTaskModal, setShowCreateTaskModal] = useState(false)
+  const [editingTask, setEditingTask] = useState<any | null>(null)
+  const [taskForm, setTaskForm] = useState({
+    title: '',
+    description: '',
+    taskType: 'side-by-side', // side-by-side, three-way, textual-semantic
+    comparisonMode: 'readability', // readability, correctness, completeness, custom
+    customCriteria: [] as string[],
+    maxArtifacts: 2,
+    blinded: false,
+    ratingScale: '1-5', // 1-5, 1-10, multiple-choice
+    ratingQuestions: [] as string[],
+    timeLimit: 0, // minutes, 0 = unlimited
+    instructions: ''
+  })
+
+  // Artifact comparison state
+  const [comparisonTask, setComparisonTask] = useState<any | null>(null)
+  const [showComparisonPanel, setShowComparisonPanel] = useState(false)
+
+  // Evaluation task preview state
+  const [previewTask, setPreviewTask] = useState<any | null>(null)
+  const [showPreviewPanel, setShowPreviewPanel] = useState(false)
+
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
@@ -125,6 +155,25 @@ export default function ResearcherHome() {
         document.documentElement.setAttribute('data-theme', saved)
       }
     } catch {}
+  }, [])
+
+  // Load evaluation tasks
+  useEffect(() => {
+    const fetchEvaluationTasks = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/evaluation-tasks/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const tasks = await res.json();
+          setEvaluationTasks(tasks);
+        }
+      } catch (e) {
+        console.error('Failed to fetch evaluation tasks:', e);
+      }
+    };
+    fetchEvaluationTasks();
   }, [])
 
   // Toggle theme
@@ -474,6 +523,125 @@ const clearAuth = () => {
   const handleArtifactUpdated = async (artifact: any) => {
     await refreshAllArtifacts();
     alert('Artifact updated successfully!');
+  };
+
+  // Evaluation task handlers
+  const handleCreateEvaluationTask = async () => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(taskForm),
+      });
+
+      if (res.ok) {
+        const newTask = await res.json();
+        setEvaluationTasks(prev => [...prev, newTask]);
+        setShowCreateTaskModal(false);
+        setTaskForm({
+          title: '',
+          description: '',
+          taskType: 'side-by-side',
+          comparisonMode: 'readability',
+          customCriteria: [],
+          maxArtifacts: 2,
+          blinded: false,
+          ratingScale: '1-5',
+          ratingQuestions: [],
+          timeLimit: 0,
+          instructions: ''
+        });
+        alert('Evaluation task created successfully!');
+      } else {
+        const error = await res.json();
+        alert(`Failed to create task: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error creating task: ${err.message}`);
+    }
+  };
+
+  const handleUpdateEvaluationTask = async () => {
+    if (!editingTask) return;
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/${editingTask.id}/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(taskForm),
+      });
+
+      if (res.ok) {
+        const updatedTask = await res.json();
+        setEvaluationTasks(prev => prev.map(t => t.id === editingTask.id ? updatedTask : t));
+        setEditingTask(null);
+        setTaskForm({
+          title: '',
+          description: '',
+          taskType: 'side-by-side',
+          comparisonMode: 'readability',
+          customCriteria: [],
+          maxArtifacts: 2,
+          blinded: false,
+          ratingScale: '1-5',
+          ratingQuestions: [],
+          timeLimit: 0,
+          instructions: ''
+        });
+        alert('Evaluation task updated successfully!');
+      } else {
+        const error = await res.json();
+        alert(`Failed to update task: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error updating task: ${err.message}`);
+    }
+  };
+
+  const handleDeleteEvaluationTask = async (taskId: number) => {
+    if (!confirm('Are you sure you want to delete this evaluation task?')) return;
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/${taskId}/`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (res.ok) {
+        setEvaluationTasks(prev => prev.filter(t => t.id !== taskId));
+        alert('Evaluation task deleted successfully!');
+      } else {
+        alert('Failed to delete evaluation task');
+      }
+    } catch (err: any) {
+      alert(`Error deleting task: ${err.message}`);
+    }
+  };
+
+  const handleEditTask = (task: any) => {
+    setEditingTask(task);
+    setTaskForm({
+      title: task.title || '',
+      description: task.description || '',
+      taskType: task.task_type || 'side-by-side',
+      comparisonMode: task.comparison_mode || 'readability',
+      customCriteria: task.custom_criteria || [],
+      maxArtifacts: task.max_artifacts || 2,
+      blinded: task.blinded || false,
+      ratingScale: task.rating_scale || '1-5',
+      ratingQuestions: task.rating_questions || [],
+      timeLimit: task.time_limit || 0,
+      instructions: task.instructions || ''
+    });
   };
 
   // Quiz handlers
@@ -940,38 +1108,458 @@ const clearAuth = () => {
             )}
 
             {selectedPanel === 'configure' && (
-              <div style={contentStyles.panelCard}>
-                <h3>Configure Artifact Evaluation Tasks</h3>
-                <p>All artifacts in the system:</p>
-                <div style={{ marginTop: 12 }}>
-                  {artifacts.length > 0 ? (
-                    <ul style={{ marginLeft: 18 }}>
-                      {artifacts.map((a: any) => {
-                        // Artifactin study'sini bul
-                        const study = projectArtifacts.find(s => Array.isArray(s.artifacts) && s.artifacts.some(art => art.id === a.id));
-                        return (
-                          <li key={a.id} style={{ marginBottom: 10 }}>
-                            <span style={{ fontWeight: 600 }}>{a.title || a.name || a.id}</span>
-                            <span style={{ color: '#888', fontSize: 12 }}> ({a.type})</span>
-                            {study && <span style={{ marginLeft: 8, color: '#B0003A', fontWeight: 500 }}>Study: {study.title}</span>}
-                            <button
-                              style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
-                              onClick={() => window.open(`${API}/api/artifacts/${a.id}/download`, '_blank')}
-                            >Download Artifact</button>
-                            <button
-                              style={{ marginLeft: 8, background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
-                              disabled
-                            >Configure Evaluation Task</button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <div style={{ color: '#6b7280', fontSize: 13 }}>
-                      No artifacts loaded.
-                    </div>
-                  )}
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+                  <h3 style={{ margin: 0 }}>Configure Artifact Evaluation Tasks</h3>
+                  <button
+                    onClick={() => setShowCreateTaskModal(true)}
+                    style={{
+                      padding: '10px 20px',
+                      background: 'var(--accent)',
+                      color: 'var(--panel-bg)',
+                      border: 'none',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: 14
+                    }}
+                  >
+                    + Create Evaluation Task
+                  </button>
                 </div>
+
+                {/* Evaluation Tasks List */}
+                {evaluationTasks.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 60, background: 'var(--panel-bg)', borderRadius: 12, boxShadow: 'var(--card-shadow)' }}>
+                    <div style={{ fontSize: 48, marginBottom: 16 }}>📊</div>
+                    <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>No Evaluation Tasks Yet</div>
+                    <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 20 }}>
+                      Create your first evaluation task to start comparing artifacts
+                    </div>
+                    <button
+                      onClick={() => setShowCreateTaskModal(true)}
+                      style={{
+                        padding: '12px 24px',
+                        background: 'var(--accent)',
+                        color: 'var(--panel-bg)',
+                        border: 'none',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        fontSize: 14
+                      }}
+                    >
+                      Create First Task
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: 20 }}>
+                    {evaluationTasks.map((task) => (
+                      <div key={task.id} style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: 12,
+                        padding: 20,
+                        boxShadow: 'var(--card-shadow)',
+                        border: '1px solid var(--border)'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{task.title}</h4>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button
+                              onClick={() => handleEditTask(task)}
+                              style={{
+                                padding: '4px 8px',
+                                background: '#3b82f6',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12
+                              }}
+                              title="Edit Task"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              onClick={() => handleDeleteEvaluationTask(task.id)}
+                              style={{
+                                padding: '4px 8px',
+                                background: '#ef4444',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12
+                              }}
+                              title="Delete Task"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </div>
+
+                        <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16, lineHeight: 1.4 }}>
+                          {task.description}
+                        </p>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                          <span style={{
+                            padding: '4px 8px',
+                            background: '#dbeafe',
+                            color: '#1e40af',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 500
+                          }}>
+                            {task.task_type === 'side-by-side' ? '🔄 Side-by-Side' :
+                             task.task_type === 'three-way' ? '🔺 Three-Way' :
+                             task.task_type === 'textual-semantic' ? '📝 Textual vs Semantic' :
+                             task.task_type}
+                          </span>
+                          <span style={{
+                            padding: '4px 8px',
+                            background: '#dcfce7',
+                            color: '#166534',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 500
+                          }}>
+                            {task.comparison_mode === 'readability' ? '📖 Readability' :
+                             task.comparison_mode === 'correctness' ? '✅ Correctness' :
+                             task.comparison_mode === 'completeness' ? '🎯 Completeness' :
+                             'Custom'}
+                          </span>
+                          {task.blinded && (
+                            <span style={{
+                              padding: '4px 8px',
+                              background: '#fef3c7',
+                              color: '#92400e',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              👁️‍🗨️ Blinded
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>
+                          <div>Max Artifacts: {task.max_artifacts}</div>
+                          <div>Rating Scale: {task.rating_scale}</div>
+                          {task.time_limit > 0 && <div>Time Limit: {task.time_limit} min</div>}
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            setPreviewTask(task);
+                            setShowPreviewPanel(true);
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '8px 16px',
+                            background: 'var(--accent)',
+                            color: 'var(--panel-bg)',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13
+                          }}
+                        >
+                          👁️ Preview Comparison Task
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Create/Edit Task Modal */}
+                {(showCreateTaskModal || editingTask) && (
+                  <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(0, 0, 0, 0.8)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: 20
+                  }}>
+                    <div style={{
+                      background: 'var(--panel-bg)',
+                      borderRadius: 12,
+                      maxWidth: '600px',
+                      width: '100%',
+                      maxHeight: '90vh',
+                      overflow: 'auto',
+                      boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)'
+                    }}>
+                      <div style={{
+                        padding: '20px 24px',
+                        borderBottom: '2px solid var(--border)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}>
+                        <h3 style={{ margin: 0 }}>
+                          {editingTask ? 'Edit Evaluation Task' : 'Create Evaluation Task'}
+                        </h3>
+                        <button
+                          onClick={() => {
+                            setShowCreateTaskModal(false);
+                            setEditingTask(null);
+                            setTaskForm({
+                              title: '',
+                              description: '',
+                              taskType: 'side-by-side',
+                              comparisonMode: 'readability',
+                              customCriteria: [],
+                              maxArtifacts: 2,
+                              blinded: false,
+                              ratingScale: '1-5',
+                              ratingQuestions: [],
+                              timeLimit: 0,
+                              instructions: ''
+                            });
+                          }}
+                          style={{
+                            padding: '8px',
+                            background: 'transparent',
+                            border: '1px solid var(--border)',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontSize: 18
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div style={{ padding: '24px' }}>
+                        <div style={{ display: 'grid', gap: 16 }}>
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Task Title</label>
+                            <input
+                              type="text"
+                              value={taskForm.title}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, title: e.target.value }))}
+                              placeholder="e.g., Code Readability Comparison"
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Description</label>
+                            <textarea
+                              value={taskForm.description}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, description: e.target.value }))}
+                              placeholder="Describe what participants should evaluate..."
+                              rows={3}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14,
+                                resize: 'vertical'
+                              }}
+                            />
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Task Type</label>
+                              <select
+                                value={taskForm.taskType}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, taskType: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="side-by-side">Side-by-Side Comparison</option>
+                                <option value="three-way">Three-Way Comparison</option>
+                                <option value="textual-semantic">Textual vs Semantic</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Max Artifacts</label>
+                              <select
+                                value={taskForm.maxArtifacts}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, maxArtifacts: parseInt(e.target.value) }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value={2}>2 Artifacts</option>
+                                <option value={3}>3 Artifacts</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Comparison Mode</label>
+                              <select
+                                value={taskForm.comparisonMode}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, comparisonMode: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="readability">Readability</option>
+                                <option value="correctness">Correctness</option>
+                                <option value="completeness">Completeness</option>
+                                <option value="custom">Custom Criteria</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Rating Scale</label>
+                              <select
+                                value={taskForm.ratingScale}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, ratingScale: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="1-5">1-5 Stars</option>
+                                <option value="1-10">1-10 Scale</option>
+                                <option value="multiple-choice">Multiple Choice</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Time Limit (minutes, 0 = unlimited)</label>
+                            <input
+                              type="number"
+                              value={taskForm.timeLimit}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, timeLimit: parseInt(e.target.value) || 0 }))}
+                              min={0}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                              <input
+                                type="checkbox"
+                                checked={taskForm.blinded}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, blinded: e.target.checked }))}
+                              />
+                              Blinded Evaluation (hide artifact authorship)
+                            </label>
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Instructions for Participants</label>
+                            <textarea
+                              value={taskForm.instructions}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, instructions: e.target.value }))}
+                              placeholder="Detailed instructions for participants..."
+                              rows={4}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14,
+                                resize: 'vertical'
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{
+                          display: 'flex',
+                          gap: 12,
+                          justifyContent: 'flex-end',
+                          marginTop: 24,
+                          paddingTop: 20,
+                          borderTop: '1px solid var(--border)'
+                        }}>
+                          <button
+                            onClick={() => {
+                              setShowCreateTaskModal(false);
+                              setEditingTask(null);
+                              setTaskForm({
+                                title: '',
+                                description: '',
+                                taskType: 'side-by-side',
+                                comparisonMode: 'readability',
+                                customCriteria: [],
+                                maxArtifacts: 2,
+                                blinded: false,
+                                ratingScale: '1-5',
+                                ratingQuestions: [],
+                                timeLimit: 0,
+                                instructions: ''
+                              });
+                            }}
+                            style={{
+                              padding: '10px 20px',
+                              background: 'var(--bg)',
+                              color: 'var(--text)',
+                              border: '1px solid var(--border)',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontSize: 14
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={editingTask ? handleUpdateEvaluationTask : handleCreateEvaluationTask}
+                            style={{
+                              padding: '10px 20px',
+                              background: 'var(--accent)',
+                              color: 'var(--panel-bg)',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontSize: 14,
+                              fontWeight: 600
+                            }}
+                          >
+                            {editingTask ? 'Update Task' : 'Create Task'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1755,6 +2343,40 @@ const clearAuth = () => {
           </div>
         </section>
       </main>
+
+      {/* Artifact Comparison Panel */}
+      {showComparisonPanel && comparisonTask && (
+        <ArtifactComparisonPanel
+          task={comparisonTask}
+          onClose={() => {
+            setShowComparisonPanel(false);
+            setComparisonTask(null);
+          }}
+          onUpdate={(updatedTask) => {
+            setComparisonTask(updatedTask);
+            // Update the task in the evaluationTasks list
+            setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+          }}
+          allArtifacts={allArtifacts}
+        />
+      )}
+
+      {/* Evaluation Task Preview Panel */}
+      {showPreviewPanel && previewTask && (
+        <EvaluationTaskPreview
+          task={previewTask}
+          onClose={() => {
+            setShowPreviewPanel(false);
+            setPreviewTask(null);
+          }}
+          onUpdate={(updatedTask) => {
+            setPreviewTask(updatedTask);
+            // Update the task in the evaluationTasks list
+            setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+          }}
+          allArtifacts={allArtifacts}
+        />
+      )}
     </div>
   )
 }

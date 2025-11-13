@@ -18,6 +18,7 @@ import time
 from typing import Any, Dict, List, Type, TypeVar, Optional
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
+import jwt
 
 # Import email service
 from services.email_service import send_welcome_email
@@ -3305,6 +3306,319 @@ def send_email():
 
 #================================================================    
 # End of Email Service Endpoints
+#================================================================
+
+#================================================================    
+# Evaluation Task Endpoints
+#================================================================
+
+@app.route("/api/evaluation-tasks/", methods=["GET"])
+def get_evaluation_tasks():
+    """Get all evaluation tasks for the authenticated user"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get evaluation tasks created by this user (researcher)
+                cursor.execute("""
+                    SELECT et.*, s.title as study_title, s.description as study_description
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE s.created_by = %s
+                    ORDER BY et.created_at DESC
+                """, (current_user_id,))
+                
+                tasks = cursor.fetchall()
+                
+                # Convert to list of dicts and format the data
+                result = []
+                for task in tasks:
+                    result.append({
+                        "id": task["id"],
+                        "study_id": task["study_id"],
+                        "study_title": task["study_title"],
+                        "title": task["title"],
+                        "description": task["description"],
+                        "task_type": task["task_type"],
+                        "comparison_mode": task["evaluation_method"],  # Map to frontend naming
+                        "max_artifacts": 2 if task["task_type"] in ["side_by_side", "comparative"] else 3,
+                        "blinded": False,  # Default for now
+                        "rating_scale": "1-5",  # Default for now
+                        "rating_questions": [],
+                        "time_limit": task["time_limit_minutes"] or 0,
+                        "instructions": task["instructions"],
+                        "created_at": task["created_at"].isoformat() if task["created_at"] else None,
+                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching evaluation tasks: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+
+    except Exception as e:
+        logging.exception("Error fetching evaluation tasks: %s", str(e))
+        return jsonify({"detail": "Failed to fetch evaluation tasks"}), 500
+
+@app.route("/api/evaluation-tasks/", methods=["POST"])
+def create_evaluation_task():
+    """Create a new evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                data = request.get_json()
+                if not data:
+                    return jsonify({"detail": "No data provided"}), 400
+
+                # Validate required fields
+                required_fields = ["title", "description", "taskType", "comparisonMode"]
+                for field in required_fields:
+                    if field not in data:
+                        return jsonify({"detail": f"Missing required field: {field}"}), 400
+
+                # Map frontend field names to database field names
+                task_type_mapping = {
+                    "side-by-side": "side_by_side",
+                    "three-way": "three_way", 
+                    "textual-semantic": "comparative"
+                }
+                
+                evaluation_method_mapping = {
+                    "readability": "rating",
+                    "correctness": "rating",
+                    "completeness": "rating",
+                    "custom": "mixed"
+                }
+
+                # Create a study for this task
+                cursor.execute("""
+                    INSERT INTO evalify_schema.studies (created_by, title, description, status)
+                    VALUES (%s, %s, %s, 'draft')
+                    RETURNING id
+                """, (current_user_id, f"Evaluation Study: {data['title']}", data.get('description', '')))
+                
+                study_result = cursor.fetchone()
+                study_id = study_result["id"]
+
+                # Create the evaluation task
+                cursor.execute("""
+                    INSERT INTO evalify_schema.evaluation_tasks (
+                        study_id, title, description, task_type, evaluation_method,
+                        time_limit_minutes, instructions, rating_criteria, is_required
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, true)
+                    RETURNING id, created_at, updated_at
+                """, (
+                    study_id,
+                    data["title"],
+                    data["description"],
+                    task_type_mapping.get(data["taskType"], "side_by_side"),
+                    evaluation_method_mapping.get(data["comparisonMode"], "rating"),
+                    data.get("timeLimit", 0),
+                    data.get("instructions", ""),
+                    json.dumps({"scale": data.get("ratingScale", "1-5")})
+                ))
+
+                task_result = cursor.fetchone()
+                
+                conn.commit()
+
+                return jsonify({
+                    "id": task_result["id"],
+                    "study_id": study_id,
+                    "title": data["title"],
+                    "description": data["description"],
+                    "task_type": data["taskType"],
+                    "comparison_mode": data["comparisonMode"],
+                    "max_artifacts": data.get("maxArtifacts", 2),
+                    "blinded": data.get("blinded", False),
+                    "rating_scale": data.get("ratingScale", "1-5"),
+                    "rating_questions": data.get("ratingQuestions", []),
+                    "time_limit": data.get("timeLimit", 0),
+                    "instructions": data.get("instructions", ""),
+                    "created_at": task_result["created_at"].isoformat(),
+                    "updated_at": task_result["updated_at"].isoformat()
+                }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error creating evaluation task: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+
+    except Exception as e:
+        logging.exception("Error creating evaluation task: %s", str(e))
+        return jsonify({"detail": "Failed to create evaluation task"}), 500
+
+@app.route("/api/evaluation-tasks/<int:task_id>/", methods=["PUT"])
+def update_evaluation_task(task_id):
+    """Update an existing evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                data = request.get_json()
+                if not data:
+                    return jsonify({"detail": "No data provided"}), 400
+
+                # Check if task exists and belongs to user
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                # Map frontend field names to database field names
+                task_type_mapping = {
+                    "side-by-side": "side_by_side",
+                    "three-way": "three_way", 
+                    "textual-semantic": "comparative"
+                }
+                
+                evaluation_method_mapping = {
+                    "readability": "rating",
+                    "correctness": "rating",
+                    "completeness": "rating",
+                    "custom": "mixed"
+                }
+
+                # Update the evaluation task
+                cursor.execute("""
+                    UPDATE evalify_schema.evaluation_tasks SET
+                        title = %s,
+                        description = %s,
+                        task_type = %s,
+                        evaluation_method = %s,
+                        time_limit_minutes = %s,
+                        instructions = %s,
+                        rating_criteria = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING updated_at
+                """, (
+                    data["title"],
+                    data["description"],
+                    task_type_mapping.get(data["taskType"], "side_by_side"),
+                    evaluation_method_mapping.get(data["comparisonMode"], "rating"),
+                    data.get("timeLimit", 0),
+                    data.get("instructions", ""),
+                    json.dumps({"scale": data.get("ratingScale", "1-5")}),
+                    task_id
+                ))
+
+                update_result = cursor.fetchone()
+                
+                conn.commit()
+
+                return jsonify({
+                    "id": task_id,
+                    "title": data["title"],
+                    "description": data["description"],
+                    "task_type": data["taskType"],
+                    "comparison_mode": data["comparisonMode"],
+                    "max_artifacts": data.get("maxArtifacts", 2),
+                    "blinded": data.get("blinded", False),
+                    "rating_scale": data.get("ratingScale", "1-5"),
+                    "rating_questions": data.get("ratingQuestions", []),
+                    "time_limit": data.get("timeLimit", 0),
+                    "instructions": data.get("instructions", ""),
+                    "updated_at": update_result["updated_at"].isoformat()
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error updating evaluation task: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+
+    except Exception as e:
+        logging.exception("Error updating evaluation task: %s", str(e))
+        return jsonify({"detail": "Failed to update evaluation task"}), 500
+
+@app.route("/api/evaluation-tasks/<int:task_id>/", methods=["DELETE"])
+def delete_evaluation_task(task_id):
+    """Delete an evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor() as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if task exists and belongs to user, then delete
+                cursor.execute("""
+                    DELETE FROM evalify_schema.evaluation_tasks 
+                    WHERE id = %s AND study_id IN (
+                        SELECT id FROM evalify_schema.studies WHERE created_by = %s
+                    )
+                """, (task_id, current_user_id))
+                
+                if cursor.rowcount == 0:
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+                
+                conn.commit()
+
+                return jsonify({"detail": "Task deleted successfully"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error deleting evaluation task: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+
+    except Exception as e:
+        logging.exception("Error deleting evaluation task: %s", str(e))
+        return jsonify({"detail": "Failed to delete evaluation task"}), 500
+
+#================================================================    
+# End of Evaluation Task Endpoints
 #================================================================
 
 if __name__ == "__main__":
