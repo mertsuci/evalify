@@ -14,7 +14,6 @@ import { useStudies } from '../../contexts/StudiesContext'
 import { saveAs } from 'file-saver'
 import UploadArtifactModal from '../../components/UploadArtifactModal'
 import EditArtifactModal from '../../components/EditArtifactModal'
-import ArtifactDetailsModal from '../../components/ArtifactDetailsModal'
 import {
   getArtifactIcon,
   getArtifactColor,
@@ -111,6 +110,7 @@ export default function ResearcherHome() {
   const ARTIFACTS_PER_PAGE = 10
   const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
   const [artifactPreviewContent, setArtifactPreviewContent] = useState<string | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
@@ -349,11 +349,16 @@ const clearAuth = () => {
   };
 
   const handlePreviewArtifact = async (artifact: any) => {
+    setPreviewLoading(true);
+    setPreviewArtifact(artifact);
+    setArtifactPreviewContent(null);
+
     try {
       const token = getAuthToken();
-      const filename = artifact.filename || artifact.title || '';
+      // Extract filename from file_path, filename, or title
+      const filename = artifact.file_path?.split('/').pop() || artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
-      
+
       // Image types için içeriği fetch et ve blob URL oluştur
       if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
         const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
@@ -363,9 +368,11 @@ const clearAuth = () => {
         if (res.ok) {
           const blob = await res.blob();
           const blobUrl = URL.createObjectURL(blob);
-          setPreviewArtifact(artifact);
           setArtifactPreviewContent(blobUrl);
+          setPreviewLoading(false);
           return;
+        } else {
+          throw new Error(`Failed to load image (${res.status})`);
         }
       }
 
@@ -374,33 +381,44 @@ const clearAuth = () => {
         const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        
+
         if (res.ok) {
           const blob = await res.blob();
           const blobUrl = URL.createObjectURL(blob);
-          setPreviewArtifact(artifact);
           setArtifactPreviewContent(blobUrl);
+          setPreviewLoading(false);
           return;
+        } else {
+          throw new Error(`Failed to load PDF (${res.status})`);
         }
       }
 
       // Text-based types için içeriği fetch et
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
         const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        
+
         if (res.ok) {
           const text = await res.text();
-          setPreviewArtifact(artifact);
           setArtifactPreviewContent(text);
+          setPreviewLoading(false);
           return;
+        } else {
+          throw new Error(`Failed to load text file (${res.status})`);
         }
       }
+
+      // Unsupported file type
+      setArtifactPreviewContent('UNSUPPORTED');
+      setPreviewLoading(false);
     } catch (err: any) {
       console.error('Preview error:', err);
+      setPreviewLoading(false);
       alert('Error loading preview: ' + (err.message || err));
+      setPreviewArtifact(null);
+      setArtifactPreviewContent(null);
     }
   };
 
@@ -1598,9 +1616,26 @@ const clearAuth = () => {
 
                       {/* Preview Content */}
                       <div style={{ padding: 20, minWidth: 600, maxWidth: 1200 }}>
+                        {/* Loading State */}
+                        {previewLoading && (
+                          <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            <div style={{ fontSize: 48, marginBottom: 12 }}>⏳</div>
+                            <div style={{ fontSize: 16, fontWeight: 600 }}>Loading preview...</div>
+                          </div>
+                        )}
+
+                        {/* Unsupported File Type */}
+                        {!previewLoading && artifactPreviewContent === 'UNSUPPORTED' && (
+                          <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            <div style={{ fontSize: 48, marginBottom: 12 }}>📄</div>
+                            <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Preview not available</div>
+                            <div style={{ fontSize: 14 }}>This file type cannot be previewed. Please download to view.</div>
+                          </div>
+                        )}
+
                         {/* Image Preview */}
-                        {(() => {
-                          const filename = previewArtifact.filename || previewArtifact.title || '';
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
                           const fileExt = filename.split('.').pop()?.toLowerCase() || '';
                           const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
                           
@@ -1630,8 +1665,8 @@ const clearAuth = () => {
                         })()}
 
                         {/* PDF Preview */}
-                        {(() => {
-                          const filename = previewArtifact.filename || previewArtifact.title || '';
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
                           const fileExt = filename.split('.').pop()?.toLowerCase() || '';
                           
                           if (fileExt === 'pdf' && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
@@ -1663,7 +1698,7 @@ const clearAuth = () => {
                         })()}
 
                         {/* Text/Code Preview */}
-                        {artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && (
+                        {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (
                           <div
                             style={{
                               background: '#1e1e1e',
@@ -1681,7 +1716,7 @@ const clearAuth = () => {
                             }}
                           >
                             <div style={{ marginBottom: 12, fontSize: 12, color: '#888', borderBottom: '1px solid #333', paddingBottom: 8 }}>
-                              📄 {previewArtifact.filename || 'Text File'} - Preview Mode
+                              📄 {previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || 'Text File'} - Preview Mode
                             </div>
                             {artifactPreviewContent}
                           </div>
@@ -1702,6 +1737,29 @@ const clearAuth = () => {
                         }}
                       >
                         <button
+                          onClick={() => {
+                            setEditingArtifact(previewArtifact);
+                            setPreviewArtifact(null);
+                            // Blob URL'lerini temizle
+                            if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                              URL.revokeObjectURL(artifactPreviewContent);
+                            }
+                            setArtifactPreviewContent(null);
+                          }}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#10b981',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
                           onClick={() => handleDownloadArtifact(previewArtifact)}
                           style={{
                             padding: '8px 16px',
@@ -1721,6 +1779,10 @@ const clearAuth = () => {
                             if (confirm('Are you sure you want to delete this artifact?')) {
                               handleDeleteArtifact(previewArtifact.id);
                               setPreviewArtifact(null);
+                              // Blob URL'lerini temizle
+                              if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                                URL.revokeObjectURL(artifactPreviewContent);
+                              }
                               setArtifactPreviewContent(null);
                             }
                           }}
