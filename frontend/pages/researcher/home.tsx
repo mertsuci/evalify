@@ -107,7 +107,6 @@ export default function ResearcherHome() {
   const [artifactPage, setArtifactPage] = useState(0)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [editingArtifact, setEditingArtifact] = useState<any | null>(null)
-  const [viewingArtifact, setViewingArtifact] = useState<any | null>(null)
   const [selectedArtifactIds, setSelectedArtifactIds] = useState<number[]>([])
   const ARTIFACTS_PER_PAGE = 10
   const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
@@ -1360,7 +1359,7 @@ const clearAuth = () => {
                                 <td style={{ padding: '12px 16px' }}>
                                   <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
                                     <button
-                                      onClick={() => setViewingArtifact(artifact)}
+                                      onClick={() => handlePreviewArtifact(artifact)}
                                       style={{ padding: '6px 10px', fontSize: 12, background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="View Details"
                                     >
@@ -1749,23 +1748,6 @@ const clearAuth = () => {
                     artifact={editingArtifact}
                     onClose={() => setEditingArtifact(null)}
                     onUpdated={handleArtifactUpdated}
-                  />
-                )}
-
-                {/* Details Modal */}
-                {viewingArtifact && (
-                  <ArtifactDetailsModal
-                    artifact={viewingArtifact}
-                    onClose={() => setViewingArtifact(null)}
-                    onEdit={() => {
-                      setEditingArtifact(viewingArtifact)
-                      setViewingArtifact(null)
-                    }}
-                    onDownload={() => handleDownloadArtifact(viewingArtifact)}
-                    onDelete={() => {
-                      handleDeleteArtifact(viewingArtifact.id)
-                      setViewingArtifact(null)
-                    }}
                   />
                 )}
               </div>
