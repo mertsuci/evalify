@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -11,7 +11,19 @@ import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
 import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
-import { saveAs } from 'file-saver';
+import { saveAs } from 'file-saver'
+import UploadArtifactModal from '../../components/UploadArtifactModal'
+import {
+  getArtifactIcon,
+  getArtifactColor,
+  getArtifactTypeLabel,
+  getGenerationMethodIcon,
+  getGenerationMethodColor,
+  getGenerationMethodLabel,
+  getProgrammingLanguageIcon,
+  formatFileSize,
+  formatDate,
+} from '../../utils/artifactHelpers';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -25,17 +37,43 @@ export default function ResearcherHome() {
     const fetchArtifacts = async () => {
       try {
         const token = getAuthToken();
-        const res = await fetch(`${API}/api/projects/artifacts/`, {
+
+        // Fetch study-based artifacts
+        const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        if (!res.ok) throw new Error('Failed to load project artifacts');
-        const data = await res.json();
-        if (data && Array.isArray(data.studies)) {
-          setProjectArtifacts(data.studies);
+        if (resProjects.ok) {
+          const projectData = await resProjects.json();
+          if (projectData && Array.isArray(projectData.studies)) {
+            setProjectArtifacts(projectData.studies);
+          }
+        }
+
+        // Fetch ALL artifacts (including standalone ones)
+        const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (resAllArtifacts.ok) {
+          const allArtifactsData = await resAllArtifacts.json();
+          if (allArtifactsData && Array.isArray(allArtifactsData.artifacts)) {
+            // Map artifacts with study info
+            const mappedArtifacts = allArtifactsData.artifacts.map((artifact: any) => ({
+              ...artifact,
+              studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                ? artifact.studies[0].title
+                : 'Standalone',
+              studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                ? artifact.studies[0].id
+                : null
+            }));
+            setAllArtifacts(mappedArtifacts);
+          }
         }
       } catch (e) {
+        console.error('Failed to fetch artifacts:', e);
         // Keep artifacts empty on error
         setProjectArtifacts([]);
+        setAllArtifacts([]);
       }
     };
     fetchArtifacts();
@@ -56,6 +94,15 @@ export default function ResearcherHome() {
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+
+  // Artifact management state
+  const [allArtifacts, setAllArtifacts] = useState<any[]>([])
+  const [artifactSearch, setArtifactSearch] = useState<string>('')
+  const [artifactTypeFilter, setArtifactTypeFilter] = useState<string>('')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [artifactPage, setArtifactPage] = useState(0)
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const ARTIFACTS_PER_PAGE = 10
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -323,9 +370,9 @@ const clearAuth = () => {
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      
+
       if (!res.ok) throw new Error('Download failed');
-      
+
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -338,6 +385,50 @@ const clearAuth = () => {
     } catch (err: any) {
       alert('Download failed: ' + (err.message || err));
     }
+  };
+
+  const refreshAllArtifacts = async () => {
+    try {
+      const token = getAuthToken();
+
+      // Refresh study-based artifacts
+      const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resProjects.ok) {
+        const projectData = await resProjects.json();
+        if (projectData && Array.isArray(projectData.studies)) {
+          setProjectArtifacts(projectData.studies);
+        }
+      }
+
+      // Refresh ALL artifacts (including standalone ones)
+      const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resAllArtifacts.ok) {
+        const allArtifactsData = await resAllArtifacts.json();
+        if (allArtifactsData && Array.isArray(allArtifactsData.artifacts)) {
+          const mappedArtifacts = allArtifactsData.artifacts.map((artifact: any) => ({
+            ...artifact,
+            studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+              ? artifact.studies[0].title
+              : 'Standalone',
+            studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+              ? artifact.studies[0].id
+              : null
+          }));
+          setAllArtifacts(mappedArtifacts);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to refresh artifacts:', e);
+    }
+  };
+
+  const handleArtifactUploaded = async (artifact: any) => {
+    await refreshAllArtifacts();
+    alert('Artifact uploaded successfully!');
   };
 
   return (
@@ -403,6 +494,22 @@ const clearAuth = () => {
 
             <div style={{ height: 12 }} />
 
+            {/* Artifacts section */}
+            <div>
+              <div
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(isActive('artifacts') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                }}
+                onClick={() => { toggleSection('artifacts'); setSelectedPanel('artifacts') }}
+              >
+                <span>My Artifacts</span>
+                <span>{expanded['artifacts'] ? '▾' : '▸'}</span>
+              </div>
+            </div>
+
+            <div style={{ height: 12 }} />
+
             {/* Studies accordion */}
             <div>
               <div style={sideStyles.sectionTitle} onClick={() => toggleSection('studies')}>
@@ -452,6 +559,7 @@ const clearAuth = () => {
                 : selectedPanel === 'create' ? 'Create Study'
                 : selectedPanel === 'manage' ? 'Manage Study'
                 : selectedPanel === 'configure' ? 'Configure Artifact Evaluation Tasks'
+                : selectedPanel === 'artifacts' ? 'My Artifacts'
                 : 'Account'}
             </h2>
             {selectedPanel === 'manage' && (
@@ -462,6 +570,16 @@ const clearAuth = () => {
                 onClick={() => setSelectedPanel('create')}
               >
                 +
+              </button>
+            )}
+            {selectedPanel === 'artifacts' && (
+              <button
+                aria-label="Upload New Artifact"
+                title="Upload New Artifact"
+                style={{ padding: '8px 16px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                onClick={() => setShowUploadModal(true)}
+              >
+                + New Artifact
               </button>
             )}
           </div>
@@ -679,6 +797,345 @@ const clearAuth = () => {
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {selectedPanel === 'artifacts' && (
+              <div style={{ padding: 16 }}>
+                <h3 style={{ margin: '0 0 16px' }}>My Artifacts</h3>
+
+                {/* Statistics Summary */}
+                {allArtifacts.length > 0 && (
+                  <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>{allArtifacts.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Artifacts</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                        {allArtifacts.filter(a => a.type === 'source_code').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>💻 Source Code</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
+                        {allArtifacts.filter(a => a.type === 'test_case').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Test Cases</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
+                        {allArtifacts.filter(a => a.generation_method === 'ai_generated').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>🤖 AI Generated</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search and filter */}
+                <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                  <input
+                    placeholder="Search artifacts by name..."
+                    value={artifactSearch}
+                    onChange={(e) => setArtifactSearch(e.target.value)}
+                    style={{ flex: 1, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
+                  />
+                  <select
+                    value={artifactTypeFilter}
+                    onChange={(e) => setArtifactTypeFilter(e.target.value)}
+                    style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14, minWidth: 180 }}
+                  >
+                    <option value="">All Types</option>
+                    <option value="source_code">Source Code</option>
+                    <option value="test_case">Test Case</option>
+                    <option value="uml_diagram">UML Diagram</option>
+                    <option value="requirements_doc">Requirements Document</option>
+                    <option value="bug_report">Bug Report</option>
+                    <option value="documentation">Documentation</option>
+                    <option value="design_diagram">Design Diagram</option>
+                    <option value="user_story">User Story</option>
+                  </select>
+                  <button
+                    onClick={() => { setArtifactSearch(''); setArtifactTypeFilter(''); setSelectedTags([]); setArtifactPage(0); }}
+                    style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel-bg)', cursor: 'pointer', fontSize: 14, fontWeight: 500 }}
+                  >
+                    Clear All
+                  </button>
+                </div>
+
+                {/* Tag Filter */}
+                {allArtifacts.length > 0 && (() => {
+                  const allTagsSet = new Set<string>()
+                  allArtifacts.forEach(a => {
+                    if (Array.isArray(a.tags)) {
+                      a.tags.forEach((t: any) => allTagsSet.add(t.tag_name || t))
+                    }
+                  })
+                  const allTags = Array.from(allTagsSet).sort()
+
+                  if (allTags.length > 0) {
+                    return (
+                      <div style={{ marginBottom: 20, padding: '12px 16px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                          Filter by Tags
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {allTags.map(tag => (
+                            <button
+                              key={tag}
+                              onClick={() => {
+                                if (selectedTags.includes(tag)) {
+                                  setSelectedTags(selectedTags.filter(t => t !== tag))
+                                } else {
+                                  setSelectedTags([...selectedTags, tag])
+                                }
+                                setArtifactPage(0)
+                              }}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: selectedTags.includes(tag) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                                background: selectedTags.includes(tag) ? '#3b82f6' : 'var(--bg)',
+                                color: selectedTags.includes(tag) ? 'white' : 'var(--text)',
+                                fontSize: 12,
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                transition: 'all 0.2s'
+                              }}
+                            >
+                              🏷️ {tag}
+                            </button>
+                          ))}
+                        </div>
+                        {selectedTags.length > 0 && (
+                          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
+                            Filtering by {selectedTags.length} tag{selectedTags.length > 1 ? 's' : ''}: {selectedTags.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
+                  return null
+                })()}
+
+                {/* Artifacts table */}
+                {allArtifacts.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
+                    <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>No artifacts yet</div>
+                    <div style={{ fontSize: 14 }}>Upload your first artifact to get started</div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ overflowX: 'auto', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Generation</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Size</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Uploaded</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allArtifacts
+                            .filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+
+                              // Tag filtering: OR logic - show if artifact has ANY of the selected tags
+                              const matchesTags = selectedTags.length === 0 || (
+                                Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                  selectedTags.includes(t.tag_name || t)
+                                )
+                              );
+
+                              return matchesSearch && matchesType && matchesTags;
+                            })
+                            .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
+                            .map((artifact) => {
+                              const typeColor = getArtifactColor(artifact.type || 'other')
+                              const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
+                              return (
+                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <div style={{ fontWeight: 600, fontSize: 14 }}>
+                                    {artifact.title || artifact.name || `Artifact ${artifact.id}`}
+                                  </div>
+                                  {artifact.description && (
+                                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
+                                      {artifact.description}
+                                    </div>
+                                  )}
+                                  {artifact.programming_language && (
+                                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                                      <span style={{ marginRight: 4 }}>{getProgrammingLanguageIcon(artifact.programming_language)}</span>
+                                      {artifact.programming_language}
+                                    </div>
+                                  )}
+                                  {/* Tags */}
+                                  {Array.isArray(artifact.tags) && artifact.tags.length > 0 && (
+                                    <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                      {artifact.tags.slice(0, 5).map((tag: any) => (
+                                        <span
+                                          key={tag.id || tag.tag_name || tag}
+                                          style={{
+                                            display: 'inline-block',
+                                            padding: '2px 8px',
+                                            borderRadius: 4,
+                                            background: '#dbeafe',
+                                            color: '#1e40af',
+                                            fontSize: 10,
+                                            fontWeight: 500,
+                                          }}
+                                        >
+                                          {tag.tag_name || tag}
+                                        </span>
+                                      ))}
+                                      {artifact.tags.length > 5 && (
+                                        <span style={{ fontSize: 10, color: 'var(--muted)', padding: '2px 4px' }}>
+                                          +{artifact.tags.length - 5} more
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '6px 12px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    background: typeColor.bg,
+                                    color: typeColor.text
+                                  }}>
+                                    <span>{getArtifactIcon(artifact.type || 'other')}</span>
+                                    <span>{getArtifactTypeLabel(artifact.type || 'other')}</span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    background: genMethodColor.bg,
+                                    color: genMethodColor.text
+                                  }}>
+                                    <span>{getGenerationMethodIcon(artifact.generation_method || 'human')}</span>
+                                    <span>{getGenerationMethodLabel(artifact.generation_method || 'human')}</span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                  {artifact.studyTitle || 'N/A'}
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                  {artifact.file_size ? formatFileSize(artifact.file_size) : 'N/A'}
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
+                                  {formatDate(artifact.created_at)}
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <div style={{ display: 'flex', gap: 6 }}>
+                                    <button
+                                      onClick={() => handleDownloadArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Download"
+                                    >
+                                      ⬇️ Download
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteArtifact(artifact.id)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Delete"
+                                    >
+                                      🗑️ Delete
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )})}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Pagination */}
+                    {allArtifacts.filter((a) => {
+                      const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                      const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                      return matchesSearch && matchesType;
+                    }).length > ARTIFACTS_PER_PAGE && (
+                      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 20 }}>
+                        <button
+                          disabled={artifactPage === 0}
+                          onClick={() => setArtifactPage(p => Math.max(0, p - 1))}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border)',
+                            background: artifactPage === 0 ? 'var(--bg)' : 'var(--panel-bg)',
+                            cursor: artifactPage === 0 ? 'not-allowed' : 'pointer',
+                            fontSize: 14,
+                            fontWeight: 500
+                          }}
+                        >
+                          Previous
+                        </button>
+                        <span style={{ fontSize: 14, color: 'var(--text)' }}>
+                          Page {artifactPage + 1} of {Math.ceil(allArtifacts.filter((a) => {
+                            const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                            const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                            return matchesSearch && matchesType;
+                          }).length / ARTIFACTS_PER_PAGE)}
+                        </span>
+                        <button
+                          disabled={artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                            const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                            const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                            return matchesSearch && matchesType;
+                          }).length / ARTIFACTS_PER_PAGE)}
+                          onClick={() => setArtifactPage(p => p + 1)}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border)',
+                            background: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                              return matchesSearch && matchesType;
+                            }).length / ARTIFACTS_PER_PAGE) ? 'var(--bg)' : 'var(--panel-bg)',
+                            cursor: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                              return matchesSearch && matchesType;
+                            }).length / ARTIFACTS_PER_PAGE) ? 'not-allowed' : 'pointer',
+                            fontSize: 14,
+                            fontWeight: 500
+                          }}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Upload Modal */}
+                {showUploadModal && (
+                  <UploadArtifactModal
+                    onClose={() => setShowUploadModal(false)}
+                    onUploaded={handleArtifactUploaded}
+                  />
+                )}
               </div>
             )}
           </div>
