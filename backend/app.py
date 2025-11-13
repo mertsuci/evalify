@@ -3345,6 +3345,14 @@ def get_evaluation_tasks():
                 
                 # Convert to list of dicts and format the data
                 result = []
+                
+                # Reverse mapping for evaluation methods
+                reverse_evaluation_mapping = {
+                    "multiple_choice": "multiple-choice",
+                    "rating": "rating",
+                    "mixed": "custom"
+                }
+                
                 for task in tasks:
                     result.append({
                         "id": task["id"],
@@ -3353,7 +3361,7 @@ def get_evaluation_tasks():
                         "title": task["title"],
                         "description": task["description"],
                         "task_type": task["task_type"],
-                        "comparison_mode": task["evaluation_method"],  # Map to frontend naming
+                        "comparison_mode": reverse_evaluation_mapping.get(task["evaluation_method"], task["evaluation_method"]),  # Map to frontend naming
                         "max_artifacts": 2 if task["task_type"] in ["side_by_side", "comparative"] else 3,
                         "blinded": False,  # Default for now
                         "rating_scale": "1-5",  # Default for now
@@ -3412,6 +3420,8 @@ def create_evaluation_task():
                 }
                 
                 evaluation_method_mapping = {
+                    "multiple-choice": "multiple_choice",
+                    "rating": "rating",
                     "readability": "rating",
                     "correctness": "rating",
                     "completeness": "rating",
@@ -3440,7 +3450,7 @@ def create_evaluation_task():
                     data["title"],
                     data["description"],
                     task_type_mapping.get(data["taskType"], "side_by_side"),
-                    evaluation_method_mapping.get(data["comparisonMode"], "rating"),
+                    evaluation_method_mapping.get(data["comparisonMode"], "multiple_choice"),
                     data.get("timeLimit", 0),
                     data.get("instructions", ""),
                     json.dumps({"scale": data.get("ratingScale", "1-5")})
@@ -3517,6 +3527,8 @@ def update_evaluation_task(task_id):
                 }
                 
                 evaluation_method_mapping = {
+                    "multiple-choice": "multiple_choice",
+                    "rating": "rating",
                     "readability": "rating",
                     "correctness": "rating",
                     "completeness": "rating",
@@ -3540,7 +3552,7 @@ def update_evaluation_task(task_id):
                     data["title"],
                     data["description"],
                     task_type_mapping.get(data["taskType"], "side_by_side"),
-                    evaluation_method_mapping.get(data["comparisonMode"], "rating"),
+                    evaluation_method_mapping.get(data["comparisonMode"], "multiple_choice"),
                     data.get("timeLimit", 0),
                     data.get("instructions", ""),
                     json.dumps({"scale": data.get("ratingScale", "1-5")}),

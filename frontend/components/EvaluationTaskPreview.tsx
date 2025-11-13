@@ -44,6 +44,11 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   const [isEditing, setIsEditing] = useState(false);
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
+  
+  // Preview mode states (for demonstration only)
+  const [selectedArtifactChoice, setSelectedArtifactChoice] = useState<number | null>(null);
+  const [artifactRatings, setArtifactRatings] = useState<{[key: number]: number}>({});
+  const [artifactComments, setArtifactComments] = useState<{[key: number]: string}>({});
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -190,6 +195,34 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       }
     } catch (err: any) {
       alert(`Error updating task: ${err.message}`);
+    }
+  };
+
+  // Save artifacts
+  const handleSaveArtifacts = async () => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/${editingTask.id}/`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          artifacts: selectedArtifacts.map(a => a.id)
+        }),
+      });
+
+      if (res.ok) {
+        const updatedTask = await res.json();
+        setEditingTask(prev => ({ ...prev, artifacts: updatedTask.artifacts }));
+        alert('Artifacts saved successfully!');
+      } else {
+        const error = await res.json();
+        alert(`Failed to save artifacts: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error saving artifacts: ${err.message}`);
     }
   };
 
@@ -400,6 +433,36 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
           </span>
         </div>
 
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Comparison Mode:</span>
+          {isEditing ? (
+            <select
+              value={editingTask.comparison_mode}
+              onChange={(e) => updateTaskField('comparison_mode', e.target.value)}
+              style={{
+                padding: '4px 8px',
+                borderRadius: 4,
+                border: '1px solid var(--border)',
+                fontSize: 12
+              }}
+            >
+              <option value="multiple-choice">Multiple Choice</option>
+              <option value="rating">Rating</option>
+            </select>
+          ) : (
+            <span style={{
+              padding: '4px 8px',
+              background: editingTask.comparison_mode === 'multiple-choice' ? '#dbeafe' : '#dcfce7',
+              color: editingTask.comparison_mode === 'multiple-choice' ? '#1e40af' : '#166534',
+              borderRadius: 4,
+              fontSize: 12,
+              fontWeight: 500
+            }}>
+              {editingTask.comparison_mode === 'multiple-choice' ? '🔘 Multiple Choice' : '⭐ Rating'}
+            </span>
+          )}
+        </div>
+
         {editingTask.blinded && (
           <span style={{
             padding: '4px 8px',
@@ -552,8 +615,30 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             </div>
 
             {/* Selected Artifacts Preview */}
-            <div style={{ flex: 1, padding: '16px', background: 'var(--panel-bg)' }}>
-              <h3 style={{ margin: '0 0 16px 0' }}>Selected Artifacts Preview</h3>
+            <div style={{ flex: 1, padding: '16px', background: 'var(--panel-bg)', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <h3 style={{ margin: 0 }}>Selected Artifacts Preview</h3>
+                {selectedArtifacts.length > 0 && (
+                  <button
+                    onClick={handleSaveArtifacts}
+                    style={{
+                      padding: '8px 16px',
+                      background: 'var(--accent)',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    💾 Save Artifacts
+                  </button>
+                )}
+              </div>
 
               {selectedArtifacts.length === 0 ? (
                 <div style={{
@@ -592,52 +677,240 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             </div>
           </div>
         ) : (
-          /* Comparison Preview Mode */
+          /* Comparison Preview Mode - Shows how participant will see the evaluation task */
           <div style={{
             flex: 1,
-            display: 'grid',
-            gridTemplateColumns: selectedArtifacts.length === 2 ? '1fr 1fr' : '1fr 1fr 1fr',
-            gap: '8px',
-            padding: '16px',
-            height: 'calc(100vh - 180px)'
+            overflow: 'auto',
+            padding: '16px'
           }}>
-            {selectedArtifacts.map((artifact, index) => (
-              <div key={artifact.id} style={{
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column'
-              }}>
-                {/* Artifact Header */}
-                <div style={{
-                  padding: '12px 16px',
-                  background: 'var(--bg)',
-                  borderBottom: '1px solid var(--border)',
-                  fontWeight: 600,
-                  fontSize: 14
-                }}>
-                  {editingTask.blinded ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
-                </div>
+            {/* Task Instructions */}
+            <div style={{
+              background: 'var(--bg)',
+              padding: '16px',
+              borderRadius: '8px',
+              marginBottom: '16px',
+              border: '1px solid var(--border)'
+            }}>
+              <h3 style={{ margin: '0 0 8px 0', fontSize: 16 }}>📝 Instructions</h3>
+              <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
+                {editingTask.instructions || 'Please evaluate the following artifacts according to the criteria.'}
+              </p>
+            </div>
 
-                {/* Artifact Content */}
-                <div
-                  ref={el => scrollRefs.current[index] = el}
-                  onScroll={handleScroll(index)}
-                  style={{
-                    flex: 1,
-                    overflow: 'auto',
-                    padding: '16px'
-                  }}
-                >
-                  <ArtifactContent
-                    artifact={artifact}
-                    content={artifactContents[artifact.id]}
-                    apiUrl={API}
-                  />
-                </div>
+            {/* Comparison Mode Selection for Multiple Choice */}
+            {editingTask.comparison_mode === 'multiple-choice' && (
+              <div style={{
+                background: '#dbeafe',
+                padding: '16px',
+                borderRadius: '8px',
+                marginBottom: '16px',
+                border: '1px solid #3b82f6'
+              }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: 15, color: '#1e40af' }}>
+                  🔘 Select the best artifact
+                </h4>
+                <p style={{ margin: '0 0 16px 0', fontSize: 13, color: '#1e40af' }}>
+                  Choose one artifact that you think performs the best:
+                </p>
               </div>
-            ))}
+            )}
+
+            {/* Artifacts Grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: selectedArtifacts.length === 2 ? '1fr 1fr' : '1fr 1fr 1fr',
+              gap: '16px',
+              marginBottom: '24px'
+            }}>
+              {selectedArtifacts.map((artifact, index) => (
+                <div key={artifact.id} style={{
+                  border: selectedArtifactChoice === artifact.id ? '3px solid var(--accent)' : '1px solid var(--border)',
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  background: 'var(--panel-bg)',
+                  transition: 'all 0.2s'
+                }}>
+                  {/* Artifact Header with Radio/Rating */}
+                  <div style={{
+                    padding: '12px 16px',
+                    background: 'var(--bg)',
+                    borderBottom: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>
+                        {editingTask.blinded ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
+                      </div>
+                      
+                      {/* Multiple Choice Radio Button */}
+                      {editingTask.comparison_mode === 'multiple-choice' && (
+                        <div
+                          onClick={() => setSelectedArtifactChoice(artifact.id)}
+                          style={{
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '50%',
+                            border: '2px solid var(--accent)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            background: selectedArtifactChoice === artifact.id ? 'var(--accent)' : 'transparent',
+                            transition: 'all 0.2s'
+                          }}
+                        >
+                          {selectedArtifactChoice === artifact.id && (
+                            <div style={{
+                              width: '12px',
+                              height: '12px',
+                              borderRadius: '50%',
+                              background: 'white'
+                            }} />
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Rating Stars */}
+                    {editingTask.comparison_mode === 'rating' && (
+                      <div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: '6px' }}>
+                          Rate this artifact:
+                        </div>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <span
+                              key={star}
+                              onClick={() => setArtifactRatings(prev => ({ ...prev, [artifact.id]: star }))}
+                              style={{
+                                fontSize: '24px',
+                                cursor: 'pointer',
+                                color: (artifactRatings[artifact.id] || 0) >= star ? '#fbbf24' : '#d1d5db',
+                                transition: 'all 0.2s',
+                                userSelect: 'none'
+                              }}
+                              onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
+                              onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                            >
+                              ★
+                            </span>
+                          ))}
+                          {artifactRatings[artifact.id] && (
+                            <span style={{
+                              marginLeft: '8px',
+                              fontSize: '14px',
+                              fontWeight: 600,
+                              color: 'var(--accent)'
+                            }}>
+                              {artifactRatings[artifact.id]}/5
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Artifact Content */}
+                  <div
+                    ref={el => scrollRefs.current[index] = el}
+                    onScroll={handleScroll(index)}
+                    style={{
+                      flex: 1,
+                      overflow: 'auto',
+                      padding: '16px',
+                      minHeight: '300px',
+                      maxHeight: '400px'
+                    }}
+                  >
+                    <ArtifactContent
+                      artifact={artifact}
+                      content={artifactContents[artifact.id]}
+                      apiUrl={API}
+                    />
+                  </div>
+
+                  {/* Comment Section */}
+                  <div style={{
+                    padding: '12px 16px',
+                    background: 'var(--bg)',
+                    borderTop: '1px solid var(--border)'
+                  }}>
+                    <label style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text)',
+                      marginBottom: '6px',
+                      display: 'block'
+                    }}>
+                      💬 Comments (Optional)
+                    </label>
+                    <textarea
+                      value={artifactComments[artifact.id] || ''}
+                      onChange={(e) => setArtifactComments(prev => ({ ...prev, [artifact.id]: e.target.value }))}
+                      placeholder="Add your comments about this artifact..."
+                      style={{
+                        width: '100%',
+                        minHeight: '80px',
+                        padding: '8px',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border)',
+                        fontSize: '13px',
+                        fontFamily: 'inherit',
+                        resize: 'vertical',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)'
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Submit Button Preview */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              padding: '20px 0'
+            }}>
+              <button
+                style={{
+                  padding: '12px 32px',
+                  background: 'var(--accent)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  cursor: 'not-allowed',
+                  opacity: 0.7
+                }}
+                disabled
+                title="This is a preview only"
+              >
+                🚀 Submit Evaluation (Preview Only)
+              </button>
+            </div>
+
+            {/* Preview Note */}
+            <div style={{
+              background: '#fef3c7',
+              padding: '16px',
+              borderRadius: '8px',
+              border: '1px solid #f59e0b',
+              textAlign: 'center'
+            }}>
+              <div style={{ fontSize: 14, color: '#92400e', fontWeight: 500 }}>
+                ℹ️ This is a preview of how participants will see and interact with the evaluation task.
+              </div>
+            </div>
           </div>
         )}
       </div>
