@@ -142,6 +142,16 @@ export default function ResearcherHome() {
   const [showAddToStudyModal, setShowAddToStudyModal] = useState(false)
   const [taskToAddToStudy, setTaskToAddToStudy] = useState<any | null>(null)
   const [selectedStudyForTask, setSelectedStudyForTask] = useState<number | null>(null)
+  
+  // Invitation modal states
+  const [showInviteModal, setShowInviteModal] = useState(false)
+  const [studyToInvite, setStudyToInvite] = useState<any | null>(null)
+  const [invitationEmails, setInvitationEmails] = useState<string>('')
+  const [allParticipants, setAllParticipants] = useState<any[]>([])
+  const [selectedParticipants, setSelectedParticipants] = useState<number[]>([])
+  const [participantSearch, setParticipantSearch] = useState<string>('')
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
 
   const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
@@ -177,6 +187,25 @@ export default function ResearcherHome() {
       }
     };
     fetchEvaluationTasks();
+  }, [])
+
+  // Load all participants
+  useEffect(() => {
+    const fetchParticipants = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/users/participants/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const participants = await res.json();
+          setAllParticipants(participants);
+        }
+      } catch (e) {
+        console.error('Failed to fetch participants:', e);
+      }
+    };
+    fetchParticipants();
   }, [])
 
   // Toggle theme
@@ -255,6 +284,59 @@ const clearAuth = () => {
   try { localStorage.removeItem('refreshToken') } catch {}
   try { localStorage.removeItem('userEmail') } catch {}
 };
+
+  // Fetch notifications
+  const fetchNotifications = async () => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data)
+        
+        // Fetch unread count
+        const countRes = await fetch(`${API}/api/notifications/unread-count/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (countRes.ok) {
+          const countData = await countRes.json()
+          setUnreadCount(countData.unread_count)
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch notifications:', e)
+    }
+  }
+
+  // Fetch notifications on mount and periodically
+  useEffect(() => {
+    fetchNotifications()
+    const interval = setInterval(fetchNotifications, 30000) // Every 30 seconds
+    return () => clearInterval(interval)
+  }, [])
+
+  // Mark notification as read
+  const markNotificationRead = async (notificationId: number) => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        // remove the notification locally so it disappears from the UI immediately
+        setNotifications(prev => prev.filter((n: any) => n.id !== notificationId))
+        // update unread count
+        setNotifications(prev => prev)
+        // recalc unread count
+        setUnreadCount(prev => Math.max(0, prev - 1))
+      }
+    } catch (e) {
+      console.error('Failed to mark notification as read:', e)
+    }
+  }
 
   // Helpers for sidebar active styling
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
@@ -351,18 +433,7 @@ const clearAuth = () => {
       }
       const data = await res.json();
 
-      // Optimistically update opened study participants in UI (if present)
-      setOpenedStudy((curr) => {
-        if (!curr) return curr;
-        const next = {
-          ...curr,
-          participants: [
-            ...(Array.isArray(curr.participants) ? curr.participants : []),
-            { id: data.user_id ?? data.participant_user_id ?? email, email },
-          ],
-        } as any;
-        return next;
-      });
+      // Do not auto-add participant to the study UI here. Invitations are pending until accepted by the user.
 
       alert('Invitation sent.');
     } catch (e: any) {
@@ -683,6 +754,63 @@ const clearAuth = () => {
       }
     } catch (err: any) {
       alert(`Error adding task to study: ${err.message}`);
+    }
+  };
+
+  const handleInviteParticipants = (study: any) => {
+    setStudyToInvite(study);
+    setShowInviteModal(true);
+    setSelectedParticipants([]);
+    setParticipantSearch('');
+  };
+
+  const confirmInviteParticipants = async () => {
+    if (!studyToInvite || selectedParticipants.length === 0) {
+      alert('Please select at least one participant');
+      return;
+    }
+
+    // Get emails of selected participants
+    const emailList = allParticipants
+      .filter(p => selectedParticipants.includes(p.id))
+      .map(p => p.email);
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${studyToInvite.id}/invite/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          participant_emails: emailList
+        }),
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        let message = `Successfully invited ${result.invited_count} participant(s)!`;
+        
+        if (result.already_invited.length > 0) {
+          message += `\n\nAlready invited: ${result.already_invited.join(', ')}`;
+        }
+        
+        if (result.not_found.length > 0) {
+          message += `\n\nNot found: ${result.not_found.join(', ')}`;
+        }
+        
+        alert(message);
+        setShowInviteModal(false);
+        setStudyToInvite(null);
+        setSelectedParticipants([]);
+        setParticipantSearch('');
+      } else {
+        const error = await res.json();
+        alert(`Failed to invite participants: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error inviting participants: ${err.message}`);
     }
   };
 
@@ -1100,9 +1228,21 @@ const clearAuth = () => {
                             )}
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                               <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                await loadArtifactsForStudy(p.id); 
-                                setOpenedStudy(p); 
-                                setSelectedPanel('study'); 
+                                await loadArtifactsForStudy(p.id);
+                                try {
+                                  const token = getAuthToken();
+                                  const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
+                                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                  });
+                                  let participants: any[] = [];
+                                  if (res.ok) participants = await res.json();
+                                  setOpenedStudy({ ...p, participants });
+                                  setSelectedPanel('study');
+                                } catch (e) {
+                                  console.error('Failed to fetch participants for study:', e);
+                                  setOpenedStudy(p);
+                                  setSelectedPanel('study');
+                                }
                               }}>Open</button>
                               <button style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} onClick={() => handleDeleteStudy(p.id)}>Delete</button>
                             </div>

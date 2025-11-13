@@ -1,0 +1,268 @@
+import Head from 'next/head'
+import NextImage from 'next/image'
+import logo from '../../Images/Logo.png'
+import React, { useState, useEffect } from 'react'
+import { useRouter } from 'next/router'
+import { useAuth } from '../../contexts/AuthContext'
+
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
+export default function StudyInvitation() {
+  const router = useRouter()
+  const { user } = useAuth()
+  const { study_id } = router.query
+
+  const [study, setStudy] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [processing, setProcessing] = useState(false)
+
+  useEffect(() => {
+    if (study_id && user) {
+      fetchStudyDetails()
+    }
+  }, [study_id, user])
+
+  const fetchStudyDetails = async () => {
+    try {
+  const token = localStorage.getItem('authToken')
+      const res = await fetch(`${API}/api/projects/${study_id}/`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        setStudy(data)
+      } else {
+        setError('Study not found or access denied')
+      }
+    } catch (e) {
+      setError('Failed to load study details')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAccept = async () => {
+    setProcessing(true)
+    try {
+  const token = localStorage.getItem('authToken')
+      const res = await fetch(`${API}/api/projects/${study_id}/accept-invitation/`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (res.ok) {
+        alert('Successfully joined the study!')
+        router.push('/participant/home')
+      } else {
+        const errorData = await res.json()
+        setError(errorData.detail || 'Failed to accept invitation')
+      }
+    } catch (e) {
+      setError('Failed to accept invitation')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  const handleDecline = async () => {
+    setProcessing(true)
+    try {
+  const token = localStorage.getItem('authToken')
+      const res = await fetch(`${API}/api/projects/${study_id}/decline-invitation/`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (res.ok) {
+        alert('Invitation declined')
+        router.push('/participant/home')
+      } else {
+        const errorData = await res.json()
+        setError(errorData.detail || 'Failed to decline invitation')
+      }
+    } catch (e) {
+      setError('Failed to decline invitation')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <div>Loading...</div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: 20, maxWidth: 600, margin: '0 auto' }}>
+        <div style={{ textAlign: 'center', marginBottom: 20 }}>
+          <NextImage src={logo} alt="Evalify" width={120} height={60} />
+        </div>
+        <div style={{
+          background: 'var(--error-bg, #fee)',
+          color: 'var(--error-text, #c33)',
+          padding: 20,
+          borderRadius: 8,
+          textAlign: 'center'
+        }}>
+          {error}
+        </div>
+        <div style={{ textAlign: 'center', marginTop: 20 }}>
+          <button
+            onClick={() => router.push('/participant/home')}
+            style={{
+              padding: '10px 20px',
+              background: 'var(--primary, #3b82f6)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 6,
+              cursor: 'pointer'
+            }}
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <Head>
+        <title>Study Invitation - Evalify</title>
+      </Head>
+
+      <div style={{ padding: 20, maxWidth: 600, margin: '0 auto' }}>
+        <div style={{ textAlign: 'center', marginBottom: 30 }}>
+          <NextImage src={logo} alt="Evalify" width={120} height={60} />
+        </div>
+
+        <div style={{
+          background: 'var(--panel-bg, white)',
+          border: '1px solid var(--border, #ddd)',
+          borderRadius: 12,
+          padding: 30,
+          boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
+        }}>
+          <h1 style={{
+            fontSize: 24,
+            fontWeight: 600,
+            color: 'var(--text, #333)',
+            textAlign: 'center',
+            marginBottom: 20
+          }}>
+            Study Invitation
+          </h1>
+
+          {study && (
+            <div style={{ marginBottom: 30 }}>
+              <h2 style={{
+                fontSize: 20,
+                fontWeight: 500,
+                color: 'var(--text, #333)',
+                marginBottom: 10
+              }}>
+                {study.title}
+              </h2>
+              <p style={{
+                color: 'var(--muted, #666)',
+                lineHeight: 1.6,
+                marginBottom: 20
+              }}>
+                {study.description}
+              </p>
+
+              <div style={{
+                background: 'var(--bg, #f9f9f9)',
+                padding: 15,
+                borderRadius: 8,
+                marginBottom: 20
+              }}>
+                <div style={{ fontWeight: 500, marginBottom: 8 }}>Study Details:</div>
+                <div style={{ fontSize: 14, color: 'var(--muted, #666)' }}>
+                  <div>Status: {study.status}</div>
+                  <div>Created: {new Date(study.created_at).toLocaleDateString()}</div>
+                  {study.researcher_name && <div>Researcher: {study.researcher_name}</div>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div style={{
+            display: 'flex',
+            gap: 15,
+            justifyContent: 'center'
+          }}>
+            <button
+              onClick={handleAccept}
+              disabled={processing}
+              style={{
+                padding: '12px 24px',
+                background: 'var(--success, #10b981)',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                fontSize: 16,
+                fontWeight: 500,
+                cursor: processing ? 'not-allowed' : 'pointer',
+                opacity: processing ? 0.6 : 1,
+                transition: 'all 0.2s'
+              }}
+            >
+              {processing ? 'Processing...' : 'Accept Invitation'}
+            </button>
+
+            <button
+              onClick={handleDecline}
+              disabled={processing}
+              style={{
+                padding: '12px 24px',
+                background: 'var(--error, #ef4444)',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                fontSize: 16,
+                fontWeight: 500,
+                cursor: processing ? 'not-allowed' : 'pointer',
+                opacity: processing ? 0.6 : 1,
+                transition: 'all 0.2s'
+              }}
+            >
+              {processing ? 'Processing...' : 'Decline'}
+            </button>
+          </div>
+
+          <div style={{ textAlign: 'center', marginTop: 20 }}>
+            <button
+              onClick={() => router.push('/participant/home')}
+              style={{
+                padding: '8px 16px',
+                background: 'transparent',
+                color: 'var(--muted, #666)',
+                border: '1px solid var(--border, #ddd)',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontSize: 14
+              }}
+            >
+              Back to Home
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

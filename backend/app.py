@@ -1415,6 +1415,55 @@ def download_study_artifacts(study_id):
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
+
+
+@app.route("/api/projects/<int:study_id>/", methods=["GET"])
+def get_project_details(study_id):
+    """
+    Get basic study/project details. Accessible to authenticated users (used for invitation page).
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT s.id, s.title, s.description, s.status, s.created_at,
+                           u.first_name, u.last_name
+                    FROM evalify_schema.studies s
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    WHERE s.id = %s
+                """, (study_id,))
+
+                study = cur.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                researcher_name = f"{study.get('first_name') or ''} {study.get('last_name') or ''}".strip() or None
+
+                return jsonify({
+                    "id": study["id"],
+                    "title": study["title"],
+                    "description": study["description"],
+                    "status": study["status"],
+                    "created_at": study["created_at"].isoformat() if study.get("created_at") else None,
+                    "researcher_name": researcher_name
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching project details: %s", str(e))
+        return jsonify({"detail": "Failed to fetch study details"}), 500
         
 #================================================================    
 # End of Project/Study endpoints
@@ -4446,6 +4495,563 @@ def complete_evaluation(evaluation_id):
 
 #================================================================    
 # End of Participant Evaluation Endpoints
+#================================================================
+
+
+#================================================================    
+# Start of Notification Endpoints
+#================================================================
+
+@app.route("/api/notifications/", methods=["GET"])
+def get_notifications():
+    """Get all notifications for the authenticated user"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get notifications
+                cursor.execute("""
+                    SELECT id, type, title, message, action_url, is_read, read_at, 
+                           metadata, created_at
+                    FROM evalify_schema.notifications
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 50
+                """, (current_user_id,))
+                
+                notifications = cursor.fetchall()
+                
+                result = []
+                for notif in notifications:
+                    result.append({
+                        "id": notif["id"],
+                        "type": notif["type"],
+                        "title": notif["title"],
+                        "message": notif["message"],
+                        "action_url": notif["action_url"],
+                        "is_read": notif["is_read"],
+                        "read_at": notif["read_at"].isoformat() if notif["read_at"] else None,
+                        "metadata": notif["metadata"],
+                        "created_at": notif["created_at"].isoformat() if notif["created_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching notifications: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching notifications: %s", str(e))
+        return jsonify({"detail": "Failed to fetch notifications"}), 500
+
+
+@app.route("/api/notifications/<int:notification_id>/read/", methods=["POST"])
+def mark_notification_read(notification_id):
+    """Mark a notification as read"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Mark as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE id = %s AND user_id = %s
+                    RETURNING id
+                """, (notification_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Notification not found"}), 404
+                
+                conn.commit()
+                
+                return jsonify({"detail": "Notification marked as read"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error marking notification as read: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error marking notification as read: %s", str(e))
+        return jsonify({"detail": "Failed to mark notification as read"}), 500
+
+
+@app.route("/api/users/participants/", methods=["GET"])
+def get_all_participants():
+    """Get all users with participant role"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get all participants
+                cursor.execute("""
+                    SELECT user_id, email, first_name, last_name, role, created_at
+                    FROM evalify_schema.users
+                    WHERE role = 'participant'
+                    ORDER BY email
+                """)
+                
+                participants = cursor.fetchall()
+                
+                result = []
+                for p in participants:
+                    result.append({
+                        "id": p["user_id"],
+                        "email": p["email"],
+                        "first_name": p["first_name"],
+                        "last_name": p["last_name"],
+                        "full_name": f"{p['first_name'] or ''} {p['last_name'] or ''}".strip() or p["email"],
+                        "role": p["role"],
+                        "created_at": p["created_at"].isoformat() if p.get("created_at") else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching participants: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching participants: %s", str(e))
+        return jsonify({"detail": "Failed to fetch participants"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/participants/", methods=["GET"])
+def get_study_participants(study_id):
+    """Get participants for a study. Accessible to study owner (researcher) or participants themselves."""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id and role
+                cursor.execute("SELECT id, email, first_name, last_name, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Verify study exists and get owner
+                cursor.execute("SELECT id, title, created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Allow access if owner or admin; participants may fetch their own membership
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    # If participant, check membership
+                    if current_role == 'participant':
+                        cursor.execute("SELECT 1 FROM evalify_schema.study_participants WHERE study_id = %s AND user_id = %s", (study_id, current_user_id))
+                        if not cursor.fetchone():
+                            return jsonify({"detail": "Access denied"}), 403
+                    else:
+                        return jsonify({"detail": "Access denied"}), 403
+
+                # Fetch participants
+                cursor.execute("""
+                    SELECT sp.id as participant_id, sp.user_id, sp.enrollment_status, sp.enrolled_at,
+                           u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.created_at ASC
+                """, (study_id,))
+
+                rows = cursor.fetchall()
+                result = []
+                for r in rows:
+                    result.append({
+                        "id": r["user_id"],
+                        "participant_id": r["participant_id"],
+                        "email": r["email"],
+                        "first_name": r["first_name"],
+                        "last_name": r["last_name"],
+                        "full_name": f"{r['first_name'] or ''} {r['last_name'] or ''}".strip() or r["email"],
+                        "enrollment_status": r["enrollment_status"],
+                        "enrolled_at": r["enrolled_at"].isoformat() if r.get("enrolled_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study participants: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study participants: %s", str(e))
+        return jsonify({"detail": "Failed to fetch participants"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/invite/", methods=["POST"])
+@app.route("/api/projects/<int:study_id>/invite/", methods=["POST"])
+def invite_participants_to_study(study_id):
+    """Invite participants to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+        
+        # Support both single email and array of emails
+        participant_emails = []
+        if "email" in data:
+            # Single email from simple invite
+            participant_emails = [data["email"]]
+        elif "participant_emails" in data:
+            # Array of emails from bulk invite
+            participant_emails = data["participant_emails"]
+        elif "participant_email" in data:
+            # Alternative single email format
+            participant_emails = [data["participant_email"]]
+        else:
+            return jsonify({"detail": "email or participant_emails is required"}), 400
+        
+        if not isinstance(participant_emails, list):
+            participant_emails = [participant_emails]
+        
+        if len(participant_emails) == 0:
+            return jsonify({"detail": "At least one participant email is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, first_name, last_name FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+                researcher_name = f"{user_row['first_name'] or ''} {user_row['last_name'] or ''}".strip() or email
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title, description FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                invited_count = 0
+                already_invited = []
+                not_found = []
+
+                for participant_email in participant_emails:
+                    # Check if user exists
+                    cursor.execute("""
+                        SELECT user_id FROM evalify_schema.users 
+                        WHERE email = %s AND role = 'participant'
+                    """, (participant_email,))
+                    
+                    participant = cursor.fetchone()
+                    if not participant:
+                        not_found.append(participant_email)
+                        continue
+                    
+                    participant_id = participant["user_id"]
+                    
+                    # Check if already invited (check notifications)
+                    cursor.execute("""
+                        SELECT id FROM evalify_schema.notifications
+                        WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
+                    """, (participant_id, str(study_id)))
+                    
+                    if cursor.fetchone():
+                        already_invited.append(participant_email)
+                        continue
+                    
+                    # Create notification for invitation
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications 
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'study_invitation', %s, %s, %s, %s)
+                    """, (
+                        participant_id,
+                        f"Study Invitation: {study['title']}",
+                        f"{researcher_name} has invited you to participate in the study '{study['title']}'. Click to accept or decline.",
+                        f"/participant/study-invitation?study_id={study_id}",
+                        json.dumps({
+                            "study_id": study_id,
+                            "study_title": study["title"],
+                            "invited_by": researcher_name,
+                            "invitation_type": "study_participation"
+                        })
+                    ))
+                    
+                    invited_count += 1
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Invitations sent successfully",
+                    "invited_count": invited_count,
+                    "already_invited": already_invited,
+                    "not_found": not_found
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error inviting participants: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error inviting participants: %s", str(e))
+        return jsonify({"detail": "Failed to invite participants"}), 500
+
+
+@app.route("/api/notifications/unread-count/", methods=["GET"])
+def get_unread_notification_count():
+    """Get count of unread notifications"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get unread count
+                cursor.execute("""
+                    SELECT COUNT(*) as unread_count
+                    FROM evalify_schema.notifications
+                    WHERE user_id = %s AND is_read = false
+                """, (current_user_id,))
+                
+                result = cursor.fetchone()
+                
+                return jsonify({"unread_count": result["unread_count"]}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching unread count: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching unread count: %s", str(e))
+        return jsonify({"detail": "Failed to fetch unread count"}), 500
+
+
+@app.route("/api/projects/<int:study_id>/accept-invitation/", methods=["POST"])
+@app.route("/api/studies/<int:study_id>/accept-invitation/", methods=["POST"])
+def accept_study_invitation(study_id):
+    """Accept a study invitation and join the study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies 
+                    WHERE id = %s
+                """, (study_id,))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Check if already a participant
+                cursor.execute("""
+                    SELECT id, enrollment_status FROM evalify_schema.study_participants
+                    WHERE study_id = %s AND user_id = %s
+                """, (study_id, current_user_id))
+                
+                existing = cursor.fetchone()
+                if existing:
+                    if existing["enrollment_status"] == "active":
+                        return jsonify({"detail": "Already participating in this study"}), 400
+                    elif existing["enrollment_status"] == "invited":
+                        # Update status to active
+                        cursor.execute("""
+                            UPDATE evalify_schema.study_participants 
+                            SET enrollment_status = 'active', enrolled_at = CURRENT_TIMESTAMP
+                            WHERE id = %s
+                        """, (existing["id"],))
+                    else:
+                        return jsonify({"detail": f"Cannot join study with status: {existing['enrollment_status']}"}), 400
+                else:
+                    # Add as active participant
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.study_participants 
+                        (study_id, user_id, enrollment_status, enrolled_at)
+                        VALUES (%s, %s, 'active', CURRENT_TIMESTAMP)
+                    """, (study_id, current_user_id))
+
+                # Mark notification as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
+                """, (current_user_id, str(study_id)))
+
+                # Notify the study owner (researcher) that this participant accepted
+                try:
+                    cursor.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                    owner_row = cursor.fetchone()
+                    if owner_row and owner_row.get('created_by') and owner_row.get('created_by') != current_user_id:
+                        owner_id = owner_row['created_by']
+                        # Fetch participant info for notification text
+                        cursor.execute("SELECT email, first_name, last_name FROM evalify_schema.users WHERE id = %s", (current_user_id,))
+                        pinfo = cursor.fetchone() or {}
+                        participant_email = pinfo.get('email') or email
+                        participant_name = (f"{pinfo.get('first_name') or ''} {pinfo.get('last_name') or ''}".strip() or participant_email)
+
+                        # Create notification for researcher
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.notifications
+                            (user_id, type, title, message, action_url, metadata)
+                            VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
+                        """, (
+                            owner_id,
+                            f"New participant joined: {participant_email}",
+                            f"{participant_name} has joined your study '{study['title']}'.",
+                            f"/researcher/home",
+                            json.dumps({"study_id": study_id, "participant_id": current_user_id, "participant_email": participant_email})
+                        ))
+                except Exception:
+                    # Don't fail the whole flow if notification to researcher can't be created
+                    logging.exception("Failed to create researcher notification after accept")
+
+                conn.commit()
+
+                return jsonify({
+                    "detail": f"Successfully joined study '{study['title']}'",
+                    "study_id": study_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error accepting invitation: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error accepting invitation: %s", str(e))
+        return jsonify({"detail": "Failed to accept invitation"}), 500
+
+
+@app.route("/api/projects/<int:study_id>/decline-invitation/", methods=["POST"])
+@app.route("/api/studies/<int:study_id>/decline-invitation/", methods=["POST"])
+def decline_study_invitation(study_id):
+    """Decline a study invitation"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Mark notification as read and update metadata
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP, metadata = metadata || '{"declined": true}'
+                    WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
+                """, (current_user_id, str(study_id)))
+
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Invitation declined",
+                    "study_id": study_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error declining invitation: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error declining invitation: %s", str(e))
+        return jsonify({"detail": "Failed to decline invitation"}), 500
+
+
+#================================================================    
+# End of Notification Endpoints
 #================================================================
 
 

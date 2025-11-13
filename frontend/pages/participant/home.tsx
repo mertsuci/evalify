@@ -82,6 +82,10 @@ export default function ParticipantHome() {
   const [currentEvaluationId, setCurrentEvaluationId] = useState<number | null>(null)
   const [showEvaluationView, setShowEvaluationView] = useState(false)
   
+  // Notification states
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  
   // Tema yüklemesi ve toggle fonksiyonu
   useEffect(() => {
     try {
@@ -106,6 +110,48 @@ export default function ParticipantHome() {
   const getAuthToken = () => {
     try { return localStorage.getItem('authToken') || '' } catch { return '' }
   }
+
+  // Fetch notifications
+  const fetchNotifications = async () => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data)
+        setUnreadCount(data.filter((n: any) => !n.is_read).length)
+      }
+    } catch (e) {
+      console.error('Failed to fetch notifications:', e)
+    }
+  }
+
+  // Mark notification as read
+  const markAsRead = async (notificationId: number) => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        // remove the notification locally so it disappears from the UI immediately
+        setNotifications(prev => prev.filter((n: any) => n.id !== notificationId))
+        setUnreadCount(c => Math.max(0, c - 1))
+      }
+    } catch (e) {
+      console.error('Failed to mark notification as read:', e)
+    }
+  }
+
+  useEffect(() => {
+    fetchNotifications()
+    // Poll for new notifications every 30 seconds
+    const interval = setInterval(fetchNotifications, 30000)
+    return () => clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     // Studies'i yükle
@@ -317,14 +363,101 @@ export default function ParticipantHome() {
           </button>
           <button
             onClick={() => setShowNotifications(s => !s)}
-            style={headerStyles.iconBtn}
+            style={{...headerStyles.iconBtn, position: 'relative'}}
             aria-label="Notifications"
             ref={notifRef as any}
-          >🔔</button>
+          >
+            🔔
+            {unreadCount > 0 && (
+              <span style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                background: '#ef4444',
+                color: 'white',
+                borderRadius: '50%',
+                width: 18,
+                height: 18,
+                fontSize: 11,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 600
+              }}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
           {showNotifications && (
             <div style={notificationStyles.panel} role="dialog" aria-label="Notifications">
-              <div style={notificationStyles.header}>Notifications</div>
-              <div style={notificationStyles.body}><div style={{ color: 'var(--muted)' }}>No notifications yet.</div></div>
+              <div style={notificationStyles.header}>
+                Notifications
+                {unreadCount > 0 && <span style={{ marginLeft: 8, color: 'var(--muted)', fontSize: 13 }}>({unreadCount} unread)</span>}
+              </div>
+              <div style={notificationStyles.body}>
+                {notifications.length === 0 ? (
+                  <div style={{ color: 'var(--muted)', textAlign: 'center', padding: 20 }}>No notifications yet.</div>
+                ) : (
+                  <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+                    {notifications.map((notif: any) => (
+                      <div
+                        key={notif.id}
+                        style={{
+                          padding: 12,
+                          borderBottom: '1px solid var(--border)',
+                          background: notif.is_read ? 'transparent' : 'rgba(59, 130, 246, 0.05)',
+                          cursor: 'pointer',
+                          transition: 'background 0.2s'
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg)'}
+                        onMouseLeave={(e) => e.currentTarget.style.background = notif.is_read ? 'transparent' : 'rgba(59, 130, 246, 0.05)'}
+                        onClick={() => {
+                          if (!notif.is_read) {
+                            markAsRead(notif.id)
+                          }
+                          setShowNotifications(false)
+                          // Navigate to action URL if available
+                          if (notif.action_url) {
+                            router.push(notif.action_url)
+                          }
+                        }}
+                      >
+                        <div style={{
+                          fontWeight: notif.is_read ? 400 : 600,
+                          marginBottom: 4,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8
+                        }}>
+                          {!notif.is_read && (
+                            <span style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: '#3b82f6',
+                              flexShrink: 0
+                            }}></span>
+                          )}
+                          {notif.title}
+                        </div>
+                        <div style={{
+                          fontSize: 13,
+                          color: 'var(--muted)',
+                          marginBottom: 4
+                        }}>
+                          {notif.message}
+                        </div>
+                        <div style={{
+                          fontSize: 11,
+                          color: 'var(--muted)'
+                        }}>
+                          {new Date(notif.created_at).toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
