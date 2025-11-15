@@ -129,7 +129,8 @@ export default function ResearcherHome() {
     ratingScale: '1-5', // 1-5, 1-10, multiple-choice
     ratingQuestions: [] as string[],
     timeLimit: 0, // minutes, 0 = unlimited
-    instructions: ''
+    instructions: '',
+    study_id: null as number | null
   })
 
   // Artifact comparison state
@@ -350,26 +351,26 @@ const clearAuth = () => {
 
   // file handlers moved into CreateStudyPanel
 
-  const loadArtifactsForStudy = async (studyId: number) => {
+  const loadTasksForStudy = async (studyId: number) => {
     const token = getAuthToken()
     try {
-        // Get the list of artifacts for the study (without downloading)
-        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+        // Get the list of tasks for the study
+        const res = await fetch(`${API}/api/projects/${studyId}/tasks/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) {
-            throw new Error(`Failed to get artifacts (${res.status})`)
+            throw new Error(`Failed to get tasks (${res.status})`)
         }
 
         const data = await res.json()
 
-        // Update UI to show artifacts (without downloading)
-        setArtifactsForStudy(studyId, data.artifacts)
+        // Update the study with tasks
+        setOpenedStudy((prev: any) => ({ ...prev, tasks: data }))
 
     } catch (err) {
-        console.error('Failed to load artifacts:', err)
+        console.error('Failed to load tasks:', err)
         // Show error to user
-        alert('Failed to load artifacts. Please try again.')
+        alert('Failed to load tasks. Please try again.')
     }
 }
   // Load artifacts for a study when opened
@@ -645,8 +646,13 @@ const clearAuth = () => {
           ratingScale: '1-5',
           ratingQuestions: [],
           timeLimit: 0,
-          instructions: ''
+          instructions: '',
+          study_id: null
         });
+        // If task was added to a study, reload tasks for that study
+        if (taskForm.study_id) {
+          loadTasksForStudy(taskForm.study_id);
+        }
         alert('Evaluation task created successfully!');
       } else {
         const error = await res.json();
@@ -686,7 +692,8 @@ const clearAuth = () => {
           ratingScale: '1-5',
           ratingQuestions: [],
           timeLimit: 0,
-          instructions: ''
+          instructions: '',
+          study_id: null
         });
         alert('Evaluation task updated successfully!');
       } else {
@@ -827,7 +834,8 @@ const clearAuth = () => {
       ratingScale: task.rating_scale || '1-5',
       ratingQuestions: task.rating_questions || [],
       timeLimit: task.time_limit || 0,
-      instructions: task.instructions || ''
+      instructions: task.instructions || '',
+      study_id: task.study_id || null
     });
   };
 
@@ -1216,19 +1224,11 @@ const clearAuth = () => {
                               {p.description || 'No description available'}
                             </div>
                             <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)' }}>
-                              {(Array.isArray(p.artifacts) ? p.artifacts.length : (p.artifact_count || 0))} artifacts
+                              {(p.task_count || 0)} tasks
                             </div>
-                            {/* Artifactleri göster */}
-                            {Array.isArray(p.artifacts) && p.artifacts.length > 0 && (
-                              <ul style={{ marginTop: 8 }}>
-                                {p.artifacts.map((a: any) => (
-                                  <li key={a.id}>{a.title || a.name || a.id} <span style={{ color: '#888', fontSize: 12 }}>({a.type})</span></li>
-                                ))}
-                              </ul>
-                            )}
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                               <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                await loadArtifactsForStudy(p.id);
+                                await loadTasksForStudy(p.id);
                                 try {
                                   const token = getAuthToken();
                                   const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
@@ -1272,6 +1272,7 @@ const clearAuth = () => {
                   onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
                   onInviteParticipant={handleInviteParticipant}
                   onCreateQuiz={handleCreateQuiz}
+                  onAddTask={() => { setTaskForm(prev => ({ ...prev, study_id: openedStudy.id })); setShowCreateTaskModal(true); }}
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
@@ -1541,7 +1542,8 @@ const clearAuth = () => {
                               ratingScale: '1-5',
                               ratingQuestions: [],
                               timeLimit: 0,
-                              instructions: ''
+                              instructions: '',
+                              study_id: null
                             });
                           }}
                           style={{
@@ -1744,7 +1746,8 @@ const clearAuth = () => {
                                 ratingScale: '1-5',
                                 ratingQuestions: [],
                                 timeLimit: 0,
-                                instructions: ''
+                                instructions: '',
+                                study_id: null
                               });
                             }}
                             style={{

@@ -918,48 +918,28 @@ class Study(BaseModel):
 @app.route("/api/projects/", methods=["POST"])
 def create_project():
     """
-    Create a new study with optional artifact uploads.
+    Create a new study.
     
-    Input: FormData {
+    Input: JSON {
         "title": str (optional, defaults to "Untitled {timestamp}"),
-        "description": str (optional),
-        "artifacts[]": file[] (optional),
-        "artifact_metadata[]": JSON string[] (optional, aligned with artifacts)
+        "description": str (optional)
     }
     Headers: Authorization: Bearer <token>
-    
-    Artifact metadata schema: {
-        "title": str,
-        "description": str,
-        "type": str (default "source_code"),
-        "mime_type": str
-    }
     
     Returns (201): {
         "id": int,
         "title": str,
         "description": str,
-        "artifacts": [
-            {
-                "id": int,
-                "name": str,
-                "size": int
-            }
-        ],
         "created_by": int,
         "status": str
     }
     
     Errors:
-        400: Invalid FormData
+        400: Invalid JSON
         401: Authentication required
         404: User not found
         500: Server error
     """
-    # Defensive: ensure directories exist at runtime (in case a volume shadows image dirs)
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify(detail="Authentication required"), 401
@@ -976,10 +956,12 @@ def create_project():
                     return jsonify(detail="User not found"), 404
                 user_id = u[0]
 
-                # Create study
-                title = request.form.get("title") or f"Untitled {int(time.time())}"
-                description = request.form.get("description") or ""
+                # Parse JSON input
+                data = request.get_json() or {}
+                title = data.get("title") or f"Untitled {int(time.time())}"
+                description = data.get("description") or ""
 
+                # Create study
                 study = Study(
                     title=title,
                     description=description,
@@ -988,71 +970,10 @@ def create_project():
                 )
                 study.save(conn)
 
-                # Handle artifacts
-                files = request.files.getlist("artifacts")
-                metadata_list = request.form.getlist("artifact_metadata")  # JSON strings aligned with files
-                saved_artifacts = []
-
-                for i, file in enumerate(files):
-                    if not file or not allowed_file(file.filename):
-                        continue
-
-                    # Save to temp location first (STRING PATHS ONLY)
-                    safe_name = secure_filename(file.filename)
-                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
-                    file.save(temp_path)
-
-                    # Get file info (string-path safe)
-                    file_size = os.path.getsize(temp_path)
-                    file_hash = get_file_hash(temp_path)
-
-                    # Move to permanent location (assumes this returns a string file path)
-                    permanent_path = save_artifact_file(temp_path, safe_name)
-
-                    # Parse metadata if provided
-                    try:
-                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
-                    except (ValueError, TypeError):
-                        metadata = {}
-
-                    # Insert artifact record
-                    cur.execute("""
-                        INSERT INTO evalify_schema.artifacts (
-                            title, description, type, file_path, storage_type,
-                            file_size, file_hash, mime_type, uploaded_by, is_public
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (
-                        metadata.get('title', safe_name),
-                        metadata.get('description', ''),
-                        metadata.get('type', 'source_code'),
-                        permanent_path,
-                        'filesystem',
-                        file_size,
-                        file_hash,
-                        metadata.get('mime_type', getattr(file, "content_type", None) or getattr(file, "mimetype", None) or "application/octet-stream"),
-                        user_id,
-                        False
-                    ))
-                    artifact_id = cur.fetchone()[0]
-
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study.id, artifact_id))
-
-                    saved_artifacts.append({
-                        'id': artifact_id,
-                        'name': safe_name,
-                        'size': file_size
-                    })
-
                 return jsonify({
                     'id': study.id,
                     'title': study.title,
                     'description': study.description,
-                    'artifacts': saved_artifacts,
                     'created_by': user_id,
                     'status': study.status
                 }), 201
@@ -1125,7 +1046,21 @@ def list_projects():
         else:
             # Fetch only studies created by this user
             studies = Study.bulk_from_query(conn, "created_by = %s", (current_user_id,))
-        return jsonify([s.to_dict() for s in studies]), 200
+        
+        # Add task_count to each study
+        study_dicts = []
+        for study in studies:
+            study_dict = study.to_dict()
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT COUNT(*) FROM evalify_schema.evaluation_tasks 
+                    WHERE study_id = %s
+                """, (study.id,))
+                task_count = cur.fetchone()[0]
+                study_dict['task_count'] = task_count
+            study_dicts.append(study_dict)
+        
+        return jsonify(study_dicts), 200
 
     except psycopg2.Error as e:
         logging.exception("Database error listing projects: %s", getattr(e, "pgerror", str(e)))
@@ -1189,31 +1124,17 @@ def list_project_artifacts():
                 return jsonify(detail="User not found"), 404
             current_user_id = user_row["user_id"]
 
-            # --- Main query: get studies created by this user with artifact details ---
+            # --- Main query: get studies created by this user ---
             cur.execute("""
                 SELECT 
                     s.id,
                     s.title,
                     s.description,
                     s.status,
-                    COUNT(DISTINCT sa.artifact_id) AS artifact_count,
-                    COALESCE(json_agg(
-                        json_build_object(
-                            'id', a.id,
-                            'title', a.title,
-                            'type', a.type,
-                            'file_path', a.file_path,
-                            'file_size', a.file_size,
-                            'mime_type', a.mime_type,
-                            'created_at', a.created_at
-                        )
-                        ORDER BY a.created_at DESC
-                    ) FILTER (WHERE a.id IS NOT NULL), '[]') AS artifacts
+                    0 AS artifact_count,
+                    '[]'::json AS artifacts
                 FROM evalify_schema.studies s
-                LEFT JOIN evalify_schema.study_artifacts sa ON s.id = sa.study_id
-                LEFT JOIN evalify_schema.artifacts a ON sa.artifact_id = a.id
                 WHERE s.created_by = %s
-                GROUP BY s.id, s.title, s.description, s.status
                 ORDER BY s.created_at DESC
             """, (current_user_id,))
 
@@ -1357,7 +1278,7 @@ def delete_project(study_id):
 @app.route("/api/projects/<int:study_id>/artifacts/", methods=["GET"])
 def download_study_artifacts(study_id):
     """
-    Get downloadable artifact list for study.
+    Get downloadable artifact list for study tasks.
     
     Input: 
     URL param: study_id (int)
@@ -1377,11 +1298,27 @@ def download_study_artifacts(study_id):
     }
     
     Errors:
+        401: Authentication required
+        403: Forbidden
         404: Study not found or no artifacts
         500: Database error
     """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
     conn = get_conn()
     try:
+        with conn.cursor() as cur:
+            # Get current user id
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row[0]
+
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Get study info and verify it exists
             cur.execute("""
@@ -1393,17 +1330,34 @@ def download_study_artifacts(study_id):
             if not study:
                 return jsonify(detail="Study not found"), 404
 
-            # Get all artifacts for this study
+            # Check if user is participant or creator
             cur.execute("""
-                SELECT 
+                SELECT 1 FROM evalify_schema.study_participants 
+                WHERE study_id = %s AND user_id = %s AND enrollment_status = 'active'
+            """, (study_id, current_user_id))
+            is_participant = cur.fetchone()
+
+            cur.execute("""
+                SELECT 1 FROM evalify_schema.studies 
+                WHERE id = %s AND created_by = %s
+            """, (study_id, current_user_id))
+            is_creator = cur.fetchone()
+
+            if not is_participant and not is_creator:
+                return jsonify(detail="Forbidden: you don't have access to this study"), 403
+
+            # Get all artifacts for this study's tasks
+            cur.execute("""
+                SELECT DISTINCT
                     a.id,
                     a.title,
                     a.file_path,
                     a.mime_type,
                     a.file_size
                 FROM evalify_schema.artifacts a
-                JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
-                WHERE sa.study_id = %s
+                JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                JOIN evalify_schema.evaluation_tasks et ON ta.task_id = et.id
+                WHERE et.study_id = %s
             """, (study_id,))
             artifacts = cur.fetchall()
 
@@ -1522,6 +1476,89 @@ def get_participant_status(study_id):
     except Exception as e:
         logging.exception("Error fetching participant status: %s", str(e))
         return jsonify({"detail": "Failed to fetch participant status"}), 500
+
+
+@app.route("/api/projects/<int:study_id>/tasks/", methods=["GET"])
+def get_study_tasks(study_id):
+    """
+    Get evaluation tasks for a study.
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get current user id
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if user is participant or creator
+                cur.execute("""
+                    SELECT 1 FROM evalify_schema.study_participants 
+                    WHERE study_id = %s AND user_id = %s AND enrollment_status = 'active'
+                """, (study_id, current_user_id))
+                is_participant = cur.fetchone()
+
+                cur.execute("""
+                    SELECT 1 FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                is_creator = cur.fetchone()
+
+                if not is_participant and not is_creator:
+                    return jsonify({"detail": "Forbidden: you don't have access to this study"}), 403
+
+                # Get tasks for this study
+                cur.execute("""
+                    SELECT id, title, description, task_type, evaluation_method, 
+                           display_order, time_limit_minutes, instructions, 
+                           rating_criteria, is_required, randomize_artifacts, 
+                           allow_skip, created_at, updated_at
+                    FROM evalify_schema.evaluation_tasks
+                    WHERE study_id = %s
+                    ORDER BY display_order, created_at
+                """, (study_id,))
+                
+                tasks = cur.fetchall()
+                
+                result = []
+                for task in tasks:
+                    result.append({
+                        "id": task["id"],
+                        "title": task["title"],
+                        "description": task["description"],
+                        "task_type": task["task_type"],
+                        "evaluation_method": task["evaluation_method"],
+                        "display_order": task["display_order"],
+                        "time_limit_minutes": task["time_limit_minutes"],
+                        "instructions": task["instructions"],
+                        "rating_criteria": task["rating_criteria"],
+                        "is_required": task["is_required"],
+                        "randomize_artifacts": task["randomize_artifacts"],
+                        "allow_skip": task["allow_skip"],
+                        "created_at": task["created_at"].isoformat() if task["created_at"] else None,
+                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study tasks: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study tasks: %s", str(e))
+        return jsonify({"detail": "Failed to fetch study tasks"}), 500
         
 #================================================================    
 # End of Project/Study endpoints
@@ -1751,18 +1788,18 @@ def list_all_user_artifacts():
                     ) FILTER (WHERE t.id IS NOT NULL), '[]') AS tags,
                     COALESCE(json_agg(
                         DISTINCT jsonb_build_object(
-                            'id', s.id,
-                            'title', s.title
+                            'id', et.id,
+                            'title', et.title
                         )
                         ORDER BY jsonb_build_object(
-                            'id', s.id,
-                            'title', s.title
+                            'id', et.id,
+                            'title', et.title
                         )
-                    ) FILTER (WHERE s.id IS NOT NULL), '[]') AS studies
+                    ) FILTER (WHERE et.id IS NOT NULL), '[]') AS tasks
                 FROM evalify_schema.artifacts a
                 LEFT JOIN evalify_schema.artifact_tags t ON a.id = t.artifact_id
-                LEFT JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
-                LEFT JOIN evalify_schema.studies s ON sa.study_id = s.id
+                LEFT JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                LEFT JOIN evalify_schema.evaluation_tasks et ON ta.task_id = et.id
                 WHERE a.uploaded_by = %s
                 GROUP BY a.id
                 ORDER BY a.created_at DESC
@@ -1863,12 +1900,6 @@ def delete_artifact(artifact_id: int):
                 art = cur.fetchone()
                 if not art:
                     return jsonify(detail="Artifact not found"), 404
-
-                # Remove study links
-                cur.execute(
-                    "DELETE FROM evalify_schema.study_artifacts WHERE artifact_id = %s",
-                    (artifact_id,)
-                )
 
                 # Delete artifact row
                 cur.execute(

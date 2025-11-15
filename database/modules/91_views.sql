@@ -17,14 +17,14 @@ SELECT
     u.username as researcher_name,
     u.first_name || ' ' || u.last_name as researcher_full_name,
     COUNT(DISTINCT sp.user_id) as participant_count,
-    COUNT(DISTINCT sa.artifact_id) as artifact_count,
+    COUNT(DISTINCT et.id) as task_count,
     s.start_date,
     s.end_date,
     s.created_at
 FROM studies s
 LEFT JOIN users u ON s.created_by = u.id
 LEFT JOIN study_participants sp ON s.id = sp.study_id AND sp.enrollment_status IN ('approved', 'active')
-LEFT JOIN study_artifacts sa ON s.id = sa.study_id
+LEFT JOIN evaluation_tasks et ON s.id = et.study_id
 WHERE s.status = 'active'
 GROUP BY s.id, u.username, u.first_name, u.last_name;
 

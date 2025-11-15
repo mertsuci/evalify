@@ -71,6 +71,7 @@ export default function ParticipantHome() {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
   const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
+  const [studyTasks, setStudyTasks] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
@@ -232,19 +233,17 @@ export default function ParticipantHome() {
   const openStudyPanel = async (study: any) => {
     setOpenedStudy(study)
     setSelectedPanel('study')
-    // Artifactleri yükle (isteğe bağlı, eğer contextte yoksa)
-    if (!study.artifacts) {
-      try {
-        const token = getAuthToken()
-        const res = await fetch(`${API}/api/projects/${study.id}/artifacts/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setArtifactsForStudy(study.id, data.artifacts)
-        }
-      } catch {}
-    }
+    // Fetch tasks for this study
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/projects/${study.id}/tasks/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setStudyTasks(data)
+      }
+    } catch {}
   }
 
   // Start evaluation
@@ -677,20 +676,26 @@ export default function ParticipantHome() {
 
             {selectedPanel === 'study' && openedStudy && (
               <div style={contentStyles.panelCard}>
-                <button style={{ float: 'right', background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} onClick={() => { setSelectedPanel('studies'); setOpenedStudy(null); }}>Close</button>
+                <button style={{ float: 'right', background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} onClick={() => { setSelectedPanel('studies'); setOpenedStudy(null); setStudyTasks([]); }}>Close</button>
                 <h2>{openedStudy.title}</h2>
                 <p>{openedStudy.description || 'No description.'}</p>
-                <h4>Artifacts</h4>
-                {openedStudy.artifacts && openedStudy.artifacts.length > 0 ? (
+                <h4>Evaluation Tasks</h4>
+                {studyTasks && studyTasks.length > 0 ? (
                   <ul>
-                    {openedStudy.artifacts.map((a: any) => (
-                      <li key={a.id} style={{ marginBottom: 12 }}>
-                        <span style={{ fontWeight: 600 }}>{a.title || a.name || a.id}</span>
-                        <button style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} onClick={() => window.open(a.url, '_blank')}>View</button>
+                    {studyTasks.map((task: any) => (
+                      <li key={task.id} style={{ marginBottom: 12 }}>
+                        <span style={{ fontWeight: 600 }}>{task.title}</span>
+                        <p style={{ fontSize: 14, color: 'var(--muted)', margin: '4px 0' }}>{task.description}</p>
+                        <button 
+                          style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} 
+                          onClick={() => startEvaluation(task)}
+                        >
+                          Start Task
+                        </button>
                       </li>
                     ))}
                   </ul>
-                ) : <div style={{ color: 'var(--muted)' }}>No artifacts in this study.</div>}
+                ) : <div style={{ color: 'var(--muted)' }}>No evaluation tasks in this study.</div>}
               </div>
             )}
           </div>

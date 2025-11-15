@@ -17,15 +17,3 @@ CREATE TABLE IF NOT EXISTS studies (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-
-CREATE TABLE IF NOT EXISTS study_artifacts (
-    id SERIAL PRIMARY KEY,
-    study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE,
-    artifact_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
-    display_order INTEGER,
-    is_baseline BOOLEAN DEFAULT false,
-    anonymized_name VARCHAR(100),
-    metadata JSONB,
-    added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(study_id, artifact_id)
-);
