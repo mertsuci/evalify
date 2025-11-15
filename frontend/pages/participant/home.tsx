@@ -137,8 +137,8 @@ export default function ParticipantHome() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
       if (res.ok) {
-        // remove the notification locally so it disappears from the UI immediately
-        setNotifications(prev => prev.filter((n: any) => n.id !== notificationId))
+        // Refresh notifications to remove the read one
+        fetchNotifications()
         setUnreadCount(c => Math.max(0, c - 1))
       }
     } catch (e) {

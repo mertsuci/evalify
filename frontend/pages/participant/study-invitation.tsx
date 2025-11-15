@@ -16,6 +16,7 @@ export default function StudyInvitation() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [processing, setProcessing] = useState(false)
+  const [participantStatus, setParticipantStatus] = useState<string | null>(null)
 
   useEffect(() => {
     if (study_id && user) {
@@ -25,7 +26,7 @@ export default function StudyInvitation() {
 
   const fetchStudyDetails = async () => {
     try {
-  const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('authToken')
       const res = await fetch(`${API}/api/projects/${study_id}/`, {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -35,6 +36,17 @@ export default function StudyInvitation() {
       if (res.ok) {
         const data = await res.json()
         setStudy(data)
+        
+        // Check participant status
+        const statusRes = await fetch(`${API}/api/projects/${study_id}/participant-status/`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+        if (statusRes.ok) {
+          const statusData = await statusRes.json()
+          setParticipantStatus(statusData.enrollment_status)
+        }
       } else {
         setError('Study not found or access denied')
       }
@@ -206,43 +218,58 @@ export default function StudyInvitation() {
             gap: 15,
             justifyContent: 'center'
           }}>
-            <button
-              onClick={handleAccept}
-              disabled={processing}
-              style={{
-                padding: '12px 24px',
-                background: 'var(--success, #10b981)',
-                color: 'white',
-                border: 'none',
+            {participantStatus === 'active' ? (
+              <div style={{
+                textAlign: 'center',
+                padding: 20,
+                background: 'var(--success-bg, #f0fdf4)',
+                color: 'var(--success-text, #166534)',
                 borderRadius: 8,
-                fontSize: 16,
-                fontWeight: 500,
-                cursor: processing ? 'not-allowed' : 'pointer',
-                opacity: processing ? 0.6 : 1,
-                transition: 'all 0.2s'
-              }}
-            >
-              {processing ? 'Processing...' : 'Accept Invitation'}
-            </button>
+                border: '1px solid var(--success-border, #bbf7d0)'
+              }}>
+                You are already participating in this study.
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={handleAccept}
+                  disabled={processing}
+                  style={{
+                    padding: '12px 24px',
+                    background: 'var(--success, #10b981)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    fontSize: 16,
+                    fontWeight: 500,
+                    cursor: processing ? 'not-allowed' : 'pointer',
+                    opacity: processing ? 0.6 : 1,
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  {processing ? 'Processing...' : 'Accept Invitation'}
+                </button>
 
-            <button
-              onClick={handleDecline}
-              disabled={processing}
-              style={{
-                padding: '12px 24px',
-                background: 'var(--error, #ef4444)',
-                color: 'white',
-                border: 'none',
-                borderRadius: 8,
-                fontSize: 16,
-                fontWeight: 500,
-                cursor: processing ? 'not-allowed' : 'pointer',
-                opacity: processing ? 0.6 : 1,
-                transition: 'all 0.2s'
-              }}
-            >
-              {processing ? 'Processing...' : 'Decline'}
-            </button>
+                <button
+                  onClick={handleDecline}
+                  disabled={processing}
+                  style={{
+                    padding: '12px 24px',
+                    background: 'var(--error, #ef4444)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    fontSize: 16,
+                    fontWeight: 500,
+                    cursor: processing ? 'not-allowed' : 'pointer',
+                    opacity: processing ? 0.6 : 1,
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  {processing ? 'Processing...' : 'Decline'}
+                </button>
+              </>
+            )}
           </div>
 
           <div style={{ textAlign: 'center', marginTop: 20 }}>
