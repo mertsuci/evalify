@@ -16,19 +16,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
   const { setStudies } = useStudies()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [files, setFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
-
-  const handlePickFiles = (filesList: FileList | null) => {
-    if (!filesList) return
-    setFiles(prev => [...prev, ...Array.from(filesList)])
-  }
-
-  const handleDropFiles = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const picked = Array.from(e.dataTransfer.files || [])
-    if (picked.length) setFiles(prev => [...prev, ...picked])
-  }
 
   const handleCreate = async () => {
     if (saving) return
@@ -37,27 +25,17 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
     if (!token) { alert('You must be logged in'); return }
     setSaving(true)
     
-    const fd = new FormData()
-    fd.append('title', title)
-    fd.append('description', description)
-    
-    // Add each file with metadata
-    files.forEach((file, index) => {
-      fd.append(`artifacts`, file)
-      fd.append(`artifact_metadata`, JSON.stringify({
-        title: file.name,
-        file_size: file.size,
-        mime_type: file.type,
-        type: 'source_code', // You might want to detect this based on file extension
-        description: `Uploaded as part of study: ${title}`
-      }))
-    })
-
     try {
       const res = await fetch(`${API}/api/projects/`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          title: title,
+          description: description
+        }),
       })
       if (!res.ok) {
         let m = `Create failed (${res.status})`
@@ -75,7 +53,6 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       onCreated?.(created)
       setTitle('')
       setDescription('')
-      setFiles([])
       alert('Study created successfully')
     } catch (e: any) {
       alert('Network error while creating study')
@@ -94,20 +71,6 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       <div>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Short Description</label>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }} />
-      </div>
-
-      <div>
-        <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Import Artifacts</label>
-        <div onDragOver={(e) => e.preventDefault()} onDrop={handleDropFiles} onClick={() => document.getElementById('create-artifact-upload')?.click()} style={{ border: '2px dashed var(--menu-bg)', borderRadius: 8, padding: 24, textAlign: 'center', background: 'var(--menu-bg)', cursor: 'pointer' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📁</div>
-          <div style={{ color: '#57606a', marginBottom: 8 }}>Drag and drop files here or click to browse</div>
-          <input id="create-artifact-upload" type="file" multiple style={{ display: 'none' }} onChange={(e) => handlePickFiles(e.target.files)} />
-        </div>
-        {files.length > 0 && (
-          <ul style={{ marginTop: 8, fontSize: 13, color: '#57606a' }}>
-            {files.map((f, i) => <li key={i}>{f.name}</li>)}
-          </ul>
-        )}
       </div>
 
       <div style={{ display: 'flex', gap: 8 }}>

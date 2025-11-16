@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -11,7 +11,25 @@ import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
 import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
-import { saveAs } from 'file-saver';
+import { saveAs } from 'file-saver'
+import UploadArtifactModal from '../../components/UploadArtifactModal'
+import EditArtifactModal from '../../components/EditArtifactModal'
+import {
+  getArtifactIcon,
+  getArtifactColor,
+  getArtifactTypeLabel,
+  getGenerationMethodIcon,
+  getGenerationMethodColor,
+  getGenerationMethodLabel,
+  getProgrammingLanguageIcon,
+  formatFileSize,
+  formatDate,
+} from '../../utils/artifactHelpers';
+import CreateQuizPanel from '../../components/CreateQuizPanel'
+import QuizBuilderPanel from '../../components/QuizBuilderPanel'
+import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
+import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
+import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -25,17 +43,43 @@ export default function ResearcherHome() {
     const fetchArtifacts = async () => {
       try {
         const token = getAuthToken();
-        const res = await fetch(`${API}/api/projects/artifacts/`, {
+
+        // Fetch study-based artifacts
+        const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        if (!res.ok) throw new Error('Failed to load project artifacts');
-        const data = await res.json();
-        if (data && Array.isArray(data.studies)) {
-          setProjectArtifacts(data.studies);
+        if (resProjects.ok) {
+          const projectData = await resProjects.json();
+          if (projectData && Array.isArray(projectData.studies)) {
+            setProjectArtifacts(projectData.studies);
+          }
+        }
+
+        // Fetch ALL artifacts (including standalone ones)
+        const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (resAllArtifacts.ok) {
+          const allArtifactsData = await resAllArtifacts.json();
+          if (allArtifactsData && Array.isArray(allArtifactsData.artifacts)) {
+            // Map artifacts with study info
+            const mappedArtifacts = allArtifactsData.artifacts.map((artifact: any) => ({
+              ...artifact,
+              studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                ? artifact.studies[0].title
+                : 'Standalone',
+              studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                ? artifact.studies[0].id
+                : null
+            }));
+            setAllArtifacts(mappedArtifacts);
+          }
         }
       } catch (e) {
+        console.error('Failed to fetch artifacts:', e);
         // Keep artifacts empty on error
         setProjectArtifacts([]);
+        setAllArtifacts([]);
       }
     };
     fetchArtifacts();
@@ -56,6 +100,64 @@ export default function ResearcherHome() {
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+
+  // Artifact management state
+  const [allArtifacts, setAllArtifacts] = useState<any[]>([])
+  const [artifactSearch, setArtifactSearch] = useState<string>('')
+  const [artifactTypeFilter, setArtifactTypeFilter] = useState<string>('')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [artifactPage, setArtifactPage] = useState(0)
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const [editingArtifact, setEditingArtifact] = useState<any | null>(null)
+  const [selectedArtifactIds, setSelectedArtifactIds] = useState<number[]>([])
+  const ARTIFACTS_PER_PAGE = 10
+  const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
+  const [artifactPreviewContent, setArtifactPreviewContent] = useState<string | null>(null)
+
+  // Evaluation task configuration state
+  const [evaluationTasks, setEvaluationTasks] = useState<any[]>([])
+  const [showCreateTaskModal, setShowCreateTaskModal] = useState(false)
+  const [editingTask, setEditingTask] = useState<any | null>(null)
+  const [taskForm, setTaskForm] = useState({
+    title: '',
+    description: '',
+    taskType: 'side-by-side', // side-by-side, three-way, textual-semantic
+    comparisonMode: 'readability', // readability, correctness, completeness, custom
+    customCriteria: [] as string[],
+    maxArtifacts: 2,
+    blinded: false,
+    ratingScale: '1-5', // 1-5, 1-10, multiple-choice
+    ratingQuestions: [] as string[],
+    timeLimit: 0, // minutes, 0 = unlimited
+    instructions: '',
+    study_id: null as number | null
+  })
+
+  // Artifact comparison state
+  const [comparisonTask, setComparisonTask] = useState<any | null>(null)
+  const [showComparisonPanel, setShowComparisonPanel] = useState(false)
+
+  // Evaluation task preview state
+  const [previewTask, setPreviewTask] = useState<any | null>(null)
+  const [showPreviewPanel, setShowPreviewPanel] = useState(false)
+  const [showAddToStudyModal, setShowAddToStudyModal] = useState(false)
+  const [taskToAddToStudy, setTaskToAddToStudy] = useState<any | null>(null)
+  const [selectedStudyForTask, setSelectedStudyForTask] = useState<number | null>(null)
+  
+  // Invitation modal states
+  const [showInviteModal, setShowInviteModal] = useState(false)
+  const [studyToInvite, setStudyToInvite] = useState<any | null>(null)
+  const [invitationEmails, setInvitationEmails] = useState<string>('')
+  const [allParticipants, setAllParticipants] = useState<any[]>([])
+  const [selectedParticipants, setSelectedParticipants] = useState<number[]>([])
+  const [participantSearch, setParticipantSearch] = useState<string>('')
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  const [previewLoading, setPreviewLoading] = useState(false)
+  // Quiz states
+  const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
+  const [quizQuestions, setQuizQuestions] = useState<any[]>([])
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -67,6 +169,44 @@ export default function ResearcherHome() {
         document.documentElement.setAttribute('data-theme', saved)
       }
     } catch {}
+  }, [])
+
+  // Load evaluation tasks
+  useEffect(() => {
+    const fetchEvaluationTasks = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/evaluation-tasks/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const tasks = await res.json();
+          setEvaluationTasks(tasks);
+        }
+      } catch (e) {
+        console.error('Failed to fetch evaluation tasks:', e);
+      }
+    };
+    fetchEvaluationTasks();
+  }, [])
+
+  // Load all participants
+  useEffect(() => {
+    const fetchParticipants = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/users/participants/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const participants = await res.json();
+          setAllParticipants(participants);
+        }
+      } catch (e) {
+        console.error('Failed to fetch participants:', e);
+      }
+    };
+    fetchParticipants();
   }, [])
 
   // Toggle theme
@@ -146,6 +286,59 @@ const clearAuth = () => {
   try { localStorage.removeItem('userEmail') } catch {}
 };
 
+  // Fetch notifications
+  const fetchNotifications = async () => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data)
+        
+        // Fetch unread count
+        const countRes = await fetch(`${API}/api/notifications/unread-count/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (countRes.ok) {
+          const countData = await countRes.json()
+          setUnreadCount(countData.unread_count)
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch notifications:', e)
+    }
+  }
+
+  // Fetch notifications on mount and periodically
+  useEffect(() => {
+    fetchNotifications()
+    const interval = setInterval(fetchNotifications, 30000) // Every 30 seconds
+    return () => clearInterval(interval)
+  }, [])
+
+  // Mark notification as read
+  const markNotificationRead = async (notificationId: number) => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        // remove the notification locally so it disappears from the UI immediately
+        setNotifications(prev => prev.filter((n: any) => n.id !== notificationId))
+        // update unread count
+        setNotifications(prev => prev)
+        // recalc unread count
+        setUnreadCount(prev => Math.max(0, prev - 1))
+      }
+    } catch (e) {
+      console.error('Failed to mark notification as read:', e)
+    }
+  }
+
   // Helpers for sidebar active styling
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
   const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
@@ -158,26 +351,26 @@ const clearAuth = () => {
 
   // file handlers moved into CreateStudyPanel
 
-  const loadArtifactsForStudy = async (studyId: number) => {
+  const loadTasksForStudy = async (studyId: number) => {
     const token = getAuthToken()
     try {
-        // Get the list of artifacts for the study (without downloading)
-        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+        // Get the list of tasks for the study
+        const res = await fetch(`${API}/api/projects/${studyId}/tasks/`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) {
-            throw new Error(`Failed to get artifacts (${res.status})`)
+            throw new Error(`Failed to get tasks (${res.status})`)
         }
 
         const data = await res.json()
 
-        // Update UI to show artifacts (without downloading)
-        setArtifactsForStudy(studyId, data.artifacts)
+        // Update the study with tasks
+        setOpenedStudy((prev: any) => ({ ...prev, tasks: data }))
 
     } catch (err) {
-        console.error('Failed to load artifacts:', err)
+        console.error('Failed to load tasks:', err)
         // Show error to user
-        alert('Failed to load artifacts. Please try again.')
+        alert('Failed to load tasks. Please try again.')
     }
 }
   // Load artifacts for a study when opened
@@ -241,18 +434,7 @@ const clearAuth = () => {
       }
       const data = await res.json();
 
-      // Optimistically update opened study participants in UI (if present)
-      setOpenedStudy((curr) => {
-        if (!curr) return curr;
-        const next = {
-          ...curr,
-          participants: [
-            ...(Array.isArray(curr.participants) ? curr.participants : []),
-            { id: data.user_id ?? data.participant_user_id ?? email, email },
-          ],
-        } as any;
-        return next;
-      });
+      // Do not auto-add participant to the study UI here. Invitations are pending until accepted by the user.
 
       alert('Invitation sent.');
     } catch (e: any) {
@@ -291,29 +473,76 @@ const clearAuth = () => {
   };
 
   const handlePreviewArtifact = async (artifact: any) => {
-    // Open artifact in new tab for preview
-    if (artifact.url) {
-      window.open(artifact.url, '_blank', 'noopener,noreferrer');
-    } else {
-      // If no direct URL, try to get it from API
-      try {
-        const token = getAuthToken();
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/`, {
+    setPreviewLoading(true);
+    setPreviewArtifact(artifact);
+    setArtifactPreviewContent(null);
+
+    try {
+      const token = getAuthToken();
+      // Extract filename from file_path, filename, or title
+      const filename = artifact.file_path?.split('/').pop() || artifact.filename || artifact.title || '';
+      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+
+      // Image types için içeriği fetch et ve blob URL oluştur
+      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
+        
         if (res.ok) {
-          const data = await res.json();
-          if (data.url) {
-            window.open(data.url, '_blank', 'noopener,noreferrer');
-          } else {
-            alert('Preview not available for this artifact type');
-          }
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setArtifactPreviewContent(blobUrl);
+          setPreviewLoading(false);
+          return;
         } else {
-          alert('Failed to load artifact preview');
+          throw new Error(`Failed to load image (${res.status})`);
         }
-      } catch (err) {
-        alert('Error loading preview: ' + (err.message || err));
       }
+
+      // PDF için içeriği fetch et ve blob URL oluştur
+      if (fileExt === 'pdf') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setArtifactPreviewContent(blobUrl);
+          setPreviewLoading(false);
+          return;
+        } else {
+          throw new Error(`Failed to load PDF (${res.status})`);
+        }
+      }
+
+      // Text-based types için içeriği fetch et
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
+      if (textExtensions.includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (res.ok) {
+          const text = await res.text();
+          setArtifactPreviewContent(text);
+          setPreviewLoading(false);
+          return;
+        } else {
+          throw new Error(`Failed to load text file (${res.status})`);
+        }
+      }
+
+      // Unsupported file type
+      setArtifactPreviewContent('UNSUPPORTED');
+      setPreviewLoading(false);
+    } catch (err: any) {
+      console.error('Preview error:', err);
+      setPreviewLoading(false);
+      alert('Error loading preview: ' + (err.message || err));
+      setPreviewArtifact(null);
+      setArtifactPreviewContent(null);
     }
   };
 
@@ -323,9 +552,9 @@ const clearAuth = () => {
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      
+
       if (!res.ok) throw new Error('Download failed');
-      
+
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -337,6 +566,383 @@ const clearAuth = () => {
       document.body.removeChild(a);
     } catch (err: any) {
       alert('Download failed: ' + (err.message || err));
+    }
+  };
+
+  const refreshAllArtifacts = async () => {
+    try {
+      const token = getAuthToken();
+
+      // Refresh study-based artifacts
+      const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resProjects.ok) {
+        const projectData = await resProjects.json();
+        if (projectData && Array.isArray(projectData.studies)) {
+          setProjectArtifacts(projectData.studies);
+        }
+      }
+
+      // Refresh ALL artifacts (including standalone ones)
+      const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resAllArtifacts.ok) {
+        const allArtifactsData = await resAllArtifacts.json();
+        if (allArtifactsData && Array.isArray(allArtifactsData.artifacts)) {
+          const mappedArtifacts = allArtifactsData.artifacts.map((artifact: any) => ({
+            ...artifact,
+            studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+              ? artifact.studies[0].title
+              : 'Standalone',
+            studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+              ? artifact.studies[0].id
+              : null
+          }));
+          setAllArtifacts(mappedArtifacts);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to refresh artifacts:', e);
+    }
+  };
+
+  const handleArtifactUploaded = async (artifact: any) => {
+    await refreshAllArtifacts();
+    alert('Artifact uploaded successfully!');
+  };
+
+  const handleArtifactUpdated = async (artifact: any) => {
+    await refreshAllArtifacts();
+    alert('Artifact updated successfully!');
+  };
+
+  // Evaluation task handlers
+  const handleCreateEvaluationTask = async () => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(taskForm),
+      });
+
+      if (res.ok) {
+        const newTask = await res.json();
+        setEvaluationTasks(prev => [...prev, newTask]);
+        setShowCreateTaskModal(false);
+        setTaskForm({
+          title: '',
+          description: '',
+          taskType: 'side-by-side',
+          comparisonMode: 'readability',
+          customCriteria: [],
+          maxArtifacts: 2,
+          blinded: false,
+          ratingScale: '1-5',
+          ratingQuestions: [],
+          timeLimit: 0,
+          instructions: '',
+          study_id: null
+        });
+        // If task was added to a study, reload tasks for that study
+        if (taskForm.study_id) {
+          loadTasksForStudy(taskForm.study_id);
+        }
+        alert('Evaluation task created successfully!');
+      } else {
+        const error = await res.json();
+        alert(`Failed to create task: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error creating task: ${err.message}`);
+    }
+  };
+
+  const handleUpdateEvaluationTask = async () => {
+    if (!editingTask) return;
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/${editingTask.id}/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(taskForm),
+      });
+
+      if (res.ok) {
+        const updatedTask = await res.json();
+        setEvaluationTasks(prev => prev.map(t => t.id === editingTask.id ? updatedTask : t));
+        setEditingTask(null);
+        setTaskForm({
+          title: '',
+          description: '',
+          taskType: 'side-by-side',
+          comparisonMode: 'readability',
+          customCriteria: [],
+          maxArtifacts: 2,
+          blinded: false,
+          ratingScale: '1-5',
+          ratingQuestions: [],
+          timeLimit: 0,
+          instructions: '',
+          study_id: null
+        });
+        alert('Evaluation task updated successfully!');
+      } else {
+        const error = await res.json();
+        alert(`Failed to update task: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error updating task: ${err.message}`);
+    }
+  };
+
+  const handleDeleteEvaluationTask = async (taskId: number) => {
+    if (!confirm('Are you sure you want to delete this evaluation task?')) return;
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/${taskId}/`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (res.ok) {
+        setEvaluationTasks(prev => prev.filter(t => t.id !== taskId));
+        alert('Evaluation task deleted successfully!');
+      } else {
+        alert('Failed to delete evaluation task');
+      }
+    } catch (err: any) {
+      alert(`Error deleting task: ${err.message}`);
+    }
+  };
+
+  const handleAddTaskToStudy = (task: any) => {
+    setTaskToAddToStudy(task);
+    setShowAddToStudyModal(true);
+  };
+
+  const confirmAddTaskToStudy = async () => {
+    if (!taskToAddToStudy || !selectedStudyForTask) {
+      alert('Please select a study');
+      return;
+    }
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${selectedStudyForTask}/add-task/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          task_id: taskToAddToStudy.id
+        }),
+      });
+
+      if (res.ok) {
+        alert(`Task "${taskToAddToStudy.title}" added to study successfully!`);
+        setShowAddToStudyModal(false);
+        setTaskToAddToStudy(null);
+        setSelectedStudyForTask(null);
+      } else {
+        const error = await res.json();
+        alert(`Failed to add task to study: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error adding task to study: ${err.message}`);
+    }
+  };
+
+  const handleInviteParticipants = (study: any) => {
+    setStudyToInvite(study);
+    setShowInviteModal(true);
+    setSelectedParticipants([]);
+    setParticipantSearch('');
+  };
+
+  const confirmInviteParticipants = async () => {
+    if (!studyToInvite || selectedParticipants.length === 0) {
+      alert('Please select at least one participant');
+      return;
+    }
+
+    // Get emails of selected participants
+    const emailList = allParticipants
+      .filter(p => selectedParticipants.includes(p.id))
+      .map(p => p.email);
+
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${studyToInvite.id}/invite/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          participant_emails: emailList
+        }),
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        let message = `Successfully invited ${result.invited_count} participant(s)!`;
+        
+        if (result.already_invited.length > 0) {
+          message += `\n\nAlready invited: ${result.already_invited.join(', ')}`;
+        }
+        
+        if (result.not_found.length > 0) {
+          message += `\n\nNot found: ${result.not_found.join(', ')}`;
+        }
+        
+        alert(message);
+        setShowInviteModal(false);
+        setStudyToInvite(null);
+        setSelectedParticipants([]);
+        setParticipantSearch('');
+      } else {
+        const error = await res.json();
+        alert(`Failed to invite participants: ${error.detail || 'Unknown error'}`);
+      }
+    } catch (err: any) {
+      alert(`Error inviting participants: ${err.message}`);
+    }
+  };
+
+  const handleEditTask = (task: any) => {
+    setEditingTask(task);
+    setTaskForm({
+      title: task.title || '',
+      description: task.description || '',
+      taskType: task.task_type || 'side-by-side',
+      comparisonMode: task.comparison_mode || 'readability',
+      customCriteria: task.custom_criteria || [],
+      maxArtifacts: task.max_artifacts || 2,
+      blinded: task.blinded || false,
+      ratingScale: task.rating_scale || '1-5',
+      ratingQuestions: task.rating_questions || [],
+      timeLimit: task.time_limit || 0,
+      instructions: task.instructions || '',
+      study_id: task.study_id || null
+    });
+  };
+
+  // Quiz handlers
+  const handleCreateQuiz = () => {
+    if (!openedStudy) {
+      alert('Please open a study first.');
+      return;
+    }
+    setSelectedPanel('createQuiz');
+  };
+
+  const handleQuizCreated = (quizData: { title: string; description: string }) => {
+    setCurrentQuiz(quizData);
+    setQuizQuestions([]);
+    setSelectedPanel('quizBuilder');
+  };
+
+  const handleQuizCreatedWithAI = async (quizData: { title: string; description: string }) => {
+    try {
+      // Set quiz data
+      setCurrentQuiz(quizData);
+      
+      // Generate AI questions
+      const aiQuestions = await generateAIQuestions(quizData);
+      setQuizQuestions(aiQuestions);
+      
+      // Navigate to quiz builder with pre-filled questions
+      setSelectedPanel('quizBuilder');
+    } catch (err: any) {
+      alert('Failed to generate AI quiz: ' + (err.message || err));
+    }
+  };
+
+  const generateAIQuestions = async (quizData: { title: string; description: string }) => {
+    // Simulate AI generation with sample questions
+    // In production, this would call your AI API
+    
+    const sampleQuestions = [
+      {
+        id: `q-${Date.now()}-1`,
+        type: 'multiple-choice' as const,
+        question: `What is the main focus of "${quizData.title}"?`,
+        options: [
+          quizData.description.split(' ')[0] || 'Option A',
+          'Understanding core concepts',
+          'Practical application',
+          'All of the above'
+        ],
+        correctAnswer: 3
+      },
+      {
+        id: `q-${Date.now()}-2`,
+        type: 'true-false' as const,
+        question: `The topic "${quizData.title}" requires practical understanding.`,
+        correctAnswer: 'true'
+      },
+      {
+        id: `q-${Date.now()}-3`,
+        type: 'open-ended' as const,
+        question: `Explain your understanding of ${quizData.title} based on the following: ${quizData.description}`,
+      },
+      {
+        id: `q-${Date.now()}-4`,
+        type: 'multiple-choice' as const,
+        question: `Which approach best describes the methodology in "${quizData.title}"?`,
+        options: [
+          'Theoretical framework',
+          'Empirical analysis',
+          'Mixed methods',
+          'Case study approach'
+        ],
+        correctAnswer: 2
+      }
+    ];
+
+    // Simulate API delay
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    return sampleQuestions;
+  };
+
+  const handleSaveQuiz = async (questions: any[]) => {
+    try {
+      if (!openedStudy || !currentQuiz) {
+        alert('Invalid quiz data');
+        return;
+      }
+
+      const token = getAuthToken();
+      const quizPayload = {
+        study_id: openedStudy.id,
+        title: currentQuiz.title,
+        description: currentQuiz.description,
+        questions: questions
+      };
+
+      // TODO: Implement API call to save quiz
+      console.log('Quiz to be saved:', quizPayload);
+      
+      // For now, just show success and go back to study
+      alert('Quiz created successfully!');
+      setCurrentQuiz(null);
+      setQuizQuestions([]);
+      setSelectedPanel('study');
+    } catch (err: any) {
+      alert('Failed to save quiz: ' + (err.message || err));
     }
   };
 
@@ -352,11 +958,6 @@ const clearAuth = () => {
           <div style={{ marginLeft: 12 }}>
           </div>
         </div>
-
-        <div style={headerStyles.center}>
-          <input placeholder="Search or jump to..." style={headerStyles.search} />
-        </div>
-
         <div style={headerStyles.right}>
           <button
             onClick={toggleTheme}
@@ -398,6 +999,22 @@ const clearAuth = () => {
               >
                 <span>Welcome & Statistics</span>
                 <span>{expanded['welcome'] ? '▾' : '▸'}</span>
+              </div>
+            </div>
+
+            <div style={{ height: 12 }} />
+
+            {/* Artifacts section */}
+            <div>
+              <div
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(isActive('artifacts') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                }}
+                onClick={() => { toggleSection('artifacts'); setSelectedPanel('artifacts') }}
+              >
+                <span>My Artifacts</span>
+                <span>{expanded['artifacts'] ? '▾' : '▸'}</span>
               </div>
             </div>
 
@@ -452,6 +1069,7 @@ const clearAuth = () => {
                 : selectedPanel === 'create' ? 'Create Study'
                 : selectedPanel === 'manage' ? 'Manage Study'
                 : selectedPanel === 'configure' ? 'Configure Artifact Evaluation Tasks'
+                : selectedPanel === 'artifacts' ? 'My Artifacts'
                 : 'Account'}
             </h2>
             {selectedPanel === 'manage' && (
@@ -462,6 +1080,16 @@ const clearAuth = () => {
                 onClick={() => setSelectedPanel('create')}
               >
                 +
+              </button>
+            )}
+            {selectedPanel === 'artifacts' && (
+              <button
+                aria-label="Upload New Artifact"
+                title="Upload New Artifact"
+                style={{ padding: '8px 16px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                onClick={() => setShowUploadModal(true)}
+              >
+                + New Artifact
               </button>
             )}
           </div>
@@ -490,7 +1118,7 @@ const clearAuth = () => {
                   <option value="video">Has video</option>
                   <option value="code">Has code</option>
                 </select>
-                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }} style={contentStyles.filterBtn}>Clear</button>
+                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }}>Clear</button>
               </div>
             </div>
           )}
@@ -596,21 +1224,25 @@ const clearAuth = () => {
                               {p.description || 'No description available'}
                             </div>
                             <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)' }}>
-                              {(Array.isArray(p.artifacts) ? p.artifacts.length : (p.artifact_count || 0))} artifacts
+                              {(p.task_count || 0)} tasks
                             </div>
-                            {/* Artifactleri göster */}
-                            {Array.isArray(p.artifacts) && p.artifacts.length > 0 && (
-                              <ul style={{ marginTop: 8 }}>
-                                {p.artifacts.map((a: any) => (
-                                  <li key={a.id}>{a.title || a.name || a.id} <span style={{ color: '#888', fontSize: 12 }}>({a.type})</span></li>
-                                ))}
-                              </ul>
-                            )}
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                               <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                await loadArtifactsForStudy(p.id); 
-                                setOpenedStudy(p); 
-                                setSelectedPanel('study'); 
+                                await loadTasksForStudy(p.id);
+                                try {
+                                  const token = getAuthToken();
+                                  const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
+                                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                  });
+                                  let participants: any[] = [];
+                                  if (res.ok) participants = await res.json();
+                                  setOpenedStudy({ ...p, participants });
+                                  setSelectedPanel('study');
+                                } catch (e) {
+                                  console.error('Failed to fetch participants for study:', e);
+                                  setOpenedStudy(p);
+                                  setSelectedPanel('study');
+                                }
                               }}>Open</button>
                               <button style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} onClick={() => handleDeleteStudy(p.id)}>Delete</button>
                             </div>
@@ -639,6 +1271,8 @@ const clearAuth = () => {
                   study={openedStudy}
                   onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
                   onInviteParticipant={handleInviteParticipant}
+                  onCreateQuiz={handleCreateQuiz}
+                  onAddTask={() => { setTaskForm(prev => ({ ...prev, study_id: openedStudy.id })); setShowCreateTaskModal(true); }}
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
@@ -646,44 +1280,1472 @@ const clearAuth = () => {
               </div>
             )}
 
-            {selectedPanel === 'configure' && (
+            {selectedPanel === 'createQuiz' && openedStudy && (
               <div style={contentStyles.panelCard}>
-                <h3>Configure Artifact Evaluation Tasks</h3>
-                <p>All artifacts in the system:</p>
-                <div style={{ marginTop: 12 }}>
-                  {artifacts.length > 0 ? (
-                    <ul style={{ marginLeft: 18 }}>
-                      {artifacts.map((a: any) => {
-                        // Artifactin study'sini bul
-                        const study = projectArtifacts.find(s => Array.isArray(s.artifacts) && s.artifacts.some(art => art.id === a.id));
-                        return (
-                          <li key={a.id} style={{ marginBottom: 10 }}>
-                            <span style={{ fontWeight: 600 }}>{a.title || a.name || a.id}</span>
-                            <span style={{ color: '#888', fontSize: 12 }}> ({a.type})</span>
-                            {study && <span style={{ marginLeft: 8, color: '#B0003A', fontWeight: 500 }}>Study: {study.title}</span>}
-                            <button
-                              style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
-                              onClick={() => window.open(`${API}/api/artifacts/${a.id}/download`, '_blank')}
-                            >Download Artifact</button>
-                            <button
-                              style={{ marginLeft: 8, background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }}
-                              disabled
-                            >Configure Evaluation Task</button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <div style={{ color: '#6b7280', fontSize: 13 }}>
-                      No artifacts loaded.
-                    </div>
-                  )}
+                <CreateQuizPanel
+                  studyId={openedStudy.id}
+                  onClose={() => setSelectedPanel('study')}
+                  onCreateQuiz={handleQuizCreated}
+                  onCreateQuizWithAI={handleQuizCreatedWithAI}
+                />
+              </div>
+            )}
+
+            {selectedPanel === 'quizBuilder' && currentQuiz && (
+              <QuizBuilderPanel
+                quizTitle={currentQuiz.title}
+                quizDescription={currentQuiz.description}
+                initialQuestions={quizQuestions}
+                onClose={() => {
+                  if (confirm('Are you sure you want to close? Unsaved changes will be lost.')) {
+                    setCurrentQuiz(null);
+                    setQuizQuestions([]);
+                    setSelectedPanel('study');
+                  }
+                }}
+                onSaveQuiz={handleSaveQuiz}
+              />
+            )}
+
+            {selectedPanel === 'configure' && (
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+                  <h3 style={{ margin: 0 }}>Configure Artifact Evaluation Tasks</h3>
+                  <button
+                    onClick={() => setShowCreateTaskModal(true)}
+                    style={{
+                      padding: '10px 20px',
+                      background: 'var(--accent)',
+                      color: 'var(--panel-bg)',
+                      border: 'none',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: 14
+                    }}
+                  >
+                    + Create Evaluation Task
+                  </button>
                 </div>
+
+                {/* Evaluation Tasks List */}
+                {evaluationTasks.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 60, background: 'var(--panel-bg)', borderRadius: 12, boxShadow: 'var(--card-shadow)' }}>
+                    <div style={{ fontSize: 48, marginBottom: 16 }}>📊</div>
+                    <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>No Evaluation Tasks Yet</div>
+                    <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 20 }}>
+                      Create your first evaluation task to start comparing artifacts
+                    </div>
+                    <button
+                      onClick={() => setShowCreateTaskModal(true)}
+                      style={{
+                        padding: '12px 24px',
+                        background: 'var(--accent)',
+                        color: 'var(--panel-bg)',
+                        border: 'none',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        fontSize: 14
+                      }}
+                    >
+                      Create First Task
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: 20 }}>
+                    {evaluationTasks.map((task) => (
+                      <div key={task.id} style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: 12,
+                        padding: 20,
+                        boxShadow: 'var(--card-shadow)',
+                        border: '1px solid var(--border)'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{task.title}</h4>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button
+                              onClick={() => handleEditTask(task)}
+                              style={{
+                                padding: '4px 8px',
+                                background: '#3b82f6',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12
+                              }}
+                              title="Edit Task"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              onClick={() => handleDeleteEvaluationTask(task.id)}
+                              style={{
+                                padding: '4px 8px',
+                                background: '#ef4444',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12
+                              }}
+                              title="Delete Task"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </div>
+
+                        <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16, lineHeight: 1.4 }}>
+                          {task.description}
+                        </p>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                          <span style={{
+                            padding: '4px 8px',
+                            background: '#dbeafe',
+                            color: '#1e40af',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 500
+                          }}>
+                            {task.task_type === 'side-by-side' ? '🔄 Side-by-Side' :
+                             task.task_type === 'three-way' ? '🔺 Three-Way' :
+                             task.task_type === 'textual-semantic' ? '📝 Textual vs Semantic' :
+                             task.task_type}
+                          </span>
+                          <span style={{
+                            padding: '4px 8px',
+                            background: task.comparison_mode === 'multiple-choice' ? '#dbeafe' : '#dcfce7',
+                            color: task.comparison_mode === 'multiple-choice' ? '#1e40af' : '#166534',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 500
+                          }}>
+                            {task.comparison_mode === 'multiple-choice' ? '🔘 Multiple Choice' :
+                             task.comparison_mode === 'rating' ? '⭐ Rating' :
+                             task.comparison_mode === 'readability' ? '📖 Readability' :
+                             task.comparison_mode === 'correctness' ? '✅ Correctness' :
+                             task.comparison_mode === 'completeness' ? '🎯 Completeness' :
+                             'Custom'}
+                          </span>
+                          {task.blinded && (
+                            <span style={{
+                              padding: '4px 8px',
+                              background: '#fef3c7',
+                              color: '#92400e',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              👁️‍🗨️ Blinded
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>
+                          <div>Max Artifacts: {task.max_artifacts}</div>
+                          <div>Rating Scale: {task.rating_scale}</div>
+                          {task.time_limit > 0 && <div>Time Limit: {task.time_limit} min</div>}
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            onClick={() => {
+                              setPreviewTask(task);
+                              setShowPreviewPanel(true);
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '8px 16px',
+                              background: 'var(--accent)',
+                              color: 'var(--panel-bg)',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontWeight: 500,
+                              fontSize: 13
+                            }}
+                          >
+                            👁️ Preview
+                          </button>
+                          <button
+                            onClick={() => handleAddTaskToStudy(task)}
+                            style={{
+                              flex: 1,
+                              padding: '8px 16px',
+                              background: '#10b981',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontWeight: 500,
+                              fontSize: 13
+                            }}
+                          >
+                            ➕ Add to Study
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Create/Edit Task Modal */}
+                {(showCreateTaskModal || editingTask) && (
+                  <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(0, 0, 0, 0.8)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: 20
+                  }}>
+                    <div style={{
+                      background: 'var(--panel-bg)',
+                      borderRadius: 12,
+                      maxWidth: '600px',
+                      width: '100%',
+                      maxHeight: '90vh',
+                      overflow: 'auto',
+                      boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)'
+                    }}>
+                      <div style={{
+                        padding: '20px 24px',
+                        borderBottom: '2px solid var(--border)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}>
+                        <h3 style={{ margin: 0 }}>
+                          {editingTask ? 'Edit Evaluation Task' : 'Create Evaluation Task'}
+                        </h3>
+                        <button
+                          onClick={() => {
+                            setShowCreateTaskModal(false);
+                            setEditingTask(null);
+                            setTaskForm({
+                              title: '',
+                              description: '',
+                              taskType: 'side-by-side',
+                              comparisonMode: 'readability',
+                              customCriteria: [],
+                              maxArtifacts: 2,
+                              blinded: false,
+                              ratingScale: '1-5',
+                              ratingQuestions: [],
+                              timeLimit: 0,
+                              instructions: '',
+                              study_id: null
+                            });
+                          }}
+                          style={{
+                            padding: '8px',
+                            background: 'transparent',
+                            border: '1px solid var(--border)',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontSize: 18
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div style={{ padding: '24px' }}>
+                        <div style={{ display: 'grid', gap: 16 }}>
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Task Title</label>
+                            <input
+                              type="text"
+                              value={taskForm.title}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, title: e.target.value }))}
+                              placeholder="e.g., Code Readability Comparison"
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Description</label>
+                            <textarea
+                              value={taskForm.description}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, description: e.target.value }))}
+                              placeholder="Describe what participants should evaluate..."
+                              rows={3}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14,
+                                resize: 'vertical'
+                              }}
+                            />
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Task Type</label>
+                              <select
+                                value={taskForm.taskType}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, taskType: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="side-by-side">Side-by-Side Comparison</option>
+                                <option value="three-way">Three-Way Comparison</option>
+                                <option value="textual-semantic">Textual vs Semantic</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Max Artifacts</label>
+                              <select
+                                value={taskForm.maxArtifacts}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, maxArtifacts: parseInt(e.target.value) }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value={2}>2 Artifacts</option>
+                                <option value={3}>3 Artifacts</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Comparison Mode</label>
+                              <select
+                                value={taskForm.comparisonMode}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, comparisonMode: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="readability">Readability</option>
+                                <option value="correctness">Correctness</option>
+                                <option value="completeness">Completeness</option>
+                                <option value="custom">Custom Criteria</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Rating Scale</label>
+                              <select
+                                value={taskForm.ratingScale}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, ratingScale: e.target.value }))}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  fontSize: 14
+                                }}
+                              >
+                                <option value="1-5">1-5 Stars</option>
+                                <option value="1-10">1-10 Scale</option>
+                                <option value="multiple-choice">Multiple Choice</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Time Limit (minutes, 0 = unlimited)</label>
+                            <input
+                              type="number"
+                              value={taskForm.timeLimit}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, timeLimit: parseInt(e.target.value) || 0 }))}
+                              min={0}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                              <input
+                                type="checkbox"
+                                checked={taskForm.blinded}
+                                onChange={(e) => setTaskForm(prev => ({ ...prev, blinded: e.target.checked }))}
+                              />
+                              Blinded Evaluation (hide artifact authorship)
+                            </label>
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Instructions for Participants</label>
+                            <textarea
+                              value={taskForm.instructions}
+                              onChange={(e) => setTaskForm(prev => ({ ...prev, instructions: e.target.value }))}
+                              placeholder="Detailed instructions for participants..."
+                              rows={4}
+                              style={{
+                                width: '100%',
+                                padding: '10px 12px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                fontSize: 14,
+                                resize: 'vertical'
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{
+                          display: 'flex',
+                          gap: 12,
+                          justifyContent: 'flex-end',
+                          marginTop: 24,
+                          paddingTop: 20,
+                          borderTop: '1px solid var(--border)'
+                        }}>
+                          <button
+                            onClick={() => {
+                              setShowCreateTaskModal(false);
+                              setEditingTask(null);
+                              setTaskForm({
+                                title: '',
+                                description: '',
+                                taskType: 'side-by-side',
+                                comparisonMode: 'readability',
+                                customCriteria: [],
+                                maxArtifacts: 2,
+                                blinded: false,
+                                ratingScale: '1-5',
+                                ratingQuestions: [],
+                                timeLimit: 0,
+                                instructions: '',
+                                study_id: null
+                              });
+                            }}
+                            style={{
+                              padding: '10px 20px',
+                              background: 'var(--bg)',
+                              color: 'var(--text)',
+                              border: '1px solid var(--border)',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontSize: 14
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={editingTask ? handleUpdateEvaluationTask : handleCreateEvaluationTask}
+                            style={{
+                              padding: '10px 20px',
+                              background: 'var(--accent)',
+                              color: 'var(--panel-bg)',
+                              border: 'none',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              fontSize: 14,
+                              fontWeight: 600
+                            }}
+                          >
+                            {editingTask ? 'Update Task' : 'Create Task'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedPanel === 'artifacts' && (
+              <div style={{ padding: 16 }}>
+                <h3 style={{ margin: '0 0 16px' }}>My Artifacts</h3>
+
+                {/* Statistics Summary */}
+                {allArtifacts.length > 0 && (
+                  <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>{allArtifacts.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Artifacts</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                        {allArtifacts.filter(a => a.type === 'source_code').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>💻 Source Code</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
+                        {allArtifacts.filter(a => a.type === 'test_case').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Test Cases</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
+                        {allArtifacts.filter(a => a.generation_method === 'ai_generated').length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>🤖 AI Generated</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search and filter */}
+                <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                  <input
+                    placeholder="Search artifacts by name..."
+                    value={artifactSearch}
+                    onChange={(e) => setArtifactSearch(e.target.value)}
+                    style={{ flex: 1, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
+                  />
+                  <select
+                    value={artifactTypeFilter}
+                    onChange={(e) => setArtifactTypeFilter(e.target.value)}
+                    style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14, minWidth: 180 }}
+                  >
+                    <option value="">All Types</option>
+                    <option value="source_code">Source Code</option>
+                    <option value="test_case">Test Case</option>
+                    <option value="uml_diagram">UML Diagram</option>
+                    <option value="requirements_doc">Requirements Document</option>
+                    <option value="bug_report">Bug Report</option>
+                    <option value="documentation">Documentation</option>
+                    <option value="design_diagram">Design Diagram</option>
+                    <option value="user_story">User Story</option>
+                  </select>
+                  <button
+                    onClick={() => { setArtifactSearch(''); setArtifactTypeFilter(''); setSelectedTags([]); setArtifactPage(0); }}
+                    style={{ padding: '10px 16px', borderRadius: 8, color: 'var(--text)', border: '1px solid var(--border)', background: 'var(--danger)', cursor: 'pointer', fontSize: 14, fontWeight: 500 }}
+                  >
+                    Clear All
+                  </button>
+                </div>
+
+                {/* Tag Filter */}
+                {allArtifacts.length > 0 && (() => {
+                  const allTagsSet = new Set<string>()
+                  allArtifacts.forEach(a => {
+                    if (Array.isArray(a.tags)) {
+                      a.tags.forEach((t: any) => allTagsSet.add(t.tag_name || t))
+                    }
+                  })
+                  const allTags = Array.from(allTagsSet).sort()
+
+                  if (allTags.length > 0) {
+                    return (
+                      <div style={{ marginBottom: 20, padding: '12px 16px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                          Filter by Tags
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {allTags.map(tag => (
+                            <button
+                              key={tag}
+                              onClick={() => {
+                                if (selectedTags.includes(tag)) {
+                                  setSelectedTags(selectedTags.filter(t => t !== tag))
+                                } else {
+                                  setSelectedTags([...selectedTags, tag])
+                                }
+                                setArtifactPage(0)
+                              }}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: selectedTags.includes(tag) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                                background: selectedTags.includes(tag) ? '#3b82f6' : 'var(--bg)',
+                                color: selectedTags.includes(tag) ? 'white' : 'var(--text)',
+                                fontSize: 12,
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                transition: 'all 0.2s'
+                              }}
+                            >
+                              🏷️ {tag}
+                            </button>
+                          ))}
+                        </div>
+                        {selectedTags.length > 0 && (
+                          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
+                            Filtering by {selectedTags.length} tag{selectedTags.length > 1 ? 's' : ''}: {selectedTags.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
+                  return null
+                })()}
+
+                {/* Bulk Actions Bar */}
+                {selectedArtifactIds.length > 0 && (
+                  <div style={{
+                    padding: '12px 16px',
+                    marginBottom: 12,
+                    background: '#dbeafe',
+                    border: '2px solid #3b82f6',
+                    borderRadius: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 12
+                  }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: '#1e40af' }}>
+                      {selectedArtifactIds.length} artifact{selectedArtifactIds.length > 1 ? 's' : ''} selected
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        onClick={() => setSelectedArtifactIds([])}
+                        style={{
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 6,
+                          border: '1px solid #3b82f6',
+                          background: 'white',
+                          color: '#3b82f6',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Clear Selection
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (confirm(`Are you sure you want to delete ${selectedArtifactIds.length} artifact(s)? This action cannot be undone.`)) {
+                            try {
+                              const token = getAuthToken();
+                              const res = await fetch(`${API}/api/artifacts/bulk-delete`, {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${token}`,
+                                },
+                                body: JSON.stringify({ artifact_ids: selectedArtifactIds }),
+                              });
+
+                              if (res.ok) {
+                                const result = await res.json();
+                                alert(`Successfully deleted ${result.deleted_count} artifact(s)`);
+                                setSelectedArtifactIds([]);
+                                await refreshAllArtifacts();
+                              } else {
+                                const error = await res.json();
+                                alert(`Failed to delete artifacts: ${error.detail || 'Unknown error'}`);
+                              }
+                            } catch (err: any) {
+                              alert(`Error deleting artifacts: ${err.message}`);
+                            }
+                          }
+                        }}
+                        style={{
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 6,
+                          border: 'none',
+                          background: '#ef4444',
+                          color: 'white',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        🗑️ Delete Selected
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Artifacts table */}
+                {allArtifacts.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
+                    <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>No artifacts yet</div>
+                    <div style={{ fontSize: 14 }}>Upload your first artifact to get started</div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ overflowX: 'auto', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, width: '40px' }}>
+                              <input
+                                type="checkbox"
+                                checked={selectedArtifactIds.length > 0 && allArtifacts
+                                  .filter((a) => {
+                                    const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                                    const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                                    const matchesTags = selectedTags.length === 0 || (
+                                      Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                        selectedTags.includes(t.tag_name || t)
+                                      )
+                                    );
+                                    return matchesSearch && matchesType && matchesTags;
+                                  })
+                                  .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
+                                  .every(a => selectedArtifactIds.includes(a.id))}
+                                onChange={(e) => {
+                                  const currentPageArtifacts = allArtifacts
+                                    .filter((a) => {
+                                      const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                                      const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                                      const matchesTags = selectedTags.length === 0 || (
+                                        Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                          selectedTags.includes(t.tag_name || t)
+                                        )
+                                      );
+                                      return matchesSearch && matchesType && matchesTags;
+                                    })
+                                    .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE);
+
+                                  if (e.target.checked) {
+                                    // Select all on current page
+                                    const newIds = currentPageArtifacts.map(a => a.id);
+                                    setSelectedArtifactIds(prev => [...new Set([...prev, ...newIds])]);
+                                  } else {
+                                    // Deselect all on current page
+                                    const pageIds = currentPageArtifacts.map(a => a.id);
+                                    setSelectedArtifactIds(prev => prev.filter(id => !pageIds.includes(id)));
+                                  }
+                                }}
+                                style={{ cursor: 'pointer', width: 18, height: 18 }}
+                                title="Select all on this page"
+                              />
+                            </th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Generation</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Size</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Uploaded</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allArtifacts
+                            .filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+
+                              // Tag filtering: OR logic - show if artifact has ANY of the selected tags
+                              const matchesTags = selectedTags.length === 0 || (
+                                Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                  selectedTags.includes(t.tag_name || t)
+                                )
+                              );
+
+                              return matchesSearch && matchesType && matchesTags;
+                            })
+                            .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
+                            .map((artifact) => {
+                              const typeColor = getArtifactColor(artifact.type || 'other')
+                              const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
+                              const isSelected = selectedArtifactIds.includes(artifact.id)
+                              return (
+                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)', background: isSelected ? 'rgba(99, 102, 241, 0.05)' : 'transparent' }}>
+                                <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setSelectedArtifactIds(prev => [...prev, artifact.id]);
+                                      } else {
+                                        setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
+                                      }
+                                    }}
+                                    style={{ cursor: 'pointer', width: 18, height: 18 }}
+                                  />
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <div style={{ fontWeight: 600, fontSize: 14 }}>
+                                    {artifact.title || artifact.name || `Artifact ${artifact.id}`}
+                                  </div>
+                                  {artifact.description && (
+                                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
+                                      {artifact.description}
+                                    </div>
+                                  )}
+                                  {artifact.programming_language && (
+                                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                                      <span style={{ marginRight: 4 }}>{getProgrammingLanguageIcon(artifact.programming_language)}</span>
+                                      {artifact.programming_language}
+                                    </div>
+                                  )}
+                                  {/* Tags */}
+                                  {Array.isArray(artifact.tags) && artifact.tags.length > 0 && (
+                                    <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                      {artifact.tags.slice(0, 5).map((tag: any) => (
+                                        <span
+                                          key={tag.id || tag.tag_name || tag}
+                                          style={{
+                                            display: 'inline-block',
+                                            padding: '2px 8px',
+                                            borderRadius: 4,
+                                            background: '#dbeafe',
+                                            color: '#1e40af',
+                                            fontSize: 10,
+                                            fontWeight: 500,
+                                          }}
+                                        >
+                                          {tag.tag_name || tag}
+                                        </span>
+                                      ))}
+                                      {artifact.tags.length > 5 && (
+                                        <span style={{ fontSize: 10, color: 'var(--muted)', padding: '2px 4px' }}>
+                                          +{artifact.tags.length - 5} more
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '6px 12px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    background: typeColor.bg,
+                                    color: typeColor.text
+                                  }}>
+                                    <span>{getArtifactIcon(artifact.type || 'other')}</span>
+                                    <span>{getArtifactTypeLabel(artifact.type || 'other')}</span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    background: genMethodColor.bg,
+                                    color: genMethodColor.text
+                                  }}>
+                                    <span>{getGenerationMethodIcon(artifact.generation_method || 'human')}</span>
+                                    <span>{getGenerationMethodLabel(artifact.generation_method || 'human')}</span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                  {artifact.studyTitle || 'N/A'}
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                  {artifact.file_size ? formatFileSize(artifact.file_size) : 'N/A'}
+                                </td>
+                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
+                                  {formatDate(artifact.created_at)}
+                                </td>
+                                <td style={{ padding: '12px 16px' }}>
+                                  <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                    <button
+                                      onClick={() => handlePreviewArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="View Details"
+                                    >
+                                      👁️ View
+                                    </button>
+                                    <button
+                                      onClick={() => setEditingArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Edit"
+                                    >
+                                      ✏️ Edit
+                                    </button>
+                                    <button
+                                      onClick={() => handleDownloadArtifact(artifact)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Download"
+                                    >
+                                      ⬇️
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteArtifact(artifact.id)}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Delete"
+                                    >
+                                      🗑️
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )})}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Pagination */}
+                    {allArtifacts.filter((a) => {
+                      const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                      const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                      return matchesSearch && matchesType;
+                    }).length > ARTIFACTS_PER_PAGE && (
+                      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 20 }}>
+                        <button
+                          disabled={artifactPage === 0}
+                          onClick={() => setArtifactPage(p => Math.max(0, p - 1))}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border)',
+                            background: artifactPage === 0 ? 'var(--bg)' : 'var(--panel-bg)',
+                            cursor: artifactPage === 0 ? 'not-allowed' : 'pointer',
+                            fontSize: 14,
+                            fontWeight: 500
+                          }}
+                        >
+                          Previous
+                        </button>
+                        <span style={{ fontSize: 14, color: 'var(--text)' }}>
+                          Page {artifactPage + 1} of {Math.ceil(allArtifacts.filter((a) => {
+                            const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                            const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                            return matchesSearch && matchesType;
+                          }).length / ARTIFACTS_PER_PAGE)}
+                        </span>
+                        <button
+                          disabled={artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                            const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                            const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                            return matchesSearch && matchesType;
+                          }).length / ARTIFACTS_PER_PAGE)}
+                          onClick={() => setArtifactPage(p => p + 1)}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border)',
+                            background: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                              return matchesSearch && matchesType;
+                            }).length / ARTIFACTS_PER_PAGE) ? 'var(--bg)' : 'var(--panel-bg)',
+                            cursor: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                              return matchesSearch && matchesType;
+                            }).length / ARTIFACTS_PER_PAGE) ? 'not-allowed' : 'pointer',
+                            fontSize: 14,
+                            fontWeight: 500
+                          }}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Upload Modal */}
+                {showUploadModal && (
+                  <UploadArtifactModal
+                    onClose={() => setShowUploadModal(false)}
+                    onUploaded={handleArtifactUploaded}
+                  />
+                )}
+
+                {/* Preview Modal */}
+                {previewArtifact && (
+                  <div
+                    style={{
+                      position: 'fixed',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: 'rgba(0, 0, 0, 0.8)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 1000,
+                      padding: 20,
+                    }}
+                    onClick={() => {
+                      setPreviewArtifact(null);
+                      // Blob URL'lerini temizle
+                      if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                        URL.revokeObjectURL(artifactPreviewContent);
+                      }
+                      setArtifactPreviewContent(null);
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: 12,
+                        maxWidth: '90%',
+                        maxHeight: '90%',
+                        overflow: 'auto',
+                        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)',
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Header */}
+                      <div
+                        style={{
+                          padding: '16px 20px',
+                          borderBottom: '2px solid var(--border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          background: 'var(--bg)',
+                          borderTopLeftRadius: 12,
+                          borderTopRightRadius: 12,
+                        }}
+                      >
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+                            {previewArtifact.title || previewArtifact.name || `Artifact ${previewArtifact.id}`}
+                          </h3>
+                          <div style={{ marginTop: 4, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '3px 8px',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: getArtifactColor(previewArtifact.type || 'other').bg,
+                              color: getArtifactColor(previewArtifact.type || 'other').text
+                            }}>
+                              {getArtifactIcon(previewArtifact.type || 'other')} {getArtifactTypeLabel(previewArtifact.type || 'other')}
+                            </span>
+                            {previewArtifact.programming_language && (
+                              <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                {getProgrammingLanguageIcon(previewArtifact.programming_language)} {previewArtifact.programming_language}
+                              </span>
+                            )}
+                            {previewArtifact.file_size && (
+                              <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                📦 {formatFileSize(previewArtifact.file_size)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setPreviewArtifact(null);
+                            // Blob URL'lerini temizle
+                            if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                              URL.revokeObjectURL(artifactPreviewContent);
+                            }
+                            setArtifactPreviewContent(null);
+                          }}
+                          style={{
+                            padding: '8px 12px',
+                            background: 'transparent',
+                            border: '1px solid var(--border)',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontSize: 20,
+                            color: 'var(--text)',
+                          }}
+                          title="Close"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {/* Artifact Info */}
+                      {previewArtifact.description && (
+                        <div style={{ padding: '12px 20px', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{previewArtifact.description}</div>
+                        </div>
+                      )}
+
+                      {/* Tags */}
+                      {Array.isArray(previewArtifact.tags) && previewArtifact.tags.length > 0 && (
+                        <div style={{ padding: '12px 20px', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {previewArtifact.tags.map((tag: any) => (
+                              <span
+                                key={tag.id || tag.tag_name || tag}
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 4,
+                                  background: '#dbeafe',
+                                  color: '#1e40af',
+                                  fontSize: 11,
+                                  fontWeight: 500,
+                                }}
+                              >
+                                🏷️ {tag.tag_name || tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Preview Content */}
+                      <div style={{ padding: 20, minWidth: 600, maxWidth: 1200 }}>
+                        {/* Loading State */}
+                        {previewLoading && (
+                          <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            <div style={{ fontSize: 48, marginBottom: 12 }}>⏳</div>
+                            <div style={{ fontSize: 16, fontWeight: 600 }}>Loading preview...</div>
+                          </div>
+                        )}
+
+                        {/* Unsupported File Type */}
+                        {!previewLoading && artifactPreviewContent === 'UNSUPPORTED' && (
+                          <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            <div style={{ fontSize: 48, marginBottom: 12 }}>📄</div>
+                            <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Preview not available</div>
+                            <div style={{ fontSize: 14 }}>This file type cannot be previewed. Please download to view.</div>
+                          </div>
+                        )}
+
+                        {/* Image Preview */}
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
+                          
+                          if (isImage && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center' }}>
+                                <img
+                                  src={artifactPreviewContent}
+                                  alt={previewArtifact.title || 'Artifact preview'}
+                                  style={{
+                                    maxWidth: '100%',
+                                    maxHeight: '70vh',
+                                    borderRadius: 8,
+                                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+                                  }}
+                                  onError={(e) => {
+                                    const parent = e.currentTarget.parentElement;
+                                    if (parent) {
+                                      parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ Failed to load image</div>';
+                                    }
+                                  }}
+                                />
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        {/* PDF Preview */}
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          
+                          if (fileExt === 'pdf' && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                                <iframe
+                                  src={artifactPreviewContent}
+                                  style={{
+                                    width: '100%',
+                                    height: '70vh',
+                                    border: 'none',
+                                    borderRadius: 8,
+                                  }}
+                                  title="PDF Preview"
+                                  onError={(e) => {
+                                    const parent = e.currentTarget.parentElement;
+                                    if (parent) {
+                                      parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + artifactPreviewContent + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">Open PDF</button></div>';
+                                    }
+                                  }}
+                                />
+                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                                  📄 PDF Document Preview
+                                </div>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        {/* Text/Code Preview */}
+                        {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (
+                          <div
+                            style={{
+                              background: '#1e1e1e',
+                              color: '#d4d4d4',
+                              padding: 16,
+                              borderRadius: 8,
+                              fontSize: 13,
+                              fontFamily: "'Monaco', 'Menlo', 'Ubuntu Mono', monospace",
+                              lineHeight: 1.6,
+                              maxHeight: '60vh',
+                              overflow: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            <div style={{ marginBottom: 12, fontSize: 12, color: '#888', borderBottom: '1px solid #333', paddingBottom: 8 }}>
+                              📄 {previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || 'Text File'} - Preview Mode
+                            </div>
+                            {artifactPreviewContent}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div
+                        style={{
+                          padding: '16px 20px',
+                          borderTop: '2px solid var(--border)',
+                          display: 'flex',
+                          gap: 12,
+                          justifyContent: 'flex-end',
+                          background: 'var(--bg)',
+                          borderBottomLeftRadius: 12,
+                          borderBottomRightRadius: 12,
+                        }}
+                      >
+                        <button
+                          onClick={() => {
+                            setEditingArtifact(previewArtifact);
+                            setPreviewArtifact(null);
+                            // Blob URL'lerini temizle
+                            if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                              URL.revokeObjectURL(artifactPreviewContent);
+                            }
+                            setArtifactPreviewContent(null);
+                          }}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#10b981',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          onClick={() => handleDownloadArtifact(previewArtifact)}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#3b82f6',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          ⬇️ Download
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm('Are you sure you want to delete this artifact?')) {
+                              handleDeleteArtifact(previewArtifact.id);
+                              setPreviewArtifact(null);
+                              // Blob URL'lerini temizle
+                              if (artifactPreviewContent && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                                URL.revokeObjectURL(artifactPreviewContent);
+                              }
+                              setArtifactPreviewContent(null);
+                            }
+                          }}
+                          style={{
+                            padding: '8px 16px',
+                            background: '#ef4444',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: 13,
+                          }}
+                        >
+                          🗑️ Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Edit Modal */}
+                {editingArtifact && (
+                  <EditArtifactModal
+                    artifact={editingArtifact}
+                    onClose={() => setEditingArtifact(null)}
+                    onUpdated={handleArtifactUpdated}
+                  />
+                )}
               </div>
             )}
           </div>
         </section>
       </main>
+
+      {/* Artifact Comparison Panel */}
+      {showComparisonPanel && comparisonTask && (
+        <ArtifactComparisonPanel
+          task={comparisonTask}
+          onClose={() => {
+            setShowComparisonPanel(false);
+            setComparisonTask(null);
+          }}
+          onUpdate={(updatedTask) => {
+            setComparisonTask(updatedTask);
+            // Update the task in the evaluationTasks list
+            setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+          }}
+          allArtifacts={allArtifacts}
+        />
+      )}
+
+      {/* Add Task to Study Modal */}
+      {showAddToStudyModal && taskToAddToStudy && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            padding: 24,
+            maxWidth: 500,
+            width: '90%',
+            boxShadow: '0 10px 40px rgba(0,0,0,0.3)'
+          }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: 20 }}>
+              Add Task to Study
+            </h3>
+            
+            <div style={{ marginBottom: 20 }}>
+              <p style={{ margin: '0 0 12px 0', color: 'var(--muted)', fontSize: 14 }}>
+                Task: <strong>{taskToAddToStudy.title}</strong>
+              </p>
+              
+              <label style={{
+                display: 'block',
+                fontSize: 14,
+                fontWeight: 600,
+                marginBottom: 8,
+                color: 'var(--text)'
+              }}>
+                Select Study:
+              </label>
+              
+              <select
+                value={selectedStudyForTask || ''}
+                onChange={(e) => setSelectedStudyForTask(Number(e.target.value))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  fontSize: 14,
+                  background: 'var(--bg)',
+                  color: 'var(--text)'
+                }}
+              >
+                <option value="">Choose a study...</option>
+                {studies.map((study: any) => (
+                  <option key={study.id} value={study.id}>
+                    {study.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => {
+                  setShowAddToStudyModal(false);
+                  setTaskToAddToStudy(null);
+                  setSelectedStudyForTask(null);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: 'transparent',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmAddTaskToStudy}
+                disabled={!selectedStudyForTask}
+                style={{
+                  padding: '8px 16px',
+                  background: selectedStudyForTask ? '#10b981' : '#d1d5db',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: selectedStudyForTask ? 'pointer' : 'not-allowed',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                Add to Study
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Evaluation Task Preview Panel */}
+      {showPreviewPanel && previewTask && (
+        <EvaluationTaskPreview
+          task={previewTask}
+          onClose={() => {
+            setShowPreviewPanel(false);
+            setPreviewTask(null);
+          }}
+          onUpdate={(updatedTask) => {
+            setPreviewTask(updatedTask);
+            // Update the task in the evaluationTasks list
+            setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+          }}
+          allArtifacts={allArtifacts}
+        />
+      )}
     </div>
   )
 }

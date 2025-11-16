@@ -27,26 +27,12 @@ CREATE TABLE studies (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Study artifacts association
-CREATE TABLE study_artifacts (
-    id SERIAL PRIMARY KEY,
-    study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE,
-    artifact_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
-    display_order INTEGER,
-    is_baseline BOOLEAN DEFAULT false, -- Mark baseline artifacts for comparison
-    anonymized_name VARCHAR(100), -- Used in blind evaluation mode
-    metadata JSONB,
-    added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(study_id, artifact_id)
-);
-
 -- Triggers
 CREATE TRIGGER update_studies_updated_at BEFORE UPDATE ON studies
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Comments
 COMMENT ON TABLE studies IS 'Research studies configuration and metadata';
-COMMENT ON TABLE study_artifacts IS 'Association between studies and artifacts being evaluated';
 COMMENT ON COLUMN studies.blind_evaluation IS 'Whether artifact authorship is hidden from evaluators';
 
 \echo 'Study management tables created'
