@@ -4043,6 +4043,79 @@ def generate_quiz():
 
     return jsonify(ok=True, quiz=quiz), 200
 
+@app.route("/api/ai/create-artifact/", methods=["POST"])
+def create_artifact():
+    try:
+        body = request.get_json(force=True, silent=False)
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    description = (body.get("description") or "").strip()
+    artifacts = body.get("artifacts") or []
+
+    if not description:
+        return jsonify(detail="description is required"), 400
+
+    DEFAULT_ARTIFACT_PROMPT = """
+    Sen araştırmacıya yardımcı olan teknik bir yapay zeka asistanısın.
+
+    Amacın:
+    Researcher tarafından verilen DESCRIPTION (talimatlar) doğrultusunda yeni bir artifact üretmektir.
+    Eğer researcher artifact yüklediyse, bu artifactler sadece bağlam ve referans materyalidir.
+    Ne yapılacağına tamamen DESCRIPTION karar verir.
+
+    Artifact tipleri arasında kod (her dil), algoritma tasarımları, teknik açıklamalar, mimari dokümanlar,
+    diagram açıklamaları, yapılandırma dosyaları, matematiksel modeller veya herhangi bir CS içerik türü olabilir.
+
+    Kurallar:
+    1. DESCRIPTION (kullanıcı talimatı) birincil kaynaktır.
+       Ne üretileceğini sadece DESCRIPTION belirler.
+
+    2. Artifact’ler varsa:
+       - DESCRIPTION artifactleri nasıl kullanacağını söylüyorsa buna uy.
+       - Kendi başına geliştirme, dönüştürme veya alternatif üretme kararı verme.
+
+    3. ÇIKTI formatı KESİNLİKLE geçerli JSON olmalıdır:
+
+    {
+      "title": "Kısa, uygun başlık",
+      "description": "Artifact’ın amacını anlatan açıklama",
+      "content": "Artifact’ın kendisi"
+    }
+
+    Markdown code block (```python) kullanma.
+    Açıklama ekleme.
+    Sadece JSON döndür.
+    """
+
+    # Artifact içeriklerini prompt’a ekleme
+    artifact_section = ""
+    if artifacts:
+        artifact_section = "Mevcut artifact içerikleri:\n\n"
+        for art in artifacts:
+            title = art.get("title", "Untitled")
+            content = art.get("content", "")
+            artifact_section += f"---\nArtifact Başlığı: {title}\nİçerik:\n{content}\n\n"
+
+    combined_prompt = f"""
+    {DEFAULT_ARTIFACT_PROMPT}
+
+    DESCRIPTION (Kullanıcının talimatları):
+    {description}
+
+    {artifact_section}
+    """
+
+    result = ai_generate(combined_prompt)
+    if not result:
+        return jsonify(detail="AI generation failed"), 500
+
+    try:
+        artifact = json.loads(result)
+    except:
+        return jsonify(detail="Invalid AI JSON output"), 500
+
+    return jsonify(ok=True, artifact=artifact), 200
 
 
 #================================================================    
