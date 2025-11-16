@@ -53,7 +53,7 @@ export default function ConfirmResetPage() {
       setLoading(false)
       addNotification('Password has been reset (mock). You can now sign in.', 'success')
       router.push('/')
-    }, 1000)
+    }
   }
 
   return (

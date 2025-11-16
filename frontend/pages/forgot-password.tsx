@@ -44,7 +44,7 @@ export default function ForgotPasswordPage() {
       //TODO: Implement password reset request logic
       // redirect to confirmation page where user can enter code and new password
       router.push(`/confirm-reset?email=${encodeURIComponent(email)}`)
-    }, 1000)
+    }
   }
 
   return (
