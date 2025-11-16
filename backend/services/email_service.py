@@ -425,3 +425,71 @@ def get_email_history(
             results.append(dict(zip(columns, row)))
 
         return results
+
+
+def send_password_reset_email(
+    mail_instance,
+    recipient: str,
+    reset_token: str,
+    frontend_url: str = "http://localhost:3000",
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send password reset email with reset link.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Email address of recipient
+        reset_token: Password reset token
+        frontend_url: Base URL of frontend application
+        conn: Database connection for logging (optional)
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success' (bool), 'message' (str), and optional 'email_id' (int)
+    """
+    reset_link = f"{frontend_url}/confirm-reset?token={reset_token}"
+
+    subject = "Password Reset Request - Evalify"
+
+    body_html = f"""
+    <html>
+    <body>
+        <h2>Password Reset Request</h2>
+        <p>You have requested to reset your password for your Evalify account.</p>
+        <p>Click the link below to reset your password:</p>
+        <p><a href="{reset_link}">Reset Password</a></p>
+        <p>This link will expire in 1 hour.</p>
+        <p>If you did not request this password reset, please ignore this email.</p>
+        <br>
+        <p>Best regards,<br>Evalify Team</p>
+    </body>
+    </html>
+    """
+
+    body_text = f"""
+    Password Reset Request
+
+    You have requested to reset your password for your Evalify account.
+
+    Click the link below to reset your password:
+    {reset_link}
+
+    This link will expire in 1 hour.
+
+    If you did not request this password reset, please ignore this email.
+
+    Best regards,
+    Evalify Team
+    """
+
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=recipient,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=log_to_db
+    )

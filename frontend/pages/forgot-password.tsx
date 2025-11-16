@@ -10,12 +10,35 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const { addNotification } = useNotification()
+  const [success, setSuccess] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    // Mock send
-    setTimeout(() => {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+    try {
+      console.log('Sending request to:', `${apiUrl}/api/auth/password-reset/request/`)
+      const response = await fetch(`${apiUrl}/api/auth/password-reset/request/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        mode: 'cors',
+        body: JSON.stringify({ email }),
+      })
+      console.log('Response status:', response.status)
+      const data = await response.json()
+      console.log('Response data:', data)
+      if (response.ok) {
+        setSuccess(true)
+        setTimeout(() => router.push('/'), 2000)
+      } else {
+        alert(data.detail || 'Failed to send reset email')
+      }
+    } catch (error) {
+      console.error('Network error:', error)
+      alert(`Network error: ${error}`)
+    } finally {
       setLoading(false)
       addNotification('Password reset email sent. Check your email for the reset link.', 'success')
       //TODO: Implement password reset request logic
@@ -29,6 +52,15 @@ export default function ForgotPasswordPage() {
       <Head>
         <title>Evalify - Forgot Password</title>
       </Head>
+
+      {success && (
+        <div style={infoBoxStyles.container} role="status" aria-live="polite">
+          <div style={infoBoxStyles.box}>
+            Password reset email sent. Check your email for the reset link.
+            <button onClick={() => setSuccess(false)} style={infoBoxStyles.closeButton} aria-label="Dismiss">×</button>
+          </div>
+        </div>
+      )}
 
       <main style={styles.mainContainer}>
         <div style={styles.card}>
@@ -129,5 +161,33 @@ const buttonStyles = {
     fontSize: '14px',
     fontWeight: '600',
     marginTop: '8px',
+  } as React.CSSProperties,
+}
+
+const infoBoxStyles = {
+  container: {
+    position: 'fixed',
+    top: 16,
+    right: 16,
+    zIndex: 9999,
+  } as React.CSSProperties,
+  box: {
+    background: '#eef2ff',
+    color: '#1e293b',
+    padding: '10px 14px',
+    borderRadius: 8,
+    boxShadow: '0 6px 20px rgba(2,6,23,0.08)',
+    fontSize: 13,
+    position: 'relative',
+  } as React.CSSProperties,
+  closeButton: {
+    position: 'absolute',
+    right: 8,
+    top: 6,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    fontSize: 14,
+    lineHeight: '14px',
   } as React.CSSProperties,
 }
