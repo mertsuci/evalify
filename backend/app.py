@@ -25,7 +25,7 @@ import os, io, zipfile, unicodedata
 import jwt
 
 # Import email service
-from services.email_service import send_welcome_email
+from services.email_service import send_welcome_email, send_password_reset_email
 
 #================================================================    
 # Start of Configuration
@@ -57,7 +57,7 @@ app.url_map.strict_slashes = False
 # enable CORS for API routes and explicitly allow PATCH (and other methods); allow credentials
 CORS(
     app,
-    resources={r"/api/*": {"origins": CORS_ORIGIN, "methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]}},
+    resources={r"/api/*": {"origins": ["http://localhost:3000", "http://127.0.0.1:3000"], "methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]}},
     supports_credentials=True,
 )
 
@@ -454,11 +454,10 @@ def jwt_create():
 @app.route("/api/auth/password-reset/confirm/", methods=["POST"])
 def password_reset_confirm():
     """
-    Reset user password with reset code.
+    Reset user password with reset token.
     
     Input: {
-        "email": str (required),
-        "code": str (required, "000000" for demo),
+        "token": str (required),
         "new_password": str (required, min 6 chars)
     }
     
@@ -467,7 +466,7 @@ def password_reset_confirm():
     }
     
     Errors:
-        400: Missing fields, password too short, invalid code
+        400: Missing fields, password too short, invalid token
         404: User not found
         500: Database error
     """
@@ -476,12 +475,11 @@ def password_reset_confirm():
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    email = (body.get("email") or "").strip().lower()
-    code = (body.get("code") or "").strip()
+    token = (body.get("token") or "").strip()
     new_password = body.get("new_password") or ""
 
-    if not email or not code or not new_password:
-        return jsonify(detail="email, code and new_password are required"), 400
+    if not token or not new_password:
+        return jsonify(detail="token and new_password are required"), 400
     if len(new_password) < 6:
         return jsonify(detail="Password must be at least 6 characters"), 400
 
@@ -489,57 +487,108 @@ def password_reset_confirm():
     try:
         with conn:
             with conn.cursor() as cur:
-                # Find user by exact email
+                # Find token
                 cur.execute(
                     """
-                    SELECT user_id, email FROM evalify_schema.users
-                    WHERE email = %s OR email LIKE %s || '@%%'
-                    LIMIT 1
+                    SELECT user_id FROM evalify_schema.password_reset_tokens
+                    WHERE token = %s AND used = false AND expires_at > now()
                     """,
-                    (email, email)
+                    (token,)
+                )
+                token_row = cur.fetchone()
+                if not token_row:
+                    return jsonify(detail="Invalid or expired token"), 400
+                user_id = token_row[0]
+
+                # Update password
+                new_hash = generate_password_hash(new_password)
+                cur.execute(
+                    "UPDATE evalify_schema.users SET password_hash = %s WHERE id = %s",
+                    (new_hash, user_id)
+                )
+
+                # Mark token as used
+                cur.execute(
+                    "UPDATE evalify_schema.password_reset_tokens SET used = true WHERE token = %s",
+                    (token,)
+                )
+
+        return jsonify(detail="Password has been reset"), 200
+
+    except psycopg2.Error:
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route("/api/auth/password-reset/request/", methods=["POST"])
+def password_reset_request():
+    """
+    Request password reset token and send email.
+    
+    Input: {
+        "email": str (required)
+    }
+    
+    Returns (200): {
+        "detail": "Password reset email sent"
+    }
+    
+    Errors:
+        400: Missing email
+        404: User not found
+        500: Database or email error
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    email = (body.get("email") or "").strip().lower()
+    if not email:
+        return jsonify(detail="email is required"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                # Find user by email
+                cur.execute(
+                    "SELECT id, email FROM evalify_schema.users WHERE email = %s",
+                    (email,)
                 )
                 user_row = cur.fetchone()
                 if not user_row:
-                    return jsonify(detail="User not found"), 404
+                    # Don't reveal if user exists or not for security
+                    return jsonify(detail="If the email exists, a reset link has been sent"), 200
                 user_id, user_email = user_row
 
-                # Attempt to validate code against a password_reset table
-                try:
-                    cur.execute(
-                        """
-                        SELECT user_id FROM password_reset
-                        WHERE user_id = %s AND code = %s AND used = false AND (expires_at IS NULL OR expires_at > now())
-                        LIMIT 1
-                        """,
-                        (user_id, code)
-                    )
-                    pr = cur.fetchone()
-                    if not pr:
-                        return jsonify(detail="Invalid or expired code"), 400
+                # Generate token
+                token = secrets.token_urlsafe(32)
+                expires_at = datetime.now() + timedelta(hours=1)
 
-                    pr_id = pr[0]
-                    # update user's password and mark code used
-                    new_hash = generate_password_hash(new_password)
-                    cur.execute(
-                        "UPDATE evalify_schema.users SET password_hash = %s WHERE user_id = %s",
-                        (new_hash, user_id)
-                    )
-                    cur.execute(
-                        "UPDATE password_reset SET used = true, used_at = now() WHERE user_id = %s",
-                        (pr_id,)
-                    )
+                # Save token
+                cur.execute(
+                    """
+                    INSERT INTO evalify_schema.password_reset_tokens (user_id, token, expires_at)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (user_id, token, expires_at)
+                )
 
-                except psycopg2.errors.UndefinedTable:
-                    # password_reset table doesn't exist — allow demo code "000000"
-                    if code != "000000":
-                        return jsonify(detail="Invalid or expired code"), 400
-                    new_hash = generate_password_hash(new_password)
-                    cur.execute(
-                        "UPDATE evalify_schema.users SET password_hash = %s WHERE user_id = %s",
-                        (new_hash, user_id)
-                    )
+        # Send email
+        frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+        result = send_password_reset_email(
+            mail_instance=mail,
+            recipient=user_email,
+            reset_token=token,
+            frontend_url=frontend_url,
+            conn=conn
+        )
 
-        return jsonify(detail="Password has been reset"), 200
+        if not result.get('success'):
+            return jsonify(detail="Failed to send email"), 500
+
+        return jsonify(detail="Password reset email sent"), 200
 
     except psycopg2.Error:
         return jsonify(detail="Database error"), 500

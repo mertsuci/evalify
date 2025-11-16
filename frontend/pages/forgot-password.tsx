@@ -12,13 +12,33 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    // Mock send
-    setTimeout(() => {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+    alert(`Sending to: ${apiUrl}/api/auth/password-reset/request/`)
+    try {
+      console.log('Sending request to:', `${apiUrl}/api/auth/password-reset/request/`)
+      const response = await fetch(`${apiUrl}/api/auth/password-reset/request/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        mode: 'cors',
+        body: JSON.stringify({ email }),
+      })
+      console.log('Response status:', response.status)
+      const data = await response.json()
+      console.log('Response data:', data)
+      if (response.ok) {
+        alert('Password reset email sent. Check your email for the reset link.')
+        router.push('/')
+      } else {
+        alert(data.detail || 'Failed to send reset email')
+      }
+    } catch (error) {
+      console.error('Network error:', error)
+      alert(`Network error: ${error}`)
+    } finally {
       setLoading(false)
-    //TODO: Implement password reset request logic
-      // redirect to confirmation page where user can enter code and new password
-      router.push(`/confirm-reset?email=${encodeURIComponent(email)}`)
-    }, 1000)
+    }
   }
 
   return (
