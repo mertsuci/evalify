@@ -2049,12 +2049,12 @@ def upload_artifacts():
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
     """
-    Download single artifact file.
+    Download artifact file and its metadata as a ZIP.
     
     Input: 
     URL param: artifact_id (int)
     
-    Returns (200): File binary with Content-Disposition attachment header
+    Returns (200): ZIP file containing artifact and metadata.json
     
     Errors:
         404: Artifact not found or file missing
@@ -2063,8 +2063,11 @@ def download_artifact(artifact_id):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Get artifact details
             cur.execute("""
-                SELECT title, file_path, mime_type
+                SELECT id, title, description, type, file_path, storage_type, file_size, 
+                       file_hash, mime_type, programming_language, generation_method, 
+                       author, uploaded_by, is_public, metadata, created_at, updated_at
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
@@ -2073,15 +2076,79 @@ def download_artifact(artifact_id):
             if not artifact or not artifact["file_path"]:
                 return jsonify(detail="Artifact not found"), 404
 
-            try:
-                return send_file(
-                    artifact["file_path"],
-                    mimetype=artifact["mime_type"],
-                    as_attachment=True,
-                    download_name=secure_filename(artifact["title"])
-                )
-            except FileNotFoundError:
-                return jsonify(detail="Artifact file not found"), 404
+            # Get tags
+            cur.execute("""
+                SELECT tag_name
+                FROM evalify_schema.artifact_tags
+                WHERE artifact_id = %s
+            """, (artifact_id,))
+            tags = [row['tag_name'] for row in cur.fetchall()]
+
+            # Get metrics
+            cur.execute("""
+                SELECT metric_type, metric_value, tool_name, tool_version, generated_at
+                FROM evalify_schema.artifact_metrics
+                WHERE artifact_id = %s
+            """, (artifact_id,))
+            metrics = cur.fetchall()
+
+            # Get uploader info
+            cur.execute("""
+                SELECT email, first_name, last_name
+                FROM evalify_schema.users
+                WHERE id = %s
+            """, (artifact['uploaded_by'],))
+            uploader = cur.fetchone()
+
+            # Prepare metadata
+            metadata = {
+                "id": artifact["id"],
+                "title": artifact["title"],
+                "description": artifact["description"],
+                "type": artifact["type"],
+                "file_size": artifact["file_size"],
+                "file_hash": artifact["file_hash"],
+                "mime_type": artifact["mime_type"],
+                "programming_language": artifact["programming_language"],
+                "generation_method": artifact["generation_method"],
+                "author": artifact["author"],
+                "uploaded_by": {
+                    "id": artifact["uploaded_by"],
+                    "email": uploader["email"] if uploader else None,
+                    "name": f"{uploader['first_name']} {uploader['last_name']}" if uploader else None
+                },
+                "is_public": artifact["is_public"],
+                "metadata": artifact["metadata"],
+                "tags": tags,
+                "metrics": metrics,
+                "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None,
+                "updated_at": artifact["updated_at"].isoformat() if artifact["updated_at"] else None
+            }
+
+            # Create ZIP file in memory
+            zip_buffer = io.BytesIO()
+            with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+                # Add artifact file
+                try:
+                    artifact_filename = secure_filename(artifact["title"])
+                    zip_file.write(artifact["file_path"], artifact_filename)
+                except FileNotFoundError:
+                    return jsonify(detail="Artifact file not found"), 404
+                
+                # Add metadata JSON
+                metadata_json = json.dumps(metadata, indent=2, ensure_ascii=False)
+                zip_file.writestr("metadata.json", metadata_json)
+
+            zip_buffer.seek(0)
+            
+            # Return ZIP file
+            zip_filename = f"{secure_filename(artifact['title'])}.zip"
+            return send_file(
+                zip_buffer,
+                mimetype='application/zip',
+                as_attachment=True,
+                download_name=zip_filename
+            )
 
     except psycopg2.Error as e:
         logging.exception("Database error downloading artifact: %s", getattr(e, "pgerror", str(e)))
