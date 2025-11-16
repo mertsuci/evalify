@@ -55,7 +55,7 @@ END$$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'evaluation_method') THEN
-    CREATE TYPE evaluation_method AS ENUM ('rating','ranking','annotation','questionnaire','mixed');
+    CREATE TYPE evaluation_method AS ENUM ('multiple_choice','rating','ranking','annotation','questionnaire','mixed');
   END IF;
 END$$;
 
