@@ -6,45 +6,50 @@ import logo from '../Images/Logo.png'
 
 export default function ConfirmResetPage() {
   const router = useRouter()
-  const { email: qEmail, username: qUsername } = router.query
-  const [username, setUsername] = useState('')
-  const [code, setCode] = useState('')
+  const { token: qToken } = router.query
+  const [token, setToken] = useState('')
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [usernameLocked, setUsernameLocked] = useState(false)
+  const [success, setSuccess] = useState(false)
 
   useEffect(() => {
-    // when router query is ready, prefill username from query params if available
+    // when router query is ready, prefill token from query params
     if (!router.isReady) return
-    if (typeof qUsername === 'string' && qUsername.trim()) {
-      setUsername(qUsername)
-      setUsernameLocked(true)
-      return
+    if (typeof qToken === 'string' && qToken.trim()) {
+      setToken(qToken)
     }
-    if (typeof qEmail === 'string' && qEmail.includes('@')) {
-      const derived = qEmail.split('@')[0]
-      setUsername(derived)
-      setUsernameLocked(true)
-    }
-  }, [router.isReady, qEmail, qUsername])
+  }, [router.isReady, qToken])
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    if (!code.trim()) return setError('Please enter the confirmation code.')
-    if (!username.trim()) return setError('Please enter your username.')
+    if (!token.trim()) return setError('Invalid reset link.')
     if (password.length < 6) return setError('Password must be at least 6 characters.')
     if (password !== password2) return setError('Passwords do not match.')
 
     setLoading(true)
-    // mock verify and reset
-    setTimeout(() => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/password-reset/confirm/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ token, new_password: password }),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setSuccess(true)
+        setTimeout(() => router.push('/'), 2000)
+      } else {
+        setError(data.detail || 'Failed to reset password')
+      }
+    } catch (error) {
+      setError('Network error. Please try again.')
+    } finally {
       setLoading(false)
-      alert('Password has been reset (mock). You can now sign in.')
-      router.push('/')
-    }, 1000)
+    }
   }
 
   return (
@@ -53,33 +58,35 @@ export default function ConfirmResetPage() {
         <title>Evalify - Confirm Reset</title>
       </Head>
 
+      {success && (
+        <div style={infoBoxStyles.container} role="status" aria-live="polite">
+          <div style={infoBoxStyles.box}>
+            Password has been reset successfully. You can now sign in.
+            <button onClick={() => setSuccess(false)} style={infoBoxStyles.closeButton} aria-label="Dismiss">×</button>
+          </div>
+        </div>
+      )}
+
       <main style={styles.mainContainer}>
         <div style={styles.card}>
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Image src={logo} alt="Evalify" width={140} height={70} />
           </div>
 
-          <h2 style={{ marginTop: 0 }}>Enter confirmation code</h2>
-          <p style={{ color: '#718096' }}>We sent a confirmation code to <strong>{qEmail || 'your email'}</strong>. Enter it below along with your username and new password.</p>
+          <h2 style={{ marginTop: 0 }}>Reset your password</h2>
+          <p style={{ color: '#718096' }}>Enter your new password below.</p>
 
           <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Confirmation code</label>
-            <input value={code} onChange={(e) => setCode(e.target.value)} style={styles.input} placeholder="123456" />
-
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Username</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} style={styles.input} placeholder="your-username" disabled={usernameLocked} />
-            {usernameLocked && <div style={{ fontSize: 12, color: '#718096', marginBottom: 8 }}>Username is pre-filled and cannot be changed on this page.</div>}
-
             <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>New password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} placeholder="New password" />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} placeholder="New password" required />
 
             <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Confirm new password</label>
-            <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} style={styles.input} placeholder="Repeat new password" />
+            <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} style={styles.input} placeholder="Repeat new password" required />
 
             {error && <div style={{ color: '#c53030', marginBottom: 8 }}>{error}</div>}
 
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" disabled={loading} style={{ ...buttonStyles.primary, flex: 1 }}>{loading ? 'Submitting...' : 'Submit'}</button>
+              <button type="submit" disabled={loading} style={{ ...buttonStyles.primary, flex: 1 }}>{loading ? 'Resetting...' : 'Reset Password'}</button>
               <button type="button" onClick={() => router.push('/')} style={{ ...buttonStyles.secondary, flex: 1 }}>Cancel</button>
             </div>
           </form>
@@ -141,5 +148,33 @@ const buttonStyles = {
     fontSize: '14px',
     fontWeight: '600',
     marginTop: '8px',
+  } as React.CSSProperties,
+}
+
+const infoBoxStyles = {
+  container: {
+    position: 'fixed',
+    top: 16,
+    right: 16,
+    zIndex: 9999,
+  } as React.CSSProperties,
+  box: {
+    background: '#eef2ff',
+    color: '#1e293b',
+    padding: '10px 14px',
+    borderRadius: 8,
+    boxShadow: '0 6px 20px rgba(2,6,23,0.08)',
+    fontSize: 13,
+    position: 'relative',
+  } as React.CSSProperties,
+  closeButton: {
+    position: 'absolute',
+    right: 8,
+    top: 6,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    fontSize: 14,
+    lineHeight: '14px',
   } as React.CSSProperties,
 }
