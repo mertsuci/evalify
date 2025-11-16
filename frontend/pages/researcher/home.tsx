@@ -468,6 +468,12 @@ const clearAuth = () => {
         ));
       }
       
+      // Remove from allArtifacts state
+      setAllArtifacts(prev => prev.filter(a => a.id !== artifactId));
+      
+      // Refresh global artifacts context
+      await refreshArtifacts();
+      
       addNotification('Artifact deleted.', 'success');
     } catch (err: any) {
       addNotification('Deletion failed: ' + (err.message || err), 'error');
