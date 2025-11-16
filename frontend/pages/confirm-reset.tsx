@@ -12,6 +12,7 @@ export default function ConfirmResetPage() {
   const [password2, setPassword2] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
 
   useEffect(() => {
     // when router query is ready, prefill token from query params
@@ -39,8 +40,8 @@ export default function ConfirmResetPage() {
       })
       const data = await response.json()
       if (response.ok) {
-        alert('Password has been reset successfully. You can now sign in.')
-        router.push('/')
+        setSuccess(true)
+        setTimeout(() => router.push('/'), 2000)
       } else {
         setError(data.detail || 'Failed to reset password')
       }
@@ -56,6 +57,15 @@ export default function ConfirmResetPage() {
       <Head>
         <title>Evalify - Confirm Reset</title>
       </Head>
+
+      {success && (
+        <div style={infoBoxStyles.container} role="status" aria-live="polite">
+          <div style={infoBoxStyles.box}>
+            Password has been reset successfully. You can now sign in.
+            <button onClick={() => setSuccess(false)} style={infoBoxStyles.closeButton} aria-label="Dismiss">×</button>
+          </div>
+        </div>
+      )}
 
       <main style={styles.mainContainer}>
         <div style={styles.card}>
@@ -138,5 +148,33 @@ const buttonStyles = {
     fontSize: '14px',
     fontWeight: '600',
     marginTop: '8px',
+  } as React.CSSProperties,
+}
+
+const infoBoxStyles = {
+  container: {
+    position: 'fixed',
+    top: 16,
+    right: 16,
+    zIndex: 9999,
+  } as React.CSSProperties,
+  box: {
+    background: '#eef2ff',
+    color: '#1e293b',
+    padding: '10px 14px',
+    borderRadius: 8,
+    boxShadow: '0 6px 20px rgba(2,6,23,0.08)',
+    fontSize: 13,
+    position: 'relative',
+  } as React.CSSProperties,
+  closeButton: {
+    position: 'absolute',
+    right: 8,
+    top: 6,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    fontSize: 14,
+    lineHeight: '14px',
   } as React.CSSProperties,
 }
