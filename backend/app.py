@@ -27,6 +27,13 @@ import jwt
 # Import email service
 from services.email_service import send_welcome_email
 
+import google.generativeai as genai
+
+#to read env variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
+
+
 #================================================================    
 # Start of Configuration
 #================================================================
@@ -3871,7 +3878,172 @@ def modify_participant_registration(participant_id):
 #================================================================    
 # End of Participants Endpoints
 #================================================================   
-        
+   
+
+#================================================================    
+# Start of AI 
+#================================================================
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_API_KEY)
+
+# AI Helper Function (Global Reusable Gemini Caller)
+
+def ai_generate(prompt: str, model_name: str = "gemini-1.5-flash"):
+    """
+    Universal AI call helper.
+    Takes a raw prompt string and returns model's output text.
+    Reusable for quiz generation, summarization, explanation, etc.
+    """
+
+    try:
+        model = genai.GenerativeModel(model_name)
+        response = model.generate_content(prompt)
+
+        # Extract raw text
+        text = response.text or ""
+
+        # Clean possible markdown wrappers
+        cleaned = (
+            text.replace("```json", "")
+                .replace("```", "")
+                .strip()
+        )
+
+        return cleaned
+
+    except Exception as e:
+        print("AI GENERATE ERROR:", e)
+        return None
+    
+# Generic AI Prompt Endpoint
+
+@app.route("/api/ai/prompt/", methods=["POST"])
+def ai_prompt():
+    """
+    Generic AI endpoint.
+    Frontend sends:
+    {
+        "prompt": "Write me 3 questions about recursion.",
+        "model": "gemini-1.5-flash"   # optional
+    }
+    """
+
+    try:
+        body = request.get_json(force=True, silent=False)
+        prompt = (body.get("prompt") or "").strip()
+        model = body.get("model") or "gemini-1.5-flash"
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    if not prompt:
+        return jsonify(detail="prompt is required"), 400
+
+    result = ai_generate(prompt, model)
+    if result is None:
+        return jsonify(detail="AI generation failed"), 500
+
+    return jsonify({
+        "ok": True,
+        "response": result
+    }), 200
+
+
+@app.route("/api/ai/generate-quiz/", methods=["POST"])
+def generate_quiz():
+    try:
+        body = request.get_json(force=True, silent=False)
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    # Researcher’ın tek kutuya yazdığı her şey
+    description = (body.get("description") or "").strip()
+    count = int(body.get("question_count") or 10)
+
+    if not description:
+        return jsonify(detail="description is required"), 400
+
+    # ==========================================================
+    # Universal Default Quiz Prompt
+    # ==========================================================
+    DEFAULT_QUIZ_PROMPT = """
+    Sen profesyonel bir akademik değerlendirme sistemi için soru üretme asistanısın.
+
+    Görevin:
+    Researcher tarafından verilen açıklamaya (description) göre yüksek kaliteli bir quiz üretmek.
+
+    Quiz yalnızca şu üç soru tipini içerebilir:
+    1) multiple_choice
+       - 4 seçenek olacak (A–D)
+       - correct_index: 0–3 arasında sayı
+    2) true_false
+       - answer: true veya false
+    3) open_ended
+       - Kısa açıklama (1–4 cümle)
+       - Gerekirse soru metni içinde bir kod parçası verebilirsin.
+         Ancak type yine open_ended olmalı.
+         Örnek:
+         "Aşağıdaki Python kodu ne üretir?\n```python\nprint(3*7)\n```"
+
+    ÖNEMLİ KURALLAR:
+    - type her bir soru için zorunlu.
+    - Kod snippet asla kendi başına bir soru tipi değildir.
+    - Asla açıklama / yorum yazma.
+    - Sadece geçerli bir JSON array döndür.
+    - JSON dışına taşma, markdown code block kullanma.
+
+    JSON FORMAT ÖRNEĞİ:
+    [
+      {
+        "type": "multiple_choice",
+        "question": "...",
+        "options": ["A","B","C","D"],
+        "correct_index": 2
+      },
+      {
+        "type": "true_false",
+        "question": "...",
+        "answer": true
+      },
+      {
+        "type": "open_ended",
+        "question": "...",
+        "answer": "..."
+      }
+    ]
+    """
+
+    # ==========================================================
+    # Researcher’ın description'ı ile DEFAULT prompt birleştirme
+    # ==========================================================
+    combined_prompt = f"""
+    {DEFAULT_QUIZ_PROMPT}
+
+    Üretilmesi istenen soru sayısı: {count}
+
+    Researcher tarafından verilen açıklama (description):
+    {description}
+    """
+
+    # ==========================================================
+    # AI çağrısı
+    # ==========================================================
+    result = ai_generate(combined_prompt)
+
+    if not result:
+        return jsonify(detail="AI generation failed"), 500
+
+    # ==========================================================
+    # JSON parse
+    # ==========================================================
+    try:
+        quiz = json.loads(result)
+    except:
+        return jsonify(detail="Invalid AI JSON output"), 500
+
+    return jsonify(ok=True, quiz=quiz), 200
+
+
 
 #================================================================    
 # Start of Email Service Endpoints
