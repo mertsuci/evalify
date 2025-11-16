@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useStudies } from '../contexts/StudiesContext'
+import { useNotification } from '../contexts/NotificationContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -14,15 +15,16 @@ type Props = {
 
 export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
   const { setStudies } = useStudies()
+  const { addNotification } = useNotification()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [saving, setSaving] = useState(false)
 
   const handleCreate = async () => {
     if (saving) return
-    if (!title.trim()) { alert('Please provide a title'); return }
+    if (!title.trim()) { addNotification('Please provide a title', 'error'); return }
     const token = getAuthToken()
-    if (!token) { alert('You must be logged in'); return }
+    if (!token) { addNotification('You must be logged in', 'error'); return }
     setSaving(true)
     
     try {
@@ -40,7 +42,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       if (!res.ok) {
         let m = `Create failed (${res.status})`
         try { const d = await res.json(); m = d.detail || JSON.stringify(d) } catch {}
-        alert(m)
+        addNotification(m, 'error')
         setSaving(false)
         return
       }
@@ -53,9 +55,9 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       onCreated?.(created)
       setTitle('')
       setDescription('')
-      alert('Study created successfully')
+      addNotification('Study created successfully', 'success')
     } catch (e: any) {
-      alert('Network error while creating study')
+      addNotification('Network error while creating study', 'error')
     } finally {
       setSaving(false)
     }

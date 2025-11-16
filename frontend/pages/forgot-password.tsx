@@ -3,11 +3,13 @@ import React, { useState } from 'react'
 import { useRouter } from 'next/router'
 import Image from 'next/image'
 import logo from '../Images/Logo.png'
+import { useNotification } from '../contexts/NotificationContext'
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
+  const { addNotification } = useNotification()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -15,7 +17,8 @@ export default function ForgotPasswordPage() {
     // Mock send
     setTimeout(() => {
       setLoading(false)
-    //TODO: Implement password reset request logic
+      addNotification('Password reset email sent. Check your email for the reset link.', 'success')
+      //TODO: Implement password reset request logic
       // redirect to confirmation page where user can enter code and new password
       router.push(`/confirm-reset?email=${encodeURIComponent(email)}`)
     }, 1000)

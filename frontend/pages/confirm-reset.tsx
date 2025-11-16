@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Image from 'next/image'
 import logo from '../Images/Logo.png'
+import { useNotification } from '../contexts/NotificationContext'
 
 export default function ConfirmResetPage() {
   const router = useRouter()
@@ -14,6 +15,7 @@ export default function ConfirmResetPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [usernameLocked, setUsernameLocked] = useState(false)
+  const { addNotification } = useNotification()
 
   useEffect(() => {
     // when router query is ready, prefill username from query params if available
@@ -42,7 +44,7 @@ export default function ConfirmResetPage() {
     // mock verify and reset
     setTimeout(() => {
       setLoading(false)
-      alert('Password has been reset (mock). You can now sign in.')
+      addNotification('Password has been reset (mock). You can now sign in.', 'success')
       router.push('/')
     }, 1000)
   }

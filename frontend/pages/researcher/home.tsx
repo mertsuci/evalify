@@ -6,6 +6,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
+import { useNotification } from '../../contexts/NotificationContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
@@ -36,6 +37,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 export default function ResearcherHome() {
   const { artifacts, refreshArtifacts } = useArtifacts();
+  const { addNotification } = useNotification();
   // State to hold artifacts for all projects
   const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
   // Fetch project artifacts from backend
@@ -397,9 +399,9 @@ const clearAuth = () => {
         }
         return curr
       })
-      alert('Study deleted.');
+      addNotification('Study deleted.', 'success');
     } catch (err: any) {
-      alert('Deletion failed: ' + (err.message || err));
+      addNotification('Deletion failed: ' + (err.message || err), 'error');
     }
   };
 
@@ -436,9 +438,9 @@ const clearAuth = () => {
 
       // Do not auto-add participant to the study UI here. Invitations are pending until accepted by the user.
 
-      alert('Invitation sent.');
+      addNotification('Invitation sent.', 'success');
     } catch (e: any) {
-      alert(e.message || 'Invite failed');
+      addNotification(e.message || 'Invite failed', 'error');
     }
   };
 
@@ -466,9 +468,9 @@ const clearAuth = () => {
         ));
       }
       
-      alert('Artifact deleted.');
+      addNotification('Artifact deleted.', 'success');
     } catch (err: any) {
-      alert('Deletion failed: ' + (err.message || err));
+      addNotification('Deletion failed: ' + (err.message || err), 'error');
     }
   };
 
@@ -610,12 +612,12 @@ const clearAuth = () => {
 
   const handleArtifactUploaded = async (artifact: any) => {
     await refreshAllArtifacts();
-    alert('Artifact uploaded successfully!');
+    addNotification('Artifact uploaded successfully!', 'success');
   };
 
   const handleArtifactUpdated = async (artifact: any) => {
     await refreshAllArtifacts();
-    alert('Artifact updated successfully!');
+    addNotification('Artifact updated successfully!', 'success');
   };
 
   // Evaluation task handlers
@@ -653,13 +655,13 @@ const clearAuth = () => {
         if (taskForm.study_id) {
           loadTasksForStudy(taskForm.study_id);
         }
-        alert('Evaluation task created successfully!');
+        addNotification('Evaluation task created successfully!', 'success');
       } else {
         const error = await res.json();
-        alert(`Failed to create task: ${error.detail || 'Unknown error'}`);
+        addNotification(`Failed to create task: ${error.detail || 'Unknown error'}`, 'error');
       }
     } catch (err: any) {
-      alert(`Error creating task: ${err.message}`);
+      addNotification(`Error creating task: ${err.message}`, 'error');
     }
   };
 
