@@ -70,6 +70,12 @@ export default function StudyInvitation() {
       })
 
       if (res.ok) {
+        const data = await res.json().catch(() => ({}))
+        // If backend returned a linked quiz_id, redirect participant to take the quiz first
+        if (data && data.quiz_id) {
+          router.push(`/participant/take-quiz?quiz_id=${data.quiz_id}&study_id=${study_id}`)
+          return
+        }
         alert('Successfully joined the study!')
         router.push('/participant/home')
       } else {
