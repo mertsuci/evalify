@@ -365,14 +365,13 @@ const clearAuth = () => {
         }
 
         const data = await res.json()
-
-        // Update the study with tasks
-        setOpenedStudy((prev: any) => ({ ...prev, tasks: data }))
+        return data
 
     } catch (err) {
         console.error('Failed to load tasks:', err)
         // Show error to user
         alert('Failed to load tasks. Please try again.')
+        return []
     }
 }
   // Load artifacts for a study when opened
@@ -493,7 +492,7 @@ const clearAuth = () => {
 
       // Image types için içeriği fetch et ve blob URL oluştur
       if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         
@@ -510,7 +509,7 @@ const clearAuth = () => {
 
       // PDF için içeriği fetch et ve blob URL oluştur
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -528,7 +527,7 @@ const clearAuth = () => {
       // Text-based types için içeriği fetch et
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -567,7 +566,7 @@ const clearAuth = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = artifact.filename || artifact.title || `artifact_${artifact.id}`;
+      a.download = `${artifact.title || `artifact_${artifact.id}`}.zip`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -659,7 +658,10 @@ const clearAuth = () => {
         });
         // If task was added to a study, reload tasks for that study
         if (taskForm.study_id) {
-          loadTasksForStudy(taskForm.study_id);
+          const updatedTasks = await loadTasksForStudy(taskForm.study_id);
+          if (openedStudy && openedStudy.id === taskForm.study_id) {
+            setOpenedStudy((prev: any) => ({ ...prev, tasks: updatedTasks }));
+          }
         }
         addNotification('Evaluation task created successfully!', 'success');
       } else {
@@ -760,6 +762,12 @@ const clearAuth = () => {
 
       if (res.ok) {
         alert(`Task "${taskToAddToStudy.title}" added to study successfully!`);
+        // Update task count in projectArtifacts
+        setProjectArtifacts(prev => prev.map(study => 
+          study.id === selectedStudyForTask 
+            ? { ...study, task_count: (study.task_count || 0) + 1 }
+            : study
+        ));
         setShowAddToStudyModal(false);
         setTaskToAddToStudy(null);
         setSelectedStudyForTask(null);
@@ -1236,7 +1244,7 @@ const clearAuth = () => {
                             </div>
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                               <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                await loadTasksForStudy(p.id);
+                                const tasks = await loadTasksForStudy(p.id);
                                 try {
                                   const token = getAuthToken();
                                   const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
@@ -1244,11 +1252,11 @@ const clearAuth = () => {
                                   });
                                   let participants: any[] = [];
                                   if (res.ok) participants = await res.json();
-                                  setOpenedStudy({ ...p, participants });
+                                  setOpenedStudy({ ...p, participants, tasks });
                                   setSelectedPanel('study');
                                 } catch (e) {
                                   console.error('Failed to fetch participants for study:', e);
-                                  setOpenedStudy(p);
+                                  setOpenedStudy({ ...p, tasks });
                                   setSelectedPanel('study');
                                 }
                               }}>Open</button>

@@ -1208,8 +1208,14 @@ def list_project_artifacts():
                     s.description,
                     s.status,
                     0 AS artifact_count,
-                    '[]'::json AS artifacts
+                    '[]'::json AS artifacts,
+                    COALESCE(task_counts.task_count, 0) AS task_count
                 FROM evalify_schema.studies s
+                LEFT JOIN (
+                    SELECT study_id, COUNT(*) as task_count
+                    FROM evalify_schema.evaluation_tasks
+                    GROUP BY study_id
+                ) task_counts ON s.id = task_counts.study_id
                 WHERE s.created_by = %s
                 ORDER BY s.created_at DESC
             """, (current_user_id,))
@@ -2220,6 +2226,54 @@ def delete_artifact(artifact_id: int):
     finally:
         if conn:
             put_conn(conn)
+
+
+@app.route("/api/artifacts/<int:artifact_id>/content", methods=["GET"])
+def get_artifact_content(artifact_id):
+    """
+    Get artifact file content for preview (not for download).
+    
+    Input: 
+    URL param: artifact_id (int)
+    
+    Returns (200): File content with appropriate MIME type
+    
+    Errors:
+        404: Artifact not found or file missing
+        500: Database error
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Get artifact details
+            cur.execute("""
+                SELECT id, title, file_path, mime_type, file_size
+                FROM evalify_schema.artifacts
+                WHERE id = %s
+            """, (artifact_id,))
+            artifact = cur.fetchone()
+            
+            if not artifact or not artifact["file_path"]:
+                return jsonify(detail="Artifact not found"), 404
+
+            # Check if file exists
+            if not os.path.isfile(artifact["file_path"]):
+                return jsonify(detail="Artifact file not found"), 404
+
+            # Return file content
+            mime_type = artifact.get("mime_type") or "application/octet-stream"
+            return send_file(
+                artifact["file_path"],
+                mimetype=mime_type,
+                as_attachment=False  # Do not force download
+            )
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting artifact content: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
 
 @app.route("/api/artifacts/<int:artifact_id>/tags", methods=["POST"])
 def add_artifact_tag(artifact_id):
@@ -3899,7 +3953,7 @@ def create_evaluation_task():
                         INSERT INTO evalify_schema.studies (created_by, title, description, status)
                         VALUES (%s, %s, %s, 'draft')
                         RETURNING id
-                    """, (current_user_id, f"Evaluation Study: {data['title']}", data.get('description', '')))
+                    """, (current_user_id, f"Evaluation Task: {data['title']}", data.get('description', '')))
                     
                     study_result = cursor.fetchone()
                     study_id = study_result["id"]
