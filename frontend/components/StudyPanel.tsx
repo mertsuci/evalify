@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import ParticipantInvitePanel from './ParticipantInvitePanel';
 
 export type Artifact = {
   id: number | string;
@@ -47,6 +48,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   onPreviewArtifact,
   onDownloadArtifact
 }) => {
+  const [showInvitePanel, setShowInvitePanel] = useState(false);
   return (
     <div style={{ background: 'var(--panel-bg)', padding: 24, borderRadius: 12, boxShadow: 'var(--card-shadow)', maxWidth: 800, margin: '0 auto' }}>
       <button style={{ float: 'right', background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} onClick={onClose}>Close</button>
@@ -67,9 +69,9 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
       <div style={{ marginTop: 24, marginBottom: 16, display: 'flex', gap: 12 }}>
         <button
           style={{ background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
-          onClick={onInviteParticipant}
+          onClick={() => setShowInvitePanel(true)}
         >
-          Invite Participant
+          Invite Participants
         </button>
         <button
           style={{ background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
@@ -97,6 +99,65 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         </div>
       ) : (
         <div style={{ color: 'var(--muted)' }}>No evaluation tasks.</div>
+      )}
+
+      {/* Invite Participants Modal */}
+      {showInvitePanel && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            maxWidth: 900,
+            width: '90%',
+            maxHeight: '90vh',
+            overflow: 'hidden',
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Invite Participants to {study.title}</h2>
+              <button
+                onClick={() => setShowInvitePanel(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: 24,
+                  cursor: 'pointer',
+                  color: 'var(--text)',
+                  padding: '0 8px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ padding: 20 }}>
+              <ParticipantInvitePanel
+                studyId={Number(study.id)}
+                onCancel={() => setShowInvitePanel(false)}
+                onInvited={(count) => {
+                  setShowInvitePanel(false)
+                  // Could refresh participants list here if needed
+                }}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
