@@ -25,7 +25,7 @@ import os, io, zipfile, unicodedata
 import jwt
 
 # Import email service
-from services.email_service import send_welcome_email, send_password_reset_email
+from services.email_service import send_welcome_email, send_password_reset_email, send_study_invitation_email
 
 #================================================================    
 # Start of Configuration
@@ -5602,6 +5602,174 @@ def get_study_participants(study_id):
         return jsonify({"detail": "Failed to fetch participants"}), 500
 
 
+@app.route("/api/studies/<int:study_id>/potential-participants/", methods=["GET"])
+@app.route("/api/projects/<int:study_id>/potential-participants/", methods=["GET"])
+def get_potential_participants(study_id):
+    """
+    Get list of potential participants who can be invited to a study.
+    Shows top 10 best participants by default (sorted by quiz score).
+    Supports search by name/email.
+
+    Query parameters:
+    - search: Search by name or email
+    - limit: Maximum number of results (default: 10, use 0 for all)
+    - exclude_enrolled: Exclude already enrolled participants (default: true)
+    - exclude_invited: Exclude already invited participants (default: false)
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Get query parameters
+        search_query = request.args.get("search", "").strip()
+        limit = request.args.get("limit", type=int, default=10)
+        exclude_enrolled = request.args.get("exclude_enrolled", "true").lower() in ["true", "1", "yes"]
+        exclude_invited = request.args.get("exclude_invited", "false").lower() in ["true", "1", "yes"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Build base query for potential participants
+                query_parts = ["""
+                    SELECT DISTINCT
+                        u.user_id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        u.role,
+                        u.created_at,
+                        COALESCE(
+                            (SELECT AVG(qa.score)
+                             FROM evalify_schema.quiz_attempts qa
+                             WHERE qa.user_id = u.user_id
+                               AND qa.completed_at IS NOT NULL),
+                            0
+                        ) as avg_quiz_score,
+                        EXISTS(
+                            SELECT 1 FROM evalify_schema.study_participants sp
+                            WHERE sp.study_id = %s AND sp.user_id = u.user_id
+                        ) as is_enrolled,
+                        EXISTS(
+                            SELECT 1 FROM evalify_schema.notifications n
+                            WHERE n.user_id = u.user_id
+                              AND n.type = 'study_invitation'
+                              AND n.metadata->>'study_id' = %s
+                        ) as is_invited
+                    FROM evalify_schema.users u
+                    WHERE u.role = 'participant'
+                """]
+
+                params = [study_id, str(study_id)]
+
+                # Add search filter if provided
+                if search_query:
+                    query_parts.append("""
+                        AND (
+                            LOWER(u.first_name) LIKE LOWER(%s)
+                            OR LOWER(u.last_name) LIKE LOWER(%s)
+                            OR LOWER(u.email) LIKE LOWER(%s)
+                            OR LOWER(CONCAT(u.first_name, ' ', u.last_name)) LIKE LOWER(%s)
+                        )
+                    """)
+                    search_pattern = f"%{search_query}%"
+                    params.extend([search_pattern, search_pattern, search_pattern, search_pattern])
+
+                # Add exclusion for enrolled participants if requested
+                if exclude_enrolled:
+                    query_parts.append("""
+                        AND NOT EXISTS(
+                            SELECT 1 FROM evalify_schema.study_participants sp
+                            WHERE sp.study_id = %s AND sp.user_id = u.user_id
+                        )
+                    """)
+                    params.append(study_id)
+
+                # Add exclusion for invited participants if requested
+                if exclude_invited:
+                    query_parts.append("""
+                        AND NOT EXISTS(
+                            SELECT 1 FROM evalify_schema.notifications n
+                            WHERE n.user_id = u.user_id
+                              AND n.type = 'study_invitation'
+                              AND n.metadata->>'study_id' = %s
+                        )
+                    """)
+                    params.append(str(study_id))
+
+                # Complete the query - order by quiz score DESC (best first), then by name
+                full_query = "".join(query_parts) + """
+                    ORDER BY avg_quiz_score DESC, u.first_name, u.last_name, u.email
+                """
+
+                # Add limit if specified (0 means no limit)
+                if limit > 0:
+                    full_query += " LIMIT %s"
+                    params.append(limit)
+
+                cursor.execute(full_query, params)
+                rows = cursor.fetchall()
+
+                results = []
+                for row in rows:
+                    results.append({
+                        "user_id": row["user_id"],
+                        "email": row["email"],
+                        "first_name": row["first_name"],
+                        "last_name": row["last_name"],
+                        "full_name": f"{row['first_name'] or ''} {row['last_name'] or ''}".strip() or row["email"],
+                        "role": row["role"],
+                        "avg_quiz_score": float(row["avg_quiz_score"]) if row["avg_quiz_score"] else 0.0,
+                        "is_enrolled": row["is_enrolled"],
+                        "is_invited": row["is_invited"],
+                        "invitation_status": "enrolled" if row["is_enrolled"] else ("invited" if row["is_invited"] else "not_invited"),
+                        "created_at": row["created_at"].isoformat() if row.get("created_at") else None
+                    })
+
+                return jsonify({
+                    "study_id": study_id,
+                    "study_title": study["title"],
+                    "participants": results,
+                    "total_count": len(results),
+                    "showing_top": limit if limit > 0 else "all",
+                    "filters_applied": {
+                        "search": search_query,
+                        "limit": limit,
+                        "exclude_enrolled": exclude_enrolled,
+                        "exclude_invited": exclude_invited
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching potential participants: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching potential participants: %s", str(e))
+        return jsonify({"detail": "Failed to fetch potential participants"}), 500
+
+
 @app.route("/api/studies/<int:study_id>/invite/", methods=["POST"])
 @app.route("/api/projects/<int:study_id>/invite/", methods=["POST"])
 def invite_participants_to_study(study_id):
@@ -5688,7 +5856,7 @@ def invite_participants_to_study(study_id):
                     
                     # Create notification for invitation
                     cursor.execute("""
-                        INSERT INTO evalify_schema.notifications 
+                        INSERT INTO evalify_schema.notifications
                         (user_id, type, title, message, action_url, metadata)
                         VALUES (%s, 'study_invitation', %s, %s, %s, %s)
                     """, (
@@ -5703,7 +5871,27 @@ def invite_participants_to_study(study_id):
                             "invitation_type": "study_participation"
                         })
                     ))
-                    
+
+                    # Send email invitation
+                    try:
+                        email_result = send_study_invitation_email(
+                            mail_instance=mail,
+                            recipient=participant_email,
+                            study_data={
+                                'id': study_id,
+                                'title': study['title'],
+                                'description': study['description'] or ''
+                            },
+                            researcher_name=researcher_name,
+                            conn=conn,
+                            log_to_db=True
+                        )
+                        if not email_result.get('success'):
+                            logger.warning(f"Failed to send email to {participant_email}: {email_result.get('message')}")
+                    except Exception as e:
+                        logger.warning(f"Email sending failed for {participant_email}: {str(e)}")
+                        # Continue even if email fails - notification was created
+
                     invited_count += 1
                 
                 conn.commit()
