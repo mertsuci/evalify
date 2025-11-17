@@ -1,0 +1,961 @@
+ Overview: What Was The Goal?
+
+  Primary Goal: Implement a complete Study Configuration and Evaluation Task Management System
+  that allows researchers to:
+
+  1. Create comprehensive research studies with all necessary configuration (dates, participant
+   limits, blind evaluation settings)
+  2. Design evaluation tasks with custom rating criteria and weighted scoring
+  3. Associate artifacts (code, documents, etc.) with tasks for participant evaluation
+
+  Why This Matters:
+  This is the foundation of Evalify's research platform. Before these phases, researchers could
+   only create basic studies with title/description. Now they can configure complex comparative
+   studies with weighted evaluation criteria and artifact assignments.
+
+  ---
+  Architecture: How Everything Connects
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │                         USER INTERFACE                          │
+  │                    (Next.js Frontend - Port 3000)               │
+  │                                                                  │
+  │  CreateStudyPanel.tsx  →  Creates studies                       │
+  │  TaskConfigurationPanel.tsx  →  Creates tasks + criteria        │
+  │                                                                  │
+  └────────────────────┬────────────────────────────────────────────┘
+                       │
+                       │ HTTP Requests (REST API)
+                       │ Authorization: Bearer <token>
+                       │
+  ┌────────────────────▼────────────────────────────────────────────┐
+  │                        API LAYER                                │
+  │                   (Flask Backend - Port 8000)                   │
+  │                                                                  │
+  │  POST /api/projects/  →  Create study                          │
+  │  PATCH /api/projects/<id>/  →  Update study                    │
+  │  GET /api/projects/<id>/  →  Get study details                 │
+  │  POST /api/evaluation-tasks/  →  Create task                   │
+  │  POST /api/evaluation-tasks/<id>/criteria/  →  Add criteria    │
+  │  POST /api/evaluation-tasks/<id>/artifacts/  →  Link artifacts │
+  │                                                                  │
+  └────────────────────┬────────────────────────────────────────────┘
+                       │
+                       │ SQL Queries (psycopg2)
+                       │
+  ┌────────────────────▼────────────────────────────────────────────┐
+  │                      DATABASE LAYER                             │
+  │                  (PostgreSQL - Port 5432)                       │
+  │                                                                  │
+  │  studies table  →  Study configuration                         │
+  │  evaluation_tasks table  →  Task definitions                   │
+  │  rating_criteria table  →  Evaluation criteria                 │
+  │  task_artifacts table  →  Artifact associations                │
+  │                                                                  │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ---
+  Phase-by-Phase Breakdown
+
+  Phase 1: Study Configuration - Backend API ✅
+
+  What We Built:
+  Extended the backend API to support full study configuration beyond just title/description.
+
+  File: backend/app.py
+
+  Lines 971-1128 - POST /api/projects/ (Create Study)
+  # Added support for:
+  - objectives (TEXT)
+  - start_date (ISO8601 date)
+  - end_date (ISO8601 date)
+  - max_participants (INTEGER)
+  - min_participants (INTEGER)
+  - blind_evaluation (BOOLEAN)
+  - anonymization_settings (JSONB)
+  - instructions (TEXT)
+
+  # Validation added:
+  - Date range validation (start < end)
+  - Participant limits (min ≥ 1, max ≥ 1, min ≤ max)
+  - ISO8601 date format validation
+
+  Lines 1300-1436 - PATCH /api/projects// (Update Study)
+  # Dynamic update query for all fields
+  # Only updates fields provided in request body
+  # Same validation rules as POST
+
+  Lines 1640-1706 - GET /api/projects// (Get Study Details)
+  # Enhanced SQL query to return all configuration fields
+  SELECT s.id, s.title, s.description, s.objectives, s.status,
+         s.created_at, s.start_date, s.end_date,
+         s.max_participants, s.min_participants,
+         s.blind_evaluation, s.anonymization_settings, s.instructions,
+         u.first_name, u.last_name
+  FROM evalify_schema.studies s
+
+  Database Connection:
+  - Reads/writes to evalify_schema.studies table
+  - Uses existing schema (no migrations needed)
+  - JSON handling for anonymization_settings field
+
+  ---
+  Phase 2: Study Configuration - Frontend UI ✅
+
+  What We Built:
+  Enhanced the study creation form with all configuration options.
+
+  File: frontend/components/CreateStudyPanel.tsx
+
+  Lines 1-138 - State Management & Logic
+  // Added state for new fields (lines 23-35):
+  const [objectives, setObjectives] = useState('')
+  const [instructions, setInstructions] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [minParticipants, setMinParticipants] = useState<number | ''>('')
+  const [maxParticipants, setMaxParticipants] = useState<number | ''>('')
+  const [blindEvaluation, setBlindEvaluation] = useState(false)
+
+  // Validation function (lines 39-70):
+  - Client-side validation before API call
+  - Date range checking
+  - Participant limit validation
+
+  Lines 140-305 - UI Components
+  // 4 Organized Sections:
+
+  1. Basic Information (lines 143-179)
+     - Title (required)
+     - Description
+     - Objectives
+
+  2. Schedule (lines 182-206)
+     - Start Date (date picker)
+     - End Date (date picker)
+     - Side-by-side grid layout
+
+  3. Participant Configuration (lines 209-253)
+     - Min/Max participant inputs
+     - Blind evaluation checkbox
+
+  4. Participant Instructions (lines 256-269)
+     - Instructions textarea
+
+  Data Flow:
+  User fills form
+    ↓
+  Clicks "Create Study"
+    ↓
+  validateForm() checks inputs
+    ↓
+  POST request to backend/app.py:971
+    ↓
+  Backend saves to studies table
+    ↓
+  Returns created study object
+    ↓
+  Form resets, success notification
+
+  ---
+  Phase 3: Evaluation Tasks - Backend API ✅
+
+  What We Built:
+  API endpoints for creating evaluation tasks and rating criteria.
+
+  File: backend/app.py
+
+  Existing Task Endpoints (Already Implemented):
+  - Lines 3902-3995 - GET /api/evaluation-tasks/ (List all tasks)
+  - Lines 3997-4129 - POST /api/evaluation-tasks/ (Create task)
+  - Lines 4131-4320 - PATCH /api/evaluation-tasks// (Update task)
+  - Lines 4322-4363 - DELETE /api/evaluation-tasks// (Delete task)
+
+  New Rating Criteria Endpoints (Added in Phase 3):
+
+  Lines 4591-4662 - GET /api/evaluation-tasks//criteria/
+  # Returns all rating criteria for a task
+  SELECT id, criterion_name, description, scale_type, scale_min,
+         scale_max, scale_labels, weight, is_required, display_order
+  FROM evalify_schema.rating_criteria
+  WHERE task_id = %s
+  ORDER BY display_order, id
+
+  Lines 4665-4751 - POST /api/evaluation-tasks//criteria/
+  # Create new rating criterion
+  INSERT INTO evalify_schema.rating_criteria
+  (task_id, criterion_name, description, scale_type, scale_min,
+   scale_max, scale_labels, weight, is_required, display_order)
+  VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+
+  Lines 4754-4847 - PATCH /api/rating-criteria//
+  # Update existing criterion
+  # Dynamic UPDATE query based on provided fields
+
+  Lines 4850-4894 - DELETE /api/rating-criteria//
+  # Delete criterion with ownership validation
+  DELETE FROM evalify_schema.rating_criteria
+  WHERE id = %s AND task_id IN (...)
+
+  Database Tables Used:
+  -- Line references to database/init.d/07_evaluation_tasks.sql
+
+  evaluation_tasks table:
+  - id, study_id, title, description
+  - task_type (enum: side_by_side, three_way, etc.)
+  - evaluation_method (enum: rating, ranking, etc.)
+  - time_limit_minutes, instructions
+  - rating_criteria (JSONB)
+  - display_order, is_required, randomize_artifacts
+
+  rating_criteria table:
+  - id, task_id, criterion_name
+  - description, scale_type
+  - scale_min, scale_max, scale_labels (JSONB)
+  - weight (DECIMAL), is_required
+  - display_order
+
+  ---
+  Phase 4: Evaluation Tasks - Frontend UI ✅
+
+  What We Built:
+  Complete task configuration interface with criteria builder.
+
+  File: frontend/components/TaskConfigurationPanel.tsx (NEW FILE)
+
+  Lines 1-72 - Component Setup
+  // Type definitions (lines 10-29):
+  type RatingCriterion = {
+    id?: number
+    criterion_name: string
+    description: string
+    scale_type: string
+    scale_min: number
+    scale_max: number
+    weight: number
+    is_required: boolean
+    display_order: number
+  }
+
+  // State management (lines 40-60):
+  - Basic task fields (title, description, instructions)
+  - Task configuration (taskType, evaluationMethod, timeLimit)
+  - Rating criteria array with form state
+
+  Lines 73-93 - Configuration Options
+  // Task types dropdown:
+  - Side-by-Side Comparison
+  - Three-Way Comparison
+  - Single Artifact Evaluation
+  - Sequential Evaluation
+  - Comparative Analysis
+
+  // Evaluation methods dropdown:
+  - Rating Scale
+  - Ranking
+  - Multiple Choice
+  - Annotation
+  - Mixed Methods
+
+  Lines 138-177 - Criterion Management Functions
+  handleAddCriterion() {
+    // Add or update criterion in local state
+    // Validate criterion_name
+    // Reset form after save
+  }
+
+  handleEditCriterion(index) {
+    // Load criterion into edit form
+    // Set editing mode
+  }
+
+  handleDeleteCriterion(index) {
+    // Remove from array
+  }
+
+  Lines 213-302 - Task Creation Logic
+  handleCreateTask() {
+    // 1. Validate form
+    // 2. Create task via POST /api/evaluation-tasks/
+    // 3. Create each criterion via POST /api/evaluation-tasks/<id>/criteria/
+    // 4. Show success notification
+    // 5. Reset form
+  }
+
+  Lines 304-640 - UI Sections
+  // 1. Task Information (lines 313-350)
+  //    - Title, description, instructions inputs
+
+  // 2. Task Configuration (lines 353-413)
+  //    - Task type dropdown
+  //    - Evaluation method dropdown
+  //    - Time limit input
+  //    - Required/randomize checkboxes
+
+  // 3. Rating Criteria (lines 416-556)
+  //    - Criteria list with edit/delete buttons
+  //    - Add criterion form (collapsible)
+  //    - Scale type, min/max, weight inputs
+
+  // 4. Action Buttons (lines 559-592)
+  //    - Create Task button
+  //    - Cancel button
+
+  Data Flow:
+  User configures task
+    ↓
+  Adds rating criteria (optional)
+    ↓
+  Clicks "Create Task"
+    ↓
+  POST /api/evaluation-tasks/ (backend/app.py:3997)
+    ↓
+  Backend inserts into evaluation_tasks table
+    ↓
+  For each criterion:
+    POST /api/evaluation-tasks/<id>/criteria/ (backend/app.py:4665)
+    ↓
+    Backend inserts into rating_criteria table
+    ↓
+  Success response
+
+  ---
+  Phase 5: Artifact Association - Backend API ✅
+
+  What We Built:
+  Enhanced artifact-task association endpoint to support comparative studies.
+
+  File: backend/app.py
+
+  Lines 4506-4611 - POST /api/evaluation-tasks//artifacts/ (Enhanced)
+
+  Before Phase 5:
+  # Only supported simple format:
+  {"artifacts": [1, 2, 3]}
+  # All artifacts in group_id: 1, is_control: false
+
+  After Phase 5:
+  # Now supports TWO formats:
+
+  # Format 1: Simple (backward compatible)
+  {"artifacts": [1, 2, 3]}
+
+  # Format 2: Advanced (new)
+  {
+    "artifacts": [
+      {
+        "id": 1,
+        "display_position": 0,
+        "group_id": 1,
+        "is_control": true,
+        "metadata": {"source": "baseline"}
+      },
+      {
+        "id": 2,
+        "display_position": 1,
+        "group_id": 1,
+        "is_control": false,
+        "metadata": {"source": "AI-generated"}
+      }
+    ]
+  }
+
+  Key Enhancement (lines 4562-4575):
+  # Handle both simple (int) and advanced (dict) formats
+  if isinstance(artifact_item, dict):
+      artifact_id = artifact_item.get("id")
+      display_position = artifact_item.get("display_position", idx)
+      group_id = artifact_item.get("group_id", 1)
+      is_control = artifact_item.get("is_control", False)
+      metadata = artifact_item.get("metadata")
+  else:
+      artifact_id = artifact_item
+      display_position = idx
+      group_id = 1
+      is_control = False
+      metadata = None
+
+  Database Operation (lines 4585-4591):
+  INSERT INTO evalify_schema.task_artifacts
+  (task_id, artifact_id, display_position, group_id, is_control, metadata)
+  VALUES (%s, %s, %s, %s, %s, %s)
+  ON CONFLICT (task_id, artifact_id, group_id) DO NOTHING
+
+  Database Table:
+  -- database/init.d/07_evaluation_tasks.sql
+
+  task_artifacts table:
+  - id, task_id, artifact_id
+  - display_position (ordering within task)
+  - group_id (for comparative groups)
+  - is_control (mark control/baseline artifacts)
+  - metadata (JSONB for additional data)
+  - UNIQUE(task_id, artifact_id, group_id)
+
+  ---
+  Phase 6: Artifact Association - Frontend UI ✅
+
+  What We Built:
+  Artifact selection interface integrated into task creation.
+
+  File: frontend/components/TaskConfigurationPanel.tsx
+
+  Lines 1-8 - Added useEffect Import
+  import React, { useState, useEffect } from 'react'
+
+  Lines 10-17 - New Artifact Type
+  type Artifact = {
+    id: number
+    title: string
+    description?: string
+    type: string
+    file_size?: number
+    filename?: string
+  }
+
+  Lines 52-55 - Artifact State
+  const [availableArtifacts, setAvailableArtifacts] = useState<Artifact[]>([])
+  const [selectedArtifactIds, setSelectedArtifactIds] = useState<number[]>([])
+  const [loadingArtifacts, setLoadingArtifacts] = useState(false)
+
+  Lines 95-119 - Fetch Artifacts on Mount
+  useEffect(() => {
+    const fetchArtifacts = async () => {
+      const token = getAuthToken()
+      if (!token || !studyId) return
+
+      setLoadingArtifacts(true)
+      try {
+        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+
+        if (res.ok) {
+          const data = await res.json()
+          setAvailableArtifacts(data.artifacts || data || [])
+        }
+      } catch (e) {
+        console.error('Failed to load artifacts:', e)
+      } finally {
+        setLoadingArtifacts(false)
+      }
+    }
+
+    fetchArtifacts()
+  }, [studyId])
+
+  Lines 121-129 - Toggle Selection Handler
+  const handleToggleArtifact = (artifactId: number) => {
+    setSelectedArtifactIds(prev => {
+      if (prev.includes(artifactId)) {
+        return prev.filter(id => id !== artifactId)  // Remove
+      } else {
+        return [...prev, artifactId]  // Add
+      }
+    })
+  }
+
+  Lines 260-270 - Associate Artifacts After Task Creation
+  // After creating task, associate artifacts
+  if (selectedArtifactIds.length > 0) {
+    await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/artifacts/`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ artifacts: selectedArtifactIds })
+    })
+  }
+
+  Lines 415-497 - Artifact Selection UI Section
+  {/* Artifact Selection */}
+  <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
+    <h3>Artifacts ({selectedArtifactIds.length} selected)</h3>
+
+    {/* Loading state */}
+    {loadingArtifacts && <div>Loading artifacts...</div>}
+
+    {/* Empty state */}
+    {!loadingArtifacts && availableArtifacts.length === 0 && (
+      <div>No artifacts available. Please upload artifacts to this study first.</div>
+    )}
+
+    {/* Artifact grid */}
+    {!loadingArtifacts && availableArtifacts.length > 0 && (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px,
+  1fr))', gap: 12 }}>
+        {availableArtifacts.map(artifact => (
+          <div onClick={() => handleToggleArtifact(artifact.id)}
+               style={{
+                 border: isSelected ? '2px solid #B0003A' : '2px solid var(--menu-bg)',
+                 background: isSelected ? 'rgba(176, 0, 58, 0.05)' : 'var(--menu-bg)',
+                 cursor: 'pointer'
+               }}>
+            {/* Checkmark if selected */}
+            {/* Artifact title */}
+            {/* Description (truncated) */}
+            {/* Type and file size */}
+          </div>
+        ))}
+      </div>
+    )}
+
+    {/* Selection summary */}
+    {selectedArtifactIds.length > 0 && (
+      <div>{selectedArtifactIds.length} artifact(s) will be associated with this task</div>
+    )}
+  </div>
+
+  ---
+  Complete Data Flow Example
+
+  Let's trace a complete user journey:
+
+  Scenario: Researcher creates a study with an evaluation task
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ STEP 1: Create Study                                            │
+  └─────────────────────────────────────────────────────────────────┘
+
+  USER ACTION:
+  - Opens Evalify at http://localhost:3000
+  - Navigates to "Create Study"
+  - Fills form in CreateStudyPanel.tsx:
+    * Title: "Code Quality Study"
+    * Description: "Comparing AI vs Human code"
+    * Objectives: "Evaluate readability and maintainability"
+    * Start Date: 2025-01-01
+    * End Date: 2025-03-31
+    * Min Participants: 10
+    * Max Participants: 50
+    * Blind Evaluation: ✓ (checked)
+    * Instructions: "Please evaluate each code sample carefully"
+  - Clicks "Create Study"
+
+  FRONTEND (CreateStudyPanel.tsx:72-137):
+  1. validateForm() checks dates and participant limits
+  2. Constructs payload object with all fields
+  3. POST request to http://localhost:8000/api/projects/
+
+  REQUEST:
+  POST /api/projects/
+  Authorization: Bearer eyJhbGc...
+  Content-Type: application/json
+
+  {
+    "title": "Code Quality Study",
+    "description": "Comparing AI vs Human code",
+    "objectives": "Evaluate readability and maintainability",
+    "start_date": "2025-01-01",
+    "end_date": "2025-03-31",
+    "min_participants": 10,
+    "max_participants": 50,
+    "blind_evaluation": true,
+    "instructions": "Please evaluate each code sample carefully"
+  }
+
+  BACKEND (app.py:971-1128):
+  1. Validates JWT token
+  2. Extracts user_id from token
+  3. Validates dates (start < end)
+  4. Validates participant limits (10 ≤ 50)
+  5. Creates Study object with all fields
+  6. Calls study.save(conn)
+
+  DATABASE (PostgreSQL):
+  INSERT INTO evalify_schema.studies (
+    title, description, objectives, created_by, status,
+    start_date, end_date, max_participants, min_participants,
+    blind_evaluation, instructions
+  ) VALUES (
+    'Code Quality Study',
+    'Comparing AI vs Human code',
+    'Evaluate readability and maintainability',
+    42,  -- user_id
+    'draft',
+    '2025-01-01',
+    '2025-03-31',
+    50,
+    10,
+    true,
+    'Please evaluate each code sample carefully'
+  ) RETURNING id;
+
+  -- Returns: id = 123
+
+  RESPONSE:
+  {
+    "id": 123,
+    "title": "Code Quality Study",
+    "description": "Comparing AI vs Human code",
+    "objectives": "Evaluate readability and maintainability",
+    "status": "draft",
+    "start_date": "2025-01-01",
+    "end_date": "2025-03-31",
+    "max_participants": 50,
+    "min_participants": 10,
+    "blind_evaluation": true,
+    "instructions": "Please evaluate each code sample carefully",
+    "created_by": 42
+  }
+
+  FRONTEND:
+  - Shows success notification: "Study created successfully"
+  - Form resets
+  - Updates studies list
+
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ STEP 2: Create Evaluation Task                                  │
+  └─────────────────────────────────────────────────────────────────┘
+
+  USER ACTION:
+  - Opens TaskConfigurationPanel for study_id: 123
+  - Component mounts, triggers useEffect
+
+  FRONTEND (TaskConfigurationPanel.tsx:95-119):
+  useEffect runs automatically:
+  1. Fetches artifacts for study
+
+  REQUEST:
+  GET /api/projects/123/artifacts/
+  Authorization: Bearer eyJhbGc...
+
+  RESPONSE:
+  {
+    "artifacts": [
+      {"id": 1, "title": "AI Generated Code.py", "type": "source_code", "file_size": 2048},
+      {"id": 2, "title": "Human Written Code.py", "type": "source_code", "file_size": 1856}
+    ]
+  }
+
+  FRONTEND:
+  - Sets availableArtifacts state
+  - Renders artifact grid
+
+  USER ACTION:
+  - Fills task form:
+    * Title: "Code Readability Comparison"
+    * Description: "Compare readability of AI vs human code"
+    * Task Type: "Side-by-Side Comparison"
+    * Evaluation Method: "Rating Scale"
+    * Time Limit: 30 minutes
+    * Instructions: "Rate each code sample on the criteria below"
+
+  - Selects artifacts:
+    * Clicks on "AI Generated Code.py" (id: 1)
+    * Clicks on "Human Written Code.py" (id: 2)
+    * selectedArtifactIds = [1, 2]
+
+  - Adds rating criteria:
+    * Criterion 1:
+      - Name: "Readability"
+      - Description: "How easy is the code to read?"
+      - Scale: 1-5 (Numeric)
+      - Weight: 1.5
+      - Required: ✓
+    * Criterion 2:
+      - Name: "Maintainability"
+      - Description: "How easy would this code be to maintain?"
+      - Scale: 1-5 (Numeric)
+      - Weight: 1.0
+      - Required: ✓
+
+  - Clicks "Create Task"
+
+  FRONTEND (TaskConfigurationPanel.tsx:213-302):
+  1. Validates form
+  2. Creates task payload
+  3. Sequential API calls:
+
+  REQUEST 1: Create Task
+  POST /api/evaluation-tasks/
+  {
+    "study_id": 123,
+    "title": "Code Readability Comparison",
+    "description": "Compare readability of AI vs human code",
+    "taskType": "side_by_side",
+    "comparisonMode": "rating",
+    "timeLimit": 30,
+    "instructions": "Rate each code sample on the criteria below",
+    "artifacts": [1, 2]
+  }
+
+  BACKEND (app.py:3997-4129):
+  1. Validates user owns study 123
+  2. Inserts into evaluation_tasks table
+
+  DATABASE:
+  INSERT INTO evalify_schema.evaluation_tasks (
+    study_id, title, description, task_type, evaluation_method,
+    time_limit_minutes, instructions, is_required
+  ) VALUES (
+    123,
+    'Code Readability Comparison',
+    'Compare readability of AI vs human code',
+    'side_by_side',
+    'rating',
+    30,
+    'Rate each code sample on the criteria below',
+    true
+  ) RETURNING id;
+
+  -- Returns: task_id = 456
+
+  RESPONSE:
+  {
+    "id": 456,
+    "study_id": 123,
+    "title": "Code Readability Comparison",
+    ...
+  }
+
+  REQUEST 2: Associate Artifacts
+  POST /api/evaluation-tasks/456/artifacts/
+  {
+    "artifacts": [1, 2]
+  }
+
+  BACKEND (app.py:4506-4611):
+  1. Validates user owns task 456
+  2. Deletes existing task_artifacts for task 456
+  3. Inserts new associations
+
+  DATABASE:
+  DELETE FROM evalify_schema.task_artifacts WHERE task_id = 456;
+
+  INSERT INTO evalify_schema.task_artifacts
+  (task_id, artifact_id, display_position, group_id, is_control)
+  VALUES
+  (456, 1, 0, 1, false),
+  (456, 2, 1, 1, false);
+
+  REQUEST 3: Create Criterion 1
+  POST /api/evaluation-tasks/456/criteria/
+  {
+    "criterion_name": "Readability",
+    "description": "How easy is the code to read?",
+    "scale_type": "numeric",
+    "scale_min": 1,
+    "scale_max": 5,
+    "weight": 1.5,
+    "is_required": true,
+    "display_order": 0
+  }
+
+  BACKEND (app.py:4665-4751):
+  DATABASE:
+  INSERT INTO evalify_schema.rating_criteria
+  (task_id, criterion_name, description, scale_type, scale_min,
+   scale_max, weight, is_required, display_order)
+  VALUES
+  (456, 'Readability', 'How easy is the code to read?', 'numeric',
+   1, 5, 1.5, true, 0)
+  RETURNING id;
+
+  -- Returns: criterion_id = 789
+
+  REQUEST 4: Create Criterion 2
+  POST /api/evaluation-tasks/456/criteria/
+  {
+    "criterion_name": "Maintainability",
+    "description": "How easy would this code be to maintain?",
+    "scale_type": "numeric",
+    "scale_min": 1,
+    "scale_max": 5,
+    "weight": 1.0,
+    "is_required": true,
+    "display_order": 1
+  }
+
+  DATABASE:
+  INSERT INTO evalify_schema.rating_criteria
+  (task_id, criterion_name, description, scale_type, scale_min,
+   scale_max, weight, is_required, display_order)
+  VALUES
+  (456, 'Maintainability', 'How easy would this code be to maintain?',
+   'numeric', 1, 5, 1.0, true, 1)
+  RETURNING id;
+
+  -- Returns: criterion_id = 790
+
+  FRONTEND:
+  - Shows success notification: "Evaluation task created successfully"
+  - Calls onCreated callback
+  - Resets form (clears all fields and selections)
+
+  ---
+  Database Schema Summary
+
+  All tables exist in schema: evalify_schema
+
+  Location: database/init.d/
+
+  Studies Table (04_studies.sql)
+
+  CREATE TABLE studies (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      description TEXT,
+      objectives TEXT,                    -- ✅ Phase 1
+      created_by INTEGER REFERENCES users(user_id),
+      status study_status DEFAULT 'draft',
+      start_date DATE,                     -- ✅ Phase 1
+      end_date DATE,                       -- ✅ Phase 1
+      max_participants INTEGER,            -- ✅ Phase 1
+      min_participants INTEGER,            -- ✅ Phase 1
+      blind_evaluation BOOLEAN DEFAULT false,  -- ✅ Phase 1
+      anonymization_settings JSONB,        -- ✅ Phase 1
+      instructions TEXT,                   -- ✅ Phase 1
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  Evaluation Tasks Table (07_evaluation_tasks.sql)
+
+  CREATE TABLE evaluation_tasks (
+      id SERIAL PRIMARY KEY,
+      study_id INTEGER REFERENCES studies(id) ON DELETE CASCADE,
+      title VARCHAR(255) NOT NULL,
+      description TEXT,
+      task_type task_type NOT NULL,       -- enum: side_by_side, three_way, etc.
+      evaluation_method evaluation_method NOT NULL,  -- enum: rating, ranking, etc.
+      display_order INTEGER,
+      time_limit_minutes INTEGER,
+      instructions TEXT,
+      rating_criteria JSONB,               -- Can store criteria as JSON
+      is_required BOOLEAN DEFAULT true,
+      randomize_artifacts BOOLEAN DEFAULT false,
+      allow_skip BOOLEAN DEFAULT false,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  Rating Criteria Table (07_evaluation_tasks.sql)
+
+  CREATE TABLE rating_criteria (
+      id SERIAL PRIMARY KEY,
+      task_id INTEGER REFERENCES evaluation_tasks(id) ON DELETE CASCADE,
+      criterion_name VARCHAR(100) NOT NULL,
+      description TEXT,
+      scale_type VARCHAR(50),              -- ✅ Phase 3
+      scale_min INTEGER,                   -- ✅ Phase 3
+      scale_max INTEGER,                   -- ✅ Phase 3
+      scale_labels JSONB,                  -- ✅ Phase 3
+      weight DECIMAL(5,2) DEFAULT 1.0,     -- ✅ Phase 3
+      is_required BOOLEAN DEFAULT true,    -- ✅ Phase 3
+      display_order INTEGER                -- ✅ Phase 3
+  );
+
+  Task Artifacts Table (07_evaluation_tasks.sql)
+
+  CREATE TABLE task_artifacts (
+      id SERIAL PRIMARY KEY,
+      task_id INTEGER REFERENCES evaluation_tasks(id) ON DELETE CASCADE,
+      artifact_id INTEGER REFERENCES artifacts(id) ON DELETE CASCADE,
+      display_position INTEGER,            -- ✅ Phase 5
+      group_id INTEGER DEFAULT 1,          -- ✅ Phase 5
+      is_control BOOLEAN DEFAULT false,    -- ✅ Phase 5
+      metadata JSONB,                      -- ✅ Phase 5
+      UNIQUE(task_id, artifact_id, group_id)
+  );
+
+  ---
+  File Changes Summary
+
+  Backend Changes:
+
+  backend/app.py
+  - Lines 971-1128: Enhanced POST /api/projects/ (Phase 1)
+  - Lines 1300-1436: Enhanced PATCH /api/projects// (Phase 1)
+  - Lines 1640-1706: Enhanced GET /api/projects// (Phase 1)
+  - Lines 3902-4363: Existing evaluation task endpoints (used in Phase 3/4)
+  - Lines 4437-4503: GET /api/evaluation-tasks//artifacts/ (existing)
+  - Lines 4506-4611: Enhanced POST /api/evaluation-tasks//artifacts/ (Phase 5)
+  - Lines 4591-4662: NEW GET /api/evaluation-tasks//criteria/ (Phase 3)
+  - Lines 4665-4751: NEW POST /api/evaluation-tasks//criteria/ (Phase 3)
+  - Lines 4754-4847: NEW PATCH /api/rating-criteria// (Phase 3)
+  - Lines 4850-4894: NEW DELETE /api/rating-criteria// (Phase 3)
+
+  Frontend Changes:
+
+  frontend/components/CreateStudyPanel.tsx
+  - Lines 1-138: Added state and handlers for new study fields (Phase 2)
+  - Lines 39-70: Added validateForm() with date and participant validation (Phase 2)
+  - Lines 72-137: Enhanced handleCreate() with all new fields (Phase 2)
+  - Lines 140-305: Enhanced UI with 4 sections (Phase 2)
+
+  frontend/components/TaskConfigurationPanel.tsx (NEW FILE - Phases 4 & 6)
+  - Lines 1-72: Component setup with types and state (Phase 4)
+  - Lines 10-29: Type definitions for RatingCriterion and Artifact (Phases 4 & 6)
+  - Lines 52-55: Artifact selection state (Phase 6)
+  - Lines 73-93: Task type and method configurations (Phase 4)
+  - Lines 95-119: useEffect to fetch artifacts (Phase 6)
+  - Lines 121-136: Artifact toggle and file size formatter (Phase 6)
+  - Lines 138-207: Criterion management handlers (Phase 4)
+  - Lines 213-302: Task creation with criteria and artifacts (Phases 4 & 6)
+  - Lines 304-640: Complete UI with all sections (Phases 4 & 6)
+
+  Database:
+
+  database/init.d/04_studies.sql
+  - Studies table already had all necessary columns
+  - No schema changes needed
+
+  database/init.d/07_evaluation_tasks.sql
+  - All tables already existed
+  - No schema changes needed
+  - Fully utilized existing columns
+
+  ---
+  What Can Researchers Do Now?
+
+  Before Phases 1-6:
+
+  ❌ Can only create basic studies (title + description)
+  ❌ Cannot configure study dates or participant limits
+  ❌ Cannot create evaluation tasks with custom criteria
+  ❌ Cannot weight evaluation criteria
+  ❌ Cannot associate artifacts with tasks
+
+  After Phases 1-6:
+
+  ✅ Create comprehensive studies with:
+     - Objectives and instructions
+     - Start/end dates
+     - Participant limits (min/max)
+     - Blind evaluation settings
+
+  ✅ Design evaluation tasks with:
+     - Multiple task types (side-by-side, three-way, etc.)
+     - Various evaluation methods (rating, ranking, etc.)
+     - Time limits
+     - Detailed instructions
+
+  ✅ Configure rating criteria with:
+     - Custom criterion names
+     - Descriptions
+     - Scale types (numeric, likert, binary)
+     - Custom scale ranges (1-5, 1-10, etc.)
+     - Weighted importance (0.5, 1.0, 1.5, etc.)
+     - Required/optional flags
+
+  ✅ Select artifacts for tasks:
+     - Visual artifact browser
+     - Multi-select capability
+     - Artifact metadata display
+     - Automatic association
+
+  ---
+  Summary
+
+  What We Built: A complete study configuration and task management system spanning database,
+  backend API, and frontend UI.
+
+  Why It Matters: Transformed Evalify from a basic study tracker into a sophisticated research
+  platform capable of conducting complex comparative evaluations with weighted criteria.
+
+  How It Works: Three-tier architecture where the React frontend communicates with Flask
+  backend via REST APIs, which persists data to PostgreSQL database using well-structured
+  tables.

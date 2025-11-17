@@ -972,23 +972,39 @@ class Study(BaseModel):
 def create_project():
     """
     Create a new study.
-    
+
     Input: JSON {
         "title": str (optional, defaults to "Untitled {timestamp}"),
-        "description": str (optional)
+        "description": str (optional),
+        "objectives": str (optional),
+        "start_date": ISO8601 date (optional),
+        "end_date": ISO8601 date (optional),
+        "max_participants": int (optional),
+        "min_participants": int (optional),
+        "blind_evaluation": bool (optional, defaults to false),
+        "anonymization_settings": dict (optional),
+        "instructions": str (optional)
     }
     Headers: Authorization: Bearer <token>
-    
+
     Returns (201): {
         "id": int,
         "title": str,
         "description": str,
+        "objectives": str | null,
         "created_by": int,
-        "status": str
+        "status": str,
+        "start_date": ISO8601 | null,
+        "end_date": ISO8601 | null,
+        "max_participants": int | null,
+        "min_participants": int | null,
+        "blind_evaluation": bool,
+        "anonymization_settings": dict | null,
+        "instructions": str | null
     }
-    
+
     Errors:
-        400: Invalid JSON
+        400: Invalid JSON or validation error
         401: Authentication required
         404: User not found
         500: Server error
@@ -1013,13 +1029,48 @@ def create_project():
                 data = request.get_json() or {}
                 title = data.get("title") or f"Untitled {int(time.time())}"
                 description = data.get("description") or ""
+                objectives = data.get("objectives")
+                start_date = data.get("start_date")
+                end_date = data.get("end_date")
+                max_participants = data.get("max_participants")
+                min_participants = data.get("min_participants")
+                blind_evaluation = data.get("blind_evaluation", False)
+                anonymization_settings = data.get("anonymization_settings")
+                instructions = data.get("instructions")
+
+                # Validate dates
+                if start_date and end_date:
+                    try:
+                        start = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                        end = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
+                        if start >= end:
+                            return jsonify(detail="Start date must be before end date"), 400
+                    except (ValueError, AttributeError):
+                        return jsonify(detail="Invalid date format. Use ISO8601 format"), 400
+
+                # Validate participant limits
+                if max_participants is not None and max_participants < 1:
+                    return jsonify(detail="max_participants must be at least 1"), 400
+                if min_participants is not None and min_participants < 1:
+                    return jsonify(detail="min_participants must be at least 1"), 400
+                if max_participants is not None and min_participants is not None:
+                    if min_participants > max_participants:
+                        return jsonify(detail="min_participants cannot exceed max_participants"), 400
 
                 # Create study
                 study = Study(
                     title=title,
                     description=description,
+                    objectives=objectives,
                     created_by=user_id,
-                    status="draft"
+                    status="draft",
+                    start_date=start_date,
+                    end_date=end_date,
+                    max_participants=max_participants,
+                    min_participants=min_participants,
+                    blind_evaluation=blind_evaluation,
+                    anonymization_settings=json.dumps(anonymization_settings) if anonymization_settings else None,
+                    instructions=instructions
                 )
                 study.save(conn)
 
@@ -1045,13 +1096,29 @@ def create_project():
         else:
             artifacts = []
 
+        # Parse anonymization_settings back to dict for response
+        anon_settings = None
+        if study.anonymization_settings:
+            try:
+                anon_settings = json.loads(study.anonymization_settings) if isinstance(study.anonymization_settings, str) else study.anonymization_settings
+            except:
+                anon_settings = study.anonymization_settings
+
         return jsonify({
             'id': study.id,
             'title': study.title,
             'description': study.description,
+            'objectives': study.objectives,
             'artifacts': artifacts,
             'created_by': user_id,
-            'status': study.status
+            'status': study.status,
+            'start_date': study.start_date,
+            'end_date': study.end_date,
+            'max_participants': study.max_participants,
+            'min_participants': study.min_participants,
+            'blind_evaluation': study.blind_evaluation,
+            'anonymization_settings': anon_settings,
+            'instructions': study.instructions
         }), 201
 
     except Exception as e:
@@ -1233,15 +1300,24 @@ def list_project_artifacts():
 @app.route("/api/projects/<int:study_id>/", methods=["PATCH"])
 def update_project(study_id):
     """
-    Update study (title/description). Ownership required.
-    
+    Update study configuration. Ownership required.
+
     Input: {
         "title": str (optional),
-        "description": str (optional)
+        "description": str (optional),
+        "objectives": str (optional),
+        "start_date": ISO8601 date (optional),
+        "end_date": ISO8601 date (optional),
+        "max_participants": int (optional),
+        "min_participants": int (optional),
+        "blind_evaluation": bool (optional),
+        "anonymization_settings": dict (optional),
+        "instructions": str (optional),
+        "status": str (optional)
     }
     Headers: Authorization: Bearer <token>
     URL param: study_id (int)
-    
+
     Returns (200): {
         "id": int,
         "title": str,
@@ -1249,11 +1325,17 @@ def update_project(study_id):
         "objectives": str | null,
         "created_by": int,
         "status": str,
-        ...
+        "start_date": ISO8601 | null,
+        "end_date": ISO8601 | null,
+        "max_participants": int | null,
+        "min_participants": int | null,
+        "blind_evaluation": bool,
+        "anonymization_settings": dict | null,
+        "instructions": str | null
     }
-    
+
     Errors:
-        400: Invalid JSON
+        400: Invalid JSON or validation error
         401: Authentication required
         403: Forbidden (not owner)
         404: Study not found
@@ -1289,12 +1371,67 @@ def update_project(study_id):
         s = Study.from_db(conn, study_id)
         if not s:
             return jsonify(detail="Not found"), 404
+
+        # Update basic fields
         if "title" in body:
             s.title = body["title"]
         if "description" in body:
             s.description = body["description"]
+        if "objectives" in body:
+            s.objectives = body["objectives"]
+        if "instructions" in body:
+            s.instructions = body["instructions"]
+        if "status" in body:
+            s.status = body["status"]
+        if "blind_evaluation" in body:
+            s.blind_evaluation = body["blind_evaluation"]
+
+        # Update date fields with validation
+        if "start_date" in body:
+            s.start_date = body["start_date"]
+        if "end_date" in body:
+            s.end_date = body["end_date"]
+
+        # Validate dates if both are being set or already exist
+        if s.start_date and s.end_date:
+            try:
+                start = datetime.fromisoformat(str(s.start_date).replace('Z', '+00:00'))
+                end = datetime.fromisoformat(str(s.end_date).replace('Z', '+00:00'))
+                if start >= end:
+                    return jsonify(detail="Start date must be before end date"), 400
+            except (ValueError, AttributeError):
+                return jsonify(detail="Invalid date format. Use ISO8601 format"), 400
+
+        # Update participant limits with validation
+        if "max_participants" in body:
+            if body["max_participants"] is not None and body["max_participants"] < 1:
+                return jsonify(detail="max_participants must be at least 1"), 400
+            s.max_participants = body["max_participants"]
+        if "min_participants" in body:
+            if body["min_participants"] is not None and body["min_participants"] < 1:
+                return jsonify(detail="min_participants must be at least 1"), 400
+            s.min_participants = body["min_participants"]
+
+        # Validate participant limits relationship
+        if s.max_participants is not None and s.min_participants is not None:
+            if s.min_participants > s.max_participants:
+                return jsonify(detail="min_participants cannot exceed max_participants"), 400
+
+        # Update anonymization settings
+        if "anonymization_settings" in body:
+            s.anonymization_settings = json.dumps(body["anonymization_settings"]) if body["anonymization_settings"] else None
+
         s.save(conn)
-        return jsonify(s.to_dict()), 200
+
+        # Prepare response with parsed anonymization_settings
+        response_dict = s.to_dict()
+        if response_dict.get('anonymization_settings'):
+            try:
+                response_dict['anonymization_settings'] = json.loads(response_dict['anonymization_settings']) if isinstance(response_dict['anonymization_settings'], str) else response_dict['anonymization_settings']
+            except:
+                pass
+
+        return jsonify(response_dict), 200
     finally:
         put_conn(conn)
 
@@ -1503,7 +1640,8 @@ def download_study_artifacts(study_id):
 @app.route("/api/projects/<int:study_id>/", methods=["GET"])
 def get_project_details(study_id):
     """
-    Get basic study/project details. Accessible to authenticated users (used for invitation page).
+    Get complete study/project details including all configuration fields.
+    Accessible to authenticated users (used for invitation page and study management).
     """
     try:
         token = _extract_token(request)
@@ -1516,7 +1654,10 @@ def get_project_details(study_id):
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute("""
-                    SELECT s.id, s.title, s.description, s.status, s.created_at,
+                    SELECT s.id, s.title, s.description, s.objectives, s.status,
+                           s.created_at, s.start_date, s.end_date,
+                           s.max_participants, s.min_participants,
+                           s.blind_evaluation, s.anonymization_settings, s.instructions,
                            u.first_name, u.last_name
                     FROM evalify_schema.studies s
                     LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
@@ -1529,12 +1670,28 @@ def get_project_details(study_id):
 
                 researcher_name = f"{study.get('first_name') or ''} {study.get('last_name') or ''}".strip() or None
 
+                # Parse anonymization_settings if it's a JSON string
+                anon_settings = study.get('anonymization_settings')
+                if anon_settings and isinstance(anon_settings, str):
+                    try:
+                        anon_settings = json.loads(anon_settings)
+                    except:
+                        anon_settings = None
+
                 return jsonify({
                     "id": study["id"],
                     "title": study["title"],
                     "description": study["description"],
+                    "objectives": study.get("objectives"),
                     "status": study["status"],
                     "created_at": study["created_at"].isoformat() if study.get("created_at") else None,
+                    "start_date": study["start_date"].isoformat() if study.get("start_date") else None,
+                    "end_date": study["end_date"].isoformat() if study.get("end_date") else None,
+                    "max_participants": study.get("max_participants"),
+                    "min_participants": study.get("min_participants"),
+                    "blind_evaluation": study.get("blind_evaluation", False),
+                    "anonymization_settings": anon_settings,
+                    "instructions": study.get("instructions"),
                     "researcher_name": researcher_name
                 }), 200
 
@@ -4348,7 +4505,16 @@ def get_evaluation_task_artifacts_for_edit(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["POST"])
 def update_evaluation_task_artifacts(task_id):
-    """Update artifacts associated with an evaluation task"""
+    """
+    Update artifacts associated with an evaluation task.
+
+    Supports two input formats:
+    1. Simple: {"artifacts": [1, 2, 3]} - List of artifact IDs
+    2. Advanced: {"artifacts": [
+         {"id": 1, "display_position": 0, "group_id": 1, "is_control": false},
+         {"id": 2, "display_position": 1, "group_id": 1, "is_control": false}
+       ]}
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -4356,11 +4522,11 @@ def update_evaluation_task_artifacts(task_id):
 
         email, password = TOKEN_STORE["user"]
         data = request.get_json()
-        
+
         if not data or "artifacts" not in data:
             return jsonify({"detail": "No artifacts data provided"}), 400
 
-        artifact_ids = data["artifacts"]  # List of artifact IDs
+        artifacts_data = data["artifacts"]  # List of artifact IDs or objects
 
         conn = get_conn()
         try:
@@ -4378,7 +4544,7 @@ def update_evaluation_task_artifacts(task_id):
                     JOIN evalify_schema.studies s ON et.study_id = s.id
                     WHERE et.id = %s AND s.created_by = %s
                 """, (task_id, current_user_id))
-                
+
                 task_row = cursor.fetchone()
                 if not task_row:
                     return jsonify({"detail": "Task not found or access denied"}), 404
@@ -4392,28 +4558,46 @@ def update_evaluation_task_artifacts(task_id):
                 """, (task_id,))
 
                 # Add new artifacts
-                for idx, artifact_id in enumerate(artifact_ids):
+                added_count = 0
+                for idx, artifact_item in enumerate(artifacts_data):
+                    # Handle both simple (int) and advanced (dict) formats
+                    if isinstance(artifact_item, dict):
+                        artifact_id = artifact_item.get("id")
+                        display_position = artifact_item.get("display_position", idx)
+                        group_id = artifact_item.get("group_id", 1)
+                        is_control = artifact_item.get("is_control", False)
+                        metadata = artifact_item.get("metadata")
+                    else:
+                        artifact_id = artifact_item
+                        display_position = idx
+                        group_id = 1
+                        is_control = False
+                        metadata = None
+
                     # Verify artifact exists and belongs to the study
                     cursor.execute("""
                         SELECT a.id FROM evalify_schema.artifacts a
                         JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
                         WHERE a.id = %s AND sa.study_id = %s
                     """, (artifact_id, study_id))
-                    
+
                     if cursor.fetchone():
                         cursor.execute("""
-                            INSERT INTO evalify_schema.task_artifacts 
-                            (task_id, artifact_id, display_position)
-                            VALUES (%s, %s, %s)
+                            INSERT INTO evalify_schema.task_artifacts
+                            (task_id, artifact_id, display_position, group_id, is_control, metadata)
+                            VALUES (%s, %s, %s, %s, %s, %s)
                             ON CONFLICT (task_id, artifact_id, group_id) DO NOTHING
-                        """, (task_id, artifact_id, idx))
-                
+                        """, (task_id, artifact_id, display_position, group_id, is_control,
+                              json.dumps(metadata) if metadata else None))
+                        added_count += 1
+
                 conn.commit()
 
                 return jsonify({
                     "detail": "Artifacts updated successfully",
                     "task_id": task_id,
-                    "artifact_count": len(artifact_ids)
+                    "artifact_count": added_count,
+                    "requested_count": len(artifacts_data)
                 }), 200
 
         except psycopg2.Error as e:
@@ -4427,7 +4611,317 @@ def update_evaluation_task_artifacts(task_id):
         return jsonify({"detail": "Failed to update task artifacts"}), 500
 
 
-#================================================================    
+#================================================================
+# Rating Criteria Endpoints
+#================================================================
+
+@app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["GET"])
+def get_rating_criteria(task_id):
+    """Get all rating criteria for an evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify task exists and belongs to user
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                # Get rating criteria
+                cursor.execute("""
+                    SELECT id, criterion_name, description, scale_type, scale_min,
+                           scale_max, scale_labels, weight, is_required, display_order
+                    FROM evalify_schema.rating_criteria
+                    WHERE task_id = %s
+                    ORDER BY display_order, id
+                """, (task_id,))
+
+                criteria = cursor.fetchall()
+                result = []
+                for c in criteria:
+                    scale_labels = c["scale_labels"]
+                    if scale_labels and isinstance(scale_labels, str):
+                        try:
+                            scale_labels = json.loads(scale_labels)
+                        except:
+                            scale_labels = None
+
+                    result.append({
+                        "id": c["id"],
+                        "criterion_name": c["criterion_name"],
+                        "description": c["description"],
+                        "scale_type": c["scale_type"],
+                        "scale_min": c["scale_min"],
+                        "scale_max": c["scale_max"],
+                        "scale_labels": scale_labels,
+                        "weight": float(c["weight"]) if c["weight"] else 1.0,
+                        "is_required": c["is_required"],
+                        "display_order": c["display_order"]
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching rating criteria: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching rating criteria: %s", str(e))
+        return jsonify({"detail": "Failed to fetch rating criteria"}), 500
+
+
+@app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["POST"])
+def create_rating_criterion(task_id):
+    """Add a rating criterion to an evaluation task"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        # Validate required fields
+        if "criterion_name" not in data:
+            return jsonify({"detail": "criterion_name is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify task exists and belongs to user
+                cursor.execute("""
+                    SELECT et.id FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE et.id = %s AND s.created_by = %s
+                """, (task_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Task not found or access denied"}), 404
+
+                # Insert rating criterion
+                scale_labels = data.get("scale_labels")
+                if scale_labels and not isinstance(scale_labels, str):
+                    scale_labels = json.dumps(scale_labels)
+
+                cursor.execute("""
+                    INSERT INTO evalify_schema.rating_criteria
+                    (task_id, criterion_name, description, scale_type, scale_min,
+                     scale_max, scale_labels, weight, is_required, display_order)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                """, (
+                    task_id,
+                    data["criterion_name"],
+                    data.get("description"),
+                    data.get("scale_type", "numeric"),
+                    data.get("scale_min", 1),
+                    data.get("scale_max", 5),
+                    scale_labels,
+                    data.get("weight", 1.0),
+                    data.get("is_required", True),
+                    data.get("display_order", 0)
+                ))
+
+                criterion_id = cursor.fetchone()["id"]
+                conn.commit()
+
+                return jsonify({
+                    "id": criterion_id,
+                    "task_id": task_id,
+                    "criterion_name": data["criterion_name"],
+                    "description": data.get("description"),
+                    "scale_type": data.get("scale_type", "numeric"),
+                    "scale_min": data.get("scale_min", 1),
+                    "scale_max": data.get("scale_max", 5),
+                    "scale_labels": data.get("scale_labels"),
+                    "weight": data.get("weight", 1.0),
+                    "is_required": data.get("is_required", True),
+                    "display_order": data.get("display_order", 0)
+                }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error creating rating criterion: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating rating criterion: %s", str(e))
+        return jsonify({"detail": "Failed to create rating criterion"}), 500
+
+
+@app.route("/api/rating-criteria/<int:criterion_id>/", methods=["PATCH"])
+def update_rating_criterion(criterion_id):
+    """Update a rating criterion"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify criterion exists and belongs to user
+                cursor.execute("""
+                    SELECT rc.id FROM evalify_schema.rating_criteria rc
+                    JOIN evalify_schema.evaluation_tasks et ON rc.task_id = et.id
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE rc.id = %s AND s.created_by = %s
+                """, (criterion_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Criterion not found or access denied"}), 404
+
+                # Build dynamic UPDATE query
+                update_fields = []
+                update_values = []
+
+                if "criterion_name" in data:
+                    update_fields.append("criterion_name = %s")
+                    update_values.append(data["criterion_name"])
+                if "description" in data:
+                    update_fields.append("description = %s")
+                    update_values.append(data["description"])
+                if "scale_type" in data:
+                    update_fields.append("scale_type = %s")
+                    update_values.append(data["scale_type"])
+                if "scale_min" in data:
+                    update_fields.append("scale_min = %s")
+                    update_values.append(data["scale_min"])
+                if "scale_max" in data:
+                    update_fields.append("scale_max = %s")
+                    update_values.append(data["scale_max"])
+                if "scale_labels" in data:
+                    scale_labels = data["scale_labels"]
+                    if scale_labels and not isinstance(scale_labels, str):
+                        scale_labels = json.dumps(scale_labels)
+                    update_fields.append("scale_labels = %s")
+                    update_values.append(scale_labels)
+                if "weight" in data:
+                    update_fields.append("weight = %s")
+                    update_values.append(data["weight"])
+                if "is_required" in data:
+                    update_fields.append("is_required = %s")
+                    update_values.append(data["is_required"])
+                if "display_order" in data:
+                    update_fields.append("display_order = %s")
+                    update_values.append(data["display_order"])
+
+                if not update_fields:
+                    return jsonify({"detail": "No fields to update"}), 400
+
+                update_values.append(criterion_id)
+
+                query = f"""
+                    UPDATE evalify_schema.rating_criteria SET
+                        {', '.join(update_fields)}
+                    WHERE id = %s
+                """
+
+                cursor.execute(query, update_values)
+                conn.commit()
+
+                return jsonify({"detail": "Criterion updated successfully", "id": criterion_id}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error updating rating criterion: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating rating criterion: %s", str(e))
+        return jsonify({"detail": "Failed to update rating criterion"}), 500
+
+
+@app.route("/api/rating-criteria/<int:criterion_id>/", methods=["DELETE"])
+def delete_rating_criterion(criterion_id):
+    """Delete a rating criterion"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        conn = get_conn()
+        try:
+            with conn.cursor() as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row[0]
+
+                # Delete criterion if belongs to user
+                cursor.execute("""
+                    DELETE FROM evalify_schema.rating_criteria
+                    WHERE id = %s AND task_id IN (
+                        SELECT et.id FROM evalify_schema.evaluation_tasks et
+                        JOIN evalify_schema.studies s ON et.study_id = s.id
+                        WHERE s.created_by = %s
+                    )
+                """, (criterion_id, current_user_id))
+
+                if cursor.rowcount == 0:
+                    return jsonify({"detail": "Criterion not found or access denied"}), 404
+
+                conn.commit()
+
+                return jsonify({"detail": "Criterion deleted successfully"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error deleting rating criterion: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error deleting rating criterion: %s", str(e))
+        return jsonify({"detail": "Failed to delete rating criterion"}), 500
+
+
+#================================================================
 # End of Evaluation Task Endpoints
 #================================================================
 
