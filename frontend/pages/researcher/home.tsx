@@ -887,51 +887,76 @@ const clearAuth = () => {
   };
 
   const generateAIQuestions = async (quizData: { title: string; description: string }) => {
-    // Simulate AI generation with sample questions
-    // In production, this would call your AI API
-    
-    const sampleQuestions = [
-      {
-        id: `q-${Date.now()}-1`,
-        type: 'multiple-choice' as const,
-        question: `What is the main focus of "${quizData.title}"?`,
-        options: [
-          quizData.description.split(' ')[0] || 'Option A',
-          'Understanding core concepts',
-          'Practical application',
-          'All of the above'
-        ],
-        correctAnswer: 3
-      },
-      {
-        id: `q-${Date.now()}-2`,
-        type: 'true-false' as const,
-        question: `The topic "${quizData.title}" requires practical understanding.`,
-        correctAnswer: 'true'
-      },
-      {
-        id: `q-${Date.now()}-3`,
-        type: 'open-ended' as const,
-        question: `Explain your understanding of ${quizData.title} based on the following: ${quizData.description}`,
-      },
-      {
-        id: `q-${Date.now()}-4`,
-        type: 'multiple-choice' as const,
-        question: `Which approach best describes the methodology in "${quizData.title}"?`,
-        options: [
-          'Theoretical framework',
-          'Empirical analysis',
-          'Mixed methods',
-          'Case study approach'
-        ],
-        correctAnswer: 2
-      }
-    ];
+    try {
+      const token = getAuthToken();
+      
+      // Call AI endpoint to generate quiz questions
+      const response = await fetch(`${API}/api/ai/generate-quiz/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
+          question_count: 10
+        }),
+      });
 
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    return sampleQuestions;
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ detail: 'Failed to generate quiz' }));
+        console.error('Backend error response:', errorData);
+        throw new Error(errorData.detail || `AI generation failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      console.log('AI response data:', data);
+      
+      if (!data.ok || !data.quiz || !Array.isArray(data.quiz)) {
+        console.error('Invalid AI response structure:', data);
+        throw new Error('Invalid response from AI');
+      }
+
+      // Transform AI response to match frontend question format
+      const transformedQuestions = data.quiz.map((q: any, index: number) => {
+        const baseQuestion = {
+          id: `q-${Date.now()}-${index}`,
+          question: q.question || '',
+        };
+
+        if (q.type === 'multiple_choice') {
+          return {
+            ...baseQuestion,
+            type: 'multiple-choice' as const,
+            options: q.options || [],
+            correctAnswer: q.correct_index ?? 0
+          };
+        } else if (q.type === 'true_false') {
+          return {
+            ...baseQuestion,
+            type: 'true-false' as const,
+            correctAnswer: q.answer === true ? 'true' : 'false'
+          };
+        } else if (q.type === 'open_ended') {
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        } else {
+          // Fallback for unknown types
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        }
+      });
+
+      return transformedQuestions;
+
+    } catch (error: any) {
+      console.error('AI generation error:', error);
+      throw new Error(error.message || 'Failed to generate AI questions');
+    }
   };
 
   const handleSaveQuiz = async (questions: any[]) => {

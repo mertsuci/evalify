@@ -27,6 +27,13 @@ import jwt
 # Import email service
 from services.email_service import send_welcome_email, send_password_reset_email
 
+import google.generativeai as genai
+
+#to read env variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
+
+
 #================================================================    
 # Start of Configuration
 #================================================================
@@ -3703,7 +3710,375 @@ def modify_participant_registration(participant_id):
 #================================================================    
 # End of Participants Endpoints
 #================================================================   
+   
+
+#================================================================    
+# Start of AI 
+#================================================================
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_API_KEY)
+
+# Default quiz prompt used by the generate-quiz endpoint. Kept at module level
+# so it is not redefined per-request and is clearly accessible.
+DEFAULT_QUIZ_PROMPT = """
+You are a professional question-generation assistant for an academic assessment system.
+
+Task:
+Generate a high-quality quiz based on the researcher's provided description.
+
+Allowed question types (exactly these):
+1) multiple_choice
+     - Must include 4 options (A–D)
+     - correct_index must be an integer 0–3
+2) true_false
+     - answer must be true or false
+3) open_ended
+     - Short written answer (1–4 sentences)
+     - If a code snippet is necessary, include the code inline in the question text as plain text (do NOT use markdown triple-backtick fences).
+         Example (inline code): "What does the following Python code output?\nprint(3*7)"
+
+IMPORTANT RULES:
+- Every question must include the `type` field.
+- A code snippet is not a standalone question type; it must be part of an `open_ended` question's `question` string.
+- Do NOT add commentary or explanation outside the JSON array.
+- Return ONLY a valid JSON array (no surrounding text, no markdown).
+- Include any code examples inline inside the question text (no markdown fences).
+
+JSON FORMAT EXAMPLE:
+[
+    {
+        "type": "multiple_choice",
+        "question": "...",
+        "options": ["A","B","C","D"],
+        "correct_index": 2
+    },
+    {
+        "type": "true_false",
+        "question": "...",
+        "answer": true
+    },
+    {
+        "type": "open_ended",
+        "question": "...",
+        "answer": "..."
+    }
+]
+"""
+
+# AI Helper Function (Global Reusable Gemini Caller)
+
+def ai_generate(prompt: str, model_name: str = ""):
+    """
+    Universal AI call helper.
+    Takes a raw prompt string and returns model's output text.
+    Reusable for quiz generation, summarization, explanation, etc.
+    """
+
+    try:
+        if not GEMINI_API_KEY:
+            logging.error("GEMINI_API_KEY is not configured")
+            return None
+        # If a preferred model is provided, try it first. Otherwise we'll attempt to
+        # discover a supported model via the API and fall back to the first one
+        # that advertises generateContent support.
+        tried = []
+
+        def _try_model(name: str):
+            logging.info(f"Attempting AI generation with model: {name}")
+            tried.append(name)
+            model = genai.GenerativeModel(name)
+            response = model.generate_content(prompt)
+            # response.text is the simplest path; keep same cleaning behavior
+            text = getattr(response, 'text', None) or ""
+            cleaned = (
+                text.replace("```json", "")
+                    .replace("```", "")
+                    .strip()
+            )
+            logging.info(f"AI generation successful with {name}, length={len(cleaned)}")
+            return cleaned
+
+        # 1) try the explicitly requested model
+        # Normalize model name: the genai API typically expects the full resource
+        # path (e.g. "models/gemini-2.5-flash"). If user passed a short name like
+        # "gemini-1.5-flash" we prepend "models/" to be tolerant.
+        if model_name:
+            if not model_name.startswith("models/"):
+                model_name = f"models/{model_name}"
+            try:
+                return _try_model(model_name)
+            except Exception as e:
+                logging.warning(f"Requested model {model_name} failed: {e}")
+
+        # 2) enumerate available models and pick one that supports generateContent
+        try:
+            logging.info("Listing available Gemini models to find one that supports generateContent")
+            for m in genai.list_models():
+                # m may have attributes like name and supported_generation_methods
+                mname = getattr(m, 'name', None) or getattr(m, 'model', None)
+                methods = getattr(m, 'supported_generation_methods', []) or []
+                if not mname:
+                    continue
+                if 'generateContent' in methods:
+                    try:
+                        return _try_model(mname)
+                    except Exception:
+                        logging.warning(f"Model {mname} advertised support but failed when called")
+                        continue
+        except Exception as e:
+            logging.error(f"Error while listing Gemini models: {e}", exc_info=True)
+
+        logging.error(f"AI generation failed - tried models: {tried}")
+        return None
+    except Exception as e:
+        logging.error(f"AI GENERATE ERROR (outer): {str(e)}", exc_info=True)
+        return None
+
+
+def generate_quiz_fallback(description: str, count: int = 10):
+    """Create a simple fallback quiz when AI generation is unavailable.
+
+    Returns a list of question dicts in the same format the AI would produce.
+    """
+    questions = []
+    # Make a few heuristics: split description into sentences/phrases
+    seeds = [s.strip() for s in description.split('.') if s.strip()][:5]
+    for i in range(count):
+        if i % 4 == 0:
+            # multiple_choice
+            topic = seeds[i % len(seeds)] if seeds else description[:50]
+            q = {
+                "type": "multiple_choice",
+                "question": f"Which statement best describes: {topic}?",
+                "options": [
+                    "It is about key concepts",
+                    "It is about practical application",
+                    "It is about methodology",
+                    "All of the above"
+                ],
+                "correct_index": 3
+            }
+        elif i % 4 == 1:
+            # true_false
+            topic = seeds[i % len(seeds)] if seeds else description[:50]
+            q = {
+                "type": "true_false",
+                "question": f"True or False: {topic} is a major theme in this description.",
+                "answer": True
+            }
+        else:
+            # open_ended
+            q = {
+                "type": "open_ended",
+                "question": f"Explain briefly: {description[:120]}",
+                "answer": ""
+            }
+        questions.append(q)
+    return questions
+    
+# Generic AI Prompt Endpoint
+
+@app.route("/api/ai/test/", methods=["GET"])
+def ai_test():
+    """Test if AI is configured properly"""
+    return jsonify({
+        "gemini_api_key_present": bool(GEMINI_API_KEY),
+        "gemini_api_key_length": len(GEMINI_API_KEY) if GEMINI_API_KEY else 0,
+        "gemini_configured": GEMINI_API_KEY is not None and len(GEMINI_API_KEY) > 0
+    }), 200
+
+@app.route("/api/ai/models/", methods=["GET"])
+def ai_list_models():
+    """List available Gemini models"""
+    try:
+        if not GEMINI_API_KEY:
+            return jsonify({"error": "GEMINI_API_KEY not configured"}), 500
         
+        models = []
+        for m in genai.list_models():
+            if 'generateContent' in m.supported_generation_methods:
+                models.append({
+                    "name": m.name,
+                    "display_name": m.display_name,
+                    "description": m.description
+                })
+        
+        return jsonify({"models": models}), 200
+    except Exception as e:
+        logging.error(f"Error listing models: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/ai/prompt/", methods=["POST"])
+def ai_prompt():
+    """
+    Generic AI endpoint.
+    Frontend sends:
+    {
+        "prompt": "Write me 3 questions about recursion.",
+        "model": "gemini-1.5-flash"   # optional
+    }
+    """
+
+    try:
+        body = request.get_json(force=True, silent=False)
+        prompt = (body.get("prompt") or "").strip()
+        # Use a modern default model resource name that is commonly available.
+        # Frontend may still override by sending a `model` field.
+        model = body.get("model") or "models/gemini-flash-latest"
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    if not prompt:
+        return jsonify(detail="prompt is required"), 400
+
+    result = ai_generate(prompt, model)
+    if result is None:
+        return jsonify(detail="AI generation failed"), 500
+
+    return jsonify({
+        "ok": True,
+        "response": result
+    }), 200
+
+
+@app.route("/api/ai/generate-quiz/", methods=["POST"])
+def generate_quiz():
+    try:
+        body = request.get_json(force=True, silent=False)
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    # The free-form description the researcher entered
+    description = (body.get("description") or "").strip()
+    count = int(body.get("question_count") or 10)
+
+    if not description:
+        return jsonify(detail="description is required"), 400
+
+    # Use the module-level DEFAULT_QUIZ_PROMPT defined above (English, inline-code rules).
+
+    # ==========================================================
+    # Combine the researcher's description with the default prompt
+    # ==========================================================
+    combined_prompt = f"""
+    {DEFAULT_QUIZ_PROMPT}
+
+    Number of questions requested: {count}
+
+    Researcher-provided description:
+    {description}
+    """
+
+    # ==========================================================
+    # AI çağrısı
+    # ==========================================================
+    logging.info(f"Calling AI to generate {count} quiz questions...")
+    result = ai_generate(combined_prompt)
+
+    quiz = None
+    used_fallback = False
+
+    if result:
+        logging.info(f"AI returned result of length: {len(result)}")
+        logging.debug(f"AI result preview: {result[:200]}...")
+        # Attempt to parse AI output
+        try:
+            quiz = json.loads(result)
+            logging.info(f"Successfully parsed {len(quiz)} questions from AI response")
+        except Exception as e:
+            logging.warning(f"AI JSON parse failed: {e}; falling back to local generator")
+
+    if not quiz:
+        # Use local fallback generator so frontend still receives usable questions
+        logging.info("Using fallback quiz generator due to AI failure or invalid output")
+        quiz = generate_quiz_fallback(description, count)
+        used_fallback = True
+
+    # Ensure quiz is list
+    if not isinstance(quiz, list):
+        logging.error("Final quiz object is not a list; sending error")
+        return jsonify(detail="Failed to generate quiz"), 500
+
+    resp = {"ok": True, "quiz": quiz}
+    if used_fallback:
+        resp["fallback_used"] = True
+
+    return jsonify(resp), 200
+
+@app.route("/api/ai/create-artifact/", methods=["POST"])
+def create_artifact():
+    try:
+        body = request.get_json(force=True, silent=False)
+    except:
+        return jsonify(detail="Invalid JSON"), 400
+
+    description = (body.get("description") or "").strip()
+    artifacts = body.get("artifacts") or []
+
+    if not description:
+        return jsonify(detail="description is required"), 400
+
+    DEFAULT_ARTIFACT_PROMPT = """
+You are a technical AI assistant that helps researchers create artifacts.
+
+Purpose:
+Produce a new artifact according to the researcher's DESCRIPTION (instructions). If the researcher
+uploaded artifacts, they are only context/reference material. The DESCRIPTION fully determines
+what to produce.
+
+Artifact types may include code (any language), algorithm designs, technical explanations,
+architecture documents, diagram descriptions, configuration files, mathematical models, or
+other computer-science related content.
+
+Rules:
+1. The DESCRIPTION is the primary source of truth. Follow it exactly.
+
+2. If artifacts are provided:
+    - If the DESCRIPTION specifies how to use them, follow that instruction.
+    - Do not modify artifacts unless DESCRIPTION asks for modification.
+
+3. The OUTPUT MUST be valid JSON with this structure:
+
+{
+  "title": "Short, appropriate title",
+  "description": "A short description explaining the artifact's purpose",
+  "content": "The artifact content as a string"
+}
+
+Do NOT use markdown code fences. Include any code inline in the JSON string values.
+Return ONLY the JSON object (no surrounding text or explanation).
+"""
+
+    # Add artifact contents to prompt
+    artifact_section = ""
+    if artifacts:
+        artifact_section = "Existing artifact contents:\n\n"
+        for art in artifacts:
+            title = art.get("title", "Untitled")
+            content = art.get("content", "")
+            artifact_section += f"---\nArtifact Title: {title}\nContent:\n{content}\n\n"
+
+    combined_prompt = f"""
+    {DEFAULT_ARTIFACT_PROMPT}
+
+    DESCRIPTION (Kullanıcının talimatları):
+    {description}
+
+    {artifact_section}
+    """
+
+    result = ai_generate(combined_prompt)
+    if not result:
+        return jsonify(detail="AI generation failed"), 500
+
+    try:
+        artifact = json.loads(result)
+    except:
+        return jsonify(detail="Invalid AI JSON output"), 500
+
+    return jsonify(ok=True, artifact=artifact), 200
+
 
 #================================================================    
 # Start of Email Service Endpoints
