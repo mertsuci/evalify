@@ -28,6 +28,16 @@ type RatingCriterion = {
   display_order: number
 }
 
+type TaskTypeInfo = {
+  value: string
+  label: string
+  icon: string
+  description: string
+  requiredArtifacts: number | null
+  color: string
+  example: string
+}
+
 type Props = {
   studyId: number
   onCancel?: () => void
@@ -70,20 +80,62 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
   const [saving, setSaving] = useState(false)
 
-  const taskTypes = [
-    { value: 'side_by_side', label: 'Side-by-Side Comparison' },
-    { value: 'three_way', label: 'Three-Way Comparison' },
-    { value: 'single_artifact', label: 'Single Artifact Evaluation' },
-    { value: 'sequential', label: 'Sequential Evaluation' },
-    { value: 'comparative', label: 'Comparative Analysis' }
+  // Task type information with guidance
+  const taskTypesInfo: TaskTypeInfo[] = [
+    {
+      value: 'side_by_side',
+      label: 'Two-Way Comparison',
+      icon: '🔀',
+      description: 'Compare 2 artifacts side-by-side',
+      requiredArtifacts: 2,
+      color: '#3b82f6',
+      example: 'Which code snippet is more readable?'
+    },
+    {
+      value: 'three_way',
+      label: 'Three-Way Comparison',
+      icon: '🔱',
+      description: 'Compare 3 artifacts simultaneously',
+      requiredArtifacts: 3,
+      color: '#8b5cf6',
+      example: 'Rank these three implementations by quality'
+    },
+    {
+      value: 'single_artifact',
+      label: 'Single Evaluation',
+      icon: '📄',
+      description: 'Evaluate one artifact independently',
+      requiredArtifacts: 1,
+      color: '#10b981',
+      example: 'Rate the quality of this design document'
+    },
+    {
+      value: 'sequential',
+      label: 'Sequential Review',
+      icon: '➡️',
+      description: 'Review multiple artifacts one after another',
+      requiredArtifacts: null,
+      color: '#f59e0b',
+      example: 'Review these artifacts in sequence'
+    },
+    {
+      value: 'comparative',
+      label: 'Comparative Analysis',
+      icon: '📊',
+      description: 'Deep comparison of 2+ artifacts',
+      requiredArtifacts: null,
+      color: '#ec4899',
+      example: 'Compare and analyze these implementations'
+    }
   ]
 
   const evaluationMethods = [
-    { value: 'rating', label: 'Rating Scale' },
-    { value: 'ranking', label: 'Ranking' },
-    { value: 'multiple_choice', label: 'Multiple Choice' },
-    { value: 'annotation', label: 'Annotation' },
-    { value: 'mixed', label: 'Mixed Methods' }
+    { value: 'rating', label: '⭐ Rating Scale', description: 'Rate on a numeric scale' },
+    { value: 'ranking', label: '🏆 Ranking', description: 'Rank artifacts by preference' },
+    { value: 'multiple_choice', label: '🔘 Multiple Choice', description: 'Select best artifact' },
+    { value: 'annotation', label: '✏️ Annotation', description: 'Annotate and comment' },
+    { value: 'questionnaire', label: '📋 Questionnaire', description: 'Answer specific questions' },
+    { value: 'mixed', label: '🔀 Mixed Methods', description: 'Combination of methods' }
   ]
 
   const scaleTypes = [
@@ -91,6 +143,9 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
     { value: 'likert', label: 'Likert Scale' },
     { value: 'binary', label: 'Binary (Yes/No)' }
   ]
+
+  // Get current task type info
+  const currentTaskTypeInfo = taskTypesInfo.find(t => t.value === taskType) || taskTypesInfo[0]
 
   // Fetch available artifacts for the study
   useEffect(() => {
@@ -118,11 +173,24 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
     fetchArtifacts()
   }, [studyId])
 
+  // Update instructions placeholder based on task type
+  useEffect(() => {
+    if (!instructions) {
+      setInstructions(currentTaskTypeInfo.example)
+    }
+  }, [taskType])
+
   const handleToggleArtifact = (artifactId: number) => {
     setSelectedArtifactIds(prev => {
       if (prev.includes(artifactId)) {
         return prev.filter(id => id !== artifactId)
       } else {
+        // Check if we've reached the limit for this task type
+        const limit = currentTaskTypeInfo.requiredArtifacts
+        if (limit && prev.length >= limit) {
+          addNotification(`${currentTaskTypeInfo.label} requires exactly ${limit} artifact(s)`, 'info')
+          return prev
+        }
         return [...prev, artifactId]
       }
     })
@@ -153,18 +221,15 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
     }
 
     if (editingCriterionIndex !== null) {
-      // Update existing criterion
       const updated = [...criteria]
       updated[editingCriterionIndex] = newCriterion
       setCriteria(updated)
       addNotification('Criterion updated', 'success')
     } else {
-      // Add new criterion
       setCriteria([...criteria, newCriterion])
       addNotification('Criterion added', 'success')
     }
 
-    // Reset form
     resetCriterionForm()
   }
 
@@ -207,6 +272,23 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
       addNotification('Task description is required', 'error')
       return false
     }
+    if (!instructions.trim()) {
+      addNotification('Task instructions are required', 'error')
+      return false
+    }
+
+    // Validate artifact count
+    const requiredCount = currentTaskTypeInfo.requiredArtifacts
+    if (requiredCount && selectedArtifactIds.length !== requiredCount) {
+      addNotification(`${currentTaskTypeInfo.label} requires exactly ${requiredCount} artifact(s). You have selected ${selectedArtifactIds.length}.`, 'error')
+      return false
+    }
+
+    if (selectedArtifactIds.length === 0) {
+      addNotification('Please select at least one artifact', 'error')
+      return false
+    }
+
     return true
   }
 
@@ -223,7 +305,6 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
     setSaving(true)
 
     try {
-      // Create the task
       const taskPayload = {
         study_id: studyId,
         title: title.trim(),
@@ -257,7 +338,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
       const createdTask = await taskRes.json()
 
-      // Associate artifacts with task if any selected
+      // Associate artifacts with task
       if (selectedArtifactIds.length > 0) {
         await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/artifacts/`, {
           method: 'POST',
@@ -269,7 +350,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
         })
       }
 
-      // Create rating criteria if any
+      // Create rating criteria
       if (criteria.length > 0) {
         for (const criterion of criteria) {
           await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/criteria/`, {
@@ -297,99 +378,381 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
       setCriteria([])
     } catch (e: any) {
       addNotification('Network error while creating task', 'error')
+      console.error('Task creation error:', e)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '70vh', overflowY: 'auto', padding: '4px' }}>
-      {/* Basic Information */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Task Information</h3>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxHeight: '80vh', overflowY: 'auto', padding: '8px' }}>
+
+      {/* Step 1: Choose Task Type */}
+      <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+          Step 1: Choose Task Type
+        </h3>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+          Select how participants will evaluate the artifacts
+        </p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+          {taskTypesInfo.map(type => (
+            <div
+              key={type.value}
+              onClick={() => setTaskType(type.value)}
+              style={{
+                padding: 16,
+                border: `3px solid ${taskType === type.value ? type.color : 'var(--menu-bg)'}`,
+                borderRadius: 12,
+                cursor: 'pointer',
+                background: taskType === type.value ? `${type.color}10` : 'var(--menu-bg)',
+                transition: 'all 0.2s',
+                position: 'relative'
+              }}
+            >
+              {taskType === type.value && (
+                <div style={{
+                  position: 'absolute',
+                  top: 8,
+                  right: 8,
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: type.color,
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 14,
+                  fontWeight: 'bold'
+                }}>
+                  ✓
+                </div>
+              )}
+
+              <div style={{ fontSize: 32, marginBottom: 8 }}>{type.icon}</div>
+              <div style={{ fontWeight: 700, marginBottom: 4, fontSize: 15, color: '#1f2937' }}>
+                {type.label}
+              </div>
+              <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8, lineHeight: 1.4 }}>
+                {type.description}
+              </div>
+              {type.requiredArtifacts && (
+                <div style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: '4px 8px',
+                  background: type.color,
+                  color: 'white',
+                  borderRadius: 4,
+                  display: 'inline-block'
+                }}>
+                  Needs {type.requiredArtifacts} artifact{type.requiredArtifacts > 1 ? 's' : ''}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Selected Task Type Info */}
+        <div style={{
+          marginTop: 16,
+          padding: 16,
+          background: `${currentTaskTypeInfo.color}15`,
+          border: `2px solid ${currentTaskTypeInfo.color}`,
+          borderRadius: 8
+        }}>
+          <div style={{ fontWeight: 700, marginBottom: 4, color: currentTaskTypeInfo.color }}>
+            {currentTaskTypeInfo.icon} {currentTaskTypeInfo.label} Selected
+          </div>
+          <div style={{ fontSize: 13, color: '#374151' }}>
+            Example question: "{currentTaskTypeInfo.example}"
+          </div>
+        </div>
+      </div>
+
+      {/* Step 2: Write Question/Instructions */}
+      <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+          Step 2: Write Your Question
+        </h3>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+          What do you want participants to evaluate?
+        </p>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-            Task Title <span style={{ color: '#B0003A' }}>*</span>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+            Task Title <span style={{ color: '#ef4444' }}>*</span>
           </label>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Enter task title"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            placeholder="e.g., Code Readability Comparison"
+            style={{
+              width: '100%',
+              padding: 12,
+              borderRadius: 8,
+              border: '2px solid var(--menu-bg)',
+              background: 'white',
+              fontSize: 15,
+              fontWeight: 500
+            }}
           />
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-            Description <span style={{ color: '#B0003A' }}>*</span>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+            Brief Description <span style={{ color: '#ef4444' }}>*</span>
           </label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            placeholder="Brief description of the evaluation task"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            rows={2}
+            placeholder="Brief summary for task list"
+            style={{
+              width: '100%',
+              padding: 12,
+              borderRadius: 8,
+              border: '2px solid var(--menu-bg)',
+              background: 'white',
+              fontSize: 14,
+              resize: 'vertical'
+            }}
           />
         </div>
 
         <div>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Instructions</label>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+            Detailed Instructions <span style={{ color: '#ef4444' }}>*</span>
+          </label>
+          <div style={{
+            marginBottom: 8,
+            padding: 10,
+            background: '#fef3c7',
+            border: '1px solid #fbbf24',
+            borderRadius: 6,
+            fontSize: 13,
+            color: '#92400e'
+          }}>
+            💡 <strong>Example:</strong> {currentTaskTypeInfo.example}
+          </div>
           <textarea
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            rows={4}
-            placeholder="Detailed instructions for participants"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            rows={5}
+            placeholder={`Enter detailed instructions here...\n\nExample: ${currentTaskTypeInfo.example}`}
+            style={{
+              width: '100%',
+              padding: 12,
+              borderRadius: 8,
+              border: '2px solid var(--menu-bg)',
+              background: 'white',
+              fontSize: 14,
+              resize: 'vertical',
+              fontFamily: 'inherit'
+            }}
           />
+          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+            {instructions.length} characters
+          </div>
         </div>
       </div>
 
-      {/* Task Configuration */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Task Configuration</h3>
+      {/* Step 3: Select Artifacts */}
+      <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+          Step 3: Select Artifacts
+        </h3>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+          {currentTaskTypeInfo.requiredArtifacts
+            ? `Select exactly ${currentTaskTypeInfo.requiredArtifacts} artifact(s) for this ${currentTaskTypeInfo.label.toLowerCase()}`
+            : `Select artifacts for participants to evaluate`}
+        </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
-          <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Task Type</label>
-            <select
-              value={taskType}
-              onChange={(e) => setTaskType(e.target.value)}
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
-            >
-              {taskTypes.map(type => (
-                <option key={type.value} value={type.value}>{type.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Evaluation Method</label>
-            <select
-              value={evaluationMethod}
-              onChange={(e) => setEvaluationMethod(e.target.value)}
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
-            >
-              {evaluationMethods.map(method => (
-                <option key={method.value} value={method.value}>{method.label}</option>
-              ))}
-            </select>
-          </div>
+        {/* Artifact Count Status */}
+        <div style={{
+          marginBottom: 16,
+          padding: 12,
+          background: selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
+            ? '#dcfce7'
+            : selectedArtifactIds.length > 0
+            ? '#fef3c7'
+            : '#fee2e2',
+          border: `2px solid ${
+            selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
+              ? '#10b981'
+              : selectedArtifactIds.length > 0
+              ? '#fbbf24'
+              : '#ef4444'
+          }`,
+          borderRadius: 8,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8
+        }}>
+          <span style={{ fontSize: 20 }}>
+            {selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
+              ? '✅'
+              : selectedArtifactIds.length > 0
+              ? '⚠️'
+              : '❌'}
+          </span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>
+            Selected: {selectedArtifactIds.length}
+            {currentTaskTypeInfo.requiredArtifacts && ` / ${currentTaskTypeInfo.requiredArtifacts} required`}
+          </span>
         </div>
+
+        {loadingArtifacts && (
+          <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>
+            Loading artifacts...
+          </div>
+        )}
+
+        {!loadingArtifacts && availableArtifacts.length === 0 && (
+          <div style={{
+            padding: 40,
+            textAlign: 'center',
+            color: '#6b7280',
+            background: 'var(--menu-bg)',
+            borderRadius: 8,
+            border: '2px dashed #d1d5db'
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
+            <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>
+              No artifacts available
+            </div>
+            <div style={{ fontSize: 14 }}>
+              Please upload artifacts to this study first.
+            </div>
+          </div>
+        )}
+
+        {!loadingArtifacts && availableArtifacts.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+            {availableArtifacts.map(artifact => {
+              const isSelected = selectedArtifactIds.includes(artifact.id)
+              return (
+                <div
+                  key={artifact.id}
+                  onClick={() => handleToggleArtifact(artifact.id)}
+                  style={{
+                    padding: 14,
+                    border: `3px solid ${isSelected ? currentTaskTypeInfo.color : 'var(--menu-bg)'}`,
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    background: isSelected ? `${currentTaskTypeInfo.color}10` : 'white',
+                    transition: 'all 0.2s',
+                    position: 'relative'
+                  }}
+                >
+                  {isSelected && (
+                    <div style={{
+                      position: 'absolute',
+                      top: 10,
+                      right: 10,
+                      width: 26,
+                      height: 26,
+                      borderRadius: '50%',
+                      background: currentTaskTypeInfo.color,
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 14,
+                      fontWeight: 'bold'
+                    }}>
+                      ✓
+                    </div>
+                  )}
+
+                  <div style={{ fontWeight: 700, marginBottom: 6, paddingRight: 32, fontSize: 15 }}>
+                    {artifact.title}
+                  </div>
+
+                  {artifact.description && (
+                    <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 10, lineHeight: 1.4 }}>
+                      {artifact.description.length > 100
+                        ? `${artifact.description.substring(0, 100)}...`
+                        : artifact.description}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: 10, fontSize: 12, color: '#9ca3af' }}>
+                    <span>📁 {artifact.type || 'Unknown'}</span>
+                    <span>•</span>
+                    <span>📊 {formatFileSize(artifact.file_size)}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Step 4: Configure Evaluation Method */}
+      <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+          Step 4: Evaluation Method & Settings
+        </h3>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+          How should participants evaluate the artifacts?
+        </p>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Time Limit (minutes)</label>
-          <input
-            type="number"
-            min="0"
-            value={timeLimitMinutes}
-            onChange={(e) => setTimeLimitMinutes(e.target.value === '' ? '' : parseInt(e.target.value))}
-            placeholder="0 = no limit"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
-          />
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+            Evaluation Method
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+            {evaluationMethods.map(method => (
+              <div
+                key={method.value}
+                onClick={() => setEvaluationMethod(method.value)}
+                style={{
+                  padding: 12,
+                  border: `2px solid ${evaluationMethod === method.value ? currentTaskTypeInfo.color : 'var(--menu-bg)'}`,
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  background: evaluationMethod === method.value ? `${currentTaskTypeInfo.color}10` : 'white',
+                  transition: 'all 0.2s'
+                }}
+              >
+                <div style={{ fontWeight: 600, marginBottom: 2, fontSize: 13 }}>
+                  {method.label}
+                </div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>
+                  {method.description}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+              Time Limit (minutes)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={timeLimitMinutes}
+              onChange={(e) => setTimeLimitMinutes(e.target.value === '' ? '' : parseInt(e.target.value))}
+              placeholder="0 = no limit"
+              style={{
+                width: '100%',
+                padding: 10,
+                borderRadius: 8,
+                border: '2px solid var(--menu-bg)',
+                background: 'white',
+                fontSize: 14
+              }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 20 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -397,7 +760,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
               onChange={(e) => setIsRequired(e.target.checked)}
               style={{ width: 18, height: 18 }}
             />
-            <span style={{ fontWeight: 600 }}>Required Task</span>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Required Task</span>
           </label>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -407,278 +770,294 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
               onChange={(e) => setRandomizeArtifacts(e.target.checked)}
               style={{ width: 18, height: 18 }}
             />
-            <span style={{ fontWeight: 600 }}>Randomize Artifacts</span>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Randomize Order</span>
           </label>
         </div>
       </div>
 
-      {/* Artifact Selection */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>
-          Artifacts ({selectedArtifactIds.length} selected)
-        </h3>
+      {/* Rating Criteria (Optional) */}
+      {evaluationMethod === 'rating' && (
+        <div style={{ paddingBottom: 24 }}>
+          <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+            Rating Criteria (Optional)
+          </h3>
+          <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+            Define specific criteria for rating artifacts
+          </p>
 
-        {loadingArtifacts && (
-          <div style={{ padding: 20, textAlign: 'center', color: '#666' }}>Loading artifacts...</div>
-        )}
-
-        {!loadingArtifacts && availableArtifacts.length === 0 && (
-          <div style={{ padding: 20, textAlign: 'center', color: '#666', background: 'var(--menu-bg)', borderRadius: 6 }}>
-            No artifacts available. Please upload artifacts to this study first.
-          </div>
-        )}
-
-        {!loadingArtifacts && availableArtifacts.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 12 }}>
-            {availableArtifacts.map(artifact => {
-              const isSelected = selectedArtifactIds.includes(artifact.id)
-              return (
+          {criteria.length > 0 && (
+            <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {criteria.map((criterion, index) => (
                 <div
-                  key={artifact.id}
-                  onClick={() => handleToggleArtifact(artifact.id)}
+                  key={index}
                   style={{
                     padding: 12,
-                    border: `2px solid ${isSelected ? '#B0003A' : 'var(--menu-bg)'}`,
+                    background: 'white',
+                    border: '2px solid var(--menu-bg)',
                     borderRadius: 8,
-                    cursor: 'pointer',
-                    background: isSelected ? 'rgba(176, 0, 58, 0.05)' : 'var(--menu-bg)',
-                    transition: 'all 0.2s',
-                    position: 'relative'
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
                   }}
                 >
-                  {isSelected && (
-                    <div style={{
-                      position: 'absolute',
-                      top: 8,
-                      right: 8,
-                      width: 20,
-                      height: 20,
-                      borderRadius: '50%',
-                      background: '#B0003A',
-                      color: 'white',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 12,
-                      fontWeight: 'bold'
-                    }}>
-                      ✓
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 2 }}>{criterion.criterion_name}</div>
+                    <div style={{ fontSize: 13, color: '#6b7280' }}>
+                      {criterion.scale_type} ({criterion.scale_min}-{criterion.scale_max}) • Weight: {criterion.weight}
                     </div>
-                  )}
-
-                  <div style={{ fontWeight: 600, marginBottom: 4, paddingRight: 24 }}>
-                    {artifact.title}
                   </div>
-
-                  {artifact.description && (
-                    <div style={{ fontSize: 13, color: '#666', marginBottom: 8, lineHeight: 1.4 }}>
-                      {artifact.description.length > 80
-                        ? `${artifact.description.substring(0, 80)}...`
-                        : artifact.description}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: 12, fontSize: 12, color: '#888' }}>
-                    <span>Type: {artifact.type || 'Unknown'}</span>
-                    <span>•</span>
-                    <span>{formatFileSize(artifact.file_size)}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {selectedArtifactIds.length > 0 && (
-          <div style={{ marginTop: 12, padding: 12, background: 'rgba(176, 0, 58, 0.1)', borderRadius: 6, fontSize: 14 }}>
-            <strong>{selectedArtifactIds.length}</strong> artifact(s) will be associated with this task
-          </div>
-        )}
-      </div>
-
-      {/* Rating Criteria */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Rating Criteria ({criteria.length})</h3>
-          <button
-            type="button"
-            onClick={() => setShowCriteriaForm(!showCriteriaForm)}
-            style={{ padding: '6px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, fontSize: 14, cursor: 'pointer' }}
-          >
-            {showCriteriaForm ? 'Cancel' : '+ Add Criterion'}
-          </button>
-        </div>
-
-        {/* Criteria List */}
-        {criteria.length > 0 && (
-          <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {criteria.map((criterion, index) => (
-              <div key={index} style={{ padding: 12, background: 'var(--menu-bg)', borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{criterion.criterion_name}</div>
-                  <div style={{ fontSize: 13, color: '#666', marginBottom: 4 }}>{criterion.description}</div>
-                  <div style={{ fontSize: 12, color: '#888' }}>
-                    Scale: {criterion.scale_min}-{criterion.scale_max} ({criterion.scale_type}) • Weight: {criterion.weight} • {criterion.is_required ? 'Required' : 'Optional'}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      onClick={() => handleEditCriterion(index)}
+                      style={{
+                        padding: '6px 12px',
+                        background: '#3b82f6',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        fontWeight: 600
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDeleteCriterion(index)}
+                      style={{
+                        padding: '6px 12px',
+                        background: '#ef4444',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        fontWeight: 600
+                      }}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleEditCriterion(index)}
-                    style={{ padding: '4px 8px', fontSize: 12, borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer' }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCriterion(index)}
-                    style={{ padding: '4px 8px', fontSize: 12, borderRadius: 4, border: '1px solid #e53e3e', color: '#e53e3e', background: 'white', cursor: 'pointer' }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Criterion Form */}
-        {showCriteriaForm && (
-          <div style={{ padding: 16, background: 'var(--menu-bg)', borderRadius: 6, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Criterion Name *</label>
-              <input
-                value={criterionName}
-                onChange={(e) => setCriterionName(e.target.value)}
-                placeholder="e.g., Code Quality, Readability"
-                style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-              />
+              ))}
             </div>
+          )}
 
-            <div>
-              <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Description</label>
-              <textarea
-                value={criterionDescription}
-                onChange={(e) => setCriterionDescription(e.target.value)}
-                rows={2}
-                placeholder="Brief description of what this criterion measures"
-                style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-              />
-            </div>
+          {!showCriteriaForm && (
+            <button
+              onClick={() => setShowCriteriaForm(true)}
+              style={{
+                padding: '10px 16px',
+                background: 'white',
+                color: currentTaskTypeInfo.color,
+                border: `2px solid ${currentTaskTypeInfo.color}`,
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontSize: 14,
+                fontWeight: 600
+              }}
+            >
+              + Add Criterion
+            </button>
+          )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Scale Type</label>
-                <select
-                  value={scaleType}
-                  onChange={(e) => setScaleType(e.target.value)}
-                  style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-                >
-                  {scaleTypes.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </select>
-              </div>
+          {showCriteriaForm && (
+            <div style={{
+              padding: 16,
+              background: 'white',
+              border: '2px solid var(--menu-bg)',
+              borderRadius: 8
+            }}>
+              <h4 style={{ margin: '0 0 12px 0', fontSize: 16 }}>
+                {editingCriterionIndex !== null ? 'Edit Criterion' : 'Add Criterion'}
+              </h4>
 
-              <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Min Value</label>
-                <input
-                  type="number"
-                  value={scaleMin}
-                  onChange={(e) => setScaleMin(parseInt(e.target.value))}
-                  style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Max Value</label>
-                <input
-                  type="number"
-                  value={scaleMax}
-                  onChange={(e) => setScaleMax(parseInt(e.target.value))}
-                  style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Weight</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={weight}
-                  onChange={(e) => setWeight(parseFloat(e.target.value))}
-                  style={{ width: '100%', padding: 8, borderRadius: 4, border: '1px solid #ddd', fontSize: 14 }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
+                    Criterion Name
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={criterionRequired}
-                    onChange={(e) => setCriterionRequired(e.target.checked)}
-                    style={{ width: 16, height: 16 }}
+                    value={criterionName}
+                    onChange={(e) => setCriterionName(e.target.value)}
+                    placeholder="e.g., Code Readability"
+                    style={{
+                      width: '100%',
+                      padding: 8,
+                      borderRadius: 6,
+                      border: '1px solid var(--menu-bg)',
+                      fontSize: 14
+                    }}
                   />
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>Required</span>
-                </label>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
+                    Description
+                  </label>
+                  <textarea
+                    value={criterionDescription}
+                    onChange={(e) => setCriterionDescription(e.target.value)}
+                    rows={2}
+                    placeholder="Describe what to evaluate"
+                    style={{
+                      width: '100%',
+                      padding: 8,
+                      borderRadius: 6,
+                      border: '1px solid var(--menu-bg)',
+                      fontSize: 14,
+                      resize: 'vertical'
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
+                      Scale Type
+                    </label>
+                    <select
+                      value={scaleType}
+                      onChange={(e) => setScaleType(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: 8,
+                        borderRadius: 6,
+                        border: '1px solid var(--menu-bg)',
+                        fontSize: 13
+                      }}
+                    >
+                      {scaleTypes.map(type => (
+                        <option key={type.value} value={type.value}>{type.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
+                      Min
+                    </label>
+                    <input
+                      type="number"
+                      value={scaleMin}
+                      onChange={(e) => setScaleMin(parseInt(e.target.value))}
+                      style={{
+                        width: '100%',
+                        padding: 8,
+                        borderRadius: 6,
+                        border: '1px solid var(--menu-bg)',
+                        fontSize: 14
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
+                      Max
+                    </label>
+                    <input
+                      type="number"
+                      value={scaleMax}
+                      onChange={(e) => setScaleMax(parseInt(e.target.value))}
+                      style={{
+                        width: '100%',
+                        padding: 8,
+                        borderRadius: 6,
+                        border: '1px solid var(--menu-bg)',
+                        fontSize: 14
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+                  <button
+                    onClick={handleAddCriterion}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      background: currentTaskTypeInfo.color,
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      fontWeight: 600
+                    }}
+                  >
+                    {editingCriterionIndex !== null ? 'Update' : 'Add'} Criterion
+                  </button>
+                  <button
+                    onClick={resetCriterionForm}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      background: 'white',
+                      color: '#6b7280',
+                      border: '2px solid var(--menu-bg)',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      fontWeight: 600
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-              <button
-                type="button"
-                onClick={handleAddCriterion}
-                style={{ padding: '8px 16px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 4, fontSize: 14, cursor: 'pointer' }}
-              >
-                {editingCriterionIndex !== null ? 'Update Criterion' : 'Add Criterion'}
-              </button>
-              <button
-                type="button"
-                onClick={resetCriterionForm}
-                style={{ padding: '8px 16px', border: '1px solid #ccc', borderRadius: 4, fontSize: 14, cursor: 'pointer' }}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Action Buttons */}
-      <div style={{ display: 'flex', gap: 8, paddingTop: 8, borderTop: '1px solid var(--menu-bg)', position: 'sticky', bottom: 0, background: 'var(--bg-color)', paddingBottom: 8 }}>
+      <div style={{
+        display: 'flex',
+        gap: 12,
+        paddingTop: 16,
+        borderTop: '2px solid var(--menu-bg)',
+        position: 'sticky',
+        bottom: 0,
+        background: 'white',
+        paddingBottom: 8
+      }}>
+        {onCancel && (
+          <button
+            onClick={onCancel}
+            disabled={saving}
+            style={{
+              flex: 1,
+              padding: '14px',
+              background: 'white',
+              color: '#6b7280',
+              border: '2px solid var(--menu-bg)',
+              borderRadius: 8,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              fontSize: 15,
+              fontWeight: 600,
+              opacity: saving ? 0.5 : 1
+            }}
+          >
+            Cancel
+          </button>
+        )}
         <button
-          type="button"
           onClick={handleCreateTask}
           disabled={saving}
           style={{
-            padding: '10px 20px',
-            background: '#B0003A',
+            flex: 2,
+            padding: '14px',
+            background: currentTaskTypeInfo.color,
             color: 'white',
             border: 'none',
             borderRadius: 8,
-            fontWeight: 600,
             cursor: saving ? 'not-allowed' : 'pointer',
-            opacity: saving ? 0.6 : 1
+            fontSize: 15,
+            fontWeight: 600,
+            opacity: saving ? 0.7 : 1
           }}
         >
-          {saving ? 'Creating…' : 'Create Task'}
-        </button>
-        <button
-          type="button"
-          onClick={() => onCancel?.()}
-          disabled={saving}
-          style={{
-            padding: '10px 20px',
-            borderRadius: 8,
-            border: '1px solid var(--menu-bg)',
-            background: 'transparent',
-            cursor: saving ? 'not-allowed' : 'pointer'
-          }}
-        >
-          Cancel
+          {saving ? 'Creating Task...' : '✨ Create Evaluation Task'}
         </button>
       </div>
     </div>

@@ -14,12 +14,17 @@ interface EvaluationTask {
   id: number;
   title: string;
   description: string;
-  task_type: string;
-  comparison_mode: string;
-  max_artifacts: number;
-  blinded: boolean;
-  rating_scale: string;
+  task_type: 'side_by_side' | 'three_way' | 'single_artifact' | 'sequential' | 'comparative';
+  evaluation_method: 'rating' | 'ranking' | 'multiple_choice' | 'annotation' | 'questionnaire' | 'mixed';
+  display_order?: number;
+  time_limit_minutes?: number;
   instructions: string;
+  rating_criteria?: any;  // JSONB from DB
+  is_required: boolean;
+  randomize_artifacts: boolean;
+  allow_skip: boolean;
+  created_at?: string;
+  updated_at?: string;
   artifacts?: Artifact[];
 }
 
@@ -128,6 +133,18 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
     selectedArtifacts.forEach(artifact => loadArtifactContent(artifact));
   }, [selectedArtifacts]);
 
+  // Get max artifacts based on task type
+  const getMaxArtifacts = (taskType: string): number => {
+    const maxMap: Record<string, number> = {
+      'side_by_side': 2,
+      'three_way': 3,
+      'single_artifact': 1,
+      'sequential': 999,  // No specific limit
+      'comparative': 999   // No specific limit
+    };
+    return maxMap[taskType] || 999;
+  };
+
   // Handle artifact selection
   const handleArtifactSelect = (artifact: Artifact) => {
     setSelectedArtifacts(prev => {
@@ -137,8 +154,9 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         return prev.filter(a => a.id !== artifact.id);
       } else {
         // Add to selection (check max limit)
-        if (prev.length >= editingTask.max_artifacts) {
-          alert(`Maximum ${editingTask.max_artifacts} artifacts allowed for this task type`);
+        const maxArtifacts = getMaxArtifacts(editingTask.task_type);
+        if (maxArtifacts !== 999 && prev.length >= maxArtifacts) {
+          alert(`Maximum ${maxArtifacts} artifacts allowed for this task type`);
           return prev;
         }
         return [...prev, artifact];
@@ -397,9 +415,11 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                 fontSize: 12
               }}
             >
-              <option value="side-by-side">Side-by-Side</option>
-              <option value="three-way">Three-Way</option>
-              <option value="textual-semantic">Textual vs Semantic</option>
+              <option value="side_by_side">Side-by-Side (2 artifacts)</option>
+              <option value="three_way">Three-Way (3 artifacts)</option>
+              <option value="single_artifact">Single Artifact</option>
+              <option value="sequential">Sequential</option>
+              <option value="comparative">Comparative</option>
             </select>
           ) : (
             <span style={{
@@ -410,48 +430,30 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
               fontSize: 12,
               fontWeight: 500
             }}>
-              {editingTask.task_type === 'side-by-side' ? '🔄 Side-by-Side' :
-               editingTask.task_type === 'three-way' ? '🔺 Three-Way' :
-               editingTask.task_type === 'textual-semantic' ? '📝 Textual vs Semantic' :
+              {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
+               editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
+               editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
+               editingTask.task_type === 'sequential' ? '➡️ Sequential' :
+               editingTask.task_type === 'comparative' ? '📊 Comparative' :
                editingTask.task_type}
             </span>
           )}
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Max Artifacts:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.max_artifacts}
-              onChange={(e) => updateTaskField('max_artifacts', parseInt(e.target.value))}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value={2}>2</option>
-              <option value={3}>3</option>
-            </select>
-          ) : (
-            <span style={{ fontSize: 14 }}>{editingTask.max_artifacts}</span>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Selected:</span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Selected Artifacts:</span>
           <span style={{ fontSize: 14, color: 'var(--accent)' }}>
-            {selectedArtifacts.length}/{editingTask.max_artifacts}
+            {selectedArtifacts.length}
+            {getMaxArtifacts(editingTask.task_type) !== 999 && `/${getMaxArtifacts(editingTask.task_type)}`}
           </span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Comparison Mode:</span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Evaluation Method:</span>
           {isEditing ? (
             <select
-              value={editingTask.comparison_mode}
-              onChange={(e) => updateTaskField('comparison_mode', e.target.value)}
+              value={editingTask.evaluation_method}
+              onChange={(e) => updateTaskField('evaluation_method', e.target.value)}
               style={{
                 padding: '4px 8px',
                 borderRadius: 4,
@@ -459,24 +461,36 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                 fontSize: 12
               }}
             >
-              <option value="multiple-choice">Multiple Choice</option>
               <option value="rating">Rating</option>
+              <option value="ranking">Ranking</option>
+              <option value="multiple_choice">Multiple Choice</option>
+              <option value="annotation">Annotation</option>
+              <option value="questionnaire">Questionnaire</option>
+              <option value="mixed">Mixed</option>
             </select>
           ) : (
             <span style={{
               padding: '4px 8px',
-              background: editingTask.comparison_mode === 'multiple-choice' ? '#dbeafe' : '#dcfce7',
-              color: editingTask.comparison_mode === 'multiple-choice' ? '#1e40af' : '#166534',
+              background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
+                         editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
+              color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
+                     editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
               borderRadius: 4,
               fontSize: 12,
               fontWeight: 500
             }}>
-              {editingTask.comparison_mode === 'multiple-choice' ? '🔘 Multiple Choice' : '⭐ Rating'}
+              {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
+               editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
+               editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
+               editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
+               editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
+               editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
+               editingTask.evaluation_method}
             </span>
           )}
         </div>
 
-        {editingTask.blinded && (
+        {editingTask.randomize_artifacts && (
           <span style={{
             padding: '4px 8px',
             background: '#fef3c7',
@@ -485,7 +499,20 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             fontSize: 12,
             fontWeight: 500
           }}>
-            👁️‍🗨️ Blinded
+            🔀 Randomized
+          </span>
+        )}
+
+        {editingTask.time_limit_minutes && (
+          <span style={{
+            padding: '4px 8px',
+            background: '#fef3c7',
+            color: '#92400e',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 500
+          }}>
+            ⏱️ {editingTask.time_limit_minutes} min
           </span>
         )}
       </div>
@@ -681,7 +708,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                       artifact={artifact}
                       content={artifactContents[artifact.id]}
                       onRemove={() => handleArtifactSelect(artifact)}
-                      isBlinded={editingTask.blinded}
+                      isBlinded={editingTask.randomize_artifacts}
                       apiUrl={API}
                     />
                   ))}
@@ -710,8 +737,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
               </p>
             </div>
 
-            {/* Comparison Mode Selection for Multiple Choice */}
-            {editingTask.comparison_mode === 'multiple-choice' && (
+            {/* Evaluation Method Selection for Multiple Choice */}
+            {editingTask.evaluation_method === 'multiple_choice' && (
               <div style={{
                 background: '#dbeafe',
                 padding: '16px',
@@ -760,11 +787,11 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                       alignItems: 'center'
                     }}>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>
-                        {editingTask.blinded ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
+                        {editingTask.randomize_artifacts ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
                       </div>
-                      
+
                       {/* Multiple Choice Radio Button */}
-                      {editingTask.comparison_mode === 'multiple-choice' && (
+                      {editingTask.evaluation_method === 'multiple_choice' && (
                         <div
                           onClick={() => setSelectedArtifactChoice(artifact.id)}
                           style={{
@@ -793,7 +820,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                     </div>
 
                     {/* Rating Stars */}
-                    {editingTask.comparison_mode === 'rating' && (
+                    {editingTask.evaluation_method === 'rating' && (
                       <div>
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: '6px' }}>
                           Rate this artifact:
