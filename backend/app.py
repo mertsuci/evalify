@@ -2679,7 +2679,7 @@ def filter_artifacts():
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 # Build dynamic query
                 where_clauses = ["a.uploaded_by = %s"]  # Only user's artifacts
@@ -2824,7 +2824,7 @@ def get_artifact_details(artifact_id):
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 query = """
                     SELECT 
@@ -2920,7 +2920,7 @@ def bulk_delete_artifacts():
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 # First get all file paths (verify ownership)
                 cur.execute(
@@ -2939,37 +2939,11 @@ def bulk_delete_artifacts():
                 actual_ids = [art["id"] for art in artifacts]
                 deleted_files = [art["file_path"] for art in artifacts if art["file_path"]]
 
-                # Remove study relationships
-                cur.execute(
-                    """
-                    DELETE FROM evalify_schema.study_artifacts 
-                    WHERE artifact_id = ANY(%s)
-                    """,
-                    (actual_ids,)
-                )
-
-                # Remove collection relationships
-                cur.execute(
-                    """
-                    DELETE FROM evalify_schema.collection_artifacts 
-                    WHERE artifact_id = ANY(%s)
-                    """,
-                    (actual_ids,)
-                )
-
-                # Remove tags
-                cur.execute(
-                    """
-                    DELETE FROM evalify_schema.artifact_tags 
-                    WHERE artifact_id = ANY(%s)
-                    """,
-                    (actual_ids,)
-                )
-
                 # Delete the artifact records
+                # The database will CASCADE delete from task_artifacts, collection_artifacts, and artifact_tags
                 cur.execute(
                     """
-                    DELETE FROM evalify_schema.artifacts 
+                    DELETE FROM evalify_schema.artifacts
                     WHERE id = ANY(%s)
                     RETURNING id
                     """,
@@ -3269,7 +3243,7 @@ def list_collections():
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 cur.execute("""
                     SELECT 
@@ -3352,7 +3326,7 @@ def get_collection(collection_id):
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 cur.execute("""
                     SELECT 
@@ -3448,7 +3422,7 @@ def update_collection(collection_id):
                 user = cur.fetchone()
                 if not user:
                     return jsonify(detail="User not found"), 404
-                user_id = user[0]
+                user_id = user['user_id']
 
                 # Verify collection ownership
                 cur.execute("""
@@ -3561,7 +3535,369 @@ def delete_collection(collection_id):
     finally:
         put_conn(conn)
 
-#================================================================    
+
+@app.route("/api/collections/<int:collection_id>/artifacts", methods=["POST"])
+def add_artifacts_to_collection(collection_id):
+    """
+    Add multiple artifacts to a collection (ownership enforced).
+
+    Input: {
+        "artifact_ids": int[] (required, non-empty)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+
+    Returns (200): {
+        "message": "Artifacts added successfully",
+        "collection_id": int,
+        "added_count": int,
+        "total_artifacts": int
+    }
+
+    Errors:
+        400: Invalid input or no artifact_ids
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    artifact_ids = body.get("artifact_ids", [])
+    if not artifact_ids or not isinstance(artifact_ids, list):
+        return jsonify(detail="artifact_ids must be a non-empty array"), 400
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user["user_id"]
+
+                # Verify collection ownership
+                cur.execute("""
+                    SELECT id FROM evalify_schema.artifact_collections
+                    WHERE id = %s AND created_by = %s
+                """, (collection_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                # Add artifacts (verify ownership and skip duplicates)
+                added_count = 0
+                for artifact_id in artifact_ids:
+                    try:
+                        # Verify artifact ownership
+                        cur.execute("""
+                            SELECT id FROM evalify_schema.artifacts
+                            WHERE id = %s AND uploaded_by = %s
+                        """, (artifact_id, user_id))
+                        if cur.fetchone():
+                            # Try to insert (will skip if already exists due to UNIQUE constraint)
+                            cur.execute("""
+                                INSERT INTO evalify_schema.collection_artifacts (
+                                    collection_id, artifact_id
+                                ) VALUES (%s, %s)
+                                ON CONFLICT (collection_id, artifact_id) DO NOTHING
+                            """, (collection_id, artifact_id))
+                            if cur.rowcount > 0:
+                                added_count += 1
+                    except psycopg2.Error:
+                        # Skip artifacts that can't be added
+                        pass
+
+                # Update collection updated_at timestamp
+                cur.execute("""
+                    UPDATE evalify_schema.artifact_collections
+                    SET updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, (collection_id,))
+
+                # Get total artifact count
+                cur.execute("""
+                    SELECT COUNT(*) as count
+                    FROM evalify_schema.collection_artifacts
+                    WHERE collection_id = %s
+                """, (collection_id,))
+                total_artifacts = cur.fetchone()["count"]
+
+                return jsonify({
+                    "message": "Artifacts added successfully",
+                    "collection_id": collection_id,
+                    "added_count": added_count,
+                    "total_artifacts": total_artifacts
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error adding artifacts to collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/<int:collection_id>/artifacts", methods=["DELETE"])
+def remove_artifacts_from_collection(collection_id):
+    """
+    Remove multiple artifacts from a collection (artifacts not deleted, just unlinked).
+
+    Input: {
+        "artifact_ids": int[] (required, non-empty)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+
+    Returns (200): {
+        "message": "Artifacts removed successfully",
+        "collection_id": int,
+        "removed_count": int,
+        "total_artifacts": int
+    }
+
+    Errors:
+        400: Invalid input or no artifact_ids
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    artifact_ids = body.get("artifact_ids", [])
+    if not artifact_ids or not isinstance(artifact_ids, list):
+        return jsonify(detail="artifact_ids must be a non-empty array"), 400
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user["user_id"]
+
+                # Verify collection ownership
+                cur.execute("""
+                    SELECT id FROM evalify_schema.artifact_collections
+                    WHERE id = %s AND created_by = %s
+                """, (collection_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                # Remove artifacts from collection
+                cur.execute("""
+                    DELETE FROM evalify_schema.collection_artifacts
+                    WHERE collection_id = %s AND artifact_id = ANY(%s)
+                    RETURNING artifact_id
+                """, (collection_id, artifact_ids))
+                removed_count = cur.rowcount
+
+                # Update collection updated_at timestamp
+                cur.execute("""
+                    UPDATE evalify_schema.artifact_collections
+                    SET updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, (collection_id,))
+
+                # Get total artifact count
+                cur.execute("""
+                    SELECT COUNT(*) as count
+                    FROM evalify_schema.collection_artifacts
+                    WHERE collection_id = %s
+                """, (collection_id,))
+                total_artifacts = cur.fetchone()["count"]
+
+                return jsonify({
+                    "message": "Artifacts removed successfully",
+                    "collection_id": collection_id,
+                    "removed_count": removed_count,
+                    "total_artifacts": total_artifacts
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error removing artifacts from collection: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/collections/<int:collection_id>/artifacts", methods=["GET"])
+def get_collection_artifacts(collection_id):
+    """
+    Get all artifacts in a collection with pagination (ownership enforced).
+
+    Query params:
+        page: int (default 1)
+        page_size: int (default 50, max 100)
+        sort_by: str (created_at, title, type, file_size)
+        sort_order: str (asc, desc)
+
+    Headers: Authorization: Bearer <token>
+    URL param: collection_id (int)
+
+    Returns (200): {
+        "collection_id": int,
+        "collection_name": str,
+        "total_artifacts": int,
+        "page": int,
+        "page_size": int,
+        "total_pages": int,
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "type": str,
+                "file_size": int,
+                "file_hash": str,
+                "programming_language": str,
+                "generation_method": str,
+                "created_at": ISO8601,
+                "tags": [{id, tag_name}]
+            }
+        ]
+    }
+
+    Errors:
+        400: Invalid pagination parameters
+        401: Authentication required
+        404: Collection not found or access denied
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    # Parse query parameters
+    try:
+        page = int(request.args.get('page', 1))
+        page_size = min(int(request.args.get('page_size', 50)), 100)
+        sort_by = request.args.get('sort_by', 'created_at')
+        sort_order = request.args.get('sort_order', 'desc')
+
+        if page < 1 or page_size < 1:
+            return jsonify(detail="page and page_size must be positive integers"), 400
+
+        # Validate sort_by field
+        valid_sort_fields = ['created_at', 'title', 'type', 'file_size']
+        if sort_by not in valid_sort_fields:
+            sort_by = 'created_at'
+
+        # Validate sort_order
+        if sort_order not in ['asc', 'desc']:
+            sort_order = 'desc'
+
+    except ValueError:
+        return jsonify(detail="Invalid pagination parameters"), 400
+
+    email, password = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user["user_id"]
+
+                # Verify collection ownership and get name
+                cur.execute("""
+                    SELECT id, name
+                    FROM evalify_schema.artifact_collections
+                    WHERE id = %s AND created_by = %s
+                """, (collection_id, user_id))
+                collection = cur.fetchone()
+                if not collection:
+                    return jsonify(detail="Collection not found or access denied"), 404
+
+                # Get total count
+                cur.execute("""
+                    SELECT COUNT(*) as count
+                    FROM evalify_schema.collection_artifacts
+                    WHERE collection_id = %s
+                """, (collection_id,))
+                total_artifacts = cur.fetchone()["count"]
+
+                # Calculate pagination
+                total_pages = (total_artifacts + page_size - 1) // page_size
+                offset = (page - 1) * page_size
+
+                # Get artifacts with tags
+                sort_clause = f"a.{sort_by} {sort_order.upper()}"
+
+                cur.execute(f"""
+                    SELECT
+                        a.id,
+                        a.title,
+                        a.description,
+                        a.type,
+                        a.file_size,
+                        a.file_hash,
+                        a.programming_language,
+                        a.generation_method,
+                        a.author,
+                        a.created_at,
+                        COALESCE(
+                            json_agg(
+                                json_build_object(
+                                    'id', t.id,
+                                    'tag_name', t.tag_name
+                                )
+                                ORDER BY t.tag_name
+                            ) FILTER (WHERE t.id IS NOT NULL),
+                            '[]'
+                        ) as tags
+                    FROM evalify_schema.collection_artifacts ca
+                    JOIN evalify_schema.artifacts a ON ca.artifact_id = a.id
+                    LEFT JOIN evalify_schema.artifact_tags t ON a.id = t.artifact_id
+                    WHERE ca.collection_id = %s
+                    GROUP BY a.id, a.title, a.description, a.type, a.file_size,
+                             a.file_hash, a.programming_language, a.generation_method,
+                             a.author, a.created_at
+                    ORDER BY {sort_clause}
+                    LIMIT %s OFFSET %s
+                """, (collection_id, page_size, offset))
+
+                artifacts = cur.fetchall()
+
+                return jsonify({
+                    "collection_id": collection_id,
+                    "collection_name": collection["name"],
+                    "total_artifacts": total_artifacts,
+                    "page": page,
+                    "page_size": page_size,
+                    "total_pages": total_pages,
+                    "artifacts": artifacts
+                }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting collection artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+#================================================================
 # End of Artifact Collections Endpoints
 #================================================================
 
