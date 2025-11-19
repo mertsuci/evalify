@@ -7,6 +7,7 @@ import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
 import { useNotification } from '../../contexts/NotificationContext'
+import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
@@ -93,6 +94,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
+  const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -105,7 +107,6 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
   // Artifact management state
   const [allArtifacts, setAllArtifacts] = useState<any[]>([])
@@ -173,19 +174,6 @@ export default function ResearcherHome() {
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
-  // create state moved into CreateStudyPanel component
-
-  // Load theme from localStorage on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
-      if (saved) {
-        setTheme(saved)
-        document.documentElement.setAttribute('data-theme', saved)
-      }
-    } catch {}
-  }, [])
-
   // Load evaluation tasks
   useEffect(() => {
     const fetchEvaluationTasks = async () => {
@@ -265,16 +253,6 @@ export default function ResearcherHome() {
   const displayArtifacts = selectedCollectionId !== null && !loadingCollectionArtifacts
     ? collectionArtifacts
     : allArtifacts;
-
-  // Toggle theme
-  const toggleTheme = () => {
-    const newTheme = theme === 'light' ? 'dark' : 'light'
-    setTheme(newTheme)
-    document.documentElement.setAttribute('data-theme', newTheme)
-    try {
-      localStorage.setItem('theme', newTheme)
-    } catch {}
-  }
 
   useEffect(() => {
     // Run once on mount: prefer context-provided studies (if set by login), otherwise fetch projects.
