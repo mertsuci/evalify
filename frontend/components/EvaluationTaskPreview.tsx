@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
-import dynamic from "next/dynamic";
-
-const PdfAnnotationViewer = dynamic(
-  () => import("@/components/PdfAnnotationViewer"),
-  { ssr: false }
-);
+import PdfAnnotationViewer from "./PdfAnnotationViewer"; // add near top imports
 
 interface Artifact {
   id: number;
