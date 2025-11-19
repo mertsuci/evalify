@@ -3,6 +3,7 @@ import json
 import shutil
 import hashlib
 import unicodedata
+import re
 from functools import wraps
 from werkzeug.utils import secure_filename
 from flask import Flask, request, jsonify, send_file
@@ -2250,7 +2251,11 @@ def upload_artifacts():
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
     """
-    Download artifact file and its metadata as a ZIP.
+    Download single artifact file or content.
+    
+    Supports both:
+    - File-based artifacts (file_path set, file_data NULL)
+    - Content-based artifacts (file_data binary, file_path NULL - e.g., AI-generated)
     
     Input: 
     URL param: artifact_id (int)
@@ -2274,7 +2279,7 @@ def download_artifact(artifact_id):
             """, (artifact_id,))
             artifact = cur.fetchone()
             
-            if not artifact or not artifact["file_path"]:
+            if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
             # Get tags
@@ -2353,6 +2358,68 @@ def download_artifact(artifact_id):
 
     except psycopg2.Error as e:
         logging.exception("Database error downloading artifact: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/artifacts/<int:artifact_id>/preview")
+def preview_artifact(artifact_id):
+    """
+    Preview artifact content (for browser display, not download).
+    Returns raw content without attachment header - allows inline viewing.
+    
+    Supports both:
+    - File-based artifacts (file_path set, file_data NULL)
+    - Content-based artifacts (file_data binary, file_path NULL - e.g., AI-generated)
+    
+    Input: 
+    URL param: artifact_id (int)
+    
+    Returns (200): File content with Content-Type header (inline display)
+    
+    Errors:
+        404: Artifact not found or file missing
+        500: Database error
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("""
+                SELECT id, title, file_path, file_data, mime_type
+                FROM evalify_schema.artifacts
+                WHERE id = %s
+            """, (artifact_id,))
+            artifact = cur.fetchone()
+            
+            if not artifact:
+                return jsonify(detail="Artifact not found"), 404
+
+            # Try file-based first (uploaded files)
+            if artifact["file_path"]:
+                try:
+                    return send_file(
+                        artifact["file_path"],
+                        mimetype=artifact["mime_type"] or "application/octet-stream"
+                    )
+                except FileNotFoundError:
+                    return jsonify(detail="Artifact file not found"), 404
+            
+            # Try content-based (AI-generated artifacts)
+            elif artifact["file_data"]:
+                try:
+                    return send_file(
+                        io.BytesIO(artifact["file_data"]),
+                        mimetype=artifact["mime_type"] or "text/plain"
+                    )
+                except Exception as e:
+                    logging.error(f"Error serving artifact preview: {e}")
+                    return jsonify(detail="Error serving artifact"), 500
+            else:
+                return jsonify(detail="Artifact has no content"), 404
+
+    except psycopg2.Error as e:
+        logging.exception("Database error previewing artifact: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
@@ -4532,10 +4599,41 @@ def generate_quiz():
 
 @app.route("/api/ai/create-artifact/", methods=["POST"])
 def create_artifact():
+    """
+    Create artifact with AI generation.
+    
+    Input: {
+        "description": str (required, instructions for AI),
+        "artifacts": [{"id", "title", "content"}, ...] (optional, context)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "type": str,
+        "file_data": bytes (binary content),
+        "mime_type": str,
+        "generation_method": str,
+        "created_at": ISO8601
+    }
+    
+    Errors:
+        400: description required or AI generation failed
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         body = request.get_json(force=True, silent=False)
-    except:
+    except Exception:
         return jsonify(detail="Invalid JSON"), 400
+
+    # Get current user from TOKEN_STORE
+    [email, password] = TOKEN_STORE.get("user", [None, ""])
+    if not email:
+        return jsonify(detail="Authentication required"), 401
 
     description = (body.get("description") or "").strip()
     artifacts = body.get("artifacts") or []
@@ -4583,14 +4681,99 @@ Return ONLY the JSON object (no surrounding text or explanation).
             content = art.get("content", "")
             artifact_section += f"---\nArtifact Title: {title}\nContent:\n{content}\n\n"
 
-    combined_prompt = f"""
-    {DEFAULT_ARTIFACT_PROMPT}
+    combined_prompt = f"""{DEFAULT_ARTIFACT_PROMPT}
 
-    DESCRIPTION (Kullanıcının talimatları):
-    {description}
+DESCRIPTION (Kullanıcının talimatları):
+{description}
 
-    {artifact_section}
-    """
+{artifact_section}"""
+
+    # Call AI to generate artifact
+    logging.info("Calling AI to generate artifact...")
+    result = ai_generate(combined_prompt)
+
+    if not result:
+        return jsonify(detail="AI generation failed"), 400
+
+    # Parse AI response
+    artifact_data = None
+    try:
+        artifact_data = json.loads(result)
+        logging.info(f"Successfully parsed AI artifact response")
+    except json.JSONDecodeError:
+        # Try regex fallback for markdown-wrapped JSON
+        try:
+            match = re.search(r'```(?:json)?\s*(.*?)\s*```', result, re.DOTALL)
+            if match:
+                artifact_data = json.loads(match.group(1))
+                logging.info(f"Successfully parsed AI artifact from markdown")
+        except Exception:
+            pass
+
+    if not artifact_data or not isinstance(artifact_data, dict):
+        return jsonify(detail="Invalid AI response format"), 400
+
+    # Validate required fields
+    title = artifact_data.get("title", "AI Generated Artifact").strip()
+    desc = artifact_data.get("description", "").strip()
+    content = artifact_data.get("content", "").strip()
+
+    if not content:
+        return jsonify(detail="AI generated empty content"), 400
+
+    # Insert into database
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id = user_row["user_id"]
+
+                # Insert artifact with binary content
+                cur.execute("""
+                    INSERT INTO evalify_schema.artifacts (
+                        title, description, type, file_data, file_path, file_size,
+                        mime_type, file_hash, programming_language, generation_method,
+                        author, uploaded_by, is_public, created_at, updated_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                    RETURNING id, created_at, updated_at
+                """, (
+                    title,
+                    desc,
+                    "source_code",  # Valid artifact_type enum
+                    content.encode('utf-8'),  # Store as binary in file_data
+                    None,  # NULL for file_path
+                    len(content),
+                    "text/plain",
+                    hashlib.sha256(content.encode()).hexdigest(),
+                    "",
+                    "ai_generated",  # Valid generation_method enum
+                    "AI Assistant",
+                    user_id,
+                    False
+                ))
+                
+                artifact = cur.fetchone()
+
+                return jsonify({
+                    "id": artifact["id"],
+                    "title": title,
+                    "description": desc,
+                    "type": "source_code",
+                    "mime_type": "text/plain",
+                    "generation_method": "ai_generated",
+                    "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None
+                }), 201
+
+    except psycopg2.Error as e:
+        logging.exception("Database error creating AI artifact: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
 
 
 # -----------------------
@@ -5671,7 +5854,7 @@ def get_evaluation_task_artifacts_for_edit(task_id):
                 # Get artifacts for this task
                 cursor.execute("""
                     SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
-                           a.description, a.file_size,
+                           a.description, a.file_size, a.generation_method,
                            ta.display_position
                     FROM evalify_schema.artifacts a
                     JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
@@ -5691,7 +5874,8 @@ def get_evaluation_task_artifacts_for_edit(task_id):
                         "filename": filename,
                         "type": artifact["artifact_type"],
                         "description": artifact["description"],
-                        "file_size": artifact["file_size"]
+                        "file_size": artifact["file_size"],
+                        "generation_method": artifact.get("generation_method", "human")
                     })
                 
                 return jsonify(result), 200
