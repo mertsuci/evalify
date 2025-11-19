@@ -7004,36 +7004,108 @@ def update_admin_user(user_id):
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Check if user exists
-                cursor.execute("SELECT id FROM evalify_schema.users WHERE id = %s", (user_id,))
-                if not cursor.fetchone():
+                # Check if user exists and get current data
+                cursor.execute("""
+                    SELECT u.id, u.email, u.first_name, u.last_name, u.password_hash, u.role, u.is_active, u.created_at,
+                           up.department, up.organization, up.phone, up.bio, up.expertise_areas, 
+                           up.years_of_experience, up.education_level
+                    FROM evalify_schema.users u
+                    LEFT JOIN evalify_schema.user_profiles up ON u.id = up.user_id
+                    WHERE u.id = %s
+                """, (user_id,))
+                user_data = cursor.fetchone()
+                if not user_data:
                     return jsonify({"detail": "User not found"}), 404
 
-                # Build update query
-                updates = {}
-                if "first_name" in body:
-                    updates["first_name"] = body["first_name"]
-                if "last_name" in body:
-                    updates["last_name"] = body["last_name"]
-                if "role" in body:
-                    updates["role"] = body["role"]
-                if "is_active" in body:
-                    updates["is_active"] = body["is_active"]
+                # Check if role is being changed
+                role_changed = "role" in body and body["role"] != user_data["role"]
 
-                if not updates:
-                    return jsonify({"detail": "No fields to update"}), 400
+                if role_changed:
+                    # Delete the current user and create new one with new role
+                    # First, create new user
+                    new_role = body["role"]
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.users (
+                            email, first_name, last_name, password_hash, role, is_active, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (
+                        user_data["email"],
+                        body.get("first_name", user_data["first_name"]),
+                        body.get("last_name", user_data["last_name"]),
+                        user_data["password_hash"],
+                        new_role,
+                        body.get("is_active", user_data["is_active"]),
+                        user_data["created_at"]
+                    ))
+                    new_user_id = cursor.fetchone()["id"]
+                    
+                    # Set foreign key references to NULL (don't transfer ownership)
+                    # Studies
+                    cursor.execute("UPDATE evalify_schema.studies SET created_by = NULL WHERE created_by = %s", (user_id,))
+                    # Artifacts
+                    cursor.execute("UPDATE evalify_schema.artifacts SET uploaded_by = NULL WHERE uploaded_by = %s", (user_id,))
+                    # Artifact tags
+                    cursor.execute("UPDATE evalify_schema.artifact_tags SET created_by = NULL WHERE created_by = %s", (user_id,))
+                    # Task artifacts
+                    cursor.execute("UPDATE evalify_schema.task_artifacts SET created_by = NULL WHERE created_by = %s", (user_id,))
+                    # Quizzes
+                    cursor.execute("UPDATE evalify_schema.quizzes SET created_by = NULL WHERE created_by = %s", (user_id,))
+                    # Quiz questions
+                    cursor.execute("UPDATE evalify_schema.quiz_questions SET created_by = NULL WHERE created_by = %s", (user_id,))
+                    # Study participants approved_by
+                    cursor.execute("UPDATE evalify_schema.study_participants SET approved_by = NULL WHERE approved_by = %s", (user_id,))
+                    
+                    # Now delete the old user (cascade will handle user_profiles and other CASCADE relations)
+                    cursor.execute("DELETE FROM evalify_schema.users WHERE id = %s", (user_id,))
+                    
+                    # Recreate user profile for new user if it existed
+                    if user_data["department"] or user_data["organization"] or user_data["phone"] or user_data["bio"]:
+                        cursor.execute("""
+                            INSERT INTO evalify_schema.user_profiles (
+                                user_id, department, organization, phone, bio, expertise_areas, 
+                                years_of_experience, education_level
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        """, (
+                            new_user_id,
+                            user_data["department"],
+                            user_data["organization"], 
+                            user_data["phone"],
+                            user_data["bio"],
+                            user_data["expertise_areas"],
+                            user_data["years_of_experience"],
+                            user_data["education_level"]
+                        ))
+                    
+                    conn.commit()
+                    return jsonify({"detail": "User role changed - account recreated", "new_user_id": new_user_id}), 200
+                
+                else:
+                    # Normal update without role change
+                    updates = {}
+                    if "first_name" in body:
+                        updates["first_name"] = body["first_name"]
+                    if "last_name" in body:
+                        updates["last_name"] = body["last_name"]
+                    if "role" in body:
+                        updates["role"] = body["role"]
+                    if "is_active" in body:
+                        updates["is_active"] = body["is_active"]
 
-                set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
-                values = list(updates.values()) + [user_id]
+                    if not updates:
+                        return jsonify({"detail": "No fields to update"}), 400
 
-                cursor.execute(f"""
-                    UPDATE evalify_schema.users
-                    SET {set_clause}, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = %s
-                """, values)
+                    set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
+                    values = list(updates.values()) + [user_id]
 
-                conn.commit()
-                return jsonify({"detail": "User updated"}), 200
+                    cursor.execute(f"""
+                        UPDATE evalify_schema.users
+                        SET {set_clause}, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                    """, values)
+
+                    conn.commit()
+                    return jsonify({"detail": "User updated"}), 200
 
         except psycopg2.Error as e:
             logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
