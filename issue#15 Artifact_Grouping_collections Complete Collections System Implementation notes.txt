@@ -1,0 +1,900 @@
+● Complete Collections System Implementation - Explained
+
+  Let me explain the entire collections feature implementation, including all code locations, logic flow, and how everything works together.
+
+  ---
+  🗄️ DATABASE LAYER
+
+  Tables
+
+  Location: Database Schema
+
+  1. evalify_schema.artifact_collections
+    - Stores collection metadata
+    - Columns: id, name, description, created_by (FK to users), created_at, updated_at
+  2. evalify_schema.collection_artifacts
+    - Many-to-many relationship between collections and artifacts
+    - Columns: id, collection_id (FK), artifact_id (FK), added_at
+    - Has ON DELETE CASCADE - when artifact deleted, automatically removes from collections
+
+  ---
+  🔌 BACKEND API LAYER
+
+  Collections API Endpoints
+
+  Location: backend/app.py
+
+  1. List Collections (lines 3206-3273)
+
+  GET /api/collections/
+  - What it does: Returns all collections created by the logged-in user with artifact counts
+  - SQL Logic:
+  # Lines 3248-3261
+  SELECT c.id, c.name, c.description, c.created_at, c.updated_at,
+         COUNT(ca.artifact_id) as artifact_count
+  FROM evalify_schema.artifact_collections c
+  LEFT JOIN evalify_schema.collection_artifacts ca ON c.id = ca.collection_id
+  WHERE c.created_by = %s
+  GROUP BY c.id, c.name, c.description, c.created_at, c.updated_at
+  - Returns: { collections: [...], total: int }
+  - Used by: MinimalCollectionsSidebar to display collections with counts
+
+  2. Create Collection (lines 3206-3273)
+
+  POST /api/collections/
+  Body: { name: str, description: str (optional) }
+  - What it does: Creates a new collection for the user
+  - SQL Logic:
+  INSERT INTO evalify_schema.artifact_collections (name, description, created_by)
+  VALUES (%s, %s, %s) RETURNING id, name, description, created_at, updated_at
+  - Used by: SimpleCreateCollectionModal.tsx when user clicks "Create Collection"
+
+  3. Get Collection Details (lines 3276-3377)
+
+  GET /api/collections/<id>
+  - What it does: Returns collection details with all its artifacts
+  - Ownership check: Verifies user owns the collection
+  - Used by: Not currently used in UI (for future detail view)
+
+  4. Delete Collection (lines 3572-3639)
+
+  DELETE /api/collections/<id>
+  - What it does: Deletes a collection (artifacts remain)
+  - SQL Logic:
+  DELETE FROM evalify_schema.artifact_collections WHERE id = %s AND created_by = %s
+  - Cascade: collection_artifacts rows automatically deleted by database
+  - Used by: MinimalCollectionsSidebar (delete button × on each collection)
+
+  5. Add Artifacts to Collection (lines 3640-3739)
+
+  POST /api/collections/<id>/artifacts
+  Body: { artifact_ids: [int, int, ...] }
+  - What it does: Adds multiple artifacts to a collection
+  - SQL Logic:
+  INSERT INTO evalify_schema.collection_artifacts (collection_id, artifact_id)
+  VALUES (%s, %s) ON CONFLICT DO NOTHING
+  - Duplicate handling: Uses ON CONFLICT DO NOTHING to prevent duplicates
+  - Used by: AddToCollectionModal when user adds artifacts
+
+  6. Remove Artifacts from Collection (lines 3648-3739)
+
+  DELETE /api/collections/<id>/artifacts
+  Body: { artifact_ids: [int, int, ...] }
+  - What it does: Removes artifacts from collection (artifacts themselves remain)
+  - SQL Logic:
+  DELETE FROM evalify_schema.collection_artifacts
+  WHERE collection_id = %s AND artifact_id = ANY(%s)
+  - Used by: handleRemoveFromCollection() in home.tsx (orange button)
+
+  7. Get Collection Artifacts (lines 3850+)
+
+  GET /api/collections/<id>/artifacts?page=1&page_size=1000
+  - What it does: Returns paginated list of artifacts in a collection
+  - Pagination: Supports page and page_size query params
+  - Returns: { artifacts: [...], total: int, page: int, page_size: int }
+  - Used by: useEffect in home.tsx when switching to collection view
+
+  8. Bulk Delete Artifacts (lines 2870-3001) - FIXED
+
+  POST /api/artifacts/bulk-delete
+  Body: { artifact_ids: [int, int, ...] }
+  - What it does: Permanently deletes artifacts from entire system
+  - THE BUG WAS HERE: Line 2945 tried to delete from non-existent study_artifacts table
+  - THE FIX (lines 2942-2951):
+  # Delete the artifact records
+  # The database will CASCADE delete from task_artifacts, collection_artifacts, and artifact_tags
+  cur.execute(
+      "DELETE FROM evalify_schema.artifacts WHERE id = ANY(%s) RETURNING id",
+      (actual_ids,)
+  )
+  - Cascade behavior: Database automatically removes from all related tables
+  - Used by: handleBulkDeleteArtifacts() in home.tsx (red delete button)
+
+  ---
+  🧩 FRONTEND COMPONENTS
+
+  Component 1: MinimalCollectionsSidebar
+
+  Location: frontend/components/MinimalCollectionsSidebar.tsx (230 lines)
+
+  Purpose: Left sidebar showing all user's collections
+
+  Key Functions:
+
+  1. loadCollections() (lines 23-35)
+    - Called in useEffect on mount
+    - Calls listCollections() API
+    - Sets collections state
+  2. handleDelete() (lines 37-50)
+    - Calls deleteCollection(collectionId) API
+    - Removes from local state: setCollections(prev => prev.filter(c => c.id !== collectionId))
+    - If deleted collection was selected, switches to "All Artifacts": onSelectCollection(null)
+
+  Props:
+  - selectedCollectionId - Currently selected collection ID (or null)
+  - onSelectCollection - Callback when user clicks a collection
+  - onCreateClick - Opens create modal
+
+  Rendering (lines 114-221):
+  <div>
+    {/* All Artifacts Option */}
+    <div onClick={() => onSelectCollection(null)}>📦 All Artifacts</div>
+
+    {/* Collections List */}
+    {collections.map(collection => (
+      <div onClick={() => onSelectCollection(collection.id)}>
+        📁 {collection.name}
+        <div>{collection.artifact_count} items</div>
+        <button onClick={handleDelete}>×</button>
+      </div>
+    ))}
+
+    {/* New Collection Button */}
+    <button onClick={onCreateClick}>➕ New Collection</button>
+  </div>
+
+  Refresh Mechanism:
+  - Uses key={collectionsRefreshKey} prop from parent
+  - When key changes, React unmounts and remounts component
+  - Triggers useEffect which calls loadCollections() again
+
+  ---
+  Component 2: SimpleCreateCollectionModal
+
+  Location: frontend/components/SimpleCreateCollectionModal.tsx (176 lines)
+
+  Purpose: Modal for creating new collections
+
+  State:
+  - name (line 15) - Collection name
+  - description (line 16) - Optional description
+  - submitting (line 17) - Loading state
+
+  Key Function: handleSubmit() (lines 19-41)
+  1. Validate name is not empty (line 20-22)
+  2. Set submitting = true (line 25)
+  3. Call createCollection({ name, description }) API (lines 27-30)
+  4. Show success alert (line 31)
+  5. Clear form (lines 32-33)
+  6. Call onSuccess() callback (line 34) → This increments collectionsRefreshKey
+  7. Close modal (line 35)
+
+  Form (lines 78-132):
+  - Name input (required, max 255 chars)
+  - Description textarea (optional)
+  - Cancel + Create buttons
+
+  Used in: home.tsx - opened by "➕ New Collection" button in sidebar
+
+  ---
+  Component 3: AddToCollectionModal
+
+  Location: frontend/components/AddToCollectionModal.tsx (156 lines)
+
+  Purpose: Modal for adding artifacts to a collection
+
+  Props:
+  - artifactIds - Array of artifact IDs to add
+  - onSuccess - Callback after successful addition
+
+  State:
+  - collections (line 15) - List of available collections
+  - selectedCollectionId (line 16) - Which collection user selected
+  - submitting (line 17) - Loading state
+
+  Key Function: handleSubmit() (lines 30-50)
+  1. Validate collection selected (lines 31-33)
+  2. Set submitting = true (line 35)
+  3. Call addArtifactsToCollection(collectionId, artifactIds) API (line 37)
+  4. Show success message (line 38)
+  5. Call onSuccess() callback (line 39) → Refreshes collection artifacts
+  6. Close modal (line 40)
+
+  Form:
+  - Dropdown to select collection
+  - Shows count of artifacts being added
+  - Add + Cancel buttons
+
+  ---
+  🏠 MAIN INTEGRATION IN HOME.TSX
+
+  Location: frontend/pages/researcher/home.tsx (2600+ lines)
+
+  State Variables (Collection-related)
+
+  // Line 124-130
+  const [selectedCollectionId, setSelectedCollectionId] = useState<number | null>(null)
+  const [showCreateCollectionModal, setShowCreateCollectionModal] = useState(false)
+  const [showAddToCollectionModal, setShowAddToCollectionModal] = useState(false)
+  const [showDeleteArtifactsModal, setShowDeleteArtifactsModal] = useState(false)
+  const [collectionArtifacts, setCollectionArtifacts] = useState<any[]>([])
+  const [loadingCollectionArtifacts, setLoadingCollectionArtifacts] = useState(false)
+  const [collectionsRefreshKey, setCollectionsRefreshKey] = useState(0)
+
+  Purpose of each:
+  - selectedCollectionId - null = "All Artifacts", number = viewing that collection
+  - showCreateCollectionModal - Controls SimpleCreateCollectionModal visibility
+  - showAddToCollectionModal - Controls AddToCollectionModal visibility
+  - showDeleteArtifactsModal - Controls delete confirmation modal
+  - collectionArtifacts - Artifacts in currently selected collection
+  - loadingCollectionArtifacts - True while fetching collection artifacts
+  - collectionsRefreshKey - Incremented to force sidebar refresh
+
+  ---
+  Load Collection Artifacts useEffect
+
+  Location: Lines 228-262
+
+  useEffect(() => {
+    const loadCollectionArtifacts = async () => {
+      if (selectedCollectionId === null) {
+        // Show all artifacts when no collection is selected
+        setCollectionArtifacts([]);
+        return;
+      }
+
+      setLoadingCollectionArtifacts(true);
+      try {
+        const data = await getCollectionArtifacts(selectedCollectionId, {
+          page: 1,
+          page_size: 1000
+        });
+
+        // Map to match allArtifacts format
+        const mappedArtifacts = data.artifacts.map((artifact: any) => ({
+          ...artifact,
+          studyTitle: artifact.studies?.[0]?.title || 'Standalone',
+          studyId: artifact.studies?.[0]?.id || null
+        }));
+
+        setCollectionArtifacts(mappedArtifacts);
+      } catch (err) {
+        console.error('Failed to load collection artifacts:', err);
+        setCollectionArtifacts([]);
+      } finally {
+        setLoadingCollectionArtifacts(false);
+      }
+    };
+
+    loadCollectionArtifacts();
+  }, [selectedCollectionId]);
+
+  Flow:
+  1. Triggered when selectedCollectionId changes
+  2. If null, clear collectionArtifacts (show all)
+  3. If ID, set loading=true, fetch artifacts, map format, set loading=false
+  4. Runs on every collection switch
+
+  ---
+  Display Artifacts Logic - THE KEY FIX
+
+  Location: Lines 264-267
+
+  // Determine which artifacts to display (avoid flashing empty state while loading)
+  const displayArtifacts = selectedCollectionId !== null && !loadingCollectionArtifacts
+    ? collectionArtifacts
+    : allArtifacts;
+
+  Logic:
+  - If collection selected AND not loading → show collectionArtifacts
+  - Otherwise → show allArtifacts
+
+  Why this fixes the flash:
+  - When switching collections, selectedCollectionId changes immediately
+  - But loadingCollectionArtifacts becomes true
+  - So we keep showing allArtifacts until new data loads
+  - Then smoothly switch to collectionArtifacts
+
+  Used everywhere:
+  - Statistics cards (lines 2057-2086)
+  - Select all checkbox (lines 2268, 2282)
+  - Table body (line 2319)
+  - Pagination (lines 2488-2536)
+
+  ---
+  Handler Functions
+
+  1. handleRemoveFromCollection() (Lines 532-581)
+
+  Purpose: Remove artifacts from collection (orange button ✂️)
+
+  const handleRemoveFromCollection = async () => {
+    if (!selectedCollectionId || selectedArtifactIds.length === 0) return;
+
+    // Confirm action
+    if (!confirm(`Remove ${selectedArtifactIds.length} artifact(s)...`)) return;
+
+    const token = getAuthToken();
+
+    // Call API
+    const res = await fetch(`${API}/api/collections/${selectedCollectionId}/artifacts`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ artifact_ids: selectedArtifactIds })
+    });
+
+    if (!res.ok) throw new Error(...);
+
+    // Reload collection artifacts
+    const data = await getCollectionArtifacts(selectedCollectionId, { page: 1, page_size: 1000 });
+    const mappedArtifacts = data.artifacts.map(...);
+    setCollectionArtifacts(mappedArtifacts);
+
+    // Clear selection
+    setSelectedArtifactIds([]);
+
+    // Refresh sidebar to update counts
+    setCollectionsRefreshKey(prev => prev + 1);
+
+    addNotification('Removed artifacts', 'success');
+  };
+
+  Flow:
+  1. Validate selection exists
+  2. Confirm with user
+  3. Call DELETE API
+  4. Reload collection artifacts (update table)
+  5. Increment refresh key (update sidebar counts)
+  6. Clear selection
+  7. Show notification
+
+  ---
+  2. handleBulkDeleteArtifacts() (Lines 583-623)
+
+  Purpose: Permanently delete artifacts from system (red button 🗑️)
+
+  const handleBulkDeleteArtifacts = async () => {
+    if (selectedArtifactIds.length === 0) return;
+
+    const token = getAuthToken();
+
+    // Call bulk delete API
+    const res = await fetch(`${API}/api/artifacts/bulk-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ artifact_ids: selectedArtifactIds })
+    });
+
+    if (!res.ok) throw new Error(...);
+
+    // Update allArtifacts state (filter out deleted)
+    setAllArtifacts(prev => prev.filter(a => !selectedArtifactIds.includes(a.id)));
+
+    // If viewing collection, also update collectionArtifacts
+    if (selectedCollectionId !== null) {
+      setCollectionArtifacts(prev => prev.filter(a => !selectedArtifactIds.includes(a.id)));
+    }
+
+    // Clear selection
+    setSelectedArtifactIds([]);
+
+    // Refresh global artifacts context
+    await refreshArtifacts();
+
+    // Refresh sidebar to update counts
+    setCollectionsRefreshKey(prev => prev + 1);
+
+    addNotification('Deleted permanently', 'success');
+  };
+
+  Flow:
+  1. Call bulk-delete API
+  2. Update allArtifacts state (remove deleted IDs)
+  3. Update collectionArtifacts if in collection view
+  4. Refresh global context
+  5. Increment refresh key (update sidebar)
+  6. Show notification
+
+  ---
+  UI Integration
+
+  Sidebar Integration (Lines 1975-1984)
+
+  <MinimalCollectionsSidebar
+    key={collectionsRefreshKey}  // Forces remount when incremented
+    selectedCollectionId={selectedCollectionId}
+    onSelectCollection={(id) => {
+      setSelectedCollectionId(id);
+      setSelectedArtifactIds([]);  // Clear selection on switch
+      setArtifactPage(0);  // Reset to first page
+    }}
+    onCreateClick={() => setShowCreateCollectionModal(true)}
+  />
+
+  When user clicks collection:
+  1. setSelectedCollectionId(id) triggers
+  2. This triggers the useEffect (lines 228-262)
+  3. useEffect loads collection artifacts
+  4. displayArtifacts updates smoothly
+
+  ---
+  Header Buttons (Lines 1995-2053)
+
+  Conditional rendering based on context:
+
+  {selectedArtifactIds.length > 0 && (
+    <>
+      {selectedCollectionId !== null && (
+        <>
+          {/* Orange: Remove from Collection */}
+          <button onClick={handleRemoveFromCollection}>
+            ✂️ Remove from Collection ({selectedArtifactIds.length})
+          </button>
+
+          {/* Red: Delete Artifacts */}
+          <button onClick={() => setShowDeleteArtifactsModal(true)}>
+            🗑️ Delete Artifacts ({selectedArtifactIds.length})
+          </button>
+        </>
+      )}
+
+      {selectedCollectionId === null && (
+        {/* Purple: Add to Collection */}
+        <button onClick={() => setShowAddToCollectionModal(true)}>
+          📁 Add to Collection ({selectedArtifactIds.length})
+        </button>
+      )}
+    </>
+  )}
+
+  Logic:
+  - In collection view: Show remove + delete buttons
+  - In all artifacts view: Show add to collection button
+  - Buttons only appear when artifacts are selected
+
+  ---
+  Delete Confirmation Modal (Lines 2620-2717)
+
+  {showDeleteArtifactsModal && (
+    <div style={{ /* modal overlay */ }}>
+      <div style={{ /* modal content */ }}>
+        <h3>⚠️ Permanently Delete Artifacts?</h3>
+
+        {/* Warning box */}
+        <div style={{ background: '#fee2e2' }}>
+          <p>You are about to permanently delete {selectedArtifactIds.length} artifact(s).</p>
+          <p>This action CANNOT be undone. Removed from:</p>
+          <ul>
+            <li>All collections</li>
+            <li>All studies</li>
+            <li>The system database</li>
+          </ul>
+        </div>
+
+        {/* Helpful tip */}
+        <div>
+          <p>💡 Did you mean to just remove from this collection?</p>
+          <p>Use "✂️ Remove from Collection" instead.</p>
+        </div>
+
+        {/* Buttons */}
+        <button onClick={() => setShowDeleteArtifactsModal(false)}>Cancel</button>
+        <button onClick={() => {
+          setShowDeleteArtifactsModal(false);
+          handleBulkDeleteArtifacts();
+        }}>
+          🗑️ Yes, Delete Permanently
+        </button>
+      </div>
+    </div>
+  )}
+
+  Purpose: Prevent accidental permanent deletion
+
+  ---
+  Artifact Actions (Lines 2434-2474)
+
+  Each artifact row has these buttons:
+
+  <button onClick={() => handlePreviewArtifact(artifact)}>👁️ View</button>
+  <button onClick={() => setEditingArtifact(artifact)}>✏️ Edit</button>
+  <button onClick={() => handleDownloadArtifact(artifact)}>⬇️</button>
+  <button onClick={() => {
+    setSelectedArtifactIds([artifact.id]);
+    setShowAddToCollectionModal(true);
+  }}>📁</button>
+
+  {/* Delete button - ONLY shown in "All Artifacts" view */}
+  {selectedCollectionId === null && (
+    <button onClick={() => handleDeleteArtifact(artifact.id)}>🗑️ </button>
+  )}
+
+  Logic:
+  - View, Edit, Download, Add to Collection → Always visible
+  - Delete → Only in "All Artifacts" view
+  - In collection view, use header buttons for deletion
+
+  ---
+  Modals Integration (Lines 2559-2603)
+
+  1. Add to Collection Modal:
+
+  <AddToCollectionModal
+    isOpen={showAddToCollectionModal}
+    onClose={() => setShowAddToCollectionModal(false)}
+    artifactIds={selectedArtifactIds}
+    onSuccess={() => {
+      // Refresh collection artifacts if viewing a collection
+      if (selectedCollectionId !== null) {
+        const loadCollectionArtifacts = async () => {
+          const data = await getCollectionArtifacts(selectedCollectionId, {
+            page: 1,
+            page_size: 1000
+          });
+          const mappedArtifacts = data.artifacts.map(...);
+          setCollectionArtifacts(mappedArtifacts);
+        };
+        loadCollectionArtifacts();
+      }
+
+      // Refresh sidebar counts
+      setCollectionsRefreshKey(prev => prev + 1);
+
+      // Clear selection
+      setSelectedArtifactIds([]);
+    }}
+  />
+
+  2. Create Collection Modal:
+
+  <SimpleCreateCollectionModal
+    isOpen={showCreateCollectionModal}
+    onClose={() => setShowCreateCollectionModal(false)}
+    onSuccess={() => {
+      // Force sidebar to refresh (show new collection)
+      setCollectionsRefreshKey(prev => prev + 1);
+    }}
+  />
+
+  ---
+  🔄 COMPLETE USER FLOWS
+
+  Flow 1: Create New Collection
+
+  1. User clicks "➕ New Collection" in sidebar
+     → Line 94 in MinimalCollectionsSidebar calls onCreateClick()
+
+  2. Opens SimpleCreateCollectionModal
+     → setShowCreateCollectionModal(true) in home.tsx line 1983
+
+  3. User enters name + description
+     → State updates in modal (lines 15-16)
+
+  4. User clicks "Create Collection"
+     → handleSubmit() in modal (lines 19-41)
+
+  5. Calls createCollection() API
+     → POST /api/collections/ in backend (lines 3206-3273)
+
+  6. Backend inserts into artifact_collections table
+     → SQL INSERT at backend line ~3250
+     
+  7. Modal calls onSuccess()
+     → Increments collectionsRefreshKey (home.tsx line 2601)
+     
+  8. Sidebar remounts and reloads
+     → MinimalCollectionsSidebar useEffect (line 19) calls loadCollections()
+     
+  9. New collection appears in sidebar
+     → Rendered at MinimalCollectionsSidebar lines 149-220
+
+  ---
+  Flow 2: Add Artifacts to Collection
+
+  1. User selects artifacts with checkboxes
+     → Updates selectedArtifactIds state
+
+  2. User clicks "📁 Add to Collection (N)" button
+     → Button at home.tsx line 2031 sets showAddToCollectionModal(true)
+
+  3. Opens AddToCollectionModal
+     → Modal at lines 2559-2595
+
+  4. Modal loads available collections
+     → useEffect at AddToCollectionModal line 19 calls listCollections()
+
+  5. User selects collection from dropdown
+     → Updates selectedCollectionId state in modal
+
+  6. User clicks "Add to Collection"
+     → handleSubmit() at AddToCollectionModal line 30
+
+  7. Calls addArtifactsToCollection() API
+     → POST /api/collections/<id>/artifacts in backend (lines 3640-3739)
+
+  8. Backend inserts into collection_artifacts table
+     → SQL INSERT with ON CONFLICT DO NOTHING
+     
+  9. Modal calls onSuccess()
+     → home.tsx lines 2566-2594
+     
+  10. If viewing a collection, reloads collection artifacts
+      → Calls getCollectionArtifacts() at line 2571
+      
+  11. Increments collectionsRefreshKey
+      → Line 2592 updates sidebar counts
+      
+  12. Sidebar shows updated count
+      → MinimalCollectionsSidebar line 190 displays "{artifact_count} items"
+
+  ---
+  Flow 3: View Collection (Smooth Transition)
+
+  1. User clicks collection name in sidebar
+     → onClick at MinimalCollectionsSidebar line 152
+
+  2. Calls onSelectCollection(collection.id)
+     → home.tsx line 1979 sets selectedCollectionId
+
+  3. useEffect triggers
+     → Lines 228-262 detect selectedCollectionId change
+
+  4. Sets loadingCollectionArtifacts = true
+     → Line 236
+
+  5. displayArtifacts still shows allArtifacts
+     → Line 265 checks !loadingCollectionArtifacts → false, so uses allArtifacts
+
+  6. User sees current artifacts (no flash!)
+     → Table continues showing allArtifacts while loading
+
+  7. Fetches collection artifacts from API
+     → getCollectionArtifacts() call at line 238
+
+  8. Backend queries collection_artifacts table
+     → GET /api/collections/<id>/artifacts
+     
+  9. Maps artifacts to match format
+     → Lines 243-251
+     
+  10. Sets collectionArtifacts state
+      → Line 252
+      
+  11. Sets loadingCollectionArtifacts = false
+      → Line 257
+      
+  12. displayArtifacts now shows collectionArtifacts
+      → Line 265 condition now true
+      
+  13. Table smoothly switches to collection artifacts
+      → All references use displayArtifacts (lines 2057-2536)
+
+  Key to smooth transition:
+  - displayArtifacts variable (lines 264-267)
+  - Checks !loadingCollectionArtifacts before switching
+  - No flash of empty content!
+
+  ---
+  Flow 4: Remove from Collection
+
+  1. User viewing collection, selects artifacts
+     → selectedCollectionId !== null, selectedArtifactIds = [1,2,3]
+
+  2. Orange "✂️ Remove from Collection" button appears
+     → Lines 1998-2012, conditional on selectedCollectionId !== null
+
+  3. User clicks button
+     → handleRemoveFromCollection() at line 532
+
+  4. Confirms action
+     → confirm() dialog at line 535
+
+  5. Calls DELETE API
+     → fetch() at line 541: DELETE /api/collections/<id>/artifacts
+
+  6. Backend deletes from collection_artifacts
+     → Lines 3648-3739, SQL DELETE WHERE collection_id AND artifact_id
+     
+  7. Reloads collection artifacts
+     → Lines 556-569 fetch and map updated list
+     
+  8. Updates collectionArtifacts state
+     → Line 569 sets new artifact list
+     
+  9. Increments collectionsRefreshKey
+     → Line 575 updates sidebar
+     
+  10. Sidebar shows updated count
+      → MinimalCollectionsSidebar refetches and displays new count
+      
+  11. Table shows remaining artifacts
+      → displayArtifacts = collectionArtifacts with removed items filtered out
+
+  ---
+  Flow 5: Delete Artifacts Permanently
+
+  1. User viewing collection, selects artifacts
+     → selectedCollectionId !== null, selectedArtifactIds = [1,2,3]
+
+  2. Red "🗑️ Delete Artifacts" button appears
+     → Lines 2013-2027
+
+  3. User clicks button
+     → setShowDeleteArtifactsModal(true) at line 2014
+
+  4. Warning modal appears
+     → Lines 2620-2717 with red warning styling
+
+  5. User reads warnings and clicks "Yes, Delete Permanently"
+     → Closes modal and calls handleBulkDeleteArtifacts() at line 2709
+
+  6. Calls bulk-delete API
+     → fetch() at line 588: POST /api/artifacts/bulk-delete
+
+  7. Backend deletes from artifacts table
+     → Lines 2942-2951, simple DELETE with CASCADE
+
+  8. Database automatically cascades:
+     - collection_artifacts rows deleted (ON DELETE CASCADE)
+     - task_artifacts rows deleted (ON DELETE CASCADE)
+     - artifact_tags rows deleted (ON DELETE CASCADE)
+     
+  9. Updates allArtifacts state
+     → Line 603 filters out deleted IDs
+     
+  10. Updates collectionArtifacts if in collection
+      → Lines 606-608
+      
+  11. Refreshes global artifacts context
+      → Line 614 calls refreshArtifacts()
+      
+  12. Increments collectionsRefreshKey
+      → Line 617 updates sidebar
+      
+  13. Artifacts gone from everywhere
+      → Table, sidebar counts, all collections updated
+
+  ---
+  Flow 6: Delete Collection
+
+  1. User hovers over collection in sidebar
+     → × button appears (MinimalCollectionsSidebar line 195)
+
+  2. User clicks × button
+     → handleDelete() at line 37, event.stopPropagation() prevents selecting
+
+  3. Confirms deletion
+     → confirm() dialog at line 39
+
+  4. Calls deleteCollection() API
+     → DELETE /api/collections/<id> at backend lines 3572-3639
+
+  5. Backend verifies ownership and deletes
+     → SQL DELETE WHERE id = %s AND created_by = %s
+     
+  6. Database cascades collection_artifacts deletion
+     → ON DELETE CASCADE removes all artifact associations
+
+  7. Updates local collections state
+     → Line 43: setCollections(prev => prev.filter(c => c.id !== collectionId))
+
+  8. If deleted collection was selected, switch to "All Artifacts"
+     → Lines 44-46: onSelectCollection(null)
+
+  9. Collection disappears from sidebar
+     → React re-renders filtered collections list
+
+  10. Artifacts remain in "My Artifacts"
+      → Only the collection metadata was deleted, not the artifacts
+
+  ---
+  🎨 VISUAL UI ELEMENTS
+
+  Colors & Styling
+
+  Collection Theme Color: #6366f1 (purple/indigo)
+
+  Buttons:
+  - Add to Collection: #6366f1 (purple) 📁
+  - Remove from Collection: #f59e0b (orange) ✂️
+  - Delete Artifacts: #ef4444 (red) 🗑️
+  - New Collection: #6366f1 (purple) ➕
+  - Create Collection: #10b981 (green) ✅
+
+  Sidebar:
+  - Width: 240px
+  - Selected collection: Light purple background rgba(99, 102, 241, 0.1)
+  - Selected collection: Left border 3px solid #6366f1
+  - Hover: Very light purple rgba(99, 102, 241, 0.05)
+
+  Statistics Cards:
+  - Collection Items count updates dynamically
+  - Shows "Collection Items: N" when in collection view
+  - Shows "Total Artifacts: N" when in all artifacts view
+
+  ---
+  🐛 BUGS FIXED
+
+  Bug 1: Database Error on Delete
+
+  Location: backend/app.py:2945
+  Error: relation "evalify_schema.study_artifacts" does not exist
+  Fix: Removed explicit deletes, rely on CASCADE (lines 2942-2951)
+
+  Bug 2: Select All in Collection
+
+  Location: home.tsx:2268, 2282
+  Error: Selecting all artifacts globally instead of collection only
+  Fix: Use displayArtifacts instead of conditional (lines 2268, 2282)
+
+  Bug 3: Collection Counts Not Updating
+
+  Location: home.tsx:2592
+  Error: Missing refresh trigger after adding to collection
+  Fix: Added setCollectionsRefreshKey(prev => prev + 1) at line 2592
+
+  Bug 4: Page Flash on Collection Switch
+
+  Location: home.tsx:264-267
+  Error: Showing empty collectionArtifacts while loading
+  Fix: Added displayArtifacts variable that checks !loadingCollectionArtifacts
+
+  Bug 5: Duplicate Upload Button
+
+  Location: home.tsx:2049-2063 (removed)
+  Error: Green upload button duplicated "New Artifact" button
+  Fix: Completely removed (lines 2049-2063 deleted)
+
+  Bug 6: Delete Button in Collection View
+
+  Location: home.tsx:2465-2473
+  Error: Individual delete button redundant with header buttons
+  Fix: Wrapped in {selectedCollectionId === null && (...)}
+
+  ---
+  📊 COMPLETE CODE MAP
+
+  Backend (backend/app.py)
+
+  - Lines 2870-3001: Bulk delete artifacts (FIXED)
+  - Lines 3206-3273: List collections + Create collection
+  - Lines 3276-3377: Get collection details
+  - Lines 3472-3571: Update collection
+  - Lines 3572-3639: Delete collection
+  - Lines 3640-3739: Add artifacts to collection
+  - Lines 3740-3849: Remove artifacts from collection
+  - Lines 3850+: Get collection artifacts (paginated)
+
+  Frontend Components
+
+  - MinimalCollectionsSidebar.tsx (230 lines): Sidebar, delete collection
+  - SimpleCreateCollectionModal.tsx (176 lines): Create modal
+  - AddToCollectionModal.tsx (156 lines): Add to collection modal
+
+  Frontend Integration (home.tsx)
+
+  - Lines 124-130: Collection state variables
+  - Lines 228-262: Load collection artifacts useEffect
+  - Lines 264-267: displayArtifacts logic (THE KEY FIX)
+  - Lines 532-581: handleRemoveFromCollection()
+  - Lines 583-623: handleBulkDeleteArtifacts()
+  - Lines 1975-1984: Sidebar integration
+  - Lines 1995-2053: Header buttons (conditional)
+  - Lines 2057-2086: Statistics cards (use displayArtifacts)
+  - Lines 2268, 2282: Select all checkbox (use displayArtifacts)
+  - Lines 2319: Table body (use displayArtifacts)
+  - Lines 2465-2473: Artifact delete button (conditional)
+  - Lines 2488-2536: Pagination (use displayArtifacts)
+  - Lines 2559-2595: AddToCollectionModal integration
+  - Lines 2596-2603: SimpleCreateCollectionModal integration
+  - Lines 2620-2717: Delete confirmation modal

@@ -51,6 +51,7 @@ const roleToPath = (role?: string) => {
     case 'researcher': return '/researcher/home';
     case 'reviewer': return '/reviewer/home';
     case 'projectmanager': return '/project-manager/home';
+    case 'admin': return '/admin/home';
     default: return '/home';
   }
 };

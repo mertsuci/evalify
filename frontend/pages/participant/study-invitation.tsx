@@ -19,25 +19,43 @@ export default function StudyInvitation() {
   const [participantStatus, setParticipantStatus] = useState<string | null>(null)
 
   useEffect(() => {
-    if (study_id && user) {
-      fetchStudyDetails()
+    if (!study_id) {
+      // Router query not ready yet
+      return
     }
-  }, [study_id, user])
+
+    fetchStudyDetails()
+  }, [study_id])
 
   const fetchStudyDetails = async () => {
     try {
       const token = localStorage.getItem('authToken')
+
+      if (!token) {
+        setError('Please log in to view this invitation')
+        setLoading(false)
+        return
+      }
+
+      // Fetch study details
       const res = await fetch(`${API}/api/projects/${study_id}/`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
       })
 
-      if (res.ok) {
-        const data = await res.json()
-        setStudy(data)
-        
-        // Check participant status
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ detail: 'Study not found' }))
+        setError(errorData.detail || 'Study not found or access denied')
+        setLoading(false)
+        return
+      }
+
+      const data = await res.json()
+      setStudy(data)
+
+      // Check participant status (optional - don't fail if this doesn't work)
+      try {
         const statusRes = await fetch(`${API}/api/projects/${study_id}/participant-status/`, {
           headers: {
             'Authorization': `Bearer ${token}`
@@ -47,11 +65,13 @@ export default function StudyInvitation() {
           const statusData = await statusRes.json()
           setParticipantStatus(statusData.enrollment_status)
         }
-      } else {
-        setError('Study not found or access denied')
+      } catch (e) {
+        console.log('Could not fetch participant status:', e)
+        // Continue anyway - status check is optional
       }
     } catch (e) {
-      setError('Failed to load study details')
+      console.error('Failed to load study details:', e)
+      setError('Failed to load study details. Please try again.')
     } finally {
       setLoading(false)
     }

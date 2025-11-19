@@ -6,6 +6,8 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { useAuth } from '../../contexts/AuthContext'
+import { useNotification } from '../../contexts/NotificationContext'
+import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
@@ -30,12 +32,17 @@ import QuizBuilderPanel from '../../components/QuizBuilderPanel'
 import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
+import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSidebar'
+import AddToCollectionModal from '../../components/AddToCollectionModal'
+import SimpleCreateCollectionModal from '../../components/SimpleCreateCollectionModal'
+import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 
 export default function ResearcherHome() {
   const { artifacts, refreshArtifacts } = useArtifacts();
+  const { addNotification } = useNotification();
   // State to hold artifacts for all projects
   const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
   // Fetch project artifacts from backend
@@ -87,6 +94,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
+  const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -99,7 +107,6 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
   // Artifact management state
   const [allArtifacts, setAllArtifacts] = useState<any[]>([])
@@ -113,6 +120,15 @@ export default function ResearcherHome() {
   const ARTIFACTS_PER_PAGE = 10
   const [previewArtifact, setPreviewArtifact] = useState<any | null>(null)
   const [artifactPreviewContent, setArtifactPreviewContent] = useState<string | null>(null)
+
+  // Collection state
+  const [selectedCollectionId, setSelectedCollectionId] = useState<number | null>(null)
+  const [showCreateCollectionModal, setShowCreateCollectionModal] = useState(false)
+  const [showAddToCollectionModal, setShowAddToCollectionModal] = useState(false)
+  const [showDeleteArtifactsModal, setShowDeleteArtifactsModal] = useState(false)
+  const [collectionArtifacts, setCollectionArtifacts] = useState<any[]>([])
+  const [loadingCollectionArtifacts, setLoadingCollectionArtifacts] = useState(false)
+  const [collectionsRefreshKey, setCollectionsRefreshKey] = useState(0)
 
   // Evaluation task configuration state
   const [evaluationTasks, setEvaluationTasks] = useState<any[]>([])
@@ -158,19 +174,6 @@ export default function ResearcherHome() {
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
-  // create state moved into CreateStudyPanel component
-
-  // Load theme from localStorage on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
-      if (saved) {
-        setTheme(saved)
-        document.documentElement.setAttribute('data-theme', saved)
-      }
-    } catch {}
-  }, [])
-
   // Load evaluation tasks
   useEffect(() => {
     const fetchEvaluationTasks = async () => {
@@ -209,15 +212,47 @@ export default function ResearcherHome() {
     fetchParticipants();
   }, [])
 
-  // Toggle theme
-  const toggleTheme = () => {
-    const newTheme = theme === 'light' ? 'dark' : 'light'
-    setTheme(newTheme)
-    document.documentElement.setAttribute('data-theme', newTheme)
-    try {
-      localStorage.setItem('theme', newTheme)
-    } catch {}
-  }
+  // Load collection artifacts when a collection is selected
+  useEffect(() => {
+    const loadCollectionArtifacts = async () => {
+      if (selectedCollectionId === null) {
+        // Show all artifacts when no collection is selected
+        setCollectionArtifacts([]);
+        return;
+      }
+
+      setLoadingCollectionArtifacts(true);
+      try {
+        const data = await getCollectionArtifacts(selectedCollectionId, {
+          page: 1,
+          page_size: 1000
+        }); // Get all artifacts
+        // Map to match the format of allArtifacts
+        const mappedArtifacts = data.artifacts.map((artifact: any) => ({
+          ...artifact,
+          studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+            ? artifact.studies[0].title
+            : 'Standalone',
+          studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+            ? artifact.studies[0].id
+            : null
+        }));
+        setCollectionArtifacts(mappedArtifacts);
+      } catch (err) {
+        console.error('Failed to load collection artifacts:', err);
+        setCollectionArtifacts([]);
+      } finally {
+        setLoadingCollectionArtifacts(false);
+      }
+    };
+
+    loadCollectionArtifacts();
+  }, [selectedCollectionId]);
+
+  // Determine which artifacts to display (avoid flashing empty state while loading)
+  const displayArtifacts = selectedCollectionId !== null && !loadingCollectionArtifacts
+    ? collectionArtifacts
+    : allArtifacts;
 
   useEffect(() => {
     // Run once on mount: prefer context-provided studies (if set by login), otherwise fetch projects.
@@ -363,14 +398,13 @@ const clearAuth = () => {
         }
 
         const data = await res.json()
-
-        // Update the study with tasks
-        setOpenedStudy((prev: any) => ({ ...prev, tasks: data }))
+        return data
 
     } catch (err) {
         console.error('Failed to load tasks:', err)
         // Show error to user
         alert('Failed to load tasks. Please try again.')
+        return []
     }
 }
   // Load artifacts for a study when opened
@@ -397,9 +431,9 @@ const clearAuth = () => {
         }
         return curr
       })
-      alert('Study deleted.');
+      addNotification('Study deleted.', 'success');
     } catch (err: any) {
-      alert('Deletion failed: ' + (err.message || err));
+      addNotification('Deletion failed: ' + (err.message || err), 'error');
     }
   };
 
@@ -436,9 +470,9 @@ const clearAuth = () => {
 
       // Do not auto-add participant to the study UI here. Invitations are pending until accepted by the user.
 
-      alert('Invitation sent.');
+      addNotification('Invitation sent.', 'success');
     } catch (e: any) {
-      alert(e.message || 'Invite failed');
+      addNotification(e.message || 'Invite failed', 'error');
     }
   };
 
@@ -466,9 +500,108 @@ const clearAuth = () => {
         ));
       }
       
-      alert('Artifact deleted.');
+      // Remove from allArtifacts state
+      setAllArtifacts(prev => prev.filter(a => a.id !== artifactId));
+      
+      // Refresh global artifacts context
+      await refreshArtifacts();
+      
+      addNotification('Artifact deleted.', 'success');
     } catch (err: any) {
-      alert('Deletion failed: ' + (err.message || err));
+      addNotification('Deletion failed: ' + (err.message || err), 'error');
+    }
+  };
+
+  const handleRemoveFromCollection = async () => {
+    if (!selectedCollectionId || selectedArtifactIds.length === 0) return;
+
+    if (!confirm(`Remove ${selectedArtifactIds.length} artifact(s) from this collection? (They will remain in "My Artifacts")`)) {
+      return;
+    }
+
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API}/api/collections/${selectedCollectionId}/artifacts`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ artifact_ids: selectedArtifactIds })
+      });
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ detail: 'Failed to remove artifacts' }));
+        throw new Error(error.detail || `HTTP ${res.status}`);
+      }
+
+      // Reload collection artifacts
+      const data = await getCollectionArtifacts(selectedCollectionId, {
+        page: 1,
+        page_size: 1000
+      });
+      const mappedArtifacts = data.artifacts.map((artifact: any) => ({
+        ...artifact,
+        studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+          ? artifact.studies[0].title
+          : 'Standalone',
+        studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+          ? artifact.studies[0].id
+          : null
+      }));
+      setCollectionArtifacts(mappedArtifacts);
+
+      // Clear selection
+      setSelectedArtifactIds([]);
+
+      // Refresh collections sidebar to update counts
+      setCollectionsRefreshKey(prev => prev + 1);
+
+      addNotification(`Removed ${selectedArtifactIds.length} artifact(s) from collection`, 'success');
+    } catch (err: any) {
+      addNotification('Failed to remove artifacts: ' + err.message, 'error');
+    }
+  };
+
+  const handleBulkDeleteArtifacts = async () => {
+    if (selectedArtifactIds.length === 0) return;
+
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API}/api/artifacts/bulk-delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ artifact_ids: selectedArtifactIds })
+      });
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ detail: 'Failed to delete artifacts' }));
+        throw new Error(error.detail || `HTTP ${res.status}`);
+      }
+
+      // Update allArtifacts state
+      setAllArtifacts(prev => prev.filter(a => !selectedArtifactIds.includes(a.id)));
+
+      // If viewing a collection, also update collectionArtifacts
+      if (selectedCollectionId !== null) {
+        setCollectionArtifacts(prev => prev.filter(a => !selectedArtifactIds.includes(a.id)));
+      }
+
+      // Clear selection
+      setSelectedArtifactIds([]);
+
+      // Refresh global artifacts context
+      await refreshArtifacts();
+
+      // Refresh collections sidebar to update counts
+      setCollectionsRefreshKey(prev => prev + 1);
+
+      addNotification(`Deleted ${selectedArtifactIds.length} artifact(s) permanently`, 'success');
+    } catch (err: any) {
+      addNotification('Failed to delete artifacts: ' + err.message, 'error');
     }
   };
 
@@ -485,7 +618,7 @@ const clearAuth = () => {
 
       // Image types için içeriği fetch et ve blob URL oluştur
       if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         
@@ -502,7 +635,7 @@ const clearAuth = () => {
 
       // PDF için içeriği fetch et ve blob URL oluştur
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -520,7 +653,7 @@ const clearAuth = () => {
       // Text-based types için içeriği fetch et
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -559,7 +692,7 @@ const clearAuth = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = artifact.filename || artifact.title || `artifact_${artifact.id}`;
+      a.download = `${artifact.title || `artifact_${artifact.id}`}.zip`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -610,12 +743,12 @@ const clearAuth = () => {
 
   const handleArtifactUploaded = async (artifact: any) => {
     await refreshAllArtifacts();
-    alert('Artifact uploaded successfully!');
+    addNotification('Artifact uploaded successfully!', 'success');
   };
 
   const handleArtifactUpdated = async (artifact: any) => {
     await refreshAllArtifacts();
-    alert('Artifact updated successfully!');
+    addNotification('Artifact updated successfully!', 'success');
   };
 
   // Evaluation task handlers
@@ -651,15 +784,18 @@ const clearAuth = () => {
         });
         // If task was added to a study, reload tasks for that study
         if (taskForm.study_id) {
-          loadTasksForStudy(taskForm.study_id);
+          const updatedTasks = await loadTasksForStudy(taskForm.study_id);
+          if (openedStudy && openedStudy.id === taskForm.study_id) {
+            setOpenedStudy((prev: any) => ({ ...prev, tasks: updatedTasks }));
+          }
         }
-        alert('Evaluation task created successfully!');
+        addNotification('Evaluation task created successfully!', 'success');
       } else {
         const error = await res.json();
-        alert(`Failed to create task: ${error.detail || 'Unknown error'}`);
+        addNotification(`Failed to create task: ${error.detail || 'Unknown error'}`, 'error');
       }
     } catch (err: any) {
-      alert(`Error creating task: ${err.message}`);
+      addNotification(`Error creating task: ${err.message}`, 'error');
     }
   };
 
@@ -752,6 +888,12 @@ const clearAuth = () => {
 
       if (res.ok) {
         alert(`Task "${taskToAddToStudy.title}" added to study successfully!`);
+        // Update task count in projectArtifacts
+        setProjectArtifacts(prev => prev.map(study => 
+          study.id === selectedStudyForTask 
+            ? { ...study, task_count: (study.task_count || 0) + 1 }
+            : study
+        ));
         setShowAddToStudyModal(false);
         setTaskToAddToStudy(null);
         setSelectedStudyForTask(null);
@@ -871,51 +1013,76 @@ const clearAuth = () => {
   };
 
   const generateAIQuestions = async (quizData: { title: string; description: string }) => {
-    // Simulate AI generation with sample questions
-    // In production, this would call your AI API
-    
-    const sampleQuestions = [
-      {
-        id: `q-${Date.now()}-1`,
-        type: 'multiple-choice' as const,
-        question: `What is the main focus of "${quizData.title}"?`,
-        options: [
-          quizData.description.split(' ')[0] || 'Option A',
-          'Understanding core concepts',
-          'Practical application',
-          'All of the above'
-        ],
-        correctAnswer: 3
-      },
-      {
-        id: `q-${Date.now()}-2`,
-        type: 'true-false' as const,
-        question: `The topic "${quizData.title}" requires practical understanding.`,
-        correctAnswer: 'true'
-      },
-      {
-        id: `q-${Date.now()}-3`,
-        type: 'open-ended' as const,
-        question: `Explain your understanding of ${quizData.title} based on the following: ${quizData.description}`,
-      },
-      {
-        id: `q-${Date.now()}-4`,
-        type: 'multiple-choice' as const,
-        question: `Which approach best describes the methodology in "${quizData.title}"?`,
-        options: [
-          'Theoretical framework',
-          'Empirical analysis',
-          'Mixed methods',
-          'Case study approach'
-        ],
-        correctAnswer: 2
-      }
-    ];
+    try {
+      const token = getAuthToken();
+      
+      // Call AI endpoint to generate quiz questions
+      const response = await fetch(`${API}/api/ai/generate-quiz/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
+          question_count: 10
+        }),
+      });
 
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    return sampleQuestions;
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ detail: 'Failed to generate quiz' }));
+        console.error('Backend error response:', errorData);
+        throw new Error(errorData.detail || `AI generation failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      console.log('AI response data:', data);
+      
+      if (!data.ok || !data.quiz || !Array.isArray(data.quiz)) {
+        console.error('Invalid AI response structure:', data);
+        throw new Error('Invalid response from AI');
+      }
+
+      // Transform AI response to match frontend question format
+      const transformedQuestions = data.quiz.map((q: any, index: number) => {
+        const baseQuestion = {
+          id: `q-${Date.now()}-${index}`,
+          question: q.question || '',
+        };
+
+        if (q.type === 'multiple_choice') {
+          return {
+            ...baseQuestion,
+            type: 'multiple-choice' as const,
+            options: q.options || [],
+            correctAnswer: q.correct_index ?? 0
+          };
+        } else if (q.type === 'true_false') {
+          return {
+            ...baseQuestion,
+            type: 'true-false' as const,
+            correctAnswer: q.answer === true ? 'true' : 'false'
+          };
+        } else if (q.type === 'open_ended') {
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        } else {
+          // Fallback for unknown types
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        }
+      });
+
+      return transformedQuestions;
+
+    } catch (error: any) {
+      console.error('AI generation error:', error);
+      throw new Error(error.message || 'Failed to generate AI questions');
+    }
   };
 
   const handleSaveQuiz = async (questions: any[]) => {
@@ -1228,7 +1395,7 @@ const clearAuth = () => {
                             </div>
                             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                               <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                await loadTasksForStudy(p.id);
+                                const tasks = await loadTasksForStudy(p.id);
                                 try {
                                   const token = getAuthToken();
                                   const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
@@ -1236,11 +1403,11 @@ const clearAuth = () => {
                                   });
                                   let participants: any[] = [];
                                   if (res.ok) participants = await res.json();
-                                  setOpenedStudy({ ...p, participants });
+                                  setOpenedStudy({ ...p, participants, tasks });
                                   setSelectedPanel('study');
                                 } catch (e) {
                                   console.error('Failed to fetch participants for study:', e);
-                                  setOpenedStudy(p);
+                                  setOpenedStudy({ ...p, tasks });
                                   setSelectedPanel('study');
                                 }
                               }}>Open</button>
@@ -1786,31 +1953,110 @@ const clearAuth = () => {
             )}
 
             {selectedPanel === 'artifacts' && (
-              <div style={{ padding: 16 }}>
-                <h3 style={{ margin: '0 0 16px' }}>My Artifacts</h3>
+              <div style={{ display: 'flex', height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
+                {/* Collections Sidebar */}
+                <MinimalCollectionsSidebar
+                  key={collectionsRefreshKey}
+                  selectedCollectionId={selectedCollectionId}
+                  onSelectCollection={(id) => {
+                    setSelectedCollectionId(id);
+                    setSelectedArtifactIds([]); // Clear selection when switching collections
+                    setArtifactPage(0); // Reset to first page
+                  }}
+                  onCreateClick={() => setShowCreateCollectionModal(true)}
+                />
 
+                {/* Main Content Area */}
+                <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
+                  {/* Header */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ margin: 0 }}>
+                      {selectedCollectionId ? 'Collection Artifacts' : 'My Artifacts'}
+                    </h3>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {selectedArtifactIds.length > 0 && (
+                        <>
+                          {selectedCollectionId !== null && (
+                            <>
+                              <button
+                                onClick={() => handleRemoveFromCollection()}
+                                style={{
+                                  padding: '8px 16px',
+                                  borderRadius: 8,
+                                  color: 'white',
+                                  border: 'none',
+                                  background: '#f59e0b',
+                                  cursor: 'pointer',
+                                  fontSize: 14,
+                                  fontWeight: 600
+                                }}
+                              >
+                                ✂️ Remove from Collection ({selectedArtifactIds.length})
+                              </button>
+                              <button
+                                onClick={() => setShowDeleteArtifactsModal(true)}
+                                style={{
+                                  padding: '8px 16px',
+                                  borderRadius: 8,
+                                  color: 'white',
+                                  border: 'none',
+                                  background: '#ef4444',
+                                  cursor: 'pointer',
+                                  fontSize: 14,
+                                  fontWeight: 600
+                                }}
+                              >
+                                🗑️ Delete Artifacts ({selectedArtifactIds.length})
+                              </button>
+                            </>
+                          )}
+                          {selectedCollectionId === null && (
+                            <button
+                              onClick={() => setShowAddToCollectionModal(true)}
+                              style={{
+                                padding: '8px 16px',
+                                borderRadius: 8,
+                                color: 'white',
+                                border: 'none',
+                                background: '#6366f1',
+                                cursor: 'pointer',
+                                fontSize: 14,
+                                fontWeight: 600
+                              }}
+                            >
+                              📁 Add to Collection ({selectedArtifactIds.length})
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
                 {/* Statistics Summary */}
-                {allArtifacts.length > 0 && (
+                {displayArtifacts.length > 0 && (
                   <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>{allArtifacts.length}</div>
-                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Artifacts</div>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>
+                        {displayArtifacts.length}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                        {selectedCollectionId !== null ? 'Collection Items' : 'Total Artifacts'}
+                      </div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                       <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
-                        {allArtifacts.filter(a => a.type === 'source_code').length}
+                        {displayArtifacts.filter(a => a.type === 'source_code').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>💻 Source Code</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                       <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
-                        {allArtifacts.filter(a => a.type === 'test_case').length}
+                        {displayArtifacts.filter(a => a.type === 'test_case').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Test Cases</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                       <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
-                        {allArtifacts.filter(a => a.generation_method === 'ai_generated').length}
+                        {displayArtifacts.filter(a => a.generation_method === 'ai_generated').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>🤖 AI Generated</div>
                     </div>
@@ -1997,7 +2243,7 @@ const clearAuth = () => {
                             <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, width: '40px' }}>
                               <input
                                 type="checkbox"
-                                checked={selectedArtifactIds.length > 0 && allArtifacts
+                                checked={selectedArtifactIds.length > 0 && displayArtifacts
                                   .filter((a) => {
                                     const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                                     const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
@@ -2011,7 +2257,7 @@ const clearAuth = () => {
                                   .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
                                   .every(a => selectedArtifactIds.includes(a.id))}
                                 onChange={(e) => {
-                                  const currentPageArtifacts = allArtifacts
+                                  const currentPageArtifacts = displayArtifacts
                                     .filter((a) => {
                                       const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                                       const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
@@ -2048,7 +2294,7 @@ const clearAuth = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {allArtifacts
+                          {displayArtifacts
                             .filter((a) => {
                               const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                               const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
@@ -2190,12 +2436,24 @@ const clearAuth = () => {
                                       ⬇️
                                     </button>
                                     <button
-                                      onClick={() => handleDeleteArtifact(artifact.id)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                      title="Delete"
+                                      onClick={() => {
+                                        setSelectedArtifactIds([artifact.id]);
+                                        setShowAddToCollectionModal(true);
+                                      }}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#6366f1', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      title="Add to Collection"
                                     >
-                                      🗑️
+                                      📁
                                     </button>
+                                    {selectedCollectionId === null && (
+                                      <button
+                                        onClick={() => handleDeleteArtifact(artifact.id)}
+                                        style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                        title="Delete"
+                                      >
+                                        🗑️
+                                      </button>
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -2205,7 +2463,7 @@ const clearAuth = () => {
                     </div>
 
                     {/* Pagination */}
-                    {allArtifacts.filter((a) => {
+                    {displayArtifacts.filter((a) => {
                       const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                       const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
                       return matchesSearch && matchesType;
@@ -2227,14 +2485,14 @@ const clearAuth = () => {
                           Previous
                         </button>
                         <span style={{ fontSize: 14, color: 'var(--text)' }}>
-                          Page {artifactPage + 1} of {Math.ceil(allArtifacts.filter((a) => {
+                          Page {artifactPage + 1} of {Math.ceil(displayArtifacts.filter((a) => {
                             const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                             const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
                             return matchesSearch && matchesType;
                           }).length / ARTIFACTS_PER_PAGE)}
                         </span>
                         <button
-                          disabled={artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                          disabled={artifactPage >= Math.floor(displayArtifacts.filter((a) => {
                             const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                             const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
                             return matchesSearch && matchesType;
@@ -2244,12 +2502,12 @@ const clearAuth = () => {
                             padding: '8px 14px',
                             borderRadius: 6,
                             border: '1px solid var(--border)',
-                            background: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                            background: artifactPage >= Math.floor(displayArtifacts.filter((a) => {
                               const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                               const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
                               return matchesSearch && matchesType;
                             }).length / ARTIFACTS_PER_PAGE) ? 'var(--bg)' : 'var(--panel-bg)',
-                            cursor: artifactPage >= Math.floor(allArtifacts.filter((a) => {
+                            cursor: artifactPage >= Math.floor(displayArtifacts.filter((a) => {
                               const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
                               const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
                               return matchesSearch && matchesType;
@@ -2265,13 +2523,173 @@ const clearAuth = () => {
                   </>
                 )}
 
-                {/* Upload Modal */}
-                {showUploadModal && (
-                  <UploadArtifactModal
-                    onClose={() => setShowUploadModal(false)}
-                    onUploaded={handleArtifactUploaded}
+                  {/* Upload Modal */}
+                  {showUploadModal && (
+                    <UploadArtifactModal
+                      onClose={() => setShowUploadModal(false)}
+                      onUploaded={handleArtifactUploaded}
+                    />
+                  )}
+
+                  {/* Edit Modal */}
+                  {editingArtifact && (
+                    <EditArtifactModal
+                      artifact={editingArtifact}
+                      onClose={() => setEditingArtifact(null)}
+                      onUpdated={handleArtifactUpdated}
+                    />
+                  )}
+
+                  {/* Add to Collection Modal */}
+                  <AddToCollectionModal
+                    isOpen={showAddToCollectionModal}
+                    onClose={() => {
+                      setShowAddToCollectionModal(false);
+                      // Don't clear selectedArtifactIds here - let user keep selections
+                    }}
+                    artifactIds={selectedArtifactIds}
+                    onSuccess={() => {
+                      // Refresh collection artifacts if viewing a collection
+                      if (selectedCollectionId !== null) {
+                        const loadCollectionArtifacts = async () => {
+                          try {
+                            const data = await getCollectionArtifacts(selectedCollectionId, {
+                              page: 1,
+                              page_size: 1000
+                            });
+                            const mappedArtifacts = data.artifacts.map((artifact: any) => ({
+                              ...artifact,
+                              studyTitle: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                                ? artifact.studies[0].title
+                                : 'Standalone',
+                              studyId: Array.isArray(artifact.studies) && artifact.studies.length > 0
+                                ? artifact.studies[0].id
+                                : null
+                            }));
+                            setCollectionArtifacts(mappedArtifacts);
+                          } catch (err) {
+                            console.error('Failed to refresh collection artifacts:', err);
+                          }
+                        };
+                        loadCollectionArtifacts();
+                      }
+                      // Refresh collections sidebar to update counts
+                      setCollectionsRefreshKey(prev => prev + 1);
+                      setSelectedArtifactIds([]); // Clear selections after successful add
+                    }}
                   />
-                )}
+
+                  {/* Create Collection Modal */}
+                  <SimpleCreateCollectionModal
+                    isOpen={showCreateCollectionModal}
+                    onClose={() => setShowCreateCollectionModal(false)}
+                    onSuccess={() => {
+                      // Force sidebar to refresh by changing key
+                      setCollectionsRefreshKey(prev => prev + 1);
+                    }}
+                  />
+
+                  {/* Delete Artifacts Confirmation Modal */}
+                  {showDeleteArtifactsModal && (
+                    <div style={{
+                      position: 'fixed',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: 'rgba(0, 0, 0, 0.5)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 1000
+                    }}>
+                      <div style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: 12,
+                        padding: 24,
+                        width: '90%',
+                        maxWidth: 500,
+                        boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
+                      }}>
+                        <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 700, color: '#ef4444' }}>
+                          ⚠️ Permanently Delete Artifacts?
+                        </h3>
+
+                        <div style={{
+                          padding: 16,
+                          background: '#fee2e2',
+                          border: '1px solid #fecaca',
+                          borderRadius: 8,
+                          marginBottom: 20
+                        }}>
+                          <p style={{ margin: '0 0 12px', fontSize: 14, color: '#991b1b', fontWeight: 600 }}>
+                            You are about to <strong>permanently delete {selectedArtifactIds.length} artifact(s)</strong>.
+                          </p>
+                          <p style={{ margin: 0, fontSize: 13, color: '#7f1d1d' }}>
+                            This action <strong>CANNOT be undone</strong>. The artifacts will be removed from:
+                          </p>
+                          <ul style={{ margin: '8px 0 0 20px', fontSize: 13, color: '#7f1d1d' }}>
+                            <li>All collections</li>
+                            <li>All studies</li>
+                            <li>The system database</li>
+                          </ul>
+                        </div>
+
+                        <div style={{
+                          padding: 12,
+                          background: 'var(--bg)',
+                          borderRadius: 8,
+                          marginBottom: 20
+                        }}>
+                          <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                            💡 Did you mean to just remove from this collection?
+                          </p>
+                          <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                            Use the "✂️ Remove from Collection" button instead to keep the artifacts in "My Artifacts".
+                          </p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+                          <button
+                            onClick={() => setShowDeleteArtifactsModal(false)}
+                            style={{
+                              padding: '10px 20px',
+                              borderRadius: 8,
+                              border: '1px solid var(--border)',
+                              background: 'var(--bg)',
+                              color: 'var(--text)',
+                              cursor: 'pointer',
+                              fontSize: 14,
+                              fontWeight: 500
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={() => {
+                              setShowDeleteArtifactsModal(false);
+                              handleBulkDeleteArtifacts();
+                            }}
+                            style={{
+                              padding: '10px 20px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: '#ef4444',
+                              color: 'white',
+                              cursor: 'pointer',
+                              fontSize: 14,
+                              fontWeight: 600
+                            }}
+                          >
+                            🗑️ Yes, Delete Permanently
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
                 {/* Preview Modal */}
                 {previewArtifact && (
@@ -2595,20 +3013,9 @@ const clearAuth = () => {
                     </div>
                   </div>
                 )}
-
-                {/* Edit Modal */}
-                {editingArtifact && (
-                  <EditArtifactModal
-                    artifact={editingArtifact}
-                    onClose={() => setEditingArtifact(null)}
-                    onUpdated={handleArtifactUpdated}
-                  />
-                )}
               </div>
-            )}
-          </div>
-        </section>
-      </main>
+          </section>
+        </main>
 
       {/* Artifact Comparison Panel */}
       {showComparisonPanel && comparisonTask && (
