@@ -7011,6 +7011,7 @@ def update_admin_user(user_id):
                            up.years_of_experience, up.education_level
                     FROM evalify_schema.users u
                     LEFT JOIN evalify_schema.user_profiles up ON u.id = up.user_id
+                    WHERE u.id = %s
                 """, (user_id,))
                 user_data = cursor.fetchone()
                 if not user_data:
