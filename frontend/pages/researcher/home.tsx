@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'viewQuiz';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -29,6 +29,8 @@ import {
 } from '../../utils/artifactHelpers';
 import CreateQuizPanel from '../../components/CreateQuizPanel'
 import QuizBuilderPanel from '../../components/QuizBuilderPanel'
+import QuizViewPanel from '../../components/QuizViewPanel'
+import QuizResultsPanel from '../../components/QuizResultsPanel'
 import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
@@ -39,6 +41,39 @@ import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
+// Separate GlobalAIModal component to prevent re-renders from losing cursor position
+interface GlobalAIModalProps {
+  show: boolean;
+  description: string;
+  loading: boolean;
+  error: string | null;
+  onDescriptionChange: (value: string) => void;
+  onClose: () => void;
+  onCreate: () => void;
+}
+
+const GlobalAIModal: React.FC<GlobalAIModalProps> = ({ show, description, loading, error, onDescriptionChange, onClose, onCreate }) => {
+  if (!show) return null;
+  return (
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}>
+      <div style={{ width: '90%', maxWidth: 700, background: 'var(--bg)', borderRadius: 8, boxShadow: '0 10px 40px rgba(0,0,0,0.3)', overflow: 'auto' }}>
+        <div style={{ padding: 20, borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ margin: 0 }}>✨ Create new artifact with AI</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20 }}>✕</button>
+        </div>
+        <div style={{ padding: 20 }}>
+          <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Description</label>
+          <textarea autoFocus value={description} onChange={(e) => onDescriptionChange(e.target.value)} placeholder="Describe the artifact you want AI to create" style={{ width: '100%', minHeight: 140, padding: 12, borderRadius: 6, border: '1px solid var(--border)' }} />
+          {error && <div style={{ marginTop: 12, color: '#dc2626' }}>⚠️ {error}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <button onClick={onClose} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid var(--border)', background: '#f3f4f6', color: '#111827' }}>Cancel</button>
+            <button onClick={onCreate} disabled={loading || !description.trim()} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'var(--panel-bg)' }}>{loading ? 'Creating...' : '✨ Create'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default function ResearcherHome() {
   const { artifacts, refreshArtifacts } = useArtifacts();
@@ -94,7 +129,6 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -107,6 +141,7 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
   // Artifact management state
   const [allArtifacts, setAllArtifacts] = useState<any[]>([])
@@ -172,8 +207,85 @@ export default function ResearcherHome() {
 
   const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
+
+  // Global AI Artifact Creator states (for Artifacts page)
+  const [showGlobalAIModal, setShowGlobalAIModal] = useState(false)
+  const [aiGlobalDescription, setAIGlobalDescription] = useState('')
+  const [aiGlobalLoading, setAIGlobalLoading] = useState(false)
+  const [aiGlobalError, setAIGlobalError] = useState<string | null>(null)
+
+  // Create a general artifact via AI (no references)
+  const handleCreateGlobalAIArtifact = async () => {
+    if (!aiGlobalDescription.trim()) {
+      setAIGlobalError('Please enter a description for AI to follow');
+      return;
+    }
+
+    setAIGlobalLoading(true);
+    setAIGlobalError(null);
+    try {
+      const token = localStorage.getItem('authToken') || '';
+      const res = await fetch(`${API}/api/ai/create-artifact/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ description: aiGlobalDescription, artifacts: [] })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setAIGlobalError(err.detail || `Failed to create AI artifact (${res.status})`);
+        return;
+      }
+
+      const newArtifact = await res.json();
+      // Map to page artifact shape similar to fetch mapping earlier
+      const mapped = {
+        id: newArtifact.id,
+        title: newArtifact.title,
+        filename: newArtifact.title,
+        type: newArtifact.type || 'source_code',
+        description: newArtifact.description,
+        file_size: newArtifact.file_size || 0,
+        mime_type: newArtifact.mime_type || 'text/plain',
+        generation_method: newArtifact.generation_method || 'ai_generated',
+        studyTitle: 'Standalone',
+        studyId: null,
+        tags: []
+      };
+
+      // Prepend to allArtifacts so it shows in the artifacts page
+      setAllArtifacts(prev => [mapped, ...prev]);
+      setShowGlobalAIModal(false);
+      setAIGlobalDescription('');
+      alert('AI artifact created and added to Artifacts list');
+    } catch (err: any) {
+      console.error('AI create error', err);
+      setAIGlobalError(err?.message || 'Failed to create AI artifact');
+    } finally {
+      setAIGlobalLoading(false);
+    }
+  }
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
+  const [lastCreatedQuizId, setLastCreatedQuizId] = useState<number | null>(null)
+  const [viewQuizId, setViewQuizId] = useState<number | string | null>(null)
+  const [showQuizResults, setShowQuizResults] = useState(false)
+  // create state moved into CreateStudyPanel component
+
+  // Load theme from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
+      if (saved) {
+        setTheme(saved)
+        document.documentElement.setAttribute('data-theme', saved)
+      }
+    } catch {}
+  }, [])
+
   // Load evaluation tasks
   useEffect(() => {
     const fetchEvaluationTasks = async () => {
@@ -212,6 +324,16 @@ export default function ResearcherHome() {
     fetchParticipants();
   }, [])
 
+    // Toggle theme
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light'
+    setTheme(newTheme)
+    document.documentElement.setAttribute('data-theme', newTheme)
+    try {
+      localStorage.setItem('theme', newTheme)
+    } catch {}
+  }
+  
   // Load collection artifacts when a collection is selected
   useEffect(() => {
     const loadCollectionArtifacts = async () => {
@@ -612,13 +734,30 @@ const clearAuth = () => {
 
     try {
       const token = getAuthToken();
+      
+      // AI-generated artifacts are stored as text in file_data, fetch as text
+      if (artifact.generation_method === 'ai_generated') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (res.ok) {
+          const text = await res.text();
+          setArtifactPreviewContent(text);
+          setPreviewLoading(false);
+          return;
+        } else {
+          throw new Error(`Failed to load AI artifact (${res.status})`);
+        }
+      }
+      
       // Extract filename from file_path, filename, or title
       const filename = artifact.file_path?.split('/').pop() || artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
 
       // Image types için içeriği fetch et ve blob URL oluştur
       if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         
@@ -635,7 +774,7 @@ const clearAuth = () => {
 
       // PDF için içeriği fetch et ve blob URL oluştur
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -653,7 +792,7 @@ const clearAuth = () => {
       // Text-based types için içeriği fetch et
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -682,7 +821,7 @@ const clearAuth = () => {
   const handleDownloadArtifact = async (artifact: any) => {
     try {
       const token = getAuthToken();
-      const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/download`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
 
@@ -1100,14 +1239,27 @@ const clearAuth = () => {
         questions: questions
       };
 
-      // TODO: Implement API call to save quiz
-      console.log('Quiz to be saved:', quizPayload);
-      
-      // For now, just show success and go back to study
+      const res = await fetch(`${API}/api/quizzes/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(quizPayload)
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || 'Failed to save quiz');
+      }
+
+      const data = await res.json();
       alert('Quiz created successfully!');
+      setLastCreatedQuizId(data.quiz_id || null);
+      setViewQuizId(data.quiz_id || null);
       setCurrentQuiz(null);
       setQuizQuestions([]);
-      setSelectedPanel('study');
+      setSelectedPanel('viewQuiz');
     } catch (err: any) {
       alert('Failed to save quiz: ' + (err.message || err));
     }
@@ -1180,7 +1332,7 @@ const clearAuth = () => {
                 }}
                 onClick={() => { toggleSection('artifacts'); setSelectedPanel('artifacts') }}
               >
-                <span>My Artifacts</span>
+                <span>Artifacts</span>
                 <span>{expanded['artifacts'] ? '▾' : '▸'}</span>
               </div>
             </div>
@@ -1236,7 +1388,7 @@ const clearAuth = () => {
                 : selectedPanel === 'create' ? 'Create Study'
                 : selectedPanel === 'manage' ? 'Manage Study'
                 : selectedPanel === 'configure' ? 'Configure Artifact Evaluation Tasks'
-                : selectedPanel === 'artifacts' ? 'My Artifacts'
+                : selectedPanel === 'artifacts' ? 'Artifact Library'
                 : 'Account'}
             </h2>
             {selectedPanel === 'manage' && (
@@ -1249,17 +1401,31 @@ const clearAuth = () => {
                 +
               </button>
             )}
-            {selectedPanel === 'artifacts' && (
-              <button
-                aria-label="Upload New Artifact"
-                title="Upload New Artifact"
-                style={{ padding: '8px 16px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
-                onClick={() => setShowUploadModal(true)}
-              >
-                + New Artifact
-              </button>
-            )}
           </div>
+
+          {/* Centered buttons for Artifacts panel: keep title left, but show actions centered */}
+          {selectedPanel === 'artifacts' && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
+                <button
+                  aria-label="Upload New Artifact"
+                  title="Upload New Artifact"
+                  style={{ padding: '8px 16px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                  onClick={() => setShowUploadModal(true)}
+                >
+                  + New Artifact
+                </button>
+                <button
+                  aria-label="New artifact with AI"
+                  title="New artifact with AI"
+                  style={{ padding: '8px 16px', background: 'linear-gradient(135deg, var(--accent), #9c27b0)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                  onClick={() => { setShowGlobalAIModal(true); setAIGlobalDescription(''); setAIGlobalError(null); }}
+                >
+                  ✨ New artifact with AI
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Center-top filters for Manage panel */}
           {selectedPanel === 'manage' && (
@@ -1443,6 +1609,33 @@ const clearAuth = () => {
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
+                  onViewQuiz={async () => {
+                    try {
+                      if (!openedStudy) return
+                      const token = localStorage.getItem('authToken')
+                      const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
+                        headers: {
+                          ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        }
+                      })
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}))
+                        alert('Failed to load quizzes: ' + (err.detail || res.status))
+                        return
+                      }
+                      const data = await res.json()
+                      const qlist = data?.quizzes || []
+                      if (qlist.length === 0) {
+                        alert('No quizzes have been created for this study yet.')
+                        return
+                      }
+                      // show the most recently added quiz
+                      setViewQuizId(qlist[0].id)
+                      setSelectedPanel('viewQuiz')
+                    } catch (e:any) {
+                      alert('Failed to load quizzes')
+                    }
+                  }}
                 />
               </div>
             )}
@@ -1472,6 +1665,24 @@ const clearAuth = () => {
                 }}
                 onSaveQuiz={handleSaveQuiz}
               />
+            )}
+            {selectedPanel === 'viewQuiz' && viewQuizId && (
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  <QuizViewPanel quizId={viewQuizId} onClose={() => { setSelectedPanel('study'); setViewQuizId(null); }} />
+                </div>
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    onClick={() => setShowQuizResults(true)}
+                    style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer' }}
+                  >
+                    View Quiz Results (Anonymized)
+                  </button>
+                </div>
+                {showQuizResults && (
+                  <QuizResultsPanel quizId={viewQuizId!} onClose={() => setShowQuizResults(false)} />
+                )}
+              </div>
             )}
 
             {selectedPanel === 'configure' && (
@@ -2093,6 +2304,17 @@ const clearAuth = () => {
                     Clear All
                   </button>
                 </div>
+
+                {/* Render Global AI Modal */}
+                <GlobalAIModal 
+                  show={showGlobalAIModal}
+                  description={aiGlobalDescription}
+                  loading={aiGlobalLoading}
+                  error={aiGlobalError}
+                  onDescriptionChange={setAIGlobalDescription}
+                  onClose={() => setShowGlobalAIModal(false)}
+                  onCreate={handleCreateGlobalAIArtifact}
+                />
 
                 {/* Tag Filter */}
                 {allArtifacts.length > 0 && (() => {

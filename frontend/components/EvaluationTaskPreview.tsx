@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
+import PdfAnnotationViewer from "./PdfAnnotationViewer"; // add near top imports
 
 interface Artifact {
   id: number;
@@ -8,6 +9,7 @@ interface Artifact {
   type: string;
   description?: string;
   file_size?: number;
+  generation_method?: string;
 }
 
 interface EvaluationTask {
@@ -42,6 +44,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [typeFilter, setTypeFilter] = useState('');
   const [comparisonMode, setComparisonMode] = useState<'preview' | 'comparison'>('preview');
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
+  // Local copy of all artifacts so newly created artifacts can be shown immediately
+  const [localArtifacts, setLocalArtifacts] = useState<Artifact[]>(allArtifacts || []);
   const [isEditing, setIsEditing] = useState(false);
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
   
@@ -49,6 +53,13 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [selectedArtifactChoice, setSelectedArtifactChoice] = useState<number | null>(null);
   const [artifactRatings, setArtifactRatings] = useState<{[key: number]: number}>({});
   const [artifactComments, setArtifactComments] = useState<{[key: number]: string}>({});
+
+  // AI Artifact Creation states
+  const [showAIArtifactModal, setShowAIArtifactModal] = useState(false);
+  const [aiArtifactDescription, setAIArtifactDescription] = useState('');
+  const [aiArtifactLoading, setAIArtifactLoading] = useState(false);
+  const [aiArtifactError, setAIArtifactError] = useState('');
+  const [checkedArtifactIds, setCheckedArtifactIds] = useState<Set<number>>(new Set());
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -78,6 +89,21 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       const filename = artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
 
+      // For AI-generated artifacts, load content directly as text
+      if ((artifact as any).generation_method === 'ai_generated') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (res.ok) {
+          const text = await res.text();
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+        } else {
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+        return;
+      }
+
       // For images, we don't need to load content - mark as loaded
       if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
         setArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
@@ -86,7 +112,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
       // For PDF files, fetch content and create blob URL
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -103,7 +129,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       // For text-based files, load content
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -156,8 +182,13 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
     });
   };
 
+  // Keep localArtifacts in sync if parent prop changes
+  useEffect(() => {
+    setLocalArtifacts(allArtifacts || []);
+  }, [allArtifacts]);
+
   // Filter artifacts based on search and type
-  const filteredArtifacts = allArtifacts.filter(artifact => {
+  const filteredArtifacts = localArtifacts.filter(artifact => {
     const matchesSearch = searchTerm === '' ||
       artifact.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       artifact.filename.toLowerCase().includes(searchTerm.toLowerCase());
@@ -173,6 +204,67 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   // Handle task field updates
   const updateTaskField = (field: keyof EvaluationTask, value: any) => {
     setEditingTask(prev => ({ ...prev, [field]: value }));
+  };
+
+  // AI Artifact Creation Handler
+  const handleCreateAIArtifact = async () => {
+    if (!aiArtifactDescription.trim()) {
+      setAIArtifactError('Please enter a description');
+      return;
+    }
+
+    setAIArtifactLoading(true);
+    setAIArtifactError('');
+
+    try {
+      const token = getAuthToken();
+      
+      // Filter selected artifacts to only those that are checked
+      const referencedArtifacts = selectedArtifacts.filter(a => checkedArtifactIds.has(a.id));
+      
+      const res = await fetch(`${API}/api/ai/create-artifact/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          description: aiArtifactDescription,
+          artifacts: referencedArtifacts.map(a => ({
+            id: a.id,
+            title: a.title || a.filename,
+            content: artifactContents[a.id] || ''
+          }))
+        }),
+      });
+
+      if (res.ok) {
+        const newArtifact = await res.json();
+        // Add the new artifact to selectedArtifacts
+        const createdArtifact: Artifact = {
+          id: newArtifact.id,
+          title: newArtifact.title,
+          filename: newArtifact.title,
+          type: newArtifact.type,
+          description: newArtifact.description,
+          generation_method: 'ai_generated'
+        };
+        setSelectedArtifacts(prev => [...prev, createdArtifact]);
+        // Also add to local artifact list so it appears in the left artifacts panel
+        setLocalArtifacts(prev => [createdArtifact, ...prev]);
+        setAIArtifactDescription('');
+        setCheckedArtifactIds(new Set()); // Reset checked artifacts
+        setShowAIArtifactModal(false);
+        alert('AI artifact created successfully!');
+      } else {
+        const error = await res.json();
+        setAIArtifactError(error.detail || 'Failed to create artifact');
+      }
+    } catch (err: any) {
+      setAIArtifactError(err.message || 'Error creating artifact');
+    } finally {
+      setAIArtifactLoading(false);
+    }
   };
 
   // Save changes
@@ -631,12 +723,15 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             <div style={{ flex: 1, padding: '16px', background: 'var(--panel-bg)', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ margin: 0 }}>Selected Artifacts Preview</h3>
-                {selectedArtifacts.length > 0 && (
+                <div style={{ display: 'flex', gap: '8px' }}>
                   <button
-                    onClick={handleSaveArtifacts}
+                    onClick={() => {
+                      setShowAIArtifactModal(true);
+                      setCheckedArtifactIds(new Set()); // Reset checked artifacts when opening modal
+                    }}
                     style={{
                       padding: '8px 16px',
-                      background: 'var(--accent)',
+                      background: 'linear-gradient(135deg, var(--accent), #9c27b0)',
                       color: 'white',
                       border: 'none',
                       borderRadius: 6,
@@ -648,9 +743,29 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                       gap: '6px'
                     }}
                   >
-                    💾 Save Artifacts
+                    ✨ Create with AI
                   </button>
-                )}
+                  {selectedArtifacts.length > 0 && (
+                    <button
+                      onClick={handleSaveArtifacts}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'var(--accent)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        fontSize: 14,
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      💾 Save Artifacts
+                    </button>
+                  )}
+                </div>
               </div>
 
               {selectedArtifacts.length === 0 ? (
@@ -926,6 +1041,35 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             </div>
           </div>
         )}
+
+        {/* AI Artifact Modal */}
+        <AIArtifactModal
+          isOpen={showAIArtifactModal}
+          onClose={() => {
+            setShowAIArtifactModal(false);
+            setAIArtifactDescription('');
+            setAIArtifactError('');
+          }}
+          onCreate={handleCreateAIArtifact}
+          description={aiArtifactDescription}
+          onDescriptionChange={setAIArtifactDescription}
+          isLoading={aiArtifactLoading}
+          error={aiArtifactError}
+          selectedArtifacts={selectedArtifacts}
+          artifactContents={artifactContents}
+          checkedArtifactIds={checkedArtifactIds}
+          onToggleArtifact={(artifactId) => {
+            setCheckedArtifactIds(prev => {
+              const newSet = new Set(prev);
+              if (newSet.has(artifactId)) {
+                newSet.delete(artifactId);
+              } else {
+                newSet.add(artifactId);
+              }
+              return newSet;
+            });
+          }}
+        />
       </div>
     </div>
   );
@@ -1005,29 +1149,10 @@ const ArtifactPreviewCard: React.FC<{
               }
             }}
           />
-        ) : content && typeof content === 'string' && content.startsWith('blob:') && filename.split('.').pop()?.toLowerCase() === 'pdf' ? (
-          <div style={{ textAlign: 'center' }}>
-            <iframe
-              src={content}
-              style={{
-                width: '100%',
-                height: '500px',
-                border: '1px solid var(--border)',
-                borderRadius: '4px'
-              }}
-              title={artifact.title || 'PDF Document'}
-              onError={(e) => {
-                const target = e.target as HTMLIFrameElement;
-                const parent = target.parentElement;
-                if (parent) {
-                  parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + content + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">PDF\'yi Aç</button></div>';
-                }
-              }}
-            />
-            <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
-              📄 PDF Document Preview
+          ) : content && typeof content === 'string' && content.startsWith('blob:') && filename.split('.').pop()?.toLowerCase() === 'pdf' ? (
+            <div style={{ width: '100%' }}>
+              <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
             </div>
-          </div>
         ) : content === 'UNSUPPORTED_FILE_TYPE' ? (
           <div style={{
             padding: '40px',
@@ -1090,7 +1215,7 @@ const ArtifactContent: React.FC<{
     return (
       <div style={{ textAlign: 'center' }}>
         <img
-          src={`${apiUrl}/api/artifacts/${artifact.id}/download/`}
+          src={`${apiUrl}/api/artifacts/${artifact.id}/preview`}
           alt={artifact.title || 'Artifact'}
           style={{
             width: '100%',
@@ -1201,6 +1326,241 @@ const ArtifactContent: React.FC<{
       fontSize: '14px'
     }}>
       ⏳ İçerik yükleniyor...
+    </div>
+  );
+};
+
+// AI Artifact Modal Component
+const AIArtifactModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  onCreate: () => void;
+  description: string;
+  onDescriptionChange: (value: string) => void;
+  isLoading: boolean;
+  error: string;
+  selectedArtifacts: Artifact[];
+  artifactContents: {[key: number]: string};
+  checkedArtifactIds: Set<number>;
+  onToggleArtifact: (artifactId: number) => void;
+}> = ({ isOpen, onClose, onCreate, description, onDescriptionChange, isLoading, error, selectedArtifacts, artifactContents, checkedArtifactIds, onToggleArtifact }) => {
+  if (!isOpen) return null;
+
+  return (
+    <div style={{
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      background: 'rgba(0, 0, 0, 0.5)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 1000
+    }}>
+      <div style={{
+        background: 'var(--bg)',
+        borderRadius: '8px',
+        boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)',
+        width: '90%',
+        maxWidth: '700px',
+        maxHeight: '90vh',
+        overflow: 'auto',
+        display: 'flex',
+        flexDirection: 'column'
+      }}>
+        {/* Header */}
+        <div style={{
+          padding: '20px',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>✨ Create Artifact with AI</h2>
+          <button
+            onClick={onClose}
+            style={{
+              background: 'none',
+              border: 'none',
+              fontSize: '24px',
+              cursor: 'pointer',
+              color: 'var(--muted)'
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Content */}
+        <div style={{ padding: '20px', flex: 1 }}>
+          {/* Description Input */}
+          <label style={{ display: 'block', marginBottom: '12px', fontSize: '14px', fontWeight: 500 }}>
+            Describe what artifact you want to create:
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => onDescriptionChange(e.target.value)}
+            placeholder="E.g., 'Create a Python function that reverses a string and returns its character count'"
+            disabled={isLoading}
+            style={{
+              width: '100%',
+              minHeight: '120px',
+              padding: '12px',
+              border: '1px solid var(--border)',
+              borderRadius: '6px',
+              fontSize: '14px',
+              fontFamily: 'inherit',
+              resize: 'vertical',
+              background: 'var(--input-bg)',
+              color: 'var(--text)',
+              opacity: isLoading ? 0.6 : 1,
+              cursor: isLoading ? 'not-allowed' : 'text'
+            }}
+          />
+
+          {/* Reference Artifacts Selection */}
+          {selectedArtifacts.length > 0 && (
+            <div style={{ marginTop: '16px' }}>
+              <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 500, color: 'var(--muted)' }}>
+                📚 Reference Artifacts (optional - AI will use selected artifacts for context):
+              </label>
+              <div style={{
+                background: 'var(--panel-bg)',
+                padding: '12px',
+                borderRadius: '6px',
+                maxHeight: '150px',
+                overflow: 'auto',
+                border: '1px solid var(--border)'
+              }}>
+                {selectedArtifacts.map(art => {
+                  const isChecked = checkedArtifactIds.has(art.id);
+                  return (
+                    <div key={art.id} style={{
+                      padding: '10px',
+                      marginBottom: '8px',
+                      background: isChecked ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg)',
+                      borderRadius: '4px',
+                      fontSize: '12px',
+                      borderLeft: '2px solid ' + (isChecked ? 'var(--accent)' : 'transparent'),
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '8px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s'
+                    }}
+                    onClick={() => onToggleArtifact(art.id)}>
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => onToggleArtifact(art.id)}
+                        style={{
+                          marginTop: '2px',
+                          cursor: 'pointer'
+                        }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <strong>{art.title || art.filename}</strong>
+                        <div style={{ color: 'var(--muted)', fontSize: '11px', marginTop: '2px' }}>
+                          {art.type} · {artifactContents[art.id]?.substring(0, 50)}...
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '8px', fontStyle: 'italic' }}>
+                ℹ️ Selected artifacts will be sent to AI as reference material
+              </div>
+            </div>
+          )}
+
+          {/* Error Display */}
+          {error && (
+            <div style={{
+              marginTop: '12px',
+              padding: '12px',
+              background: '#fee2e2',
+              color: '#dc2626',
+              borderRadius: '6px',
+              fontSize: '14px'
+            }}>
+              ⚠️ {error}
+            </div>
+          )}
+
+          {/* Loading State */}
+          {isLoading && (
+            <div style={{
+              marginTop: '12px',
+              textAlign: 'center',
+              color: 'var(--muted)'
+            }}>
+              <div style={{
+                display: 'inline-block',
+                width: '20px',
+                height: '20px',
+                border: '2px solid var(--border)',
+                borderTop: '2px solid var(--accent)',
+                borderRadius: '50%',
+                animation: 'spin 1s linear infinite'
+              }}></div>
+              <div style={{ marginTop: '8px', fontSize: '14px' }}>Generating artifact...</div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div style={{
+          padding: '16px 20px',
+          borderTop: '1px solid var(--border)',
+          display: 'flex',
+          justifyContent: 'flex-end',
+          gap: '12px'
+        }}>
+          <button
+            onClick={onClose}
+            disabled={isLoading}
+            style={{
+              padding: '8px 16px',
+              background: 'var(--border)',
+              color: 'var(--text)',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: isLoading ? 'not-allowed' : 'pointer',
+              fontSize: '14px',
+              fontWeight: 500,
+              opacity: isLoading ? 0.6 : 1
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onCreate}
+            disabled={isLoading || !description.trim()}
+            style={{
+              padding: '8px 16px',
+              background: 'var(--accent)',
+              color: 'white',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: isLoading || !description.trim() ? 'not-allowed' : 'pointer',
+              fontSize: '14px',
+              fontWeight: 600,
+              opacity: isLoading || !description.trim() ? 0.6 : 1
+            }}
+          >
+            {isLoading ? 'Creating...' : '✨ Create'}
+          </button>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
     </div>
   );
 };

@@ -1,6 +1,16 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone', // required for the tiny, self-contained runtime image
-  // (Optional) strict/other settings can go here without affecting TS
+ experimental: {
+    serverComponentsExternalPackages: ["konva", "react-konva"],
+  },
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      config.externals.push({
+        canvas: "canvas"
+      });
+    }
+    return config;
+  },
 };
 export default nextConfig;

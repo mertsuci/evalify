@@ -36,6 +36,7 @@ export type StudyPanelProps = {
   onDeleteArtifact?: (artifactId: number | string) => void;
   onPreviewArtifact?: (artifact: Artifact) => void;
   onDownloadArtifact?: (artifact: Artifact) => void;
+  onViewQuiz?: () => void;
 };
 
 const StudyPanel: React.FC<StudyPanelProps> = ({
@@ -47,6 +48,8 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   onDeleteArtifact,
   onPreviewArtifact,
   onDownloadArtifact
+  ,
+  onViewQuiz
 }) => {
   const [showInvitePanel, setShowInvitePanel] = useState(false);
   return (
@@ -78,6 +81,12 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           onClick={onCreateQuiz}
         >
           Create Quiz
+        </button>
+        <button
+          style={{ background: '#6b7280', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
+          onClick={() => onViewQuiz && onViewQuiz()}
+        >
+          View Quiz
         </button>
         <button
           style={{ background: '#10b981', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}

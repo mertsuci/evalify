@@ -40,6 +40,7 @@ services:
       DATABASE_USER: ${DATABASE_USER:-evalify_admin}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-evalify_secure_pass_2024}
       DEBUG: ${DEBUG:-1}
+      FRONTEND_ORIGIN=http: //localhost:3000
     volumes:
       - ./backend:/app
       - evalify_uploads:/app/uploads
