@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'viewQuiz';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -29,6 +29,8 @@ import {
 } from '../../utils/artifactHelpers';
 import CreateQuizPanel from '../../components/CreateQuizPanel'
 import QuizBuilderPanel from '../../components/QuizBuilderPanel'
+import QuizViewPanel from '../../components/QuizViewPanel'
+import QuizResultsPanel from '../../components/QuizResultsPanel'
 import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
@@ -174,6 +176,22 @@ export default function ResearcherHome() {
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
+  const [lastCreatedQuizId, setLastCreatedQuizId] = useState<number | null>(null)
+  const [viewQuizId, setViewQuizId] = useState<number | string | null>(null)
+  const [showQuizResults, setShowQuizResults] = useState(false)
+  // create state moved into CreateStudyPanel component
+
+  // Load theme from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
+      if (saved) {
+        setTheme(saved)
+        document.documentElement.setAttribute('data-theme', saved)
+      }
+    } catch {}
+  }, [])
+
   // Load evaluation tasks
   useEffect(() => {
     const fetchEvaluationTasks = async () => {
@@ -1083,6 +1101,76 @@ const clearAuth = () => {
       console.error('AI generation error:', error);
       throw new Error(error.message || 'Failed to generate AI questions');
     }
+    try {
+      const token = getAuthToken();
+      
+      // Call AI endpoint to generate quiz questions
+      const response = await fetch(`${API}/api/ai/generate-quiz/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
+          question_count: 10
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ detail: 'Failed to generate quiz' }));
+        console.error('Backend error response:', errorData);
+        throw new Error(errorData.detail || `AI generation failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      console.log('AI response data:', data);
+      
+      if (!data.ok || !data.quiz || !Array.isArray(data.quiz)) {
+        console.error('Invalid AI response structure:', data);
+        throw new Error('Invalid response from AI');
+      }
+
+      // Transform AI response to match frontend question format
+      const transformedQuestions = data.quiz.map((q: any, index: number) => {
+        const baseQuestion = {
+          id: `q-${Date.now()}-${index}`,
+          question: q.question || '',
+        };
+
+        if (q.type === 'multiple_choice') {
+          return {
+            ...baseQuestion,
+            type: 'multiple-choice' as const,
+            options: q.options || [],
+            correctAnswer: q.correct_index ?? 0
+          };
+        } else if (q.type === 'true_false') {
+          return {
+            ...baseQuestion,
+            type: 'true-false' as const,
+            correctAnswer: q.answer === true ? 'true' : 'false'
+          };
+        } else if (q.type === 'open_ended') {
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        } else {
+          // Fallback for unknown types
+          return {
+            ...baseQuestion,
+            type: 'open-ended' as const,
+          };
+        }
+      });
+
+      return transformedQuestions;
+
+    } catch (error: any) {
+      console.error('AI generation error:', error);
+      throw new Error(error.message || 'Failed to generate AI questions');
+    }
   };
 
   const handleSaveQuiz = async (questions: any[]) => {
@@ -1100,14 +1188,27 @@ const clearAuth = () => {
         questions: questions
       };
 
-      // TODO: Implement API call to save quiz
-      console.log('Quiz to be saved:', quizPayload);
-      
-      // For now, just show success and go back to study
+      const res = await fetch(`${API}/api/quizzes/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(quizPayload)
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || 'Failed to save quiz');
+      }
+
+      const data = await res.json();
       alert('Quiz created successfully!');
+      setLastCreatedQuizId(data.quiz_id || null);
+      setViewQuizId(data.quiz_id || null);
       setCurrentQuiz(null);
       setQuizQuestions([]);
-      setSelectedPanel('study');
+      setSelectedPanel('viewQuiz');
     } catch (err: any) {
       alert('Failed to save quiz: ' + (err.message || err));
     }
@@ -1443,6 +1544,33 @@ const clearAuth = () => {
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
+                  onViewQuiz={async () => {
+                    try {
+                      if (!openedStudy) return
+                      const token = localStorage.getItem('authToken')
+                      const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
+                        headers: {
+                          ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        }
+                      })
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}))
+                        alert('Failed to load quizzes: ' + (err.detail || res.status))
+                        return
+                      }
+                      const data = await res.json()
+                      const qlist = data?.quizzes || []
+                      if (qlist.length === 0) {
+                        alert('No quizzes have been created for this study yet.')
+                        return
+                      }
+                      // show the most recently added quiz
+                      setViewQuizId(qlist[0].id)
+                      setSelectedPanel('viewQuiz')
+                    } catch (e:any) {
+                      alert('Failed to load quizzes')
+                    }
+                  }}
                 />
               </div>
             )}
@@ -1472,6 +1600,24 @@ const clearAuth = () => {
                 }}
                 onSaveQuiz={handleSaveQuiz}
               />
+            )}
+            {selectedPanel === 'viewQuiz' && viewQuizId && (
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  <QuizViewPanel quizId={viewQuizId} onClose={() => { setSelectedPanel('study'); setViewQuizId(null); }} />
+                </div>
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    onClick={() => setShowQuizResults(true)}
+                    style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer' }}
+                  >
+                    View Quiz Results (Anonymized)
+                  </button>
+                </div>
+                {showQuizResults && (
+                  <QuizResultsPanel quizId={viewQuizId!} onClose={() => setShowQuizResults(false)} />
+                )}
+              </div>
             )}
 
             {selectedPanel === 'configure' && (
