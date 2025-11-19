@@ -129,7 +129,6 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -142,6 +141,7 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
   // Artifact management state
   const [allArtifacts, setAllArtifacts] = useState<any[]>([])
@@ -324,6 +324,16 @@ export default function ResearcherHome() {
     fetchParticipants();
   }, [])
 
+    // Toggle theme
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light'
+    setTheme(newTheme)
+    document.documentElement.setAttribute('data-theme', newTheme)
+    try {
+      localStorage.setItem('theme', newTheme)
+    } catch {}
+  }
+  
   // Load collection artifacts when a collection is selected
   useEffect(() => {
     const loadCollectionArtifacts = async () => {

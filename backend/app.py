@@ -27,7 +27,7 @@ import os, io, zipfile, unicodedata
 import jwt
 
 # Import email service
-from services.email_service import send_welcome_email
+from services.email_service import send_welcome_email, send_password_reset_email, send_study_invitation_email
 
 import google.generativeai as genai
 
@@ -7549,179 +7549,6 @@ def decline_study_invitation(study_id):
 
 
 #================================================================    
-# Admin Endpoints
-#================================================================
-
-@app.route("/api/admin/users/", methods=["GET"])
-def get_admin_users():
-    """
-    Get all users. Admin only.
-    
-    Returns (200): {
-        "users": [
-            {
-                "id": int,
-                "email": str,
-                "first_name": str,
-                "last_name": str,
-                "role": str,
-                "is_active": bool,
-                "created_at": str
-            }
-        ]
-    }
-    """
-    try:
-        token = _extract_token(request)
-        if not token:
-            return jsonify({"detail": "Authentication required"}), 401
-
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
-            return jsonify({"detail": "Admin access required"}), 403
-
-        conn = get_conn()
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Get all users
-                cursor.execute("""
-                    SELECT id, email, first_name, last_name, role, is_active, created_at
-                    FROM evalify_schema.users
-                    ORDER BY created_at DESC
-                """)
-
-                users = cursor.fetchall()
-                return jsonify({"users": users}), 200
-
-        except psycopg2.Error as e:
-            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
-            return jsonify({"detail": "Database error"}), 500
-        finally:
-            put_conn(conn)
-
-    except Exception as e:
-        logging.exception("Error getting admin users: %s", str(e))
-        return jsonify({"detail": "Failed to get users"}), 500
-
-
-@app.route("/api/admin/users/<int:user_id>/", methods=["PATCH"])
-def update_admin_user(user_id):
-    """
-    Update a user. Admin only.
-    
-    Input: {
-        "first_name": str (optional),
-        "last_name": str (optional),
-        "role": str (optional),
-        "is_active": bool (optional)
-    }
-    """
-    try:
-        token = _extract_token(request)
-        if not token:
-            return jsonify({"detail": "Authentication required"}), 401
-
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
-            return jsonify({"detail": "Admin access required"}), 403
-
-        body = request.get_json(force=True, silent=False)
-
-        conn = get_conn()
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Check if user exists
-                cursor.execute("SELECT id FROM evalify_schema.users WHERE id = %s", (user_id,))
-                if not cursor.fetchone():
-                    return jsonify({"detail": "User not found"}), 404
-
-                # Build update query
-                updates = {}
-                if "first_name" in body:
-                    updates["first_name"] = body["first_name"]
-                if "last_name" in body:
-                    updates["last_name"] = body["last_name"]
-                if "role" in body:
-                    updates["role"] = body["role"]
-                if "is_active" in body:
-                    updates["is_active"] = body["is_active"]
-
-                if not updates:
-                    return jsonify({"detail": "No fields to update"}), 400
-
-                set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
-                values = list(updates.values()) + [user_id]
-
-                cursor.execute(f"""
-                    UPDATE evalify_schema.users
-                    SET {set_clause}, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = %s
-                """, values)
-
-                conn.commit()
-                return jsonify({"detail": "User updated"}), 200
-
-        except psycopg2.Error as e:
-            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
-            return jsonify({"detail": "Database error"}), 500
-        finally:
-            put_conn(conn)
-
-    except Exception as e:
-        logging.exception("Error updating user: %s", str(e))
-        return jsonify({"detail": "Failed to update user"}), 500
-
-
-@app.route("/api/admin/users/<int:user_id>/", methods=["DELETE"])
-def delete_admin_user(user_id):
-    """
-    Delete a user. Admin only.
-    """
-    try:
-        token = _extract_token(request)
-        if not token:
-            return jsonify({"detail": "Authentication required"}), 401
-
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
-            return jsonify({"detail": "Admin access required"}), 403
-
-        if user_id == current_user["id"]:
-            return jsonify({"detail": "Cannot delete your own account"}), 400
-
-        conn = get_conn()
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Check if user exists
-                cursor.execute("SELECT id FROM evalify_schema.users WHERE id = %s", (user_id,))
-                if not cursor.fetchone():
-                    return jsonify({"detail": "User not found"}), 404
-
-                # Delete user (cascade will handle related records)
-                cursor.execute("DELETE FROM evalify_schema.users WHERE id = %s", (user_id,))
-
-                conn.commit()
-                return jsonify({"detail": "User deleted"}), 200
-
-        except psycopg2.Error as e:
-            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
-            if "foreign key" in str(e).lower() or "restrict" in str(e).lower():
-                return jsonify({"detail": "Cannot delete user with associated data"}), 400
-            return jsonify({"detail": "Database error"}), 500
-        finally:
-            put_conn(conn)
-
-    except Exception as e:
-        logging.exception("Error deleting user: %s", str(e))
-        return jsonify({"detail": "Failed to delete user"}), 500
-
-
-#================================================================    
-# End of Admin Endpoints
-#================================================================
-
-
-#================================================================    
 # Start of Annotation Endpoints
 #================================================================
 
@@ -7987,6 +7814,179 @@ def delete_artifact_annotation(annotation_id: int):
 
 #================================================================    
 # End of Annotation Endpoints
+#================================================================
+
+
+#================================================================    
+# Admin Endpoints
+#================================================================
+
+@app.route("/api/admin/users/", methods=["GET"])
+def get_admin_users():
+    """
+    Get all users. Admin only.
+    
+    Returns (200): {
+        "users": [
+            {
+                "id": int,
+                "email": str,
+                "first_name": str,
+                "last_name": str,
+                "role": str,
+                "is_active": bool,
+                "created_at": str
+            }
+        ]
+    }
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get all users
+                cursor.execute("""
+                    SELECT id, email, first_name, last_name, role, is_active, created_at
+                    FROM evalify_schema.users
+                    ORDER BY created_at DESC
+                """)
+
+                users = cursor.fetchall()
+                return jsonify({"users": users}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting admin users: %s", str(e))
+        return jsonify({"detail": "Failed to get users"}), 500
+
+
+@app.route("/api/admin/users/<int:user_id>/", methods=["PATCH"])
+def update_admin_user(user_id):
+    """
+    Update a user. Admin only.
+    
+    Input: {
+        "first_name": str (optional),
+        "last_name": str (optional),
+        "role": str (optional),
+        "is_active": bool (optional)
+    }
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        body = request.get_json(force=True, silent=False)
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Check if user exists
+                cursor.execute("SELECT id FROM evalify_schema.users WHERE id = %s", (user_id,))
+                if not cursor.fetchone():
+                    return jsonify({"detail": "User not found"}), 404
+
+                # Build update query
+                updates = {}
+                if "first_name" in body:
+                    updates["first_name"] = body["first_name"]
+                if "last_name" in body:
+                    updates["last_name"] = body["last_name"]
+                if "role" in body:
+                    updates["role"] = body["role"]
+                if "is_active" in body:
+                    updates["is_active"] = body["is_active"]
+
+                if not updates:
+                    return jsonify({"detail": "No fields to update"}), 400
+
+                set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
+                values = list(updates.values()) + [user_id]
+
+                cursor.execute(f"""
+                    UPDATE evalify_schema.users
+                    SET {set_clause}, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, values)
+
+                conn.commit()
+                return jsonify({"detail": "User updated"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating user: %s", str(e))
+        return jsonify({"detail": "Failed to update user"}), 500
+
+
+@app.route("/api/admin/users/<int:user_id>/", methods=["DELETE"])
+def delete_admin_user(user_id):
+    """
+    Delete a user. Admin only.
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        if user_id == current_user["id"]:
+            return jsonify({"detail": "Cannot delete your own account"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Check if user exists
+                cursor.execute("SELECT id FROM evalify_schema.users WHERE id = %s", (user_id,))
+                if not cursor.fetchone():
+                    return jsonify({"detail": "User not found"}), 404
+
+                # Delete user (cascade will handle related records)
+                cursor.execute("DELETE FROM evalify_schema.users WHERE id = %s", (user_id,))
+
+                conn.commit()
+                return jsonify({"detail": "User deleted"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            if "foreign key" in str(e).lower() or "restrict" in str(e).lower():
+                return jsonify({"detail": "Cannot delete user with associated data"}), 400
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error deleting user: %s", str(e))
+        return jsonify({"detail": "Failed to delete user"}), 500
+
+
+#================================================================    
+# End of Admin Endpoints
 #================================================================
 
 
