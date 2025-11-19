@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizzes';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -34,6 +34,26 @@ import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
+interface Quiz {
+  id: number;
+  title: string;
+  description: string;
+  type: string;
+  study_id: number;
+  study_title: string;
+  study_description: string;
+  question_count: number;
+  total_participants?: number;
+  completed_count?: number;
+  passing_threshold?: number;
+  time_limit_minutes?: number;
+  instructions?: string;
+  enrollment_status: string;
+  quiz_score?: number;
+  completed_at?: string;
+  is_active: boolean;
+  created_at: string;
+}
 
 export default function ResearcherHome() {
   const { artifacts, refreshArtifacts } = useArtifacts();
@@ -105,6 +125,7 @@ export default function ResearcherHome() {
   // Artifact management state
   const [allArtifacts, setAllArtifacts] = useState<any[]>([])
   const [artifactSearch, setArtifactSearch] = useState<string>('')
+  const [quizSearch, setQuizSearch] = useState<string>('')
   const [artifactTypeFilter, setArtifactTypeFilter] = useState<string>('')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [artifactPage, setArtifactPage] = useState(0)
@@ -141,9 +162,17 @@ export default function ResearcherHome() {
   // Evaluation task preview state
   const [previewTask, setPreviewTask] = useState<any | null>(null)
   const [showPreviewPanel, setShowPreviewPanel] = useState(false)
+  const [showStudySelectionModal, setShowStudySelectionModal] = useState(false);
+  
+  // Quiz selection modal states
+  const [showQuizSelectionModal, setShowQuizSelectionModal] = useState(false)
+  const [selectedQuizIdsForStudy, setSelectedQuizIdsForStudy] = useState<number[]>([])
+  
+  // Add to study modal states
   const [showAddToStudyModal, setShowAddToStudyModal] = useState(false)
   const [taskToAddToStudy, setTaskToAddToStudy] = useState<any | null>(null)
   const [selectedStudyForTask, setSelectedStudyForTask] = useState<number | null>(null)
+  const [selectedStudyForQuiz, setSelectedStudyForQuiz] = useState<number | null>(null)
   
   // Invitation modal states
   const [showInviteModal, setShowInviteModal] = useState(false)
@@ -159,6 +188,9 @@ export default function ResearcherHome() {
   // Quiz states
   const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
+  const [quizzes, setQuizzes] = useState<Quiz[]>([])
+  const [quizLoading, setQuizLoading] = useState(false)
+  const [quizError, setQuizError] = useState<string | null>(null)
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -208,6 +240,28 @@ export default function ResearcherHome() {
       }
     };
     fetchParticipants();
+  }, [])
+
+  // Load quizzes
+  useEffect(() => {
+    const fetchQuizzes = async () => {
+      setQuizLoading(true)
+      setQuizError(null)
+      try {
+        const token = getAuthToken()
+        const res = await fetch(`${API}/api/quizzes/`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
+        const data = await res.json()
+        setQuizzes(data)
+      } catch (e: any) {
+        setQuizError(e.message || 'Failed to load quizzes')
+      } finally {
+        setQuizLoading(false)
+      }
+    }
+    fetchQuizzes()
   }, [])
 
   // Toggle theme
@@ -286,7 +340,7 @@ export default function ResearcherHome() {
   }, [])
 
   // sidebar accordion state: which section keys are expanded
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ studies: true, account: false, welcome: false })
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ studies: true, account: false, welcome: false, quizzes: false })
 
   const toggleSection = (key: string) => setExpanded(s => ({ ...s, [key]: !s[key] }))
 
@@ -378,6 +432,24 @@ const clearAuth = () => {
   const isCreate = selectedPanel === 'create'
 
   // file handlers moved into CreateStudyPanel
+
+  const checkStudyHasQuiz = async (studyId: number) => {
+    const token = getAuthToken()
+    try {
+        // Check if study has any quizzes
+        const res = await fetch(`${API}/api/studies/${studyId}/quizzes/`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (res.ok) {
+            const quizzes = await res.json()
+            return quizzes.length > 0
+        }
+        return false
+    } catch (err) {
+        console.error('Failed to check study quizzes:', err)
+        return false
+    }
+}
 
   const loadTasksForStudy = async (studyId: number) => {
     const token = getAuthToken()
@@ -495,6 +567,25 @@ const clearAuth = () => {
       }
       
       alert('Artifact deleted.');
+    } catch (err: any) {
+      alert('Deletion failed: ' + (err.message || err));
+    }
+  };
+
+  const handleDeleteQuiz = async (quizId: number) => {
+    if (!confirm('Are you sure you want to delete this quiz?')) return;
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Deletion failed!');
+      
+      // Remove quiz from state
+      setQuizzes(prev => prev.filter(q => q.id !== quizId));
+      
+      alert('Quiz deleted.');
     } catch (err: any) {
       alert('Deletion failed: ' + (err.message || err));
     }
@@ -759,8 +850,49 @@ const clearAuth = () => {
     setShowAddToStudyModal(true);
   };
 
+  const handleAddQuizzesToStudy = async (quizIds: number[]) => {
+    if (!openedStudy) {
+      alert('No study selected');
+      return;
+    }
+
+    try {
+      const token = getAuthToken();
+      const promises = quizIds.map(quizId =>
+        fetch(`${API}/api/studies/${openedStudy.id}/add-quiz/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            quiz_id: quizId
+          }),
+        })
+      );
+
+      const responses = await Promise.all(promises);
+      const failedCount = responses.filter(res => !res.ok).length;
+
+      if (failedCount === 0) {
+        alert(`Successfully added ${quizIds.length} quiz(es) to the study!`);
+        // Refresh study data
+        if (openedStudy) {
+          // Reload study tasks and quizzes
+          loadTasksForStudy(openedStudy.id);
+          // Update hasQuiz status
+          setOpenedStudy((prev: any) => ({ ...prev, hasQuiz: true }));
+        }
+      } else {
+        alert(`Failed to add ${failedCount} quiz(es). Please try again.`);
+      }
+    } catch (err: any) {
+      alert(`Error adding quizzes to study: ${err.message}`);
+    }
+  };
+
   const confirmAddTaskToStudy = async () => {
-    if (!taskToAddToStudy || !selectedStudyForTask) {
+    if (!selectedStudyForTask || !taskToAddToStudy) {
       alert('Please select a study');
       return;
     }
@@ -779,13 +911,16 @@ const clearAuth = () => {
       });
 
       if (res.ok) {
-        alert(`Task "${taskToAddToStudy.title}" added to study successfully!`);
+        alert('Task added to study successfully!');
+        // Refresh tasks for the study
+        loadTasksForStudy(selectedStudyForTask);
+        // Close modal
         setShowAddToStudyModal(false);
         setTaskToAddToStudy(null);
         setSelectedStudyForTask(null);
       } else {
         const error = await res.json();
-        alert(`Failed to add task to study: ${error.detail || 'Unknown error'}`);
+        alert(`Failed to add task: ${error.detail || 'Unknown error'}`);
       }
     } catch (err: any) {
       alert(`Error adding task to study: ${err.message}`);
@@ -873,7 +1008,8 @@ const clearAuth = () => {
       alert('Please open a study first.');
       return;
     }
-    setSelectedPanel('createQuiz');
+    setSelectedQuizIdsForStudy([]);
+    setShowQuizSelectionModal(true);
   };
 
   const handleQuizCreated = (quizData: { title: string; description: string }) => {
@@ -973,27 +1109,59 @@ const clearAuth = () => {
 
   const handleSaveQuiz = async (questions: any[]) => {
     try {
-      if (!openedStudy || !currentQuiz) {
+      if (!currentQuiz) {
         alert('Invalid quiz data');
         return;
       }
 
       const token = getAuthToken();
       const quizPayload = {
-        study_id: openedStudy.id,
+        study_id: openedStudy?.id,  // Optional now
         title: currentQuiz.title,
         description: currentQuiz.description,
         questions: questions
       };
 
-      // TODO: Implement API call to save quiz
-      console.log('Quiz to be saved:', quizPayload);
-      
-      // For now, just show success and go back to study
+      const res = await fetch(`${API}/api/quizzes/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(quizPayload),
+      });
+
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.detail || 'Failed to save quiz');
+      }
+
+      const savedQuiz = await res.json();
       alert('Quiz created successfully!');
+
+      // Refresh quizzes list
+      const fetchQuizzes = async () => {
+        setQuizLoading(true)
+        setQuizError(null)
+        try {
+          const token = getAuthToken()
+          const res = await fetch(`${API}/api/quizzes/`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+          if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
+          const data = await res.json()
+          setQuizzes(data)
+        } catch (e: any) {
+          setQuizError(e.message || 'Failed to load quizzes')
+        } finally {
+          setQuizLoading(false)
+        }
+      }
+      await fetchQuizzes();
+
       setCurrentQuiz(null);
       setQuizQuestions([]);
-      setSelectedPanel('study');
+      setSelectedPanel(openedStudy ? 'study' : 'quizzes');
     } catch (err: any) {
       alert('Failed to save quiz: ' + (err.message || err));
     }
@@ -1068,6 +1236,22 @@ const clearAuth = () => {
               >
                 <span>My Artifacts</span>
                 <span>{expanded['artifacts'] ? '▾' : '▸'}</span>
+              </div>
+            </div>
+
+            <div style={{ height: 12 }} />
+
+            {/* My Quizzes section */}
+            <div>
+              <div
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(isActive('quizzes') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                }}
+                onClick={() => { toggleSection('quizzes'); setSelectedPanel('quizzes') }}
+              >
+                <span>My Quizzes</span>
+                <span>{expanded['quizzes'] ? '▾' : '▸'}</span>
               </div>
             </div>
 
@@ -1336,7 +1520,11 @@ const clearAuth = () => {
                                   });
                                   let participants: any[] = [];
                                   if (res.ok) participants = await res.json();
-                                  setOpenedStudy({ ...p, participants });
+                                  
+                                  // Check if study has quizzes
+                                  const hasQuiz = await checkStudyHasQuiz(p.id);
+                                  
+                                  setOpenedStudy({ ...p, participants, hasQuiz });
                                   setSelectedPanel('study');
                                 } catch (e) {
                                   console.error('Failed to fetch participants for study:', e);
@@ -1349,6 +1537,193 @@ const clearAuth = () => {
                           </div>
                         ))}
                     </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedPanel === 'quizzes' && (
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <h3 style={{ margin: 0 }}>My Quizzes</h3>
+                  <button
+                    onClick={() => {
+                      setCurrentQuiz(null);
+                      setQuizQuestions([]);
+                      setSelectedPanel('createQuiz');
+                    }}
+                    style={{
+                      padding: '10px 20px',
+                      background: 'var(--accent)',
+                      color: 'var(--panel-bg)',
+                      border: 'none',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: 14
+                    }}
+                  >
+                    + Create Quiz
+                  </button>
+                </div>
+
+                {/* Statistics Summary */}
+                {quizzes.length > 0 && (
+                  <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--text)' }}>{quizzes.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Quizzes</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                        {quizzes.reduce((sum, q) => sum + (q.question_count || 0), 0)}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>📝 Total Questions</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
+                        {quizzes.reduce((sum, q) => sum + (q.total_participants || 0), 0)}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>👥 Total Participants</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
+                        {quizzes.reduce((sum, q) => sum + (q.completed_count || 0), 0)}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Completed Assessments</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search */}
+                <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                  <input
+                    placeholder="Search quizzes by title..."
+                    value={quizSearch}
+                    onChange={(e) => setQuizSearch(e.target.value)}
+                    style={{ flex: 1, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
+                  />
+                  <button
+                    onClick={() => setQuizSearch('')}
+                    style={{ padding: '10px 16px', borderRadius: 8, color: 'var(--text)', border: '1px solid var(--border)', background: 'var(--danger)', cursor: 'pointer', fontSize: 14, fontWeight: 500 }}
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                {/* Quizzes table */}
+                {quizzes.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 48, marginBottom: 12 }}>📋</div>
+                    <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>No quizzes yet</div>
+                    <div style={{ fontSize: 14 }}>Create your first quiz to get started</div>
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Title</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Questions</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Participants</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Completed</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Created</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {quizzes
+                          .filter((quiz) => {
+                            const matchesSearch = quizSearch.trim() === '' || (quiz.title || '').toLowerCase().includes(quizSearch.toLowerCase());
+                            return matchesSearch;
+                          })
+                          .map((quiz) => (
+                            <tr key={quiz.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <td style={{ padding: '12px 16px' }}>
+                                <div style={{ fontWeight: 600, fontSize: 14 }}>
+                                  {quiz.title || `Quiz ${quiz.id}`}
+                                </div>
+                                {quiz.description && (
+                                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
+                                    {quiz.description}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                {quiz.question_count || 0}
+                              </td>
+                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                {quiz.total_participants || 0}
+                              </td>
+                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                {quiz.completed_count || 0}
+                                {quiz.total_participants > 0 && (
+                                  <span style={{ color: 'var(--muted)', fontSize: 12, marginLeft: 4 }}>
+                                    ({Math.round(((quiz.completed_count || 0) / quiz.total_participants) * 100)}%)
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
+                                {quiz.study_title || 'N/A'}
+                              </td>
+                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
+                                {formatDate(quiz.created_at)}
+                              </td>
+                              <td style={{ padding: '12px 16px' }}>
+                                <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                  <button
+                                    onClick={async () => {
+                                      try {
+                                        const token = getAuthToken();
+                                        const res = await fetch(`${API}/api/quizzes/${quiz.id}/questions/`, {
+                                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                        });
+                                        
+                                        if (!res.ok) {
+                                          throw new Error(`Failed to load quiz questions (${res.status})`);
+                                        }
+                                        
+                                        const questions = await res.json();
+                                        setQuizQuestions(questions);
+                                        setCurrentQuiz(quiz);
+                                        setSelectedPanel('quizBuilder');
+                                      } catch (error: any) {
+                                        alert('Failed to load quiz questions: ' + (error.message || error));
+                                      }
+                                    }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    title="Edit Quiz"
+                                  >
+                                    ✏️ Edit
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      // TODO: Implement view results functionality
+                                      alert('View results functionality coming soon!');
+                                    }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    title="View Results"
+                                  >
+                                    📊 Results
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      if (confirm(`Are you sure you want to delete "${quiz.title || 'this quiz'}"? This action cannot be undone.`)) {
+                                        handleDeleteQuiz(quiz.id);
+                                      }
+                                    }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    title="Delete Quiz"
+                                  >
+                                    🗑️ Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
@@ -1380,11 +1755,11 @@ const clearAuth = () => {
               </div>
             )}
 
-            {selectedPanel === 'createQuiz' && openedStudy && (
+            {selectedPanel === 'createQuiz' && (
               <div style={contentStyles.panelCard}>
                 <CreateQuizPanel
-                  studyId={openedStudy.id}
-                  onClose={() => setSelectedPanel('study')}
+                  studyId={openedStudy?.id}
+                  onClose={() => setSelectedPanel(openedStudy ? 'study' : 'quizzes')}
                   onCreateQuiz={handleQuizCreated}
                   onCreateQuizWithAI={handleQuizCreatedWithAI}
                 />
@@ -2824,6 +3199,262 @@ const clearAuth = () => {
                 }}
               >
                 Add to Study
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Study Selection Modal for Quiz Creation */}
+      {showStudySelectionModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            padding: 24,
+            maxWidth: 500,
+            width: '90%',
+            boxShadow: '0 10px 40px rgba(0,0,0,0.3)'
+          }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: 20 }}>
+              Select Study for Quiz Creation
+            </h3>
+            
+            <div style={{ marginBottom: 20 }}>
+              <label style={{
+                display: 'block',
+                fontSize: 14,
+                fontWeight: 600,
+                marginBottom: 8,
+                color: 'var(--text)'
+              }}>
+                Select Study:
+              </label>
+              
+              <select
+                value={selectedStudyForQuiz || ''}
+                onChange={(e) => setSelectedStudyForQuiz(Number(e.target.value))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  fontSize: 14,
+                  background: 'var(--bg)',
+                  color: 'var(--text)'
+                }}
+              >
+                <option value="">Choose a study...</option>
+                {studies.map((study: any) => (
+                  <option key={study.id} value={study.id}>
+                    {study.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => {
+                  setShowStudySelectionModal(false);
+                  setSelectedStudyForQuiz(null);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: 'transparent',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (selectedStudyForQuiz) {
+                    const selectedStudy = studies.find(s => s.id === selectedStudyForQuiz);
+                    setOpenedStudy(selectedStudy || null);
+                    setCurrentQuiz(null);
+                    setQuizQuestions([]);
+                    setSelectedPanel('createQuiz');
+                    setShowStudySelectionModal(false);
+                    setSelectedStudyForQuiz(null);
+                  }
+                }}
+                disabled={!selectedStudyForQuiz}
+                style={{
+                  padding: '8px 16px',
+                  background: selectedStudyForQuiz ? '#10b981' : '#d1d5db',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: selectedStudyForQuiz ? 'pointer' : 'not-allowed',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                Create Quiz
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quiz Selection Modal for Study */}
+      {showQuizSelectionModal && openedStudy && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            padding: 24,
+            maxWidth: 600,
+            width: '90%',
+            maxHeight: '80vh',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 10px 40px rgba(0,0,0,0.3)'
+          }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: 20 }}>
+              Add Quiz to Study: {openedStudy.title}
+            </h3>
+            
+            <div style={{ marginBottom: 20 }}>
+              <p style={{ margin: '0 0 12px 0', color: 'var(--muted)', fontSize: 14 }}>
+                Select quizzes to add to this study:
+              </p>
+              
+              <div style={{
+                maxHeight: '300px',
+                overflowY: 'auto',
+                border: '1px solid var(--border)',
+                borderRadius: 6,
+                padding: '8px'
+              }}>
+                {quizzes.map((quiz: Quiz) => (
+                  <div key={quiz.id} style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '8px',
+                    borderBottom: '1px solid var(--border)',
+                    background: selectedQuizIdsForStudy.includes(quiz.id) ? 'var(--accent-light)' : 'transparent'
+                  }}>
+                    <input
+                      type="checkbox"
+                      id={`quiz-${quiz.id}`}
+                      checked={selectedQuizIdsForStudy.includes(quiz.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedQuizIdsForStudy(prev => [...prev, quiz.id]);
+                        } else {
+                          setSelectedQuizIdsForStudy(prev => prev.filter(id => id !== quiz.id));
+                        }
+                      }}
+                      style={{ marginRight: '12px' }}
+                    />
+                    <label htmlFor={`quiz-${quiz.id}`} style={{
+                      flex: 1,
+                      cursor: 'pointer',
+                      margin: 0,
+                      display: 'flex',
+                      flexDirection: 'column'
+                    }}>
+                      <span style={{ fontWeight: 600, color: 'var(--text)' }}>{quiz.title}</span>
+                      <span style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                        {quiz.description} • {quiz.question_count} questions
+                      </span>
+                    </label>
+                  </div>
+                ))}
+                {quizzes.length === 0 && (
+                  <div style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px' }}>
+                    No quizzes available. Create your first quiz below.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 'auto' }}>
+              <button
+                onClick={() => {
+                  setShowQuizSelectionModal(false);
+                  setSelectedQuizIdsForStudy([]);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: 'transparent',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (selectedQuizIdsForStudy.length > 0) {
+                    await handleAddQuizzesToStudy(selectedQuizIdsForStudy);
+                  }
+                  setShowQuizSelectionModal(false);
+                  setSelectedQuizIdsForStudy([]);
+                }}
+                disabled={selectedQuizIdsForStudy.length === 0}
+                style={{
+                  padding: '8px 16px',
+                  background: selectedQuizIdsForStudy.length > 0 ? '#10b981' : '#d1d5db',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: selectedQuizIdsForStudy.length > 0 ? 'pointer' : 'not-allowed',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                Add Selected Quizzes ({selectedQuizIdsForStudy.length})
+              </button>
+              <button
+                onClick={() => {
+                  setShowQuizSelectionModal(false);
+                  setSelectedQuizIdsForStudy([]);
+                  setSelectedPanel('createQuiz');
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: '#3b82f6',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                + Create New Quiz
               </button>
             </div>
           </div>
