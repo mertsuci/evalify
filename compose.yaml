@@ -40,6 +40,7 @@ services:
       DATABASE_USER: ${DATABASE_USER:-evalify_admin}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-evalify_secure_pass_2024}
       DEBUG: ${DEBUG:-1}
+      FRONTEND_ORIGIN=http: //localhost:3000
     volumes:
       - ./backend:/app
       - evalify_uploads:/app/uploads
@@ -58,7 +59,7 @@ services:
       PORT: 3000
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:-appdatabase}
       # Add any public envs, e.g.:
-      # NEXT_PUBLIC_API_BASE_URL: "https://api.example.com"
+      NEXT_PUBLIC_API_URL: http://localhost:8000
     ports:
       - "3000:3000"
     restart: unless-stopped

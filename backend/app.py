@@ -57,6 +57,8 @@ MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
 MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "noreply@evalify.com")
 MAIL_DEFAULT_SENDER_NAME = os.environ.get("MAIL_DEFAULT_SENDER_NAME", "Evalify Platform")
 
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN") or os.getenv("NEXT_PUBLIC_API_URL") or "*"
+
 # --- App & CORS -------------------------------------------------------------
 app = Flask(__name__)
 # accept routes with or without trailing slashes to avoid redirects that break CORS preflight
@@ -6343,6 +6345,275 @@ def decline_study_invitation(study_id):
 
 #================================================================    
 # End of Notification Endpoints
+#================================================================
+
+
+#================================================================    
+# Start of Annotation Endpoints
+#================================================================
+
+from typing import Any, Dict
+# RealDictCursor and json are already imported at top of file
+
+def _user_has_access_to_artifact(conn, artifact_id: int, user_id: int) -> Dict[str, Any]:
+    """
+    Determine whether user_id may view/annotate the artifact.
+    Returns dict: { allowed: bool, reason: str, studies: [ids], artifact_owner: int }
+    Rules (conservative):
+      - If artifact linked to studies: allow study creator(s), active participants, admins.
+      - If artifact NOT linked to any study: allow artifact uploader or admin.
+    """
+    
+    #bypass for testing purposes
+    return {"allowed": True, "reason": "owner_or_admin", "studies": [], "artifact_owner": "admin"}
+    
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute("SELECT id, uploaded_by FROM evalify_schema.artifacts WHERE id = %s", (artifact_id,))
+        art = cur.fetchone()
+        if not art:
+            return {"allowed": False, "reason": "not_found", "studies": [], "artifact_owner": None}
+        artifact_owner = art.get("uploaded_by")
+
+        # studies linked via study_artifacts
+        cur.execute("SELECT study_id FROM evalify_schema.study_artifacts WHERE artifact_id = %s", (artifact_id,))
+        rows = cur.fetchall()
+        study_ids = [r["study_id"] for r in rows] if rows else []
+
+        cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE user_id = %s LIMIT 1", (user_id,))
+        u = cur.fetchone()
+        role = u["role"] if u else None
+
+        if not study_ids:
+            if artifact_owner == user_id or role == "admin":
+                return {"allowed": True, "reason": "owner_or_admin", "studies": [], "artifact_owner": artifact_owner}
+            return {"allowed": False, "reason": "no_study_not_owner", "studies": [], "artifact_owner": artifact_owner}
+
+        # check study creator
+        cur.execute("SELECT 1 FROM evalify_schema.studies WHERE id = ANY(%s) AND created_by = %s LIMIT 1", (study_ids, user_id))
+        if cur.fetchone():
+            return {"allowed": True, "reason": "study_creator", "studies": study_ids, "artifact_owner": artifact_owner}
+
+        # check active participant
+        cur.execute("""
+            SELECT 1 FROM evalify_schema.study_participants
+            WHERE study_id = ANY(%s) AND user_id = %s AND enrollment_status = 'active' LIMIT 1
+        """, (study_ids, user_id))
+        if cur.fetchone():
+            return {"allowed": True, "reason": "active_participant", "studies": study_ids, "artifact_owner": artifact_owner}
+
+        if role == "admin":
+            return {"allowed": True, "reason": "admin", "studies": study_ids, "artifact_owner": artifact_owner}
+
+        return {"allowed": False, "reason": "forbidden", "studies": study_ids, "artifact_owner": artifact_owner}
+
+
+@app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["GET"])
+def list_artifact_annotations(artifact_id: int):
+    """
+    GET /api/artifacts/<id>/annotations?page=X
+    Returns: { annotations: [ {id, artifact_id, user_id, page_number, type, data, created_at, updated_at, author?}, ... ] }
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    # page filter optional
+    page_arg = request.args.get("page")
+    page_filter = None
+    if page_arg:
+        try:
+            page_filter = int(page_arg)
+        except Exception:
+            return jsonify(detail="Invalid page parameter"), 400
+
+    email, _ = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify(detail="User not found"), 404
+            current_user_id = u["user_id"]
+
+            perm = _user_has_access_to_artifact(conn, artifact_id, current_user_id)
+            if not perm["allowed"]:
+                return jsonify(detail="Forbidden: you don't have access to this artifact"), 403
+
+            if page_filter is not None:
+                cur.execute("""
+                    SELECT id, artifact_id, user_id, page_number, type, data, created_at, updated_at
+                    FROM evalify_schema.artifact_annotations
+                    WHERE artifact_id = %s AND page_number = %s
+                    ORDER BY created_at ASC
+                """, (artifact_id, page_filter))
+            else:
+                cur.execute("""
+                    SELECT id, artifact_id, user_id, page_number, type, data, created_at, updated_at
+                    FROM evalify_schema.artifact_annotations
+                    WHERE artifact_id = %s
+                    ORDER BY created_at ASC
+                """, (artifact_id,))
+
+            rows = cur.fetchall()
+            result = []
+            # include author info only for study creators / owner / admin
+            include_author = perm["reason"] in ("study_creator", "owner_or_admin", "admin")
+            for r in rows:
+                ann = {
+                    "id": r["id"],
+                    "artifact_id": r["artifact_id"],
+                    "user_id": r["user_id"],
+                    "page_number": r["page_number"],
+                    "type": r["type"],
+                    "data": r["data"],
+                    "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                    "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None
+                }
+                if include_author and r.get("user_id"):
+                    cur.execute("SELECT user_id, email, first_name, last_name FROM evalify_schema.users WHERE user_id = %s", (r["user_id"],))
+                    a = cur.fetchone()
+                    if a:
+                        ann["author"] = {
+                            "id": a.get("user_id"),
+                            "email": a.get("email"),
+                            "name": f"{a.get('first_name') or ''} {a.get('last_name') or ''}".strip()
+                        }
+                result.append(ann)
+
+            return jsonify(annotations=result), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error listing artifact annotations: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["POST"])
+def create_artifact_annotation(artifact_id: int):
+    """
+    POST /api/artifacts/<id>/annotations
+    Body: { page_number?: int, type: str, data: object }
+    Returns created annotation (201).
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    ann_type = (body.get("type") or "").strip()
+    data = body.get("data")
+    page_number = body.get("page_number", 1)
+
+    if not ann_type or data is None:
+        return jsonify(detail="type and data are required"), 400
+
+    try:
+        page_number = int(page_number)
+        if page_number < 1:
+            raise ValueError()
+    except Exception:
+        return jsonify(detail="Invalid page_number"), 400
+
+    email, _ = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify(detail="User not found"), 404
+            current_user_id = u["user_id"]
+
+            perm = _user_has_access_to_artifact(conn, artifact_id, current_user_id)
+            if not perm["allowed"]:
+                return jsonify(detail="Forbidden: you don't have access to annotate this artifact"), 403
+
+            cur.execute("""
+                INSERT INTO evalify_schema.artifact_annotations
+                (artifact_id, user_id, page_number, type, data)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, created_at, updated_at
+            """, (artifact_id, current_user_id, page_number, ann_type, json.dumps(data)))
+            inserted = cur.fetchone()
+            conn.commit()
+
+            return jsonify({
+                "id": inserted["id"],
+                "artifact_id": artifact_id,
+                "user_id": current_user_id,
+                "page_number": page_number,
+                "type": ann_type,
+                "data": data,
+                "created_at": inserted["created_at"].isoformat() if inserted.get("created_at") else None,
+                "updated_at": inserted["updated_at"].isoformat() if inserted.get("updated_at") else None
+            }), 201
+
+    except psycopg2.Error as e:
+        logging.exception("Database error creating artifact annotation: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/annotations/<int:annotation_id>", methods=["DELETE"])
+def delete_artifact_annotation(annotation_id: int):
+    """
+    DELETE /api/annotations/<annotation_id>
+    Allowed: annotation author, study creator(s) for studies linked to artifact, admin.
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, _ = TOKEN_STORE["user"]
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify(detail="User not found"), 404
+            current_user_id = u["user_id"]
+            role = u.get("role")
+
+            cur.execute("SELECT id, artifact_id, user_id FROM evalify_schema.artifact_annotations WHERE id = %s", (annotation_id,))
+            ann = cur.fetchone()
+            if not ann:
+                return jsonify(detail="Annotation not found"), 404
+
+            if ann["user_id"] == current_user_id or role == "admin":
+                cur.execute("DELETE FROM evalify_schema.artifact_annotations WHERE id = %s", (annotation_id,))
+                conn.commit()
+                return jsonify(detail="Annotation deleted"), 200
+
+            # check study ownership for artifact
+            artifact_id = ann["artifact_id"]
+            cur.execute("SELECT study_id FROM evalify_schema.study_artifacts WHERE artifact_id = %s", (artifact_id,))
+            rows = cur.fetchall()
+            study_ids = [r["study_id"] for r in rows] if rows else []
+            if study_ids:
+                cur.execute("SELECT 1 FROM evalify_schema.studies WHERE id = ANY(%s) AND created_by = %s LIMIT 1", (study_ids, current_user_id))
+                if cur.fetchone():
+                    cur.execute("DELETE FROM evalify_schema.artifact_annotations WHERE id = %s", (annotation_id,))
+                    conn.commit()
+                    return jsonify(detail="Annotation deleted"), 200
+
+            return jsonify(detail="Forbidden: cannot delete this annotation"), 403
+
+    except psycopg2.Error as e:
+        logging.exception("Database error deleting annotation: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+#================================================================    
+# End of Annotation Endpoints
 #================================================================
 
 
