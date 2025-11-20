@@ -13,7 +13,6 @@ import { useArtifacts } from '../../contexts/ArtifactsContext'
 import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
 import { saveAs } from 'file-saver'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts'
 import UploadArtifactModal from '../../components/UploadArtifactModal'
 import BulkUploadModal from '../../components/BulkUploadModal'
 import EditArtifactModal from '../../components/EditArtifactModal'
@@ -284,33 +283,6 @@ export default function ResearcherHome() {
     try {
       localStorage.setItem('theme', newTheme)
     } catch {}
-  }
-
-  // Chart data functions
-  const getStudyTimelineData = () => {
-    const monthlyData: { [key: string]: number } = {}
-    
-    projects.forEach(project => {
-      if (project.created_at) {
-        const date = new Date(project.created_at)
-        const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-        monthlyData[monthKey] = (monthlyData[monthKey] || 0) + 1
-      }
-    })
-
-    return Object.entries(monthlyData)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, count]) => ({
-        month: new Date(month + '-01').toLocaleDateString('en-US', { year: 'numeric', month: 'short' }),
-        count
-      }))
-  }
-
-  const getParticipantsPerStudyData = () => {
-    return projects.map(project => ({
-      study: project.title.length > 15 ? project.title.substring(0, 15) + '...' : project.title,
-      participants: project.participants_count || 0
-    }))
   }
 
   useEffect(() => {
@@ -1414,62 +1386,15 @@ const clearAuth = () => {
                 <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
                     <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Studies</div>
+                    <div style={{ color: 'var(--muted)' }}>Projects</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{allArtifacts.length}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{projectArtifacts.reduce((total, study) => total + (Array.isArray(study.artifacts) ? study.artifacts.length : 0), 0)}</div>
                     <div style={{ color: 'var(--muted)' }}>Artifacts</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{allParticipants.length}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.reduce((s, p) => s + (p.participants_count || 0), 0)}</div>
                     <div style={{ color: 'var(--muted)' }}>Participants</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{evaluationTasks.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Tasks</div>
-                  </div>
-                </div>
-
-                {/* Charts Section */}
-                <div style={{ marginTop: 24 }}>
-                  <h4 style={{ marginBottom: 16 }}>Analytics Overview</h4>
-                  
-                  {/* Study Creation Timeline */}
-                  <div style={{ marginBottom: 24 }}>
-                    <h5 style={{ marginBottom: 12 }}>Study Creation Timeline</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getStudyTimelineData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="month" stroke="var(--text)" />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="count" fill="#3b82f6" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-
-                  {/* Participants per Study */}
-                  <div>
-                    <h5 style={{ marginBottom: 12 }}>Participants per Study</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getParticipantsPerStudyData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="study" stroke="var(--text)" angle={-45} textAnchor="end" height={80} />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="participants" fill="#10b981" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
                   </div>
                 </div>
               </div>
