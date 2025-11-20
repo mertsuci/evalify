@@ -425,3 +425,281 @@ def get_email_history(
             results.append(dict(zip(columns, row)))
 
         return results
+
+
+def send_password_reset_email(
+    mail_instance,
+    recipient: str,
+    reset_token: str,
+    frontend_url: str = "http://localhost:3000",
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send password reset email with reset link.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Email address of recipient
+        reset_token: Password reset token
+        frontend_url: Base URL of frontend application
+        conn: Database connection for logging (optional)
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success' (bool), 'message' (str), and optional 'email_id' (int)
+    """
+    reset_link = f"{frontend_url}/confirm-reset?token={reset_token}"
+
+    subject = "Password Reset Request - Evalify"
+
+    body_html = f"""
+    <html>
+    <body>
+        <h2>Password Reset Request</h2>
+        <p>You have requested to reset your password for your Evalify account.</p>
+        <p>Click the link below to reset your password:</p>
+        <p><a href="{reset_link}">Reset Password</a></p>
+        <p>This link will expire in 1 hour.</p>
+        <p>If you did not request this password reset, please ignore this email.</p>
+        <br>
+        <p>Best regards,<br>Evalify Team</p>
+    </body>
+    </html>
+    """
+
+    body_text = f"""
+    Password Reset Request
+
+    You have requested to reset your password for your Evalify account.
+
+    Click the link below to reset your password:
+    {reset_link}
+
+    This link will expire in 1 hour.
+
+    If you did not request this password reset, please ignore this email.
+
+    Best regards,
+    Evalify Team
+    """
+
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=recipient,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=log_to_db
+    )
+
+
+def send_study_invitation_email(
+    mail_instance,
+    recipient: str,
+    study_data: Dict[str, Any],
+    researcher_name: str,
+    frontend_url: str = "http://localhost:3000",
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send study invitation email to a participant.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Email address of participant
+        study_data: Dictionary containing study information (id, title, description)
+        researcher_name: Name of the researcher inviting the participant
+        frontend_url: Base URL of frontend application
+        conn: Database connection for logging (optional)
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success' (bool), 'message' (str), and optional 'email_id' (int)
+    """
+    study_id = study_data.get('id')
+    study_title = study_data.get('title', 'Untitled Study')
+    study_description = study_data.get('description', 'No description provided')
+
+    if not recipient:
+        return {
+            'success': False,
+            'message': 'Recipient email is required'
+        }
+
+    subject = f"Study Invitation: {study_title}"
+
+    body_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            body {{
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                line-height: 1.6;
+                color: #333;
+                max-width: 600px;
+                margin: 0 auto;
+                padding: 20px;
+                background-color: #f5f5f5;
+            }}
+            .container {{
+                background: white;
+                border-radius: 12px;
+                overflow: hidden;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            }}
+            .header {{
+                background: linear-gradient(135deg, #B0003A 0%, #8B0030 100%);
+                color: white;
+                padding: 30px;
+                text-align: center;
+            }}
+            .header h1 {{
+                margin: 0;
+                font-size: 26px;
+            }}
+            .content {{
+                padding: 30px;
+            }}
+            .invitation-box {{
+                background: #f9f9f9;
+                padding: 20px;
+                border-radius: 8px;
+                margin: 20px 0;
+                border-left: 4px solid #B0003A;
+            }}
+            .study-title {{
+                font-size: 20px;
+                font-weight: bold;
+                color: #B0003A;
+                margin-bottom: 10px;
+            }}
+            .study-description {{
+                color: #666;
+                margin-bottom: 15px;
+            }}
+            .researcher-info {{
+                font-size: 14px;
+                color: #888;
+                margin-top: 10px;
+            }}
+            .cta-button {{
+                display: inline-block;
+                background: #B0003A;
+                color: white !important;
+                padding: 14px 32px;
+                text-decoration: none;
+                border-radius: 6px;
+                font-weight: bold;
+                margin: 20px 0;
+                text-align: center;
+            }}
+            .cta-button:hover {{
+                background: #8B0030;
+            }}
+            .steps {{
+                background: #f9f9f9;
+                padding: 20px;
+                border-radius: 8px;
+                margin: 20px 0;
+            }}
+            .steps h3 {{
+                color: #B0003A;
+                margin-top: 0;
+            }}
+            .steps ol {{
+                padding-left: 20px;
+            }}
+            .steps li {{
+                padding: 8px 0;
+            }}
+            .footer {{
+                text-align: center;
+                padding: 20px;
+                color: #666;
+                font-size: 14px;
+                background: #f9f9f9;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>📋 You're Invited to a Research Study!</h1>
+            </div>
+            <div class="content">
+                <p>Hello,</p>
+                <p><strong>{researcher_name}</strong> has invited you to participate in a research study on the Evalify platform.</p>
+
+                <div class="invitation-box">
+                    <div class="study-title">{study_title}</div>
+                    <div class="study-description">{study_description}</div>
+                    <div class="researcher-info">Invited by: {researcher_name}</div>
+                </div>
+
+                <div class="steps">
+                    <h3>Next Steps:</h3>
+                    <ol>
+                        <li><strong>Accept the invitation</strong> - Click the button below to get started</li>
+                        <li><strong>Complete the pre-quiz</strong> - Demonstrate your competency</li>
+                        <li><strong>Participate in evaluation tasks</strong> - Provide your valuable insights</li>
+                    </ol>
+                </div>
+
+                <center>
+                    <a href="{frontend_url}/participant/study-invitation?study_id={study_id}" class="cta-button">
+                        Accept Invitation
+                    </a>
+                </center>
+
+                <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                    <strong>Note:</strong> This invitation is specifically for you. Please log in to your Evalify account to accept the invitation and begin participation.
+                </p>
+            </div>
+            <div class="footer">
+                <p>This email was sent by Evalify Platform</p>
+                <p>© 2024 Evalify - Research Study Evaluation Platform</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    body_text = f"""
+Study Invitation: {study_title}
+
+Hello,
+
+{researcher_name} has invited you to participate in a research study on the Evalify platform.
+
+Study Details:
+Title: {study_title}
+Description: {study_description}
+Invited by: {researcher_name}
+
+Next Steps:
+1. Accept the invitation - Visit {frontend_url}/participant/study-invitation?study_id={study_id}
+2. Complete the pre-quiz - Demonstrate your competency
+3. Participate in evaluation tasks - Provide your valuable insights
+
+This invitation is specifically for you. Please log in to your Evalify account to accept the invitation and begin participation.
+
+---
+Evalify Platform
+© 2024 Evalify - Research Study Evaluation Platform
+    """
+
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=recipient,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=log_to_db
+    )
