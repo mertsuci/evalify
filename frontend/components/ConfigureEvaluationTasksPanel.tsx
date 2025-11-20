@@ -30,11 +30,13 @@ type Template = {
 
 type Props = {
   studies: any[]
+  editingTask?: any
   onTaskCreated?: () => void
   onBulkUploadComplete?: () => void
+  onCloseEditing?: () => void
 }
 
-export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, onBulkUploadComplete }: Props) {
+export default function ConfigureEvaluationTasksPanel({ studies, editingTask, onTaskCreated, onBulkUploadComplete, onCloseEditing }: Props) {
   const { addNotification } = useNotification()
 
   const [activeTab, setActiveTab] = useState<'templates' | 'bulk' | 'individual'>('templates')
@@ -55,6 +57,13 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
   useEffect(() => {
     loadTemplates()
   }, [])
+
+  useEffect(() => {
+    if (editingTask) {
+      setSelectedStudyId(editingTask.study_id || (studies.length > 0 ? studies[0].id : null))
+      setShowIndividualTaskPanel(true)
+    }
+  }, [editingTask, studies])
 
   const loadTemplates = async () => {
     setLoadingTemplates(true)
@@ -300,6 +309,24 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
             Upload ZIP + CSV to create multiple tasks at once
           </p>
         </div>
+        <button
+            onClick={() => {
+                setSelectedStudyId(null)
+                setShowBulkWizard(true)
+            }}
+            style={{
+                padding: '10px 20px',
+                background: '#f59e0b',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '14px'
+            }}
+        >
+            Create Task
+        </button>
       </div>
 
       {!selectedStudyId ? (
@@ -354,6 +381,24 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
             Create a single evaluation task
           </p>
         </div>
+        <button
+            onClick={() => {
+                setSelectedStudyId(null)
+                setShowIndividualTaskPanel(true)
+            }}
+            style={{
+                padding: '10px 20px',
+                background: '#10b981',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '14px'
+            }}
+        >
+            Create Task
+        </button>
       </div>
 
       {!selectedStudyId ? (
@@ -545,7 +590,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
       )}
 
       {/* Bulk Creation Wizard Modal */}
-      {showBulkWizard && selectedStudyId && (
+      {showBulkWizard && (
         <div style={{
           position: 'fixed',
           top: 0,
@@ -601,6 +646,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
             <div style={{ padding: 20 }}>
               <BulkTaskCreationWizard
                 studyId={selectedStudyId}
+                studies={studies}
                 onComplete={(result) => {
                   setShowBulkWizard(false)
                   setSelectedStudyId(null)
@@ -626,7 +672,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
       )}
 
       {/* Individual Task Creation Modal */}
-      {showIndividualTaskPanel && selectedStudyId && (
+      {showIndividualTaskPanel && (
         <div style={{
           position: 'fixed',
           top: 0,
@@ -661,11 +707,12 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
               background: 'var(--panel-bg)',
               zIndex: 10
             }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>Create Evaluation Task</h2>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{editingTask ? 'Edit Evaluation Task' : 'Create Evaluation Task'}</h2>
               <button
                 onClick={() => {
                   setShowIndividualTaskPanel(false)
                   setSelectedStudyId(null)
+                  if (onCloseEditing) onCloseEditing()
                 }}
                 style={{
                   background: 'transparent',
@@ -682,14 +729,18 @@ export default function ConfigureEvaluationTasksPanel({ studies, onTaskCreated, 
             <div style={{ padding: 20 }}>
               <TaskConfigurationPanel
                 studyId={selectedStudyId}
+                studies={studies}
+                initialTask={editingTask}
                 onCancel={() => {
                   setShowIndividualTaskPanel(false)
                   setSelectedStudyId(null)
+                  if (onCloseEditing) onCloseEditing()
                 }}
                 onCreated={() => {
                   setShowIndividualTaskPanel(false)
                   setSelectedStudyId(null)
                   if (onTaskCreated) onTaskCreated()
+                  if (onCloseEditing) onCloseEditing()
                 }}
               />
             </div>

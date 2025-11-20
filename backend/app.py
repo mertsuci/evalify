@@ -5149,10 +5149,8 @@ def update_evaluation_task(task_id):
                 if not cursor.fetchone():
                     return jsonify({"detail": "Task not found or access denied"}), 404
 
-                # If only updating artifacts (PATCH with artifacts key)
-                if "artifacts" in data and len(data) == 1:
-                    # This is handled by the separate artifacts endpoint
-                    # But we can support it here too for convenience
+                # Handle artifacts update if present
+                if "artifacts" in data:
                     artifact_ids = data["artifacts"]
                     
                     # Get study_id for this task
@@ -5183,37 +5181,39 @@ def update_evaluation_task(task_id):
                             VALUES (%s, %s, %s, 1)
                         """, (task_id, artifact_id, idx))
                     
-                    conn.commit()
-                    
-                    # Fetch and return the updated artifacts list
-                    cursor.execute("""
-                        SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
-                               a.description, a.file_size
-                        FROM evalify_schema.artifacts a
-                        JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
-                        WHERE ta.task_id = %s
-                        ORDER BY ta.display_position, a.title
-                    """, (task_id,))
-                    
-                    artifacts_rows = cursor.fetchall()
-                    artifacts = []
-                    for art in artifacts_rows:
-                        filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
-                        artifacts.append({
-                            "id": art["id"],
-                            "title": art["title"],
-                            "filename": filename,
-                            "type": art["artifact_type"],
-                            "description": art["description"],
-                            "file_size": art["file_size"]
-                        })
-                    
-                    return jsonify({
-                        "detail": "Artifacts updated successfully",
-                        "task_id": task_id,
-                        "artifact_count": len(artifact_ids),
-                        "artifacts": artifacts
-                    }), 200
+                    # If only artifacts were updated, we can return early or continue
+                    if len(data) == 1:
+                        conn.commit()
+                        
+                        # Fetch and return the updated artifacts list
+                        cursor.execute("""
+                            SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                                   a.description, a.file_size
+                            FROM evalify_schema.artifacts a
+                            JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                            WHERE ta.task_id = %s
+                            ORDER BY ta.display_position, a.title
+                        """, (task_id,))
+                        
+                        artifacts_rows = cursor.fetchall()
+                        artifacts = []
+                        for art in artifacts_rows:
+                            filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                            artifacts.append({
+                                "id": art["id"],
+                                "title": art["title"],
+                                "filename": filename,
+                                "type": art["artifact_type"],
+                                "description": art["description"],
+                                "file_size": art["file_size"]
+                            })
+                        
+                        return jsonify({
+                            "detail": "Artifacts updated successfully",
+                            "task_id": task_id,
+                            "artifact_count": len(artifact_ids),
+                            "artifacts": artifacts
+                        }), 200
 
                 # Map frontend field names to database field names
                 task_type_mapping = {
@@ -5264,6 +5264,9 @@ def update_evaluation_task(task_id):
                     update_values.append(json.dumps({"scale": data.get("ratingScale", "1-5")}))
                 
                 if not update_fields:
+                    if "artifacts" in data:
+                        conn.commit()
+                        return jsonify({"detail": "Artifacts updated successfully", "id": task_id}), 200
                     return jsonify({"detail": "No fields to update"}), 400
                 
                 update_fields.append("updated_at = CURRENT_TIMESTAMP")

@@ -74,7 +74,7 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       // For text-based files, load content
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -139,7 +139,7 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       return (
         <div className="relative w-full h-full">
           <Image
-            src={`${API}/api/artifacts/${artifact.id}/download/`}
+            src={`${API}/api/artifacts/${artifact.id}/content`}
             alt={artifact.title}
             layout="fill"
             objectFit="contain"

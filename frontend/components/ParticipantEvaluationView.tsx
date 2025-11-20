@@ -83,7 +83,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
 
       // For PDF files
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (res.ok) {
@@ -99,7 +99,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       // For text-based files
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (res.ok) {
@@ -474,7 +474,7 @@ const ArtifactContent: React.FC<{
     return (
       <div style={{ textAlign: 'center' }}>
         <img
-          src={`${apiUrl}/api/artifacts/${artifact.id}/download/`}
+          src={`${apiUrl}/api/artifacts/${artifact.id}/content`}
           alt={artifact.title || 'Artifact'}
           style={{
             maxWidth: '100%',

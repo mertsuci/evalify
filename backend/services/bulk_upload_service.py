@@ -16,6 +16,7 @@ import zipfile
 import hashlib
 import shutil
 import tempfile
+import mimetypes
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 from werkzeug.utils import secure_filename
@@ -169,7 +170,15 @@ def get_files_from_directory(directory: str, flatten: bool = True) -> List[Tuple
     files = []
 
     for root, dirs, filenames in os.walk(directory):
+        # Skip __MACOSX directory
+        if '__MACOSX' in root:
+            continue
+
         for filename in filenames:
+            # Skip macOS hidden files
+            if filename.startswith('._') or filename == '.DS_Store':
+                continue
+
             full_path = os.path.join(root, filename)
 
             if flatten:
@@ -224,7 +233,8 @@ def create_artifact_record(
     artifact_type: str,
     generation_method: str,
     programming_language: Optional[str],
-    bulk_upload_id: int
+    bulk_upload_id: int,
+    mime_type: str = "application/octet-stream"
 ) -> Optional[int]:
     """
     Create artifact record in database.
@@ -247,10 +257,11 @@ def create_artifact_record(
                     generation_method,
                     uploaded_by,
                     bulk_upload_id,
+                    mime_type,
                     created_at,
                     updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                 RETURNING id
             """, (
                 original_filename,  # title
@@ -263,7 +274,8 @@ def create_artifact_record(
                 programming_language,
                 generation_method,
                 user_id,
-                bulk_upload_id
+                bulk_upload_id,
+                mime_type
             ))
 
             artifact_id = cur.fetchone()[0]
@@ -431,6 +443,11 @@ def process_bulk_upload(
                     artifact_type = default_artifact_type
                     programming_language = None
 
+                # Detect mime type
+                mime_type, _ = mimetypes.guess_type(original_filename)
+                if not mime_type:
+                    mime_type = 'application/octet-stream'
+
                 # Save to permanent storage
                 permanent_path = save_artifact_file(file_path, original_filename, upload_base)
 
@@ -445,7 +462,8 @@ def process_bulk_upload(
                     artifact_type,
                     default_generation_method,
                     programming_language,
-                    bulk_upload_id
+                    bulk_upload_id,
+                    mime_type
                 )
 
                 if artifact_id:

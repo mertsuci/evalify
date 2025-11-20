@@ -17,6 +17,7 @@ import zipfile
 import hashlib
 import tempfile
 import shutil
+import mimetypes
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 from werkzeug.utils import secure_filename
@@ -270,7 +271,15 @@ class BulkTaskCreationService:
             # Get all files (not directories)
             filenames = []
             for root, dirs, files in os.walk(temp_dir):
+                # Skip __MACOSX directory
+                if '__MACOSX' in root:
+                    continue
+
                 for filename in files:
+                    # Skip macOS hidden files
+                    if filename.startswith('._') or filename == '.DS_Store':
+                        continue
+
                     # Only add files with allowed extensions
                     if allowed_file(filename):
                         filenames.append(filename)
@@ -356,6 +365,11 @@ class BulkTaskCreationService:
                 file_hash = get_file_hash(file_path)
                 artifact_type = detect_artifact_type(filename)
                 programming_language = detect_programming_language(filename)
+                
+                # Detect mime type
+                mime_type, _ = mimetypes.guess_type(filename)
+                if not mime_type:
+                    mime_type = 'application/octet-stream'
 
                 # Save to permanent storage
                 permanent_path = self._save_artifact_file(file_path, filename)
@@ -367,7 +381,8 @@ class BulkTaskCreationService:
                     file_size,
                     file_hash,
                     artifact_type,
-                    programming_language
+                    programming_language,
+                    mime_type
                 )
 
                 # Add to collection
@@ -402,7 +417,8 @@ class BulkTaskCreationService:
         file_size: int,
         file_hash: str,
         artifact_type: str,
-        programming_language: Optional[str]
+        programming_language: Optional[str],
+        mime_type: str = "application/octet-stream"
     ) -> int:
         """Create artifact database record"""
         with self.conn.cursor() as cur:
@@ -410,9 +426,9 @@ class BulkTaskCreationService:
                 INSERT INTO evalify_schema.artifacts (
                     title, description, type, file_path, storage_type,
                     file_size, file_hash, programming_language,
-                    generation_method, uploaded_by, created_at, updated_at
+                    generation_method, uploaded_by, mime_type, created_at, updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
                 RETURNING id
             """, (
                 title,
@@ -424,7 +440,8 @@ class BulkTaskCreationService:
                 file_hash,
                 programming_language,
                 'human',
-                self.user_id
+                self.user_id,
+                mime_type
             ))
 
             artifact_id = cur.fetchone()[0]

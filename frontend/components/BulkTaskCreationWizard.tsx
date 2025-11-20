@@ -36,16 +36,26 @@ type BulkCreationResult = {
 }
 
 type Props = {
-  studyId: number
+  studyId: number | null
+  studies?: any[]
   onComplete?: (result: BulkCreationResult) => void
   onCancel?: () => void
 }
 
-export default function BulkTaskCreationWizard({ studyId, onComplete, onCancel }: Props) {
+export default function BulkTaskCreationWizard({ studyId, studies, onComplete, onCancel }: Props) {
   const { addNotification } = useNotification()
 
   // Wizard steps
   const [currentStep, setCurrentStep] = useState(1)
+
+  // Study selection
+  const [internalStudyId, setInternalStudyId] = useState<number | null>(studyId)
+
+  useEffect(() => {
+    if (studyId !== null) {
+      setInternalStudyId(studyId)
+    }
+  }, [studyId])
 
   // Step 1: Template selection
   const [templates, setTemplates] = useState<TaskTemplate[]>([])
@@ -115,12 +125,12 @@ export default function BulkTaskCreationWizard({ studyId, onComplete, onCancel }
     }
   }
 
-  const canProceedToStep2 = selectedTemplateId !== null
+  const canProceedToStep2 = selectedTemplateId !== null && internalStudyId !== null
   const canProceedToStep3 = zipFile !== null && csvFile !== null
 
   const handleSubmit = async () => {
-    if (!selectedTemplateId || !zipFile || !csvFile) {
-      addNotification('Please select a template and upload both ZIP and CSV files', 'error')
+    if (!selectedTemplateId || !zipFile || !csvFile || !internalStudyId) {
+      addNotification('Please select a study, template and upload both ZIP and CSV files', 'error')
       return
     }
 
@@ -142,7 +152,7 @@ export default function BulkTaskCreationWizard({ studyId, onComplete, onCancel }
         setUploadProgress(prev => Math.min(prev + 10, 90))
       }, 500)
 
-      const response = await fetch(`${API}/api/studies/${studyId}/bulk-tasks/`, {
+      const response = await fetch(`${API}/api/studies/${internalStudyId}/bulk-tasks/`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${getAuthToken()}`
@@ -268,6 +278,35 @@ export default function BulkTaskCreationWizard({ studyId, onComplete, onCancel }
       <p style={{ marginBottom: '20px', color: '#6b7280', fontSize: '14px' }}>
         Choose a task template that will be used to create multiple tasks from your CSV mappings.
       </p>
+
+      {(!studies || studies.length === 0) ? (
+        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#fee2e2', borderRadius: '8px', color: '#991b1b' }}>
+            ⚠️ No studies available. Please create a study first.
+        </div>
+      ) : (
+        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#f3f4f6', borderRadius: '8px' }}>
+          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#374151' }}>
+            Study <span style={{ color: '#ef4444' }}>*</span>
+          </label>
+          <select
+            value={internalStudyId || ''}
+            onChange={(e) => setInternalStudyId(Number(e.target.value))}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #d1d5db',
+              borderRadius: '6px',
+              fontSize: '14px',
+              backgroundColor: 'white'
+            }}
+          >
+            <option value="">-- Select a Study --</option>
+            {studies.map(s => (
+              <option key={s.id} value={s.id}>{s.title}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {loadingTemplates ? (
         <div style={{ textAlign: 'center', padding: '40px', color: '#6b7280' }}>

@@ -32,6 +32,7 @@ interface EvaluationTaskPreviewProps {
   task: EvaluationTask;
   onClose: () => void;
   onUpdate: (updatedTask: EvaluationTask) => void;
+  onEdit: (task: EvaluationTask) => void;
   allArtifacts: Artifact[];
 }
 
@@ -39,15 +40,13 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   task,
   onClose,
   onUpdate,
+  onEdit,
   allArtifacts
 }) => {
   const [editingTask, setEditingTask] = useState<EvaluationTask>(task);
   const [selectedArtifacts, setSelectedArtifacts] = useState<Artifact[]>(task.artifacts || []);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [comparisonMode, setComparisonMode] = useState<'preview' | 'comparison'>('preview');
+  const [comparisonMode, setComparisonMode] = useState<'preview' | 'comparison'>('comparison');
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
-  const [isEditing, setIsEditing] = useState(false);
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
   
   // Preview mode states (for demonstration only)
@@ -91,7 +90,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
       // For PDF files, fetch content and create blob URL
       if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -108,7 +107,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       // For text-based files, load content
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/download/`, {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/content`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
 
@@ -145,25 +144,6 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
     return maxMap[taskType] || 999;
   };
 
-  // Handle artifact selection
-  const handleArtifactSelect = (artifact: Artifact) => {
-    setSelectedArtifacts(prev => {
-      const isSelected = prev.some(a => a.id === artifact.id);
-      if (isSelected) {
-        // Remove from selection
-        return prev.filter(a => a.id !== artifact.id);
-      } else {
-        // Add to selection (check max limit)
-        const maxArtifacts = getMaxArtifacts(editingTask.task_type);
-        if (maxArtifacts !== 999 && prev.length >= maxArtifacts) {
-          alert(`Maximum ${maxArtifacts} artifacts allowed for this task type`);
-          return prev;
-        }
-        return [...prev, artifact];
-      }
-    });
-  };
-
   // Synchronized scrolling
   const handleScroll = (index: number) => (e: React.UIEvent<HTMLDivElement>) => {
     const scrollTop = e.currentTarget.scrollTop;
@@ -172,89 +152,6 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         ref.scrollTop = scrollTop;
       }
     });
-  };
-
-  // Filter artifacts based on search and type
-  const filteredArtifacts = allArtifacts.filter(artifact => {
-    const matchesSearch = searchTerm === '' ||
-      artifact.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      artifact.filename.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesType = typeFilter === '' || artifact.type === typeFilter;
-
-    return matchesSearch && matchesType;
-  });
-
-  // Get unique artifact types for filter
-  const artifactTypes = Array.from(new Set(allArtifacts.map(a => a.type))).sort();
-
-  // Handle task field updates
-  const updateTaskField = (field: keyof EvaluationTask, value: any) => {
-    setEditingTask(prev => ({ ...prev, [field]: value }));
-  };
-
-  // Save changes
-  const handleSave = async () => {
-    try {
-      const token = getAuthToken();
-      const res = await fetch(`${API}/api/evaluation-tasks/${editingTask.id}/`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          ...editingTask,
-          artifacts: selectedArtifacts.map(a => a.id)
-        }),
-      });
-
-      if (res.ok) {
-        const updatedTask = await res.json();
-        setEditingTask(updatedTask);
-        setIsEditing(false);
-        alert('Task updated successfully!');
-      } else {
-        const error = await res.json();
-        alert(`Failed to update task: ${error.detail || 'Unknown error'}`);
-      }
-    } catch (err: any) {
-      alert(`Error updating task: ${err.message}`);
-    }
-  };
-
-  // Save artifacts
-  const handleSaveArtifacts = async () => {
-    try {
-      const token = getAuthToken();
-      const res = await fetch(`${API}/api/evaluation-tasks/${editingTask.id}/`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          artifacts: selectedArtifacts.map(a => a.id)
-        }),
-      });
-
-      if (res.ok) {
-        const response = await res.json();
-        // Update task with returned artifacts
-        const updatedTask = {
-          ...editingTask,
-          artifacts: response.artifacts || selectedArtifacts
-        };
-        setEditingTask(updatedTask);
-        onUpdate(updatedTask);
-        alert('Artifacts saved successfully!');
-      } else {
-        const error = await res.json();
-        alert(`Failed to save artifacts: ${error.detail || 'Unknown error'}`);
-      }
-    } catch (err: any) {
-      alert(`Error saving artifacts: ${err.message}`);
-    }
   };
 
   return (
@@ -280,102 +177,28 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div>
-            {isEditing ? (
-              <input
-                type="text"
-                value={editingTask.title}
-                onChange={(e) => updateTaskField('title', e.target.value)}
-                style={{
-                  fontSize: 20,
-                  fontWeight: 600,
-                  border: '1px solid var(--border)',
-                  borderRadius: 4,
-                  padding: '4px 8px',
-                  background: 'var(--panel-bg)',
-                  color: 'var(--text)'
-                }}
-              />
-            ) : (
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
-            )}
-            {isEditing ? (
-              <textarea
-                value={editingTask.description}
-                onChange={(e) => updateTaskField('description', e.target.value)}
-                rows={2}
-                style={{
-                  width: '100%',
-                  marginTop: '8px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 4,
-                  padding: '4px 8px',
-                  fontSize: 14,
-                  background: 'var(--panel-bg)',
-                  color: 'var(--text)',
-                  resize: 'vertical'
-                }}
-              />
-            ) : (
-              <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
-                {editingTask.description}
-              </p>
-            )}
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              {editingTask.description}
+            </p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {isEditing ? (
-            <>
-              <button
-                onClick={() => {
-                  setEditingTask(task);
-                  setSelectedArtifacts(task.artifacts || []);
-                  setIsEditing(false);
-                }}
-                style={{
-                  padding: '8px 16px',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 14
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                style={{
-                  padding: '8px 16px',
-                  background: 'var(--accent)',
-                  color: 'var(--panel-bg)',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 14,
-                  fontWeight: 600
-                }}
-              >
-                Save Changes
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => setIsEditing(true)}
-              style={{
-                padding: '8px 16px',
-                background: 'var(--accent)',
-                color: 'var(--panel-bg)',
-                border: 'none',
-                borderRadius: 6,
-                cursor: 'pointer',
-                fontSize: 14,
-                fontWeight: 600
-              }}
-            >
-              ✏️ Edit Task
-            </button>
-          )}
+          <button
+            onClick={() => onEdit(task)}
+            style={{
+              padding: '8px 16px',
+              background: 'var(--accent)',
+              color: 'var(--panel-bg)',
+              border: 'none',
+              borderRadius: 6,
+              cursor: 'pointer',
+              fontSize: 14,
+              fontWeight: 600
+            }}
+          >
+            ✏️ Edit Task
+          </button>
           <button
             onClick={onClose}
             style={{
@@ -404,40 +227,21 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Type:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.task_type}
-              onChange={(e) => updateTaskField('task_type', e.target.value)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value="side_by_side">Side-by-Side (2 artifacts)</option>
-              <option value="three_way">Three-Way (3 artifacts)</option>
-              <option value="single_artifact">Single Artifact</option>
-              <option value="sequential">Sequential</option>
-              <option value="comparative">Comparative</option>
-            </select>
-          ) : (
-            <span style={{
-              padding: '4px 8px',
-              background: '#dbeafe',
-              color: '#1e40af',
-              borderRadius: 4,
-              fontSize: 12,
-              fontWeight: 500
-            }}>
-              {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
-               editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
-               editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
-               editingTask.task_type === 'sequential' ? '➡️ Sequential' :
-               editingTask.task_type === 'comparative' ? '📊 Comparative' :
-               editingTask.task_type}
-            </span>
-          )}
+          <span style={{
+            padding: '4px 8px',
+            background: '#dbeafe',
+            color: '#1e40af',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 500
+          }}>
+            {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
+             editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
+             editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
+             editingTask.task_type === 'sequential' ? '➡️ Sequential' :
+             editingTask.task_type === 'comparative' ? '📊 Comparative' :
+             editingTask.task_type}
+          </span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -450,44 +254,24 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Evaluation Method:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.evaluation_method}
-              onChange={(e) => updateTaskField('evaluation_method', e.target.value)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value="rating">Rating</option>
-              <option value="ranking">Ranking</option>
-              <option value="multiple_choice">Multiple Choice</option>
-              <option value="annotation">Annotation</option>
-              <option value="questionnaire">Questionnaire</option>
-              <option value="mixed">Mixed</option>
-            </select>
-          ) : (
-            <span style={{
-              padding: '4px 8px',
-              background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
-                         editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
-              color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
-                     editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
-              borderRadius: 4,
-              fontSize: 12,
-              fontWeight: 500
-            }}>
-              {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
-               editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
-               editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
-               editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
-               editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
-               editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
-               editingTask.evaluation_method}
-            </span>
-          )}
+          <span style={{
+            padding: '4px 8px',
+            background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
+                       editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
+            color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
+                   editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 500
+          }}>
+            {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
+             editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
+             editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
+             editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
+             editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
+             editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
+             editingTask.evaluation_method}
+          </span>
         </div>
 
         {editingTask.randomize_artifacts && (
@@ -517,207 +301,9 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         )}
       </div>
 
-      {/* Mode Toggle */}
-      <div style={{
-        padding: '12px 20px',
-        borderBottom: '1px solid var(--border)',
-        display: 'flex',
-        gap: 12,
-        background: 'var(--bg)'
-      }}>
-        <button
-          onClick={() => setComparisonMode('preview')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 6,
-            border: comparisonMode === 'preview' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: comparisonMode === 'preview' ? 'var(--accent)' : 'var(--panel-bg)',
-            color: comparisonMode === 'preview' ? 'var(--panel-bg)' : 'var(--text)',
-            cursor: 'pointer',
-            fontWeight: 500
-          }}
-        >
-          📋 Manage Artifacts ({selectedArtifacts.length})
-        </button>
-        <button
-          onClick={() => setComparisonMode('comparison')}
-          disabled={selectedArtifacts.length === 0}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 6,
-            border: comparisonMode === 'comparison' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: comparisonMode === 'comparison' ? 'var(--accent)' : 'var(--panel-bg)',
-            color: comparisonMode === 'comparison' ? 'var(--panel-bg)' : 'var(--text)',
-            cursor: selectedArtifacts.length === 0 ? 'not-allowed' : 'pointer',
-            fontWeight: 500,
-            opacity: selectedArtifacts.length === 0 ? 0.5 : 1
-          }}
-        >
-          🔍 Preview Comparison
-        </button>
-      </div>
-
       {/* Content */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {comparisonMode === 'preview' ? (
-          /* Artifact Management Mode */
-          <div style={{ flex: 1, display: 'flex' }}>
-            {/* Artifact List */}
-            <div style={{
-              width: '350px',
-              borderRight: '1px solid var(--border)',
-              display: 'flex',
-              flexDirection: 'column',
-              background: 'var(--bg)'
-            }}>
-              <div style={{ padding: '16px', borderBottom: '1px solid var(--border)' }}>
-                <h3 style={{ margin: '0 0 12px 0', fontSize: 16 }}>Available Artifacts</h3>
-
-                {/* Search and Filter */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <input
-                    type="text"
-                    placeholder="Search artifacts..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border)',
-                      fontSize: 14
-                    }}
-                  />
-                  <select
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border)',
-                      fontSize: 14
-                    }}
-                  >
-                    <option value="">All Types</option>
-                    {artifactTypes.map(type => (
-                      <option key={type} value={type}>{type}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Artifact List */}
-              <div style={{ flex: 1, overflow: 'auto', padding: '8px' }}>
-                {filteredArtifacts.map(artifact => {
-                  const isSelected = selectedArtifacts.some(a => a.id === artifact.id);
-                  return (
-                    <div
-                      key={artifact.id}
-                      onClick={() => handleArtifactSelect(artifact)}
-                      style={{
-                        padding: '12px',
-                        marginBottom: '8px',
-                        borderRadius: '8px',
-                        border: isSelected ? '2px solid var(--accent)' : '1px solid var(--border)',
-                        background: isSelected ? 'rgba(59, 130, 246, 0.1)' : 'var(--panel-bg)',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, fontSize: 14, marginBottom: '4px' }}>
-                        {artifact.title || artifact.filename}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: '4px' }}>
-                        Type: {artifact.type}
-                      </div>
-                      {artifact.file_size && (
-                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                          Size: {(artifact.file_size / 1024).toFixed(1)} KB
-                        </div>
-                      )}
-                      {isSelected && (
-                        <div style={{
-                          marginTop: '8px',
-                          padding: '4px 8px',
-                          background: 'var(--accent)',
-                          color: 'var(--panel-bg)',
-                          borderRadius: '4px',
-                          fontSize: '12px',
-                          fontWeight: '500',
-                          display: 'inline-block'
-                        }}>
-                          ✓ Selected
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Selected Artifacts Preview */}
-            <div style={{ flex: 1, padding: '16px', background: 'var(--panel-bg)', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h3 style={{ margin: 0 }}>Selected Artifacts Preview</h3>
-                {selectedArtifacts.length > 0 && (
-                  <button
-                    onClick={handleSaveArtifacts}
-                    style={{
-                      padding: '8px 16px',
-                      background: 'var(--accent)',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: 6,
-                      cursor: 'pointer',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    💾 Save Artifacts
-                  </button>
-                )}
-              </div>
-
-              {selectedArtifacts.length === 0 ? (
-                <div style={{
-                  textAlign: 'center',
-                  padding: '60px 20px',
-                  color: 'var(--muted)'
-                }}>
-                  <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
-                  <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-                    No Artifacts Selected
-                  </div>
-                  <div style={{ fontSize: 14 }}>
-                    Select artifacts from the list to preview them
-                  </div>
-                </div>
-              ) : (
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: selectedArtifacts.length === 1 ? '1fr' :
-                                       selectedArtifacts.length === 2 ? '1fr 1fr' : '1fr 1fr 1fr',
-                  gap: '16px',
-                  height: 'calc(100vh - 250px)'
-                }}>
-                  {selectedArtifacts.map((artifact, index) => (
-                    <ArtifactPreviewCard
-                      key={artifact.id}
-                      artifact={artifact}
-                      content={artifactContents[artifact.id]}
-                      onRemove={() => handleArtifactSelect(artifact)}
-                      isBlinded={editingTask.randomize_artifacts}
-                      apiUrl={API}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          /* Comparison Preview Mode - Shows how participant will see the evaluation task */
+          {/* Comparison Preview Mode - Shows how participant will see the evaluation task */}
           <div style={{
             flex: 1,
             overflow: 'auto',
@@ -952,7 +538,6 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
               </div>
             </div>
           </div>
-        )}
       </div>
     </div>
   );
@@ -1015,7 +600,7 @@ const ArtifactPreviewCard: React.FC<{
       }}>
         {isImage ? (
           <img
-            src={`${apiUrl}/api/artifacts/${artifact.id}/download/`}
+            src={`${apiUrl}/api/artifacts/${artifact.id}/content`}
             alt={artifact.title || 'Artifact'}
             style={{
               width: '100%',
@@ -1117,7 +702,7 @@ const ArtifactContent: React.FC<{
     return (
       <div style={{ textAlign: 'center' }}>
         <img
-          src={`${apiUrl}/api/artifacts/${artifact.id}/download/`}
+          src={`${apiUrl}/api/artifacts/${artifact.id}/content`}
           alt={artifact.title || 'Artifact'}
           style={{
             width: '100%',

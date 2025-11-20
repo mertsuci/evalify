@@ -1565,8 +1565,11 @@ const clearAuth = () => {
             {selectedPanel === 'configure' && (
               <ConfigureEvaluationTasksPanel
                 studies={projects}
+                editingTask={editingTask}
+                onCloseEditing={() => setEditingTask(null)}
                 onTaskCreated={() => {
                   // Refresh evaluation tasks if needed
+                  fetchMyTasks();
                 }}
                 onBulkUploadComplete={() => {
                   // Refresh collections sidebar to show new collection
@@ -3008,6 +3011,12 @@ const clearAuth = () => {
             setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
             // Also update in myTasks list
             setMyTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+          }}
+          onEdit={(task) => {
+            setShowPreviewPanel(false);
+            setPreviewTask(null);
+            setEditingTask(task);
+            setSelectedPanel('configure');
           }}
           allArtifacts={allArtifacts}
         />

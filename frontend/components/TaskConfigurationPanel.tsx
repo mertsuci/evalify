@@ -39,13 +39,23 @@ type TaskTypeInfo = {
 }
 
 type Props = {
-  studyId: number
+  studyId: number | null
+  studies?: any[]
+  initialTask?: any
   onCancel?: () => void
   onCreated?: (task: any) => void
 }
 
-export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }: Props) {
+export default function TaskConfigurationPanel({ studyId, studies, initialTask, onCancel, onCreated }: Props) {
   const { addNotification } = useNotification()
+
+  const [internalStudyId, setInternalStudyId] = useState<number | null>(studyId)
+
+  useEffect(() => {
+    if (studyId !== null) {
+      setInternalStudyId(studyId)
+    }
+  }, [studyId])
 
   // Basic task fields
   const [title, setTitle] = useState('')
@@ -63,6 +73,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
   const [availableArtifacts, setAvailableArtifacts] = useState<Artifact[]>([])
   const [selectedArtifactIds, setSelectedArtifactIds] = useState<number[]>([])
   const [loadingArtifacts, setLoadingArtifacts] = useState(false)
+  const [collections, setCollections] = useState<any[]>([])
 
   // Rating criteria
   const [criteria, setCriteria] = useState<RatingCriterion[]>([])
@@ -79,6 +90,24 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
   const [criterionRequired, setCriterionRequired] = useState(true)
 
   const [saving, setSaving] = useState(false)
+
+  // Populate form from initialTask
+  useEffect(() => {
+    if (initialTask) {
+      setTitle(initialTask.title || '')
+      setDescription(initialTask.description || '')
+      setInstructions(initialTask.instructions || '')
+      setTaskType(initialTask.task_type || 'side_by_side')
+      setEvaluationMethod(initialTask.evaluation_method || 'rating')
+      setTimeLimitMinutes(initialTask.time_limit_minutes || '')
+      setIsRequired(initialTask.is_required !== undefined ? initialTask.is_required : true)
+      setRandomizeArtifacts(initialTask.randomize_artifacts || false)
+      
+      if (initialTask.artifacts) {
+        setSelectedArtifactIds(initialTask.artifacts.map((a: any) => a.id))
+      }
+    }
+  }, [initialTask])
 
   // Task type information with guidance
   const taskTypesInfo: TaskTypeInfo[] = [
@@ -147,21 +176,61 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
   // Get current task type info
   const currentTaskTypeInfo = taskTypesInfo.find(t => t.value === taskType) || taskTypesInfo[0]
 
+  // Fetch collections on mount
+  useEffect(() => {
+    const fetchCollections = async () => {
+      const token = getAuthToken()
+      if (!token) return
+      try {
+        const res = await fetch(`${API}/api/collections/`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          setCollections(data.collections || [])
+        }
+      } catch (e) {
+        console.error('Failed to load collections:', e)
+      }
+    }
+    fetchCollections()
+  }, [])
+
   // Fetch available artifacts for the study
   useEffect(() => {
     const fetchArtifacts = async () => {
       const token = getAuthToken()
-      if (!token || !studyId) return
+      if (!token) return
 
       setLoadingArtifacts(true)
       try {
-        const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
+        let url = `${API}/api/artifacts/all/`
+        
+        // If a study is selected, try to find a matching collection
+        if (internalStudyId && studies && collections.length > 0) {
+            const selectedStudy = studies.find(s => s.id === internalStudyId)
+            if (selectedStudy) {
+                const matchingCollection = collections.find(c => c.name === selectedStudy.title)
+                if (matchingCollection) {
+                    // Fetch artifacts from the matching collection
+                    url = `${API}/api/collections/${matchingCollection.id}`
+                }
+            }
+        }
+
+        const res = await fetch(url, {
           headers: { Authorization: `Bearer ${token}` }
         })
 
         if (res.ok) {
           const data = await res.json()
+          // Handle both direct list and collection object response
           setAvailableArtifacts(data.artifacts || data || [])
+          
+          // If we loaded from a collection, notify the user
+          if (url.includes('/api/collections/')) {
+             // Optional: addNotification('Loaded artifacts from matching collection', 'success')
+          }
         }
       } catch (e) {
         console.error('Failed to load artifacts:', e)
@@ -171,7 +240,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
     }
 
     fetchArtifacts()
-  }, [studyId])
+  }, [internalStudyId, initialTask, studies, collections])
 
   // Update instructions placeholder based on task type
   useEffect(() => {
@@ -264,6 +333,10 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
   }
 
   const validateForm = () => {
+    if (!internalStudyId && !initialTask) {
+      addNotification('Please select a study', 'error')
+      return false
+    }
     if (!title.trim()) {
       addNotification('Task title is required', 'error')
       return false
@@ -306,7 +379,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
     try {
       const taskPayload = {
-        study_id: studyId,
+        study_id: internalStudyId || (initialTask ? initialTask.study_id : null),
         title: title.trim(),
         description: description.trim(),
         taskType: taskType,
@@ -316,8 +389,13 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
         artifacts: selectedArtifactIds
       }
 
-      const taskRes = await fetch(`${API}/api/evaluation-tasks/`, {
-        method: 'POST',
+      const method = initialTask ? 'PUT' : 'POST'
+      const url = initialTask 
+        ? `${API}/api/evaluation-tasks/${initialTask.id}/`
+        : `${API}/api/evaluation-tasks/`
+
+      const taskRes = await fetch(url, {
+        method: method,
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -326,7 +404,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
       })
 
       if (!taskRes.ok) {
-        let m = `Task creation failed (${taskRes.status})`
+        let m = `Task ${initialTask ? 'update' : 'creation'} failed (${taskRes.status})`
         try {
           const d = await taskRes.json()
           m = d.detail || JSON.stringify(d)
@@ -336,49 +414,55 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
         return
       }
 
-      const createdTask = await taskRes.json()
+      const resultTask = await taskRes.json()
 
-      // Associate artifacts with task
-      if (selectedArtifactIds.length > 0) {
-        await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/artifacts/`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ artifacts: selectedArtifactIds })
-        })
-      }
-
-      // Create rating criteria
-      if (criteria.length > 0) {
-        for (const criterion of criteria) {
-          await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/criteria/`, {
+      // If creating, we need to associate artifacts and criteria separately
+      // If updating, artifacts are handled by the PUT request (backend updated)
+      if (!initialTask) {
+        // Associate artifacts with task
+        if (selectedArtifactIds.length > 0) {
+          await fetch(`${API}/api/evaluation-tasks/${resultTask.id}/artifacts/`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify(criterion)
+            body: JSON.stringify({ artifacts: selectedArtifactIds })
           })
+        }
+
+        // Create rating criteria
+        if (criteria.length > 0) {
+          for (const criterion of criteria) {
+            await fetch(`${API}/api/evaluation-tasks/${resultTask.id}/criteria/`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(criterion)
+            })
+          }
         }
       }
 
-      addNotification('Evaluation task created successfully', 'success')
-      onCreated?.(createdTask)
+      addNotification(`Evaluation task ${initialTask ? 'updated' : 'created'} successfully`, 'success')
+      onCreated?.(resultTask)
 
-      // Reset form
-      setTitle('')
-      setDescription('')
-      setInstructions('')
-      setTaskType('side_by_side')
-      setEvaluationMethod('rating')
-      setTimeLimitMinutes('')
-      setSelectedArtifactIds([])
-      setCriteria([])
+      if (!initialTask) {
+        // Reset form only if creating
+        setTitle('')
+        setDescription('')
+        setInstructions('')
+        setTaskType('side_by_side')
+        setEvaluationMethod('rating')
+        setTimeLimitMinutes('')
+        setSelectedArtifactIds([])
+        setCriteria([])
+      }
     } catch (e: any) {
-      addNotification('Network error while creating task', 'error')
-      console.error('Task creation error:', e)
+      addNotification(`Network error while ${initialTask ? 'updating' : 'creating'} task`, 'error')
+      console.error('Task error:', e)
     } finally {
       setSaving(false)
     }
@@ -389,6 +473,37 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
       {/* Step 1: Choose Task Type */}
       <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
+        
+        {(!studies || studies.length === 0) ? (
+            <div style={{ padding: 16, background: '#fee2e2', color: '#991b1b', borderRadius: 8, marginBottom: 24 }}>
+                ⚠️ No studies available. Please create a study first.
+            </div>
+        ) : (
+            <div style={{ marginBottom: 24 }}>
+                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+                    Study <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <select
+                    value={internalStudyId || ''}
+                    onChange={(e) => setInternalStudyId(Number(e.target.value))}
+                    style={{
+                        width: '100%',
+                        padding: 12,
+                        borderRadius: 8,
+                        border: '2px solid var(--menu-bg)',
+                        background: 'white',
+                        fontSize: 15,
+                        fontWeight: 500
+                    }}
+                >
+                    <option value="">-- Select a Study --</option>
+                    {studies.map(s => (
+                        <option key={s.id} value={s.id}>{s.title}</option>
+                    ))}
+                </select>
+            </div>
+        )}
+
         <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
           Step 1: Choose Task Type
         </h3>
