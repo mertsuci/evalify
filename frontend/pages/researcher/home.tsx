@@ -837,7 +837,7 @@ const clearAuth = () => {
     }
   };
 
-  const handleDeleteQuiz = async (quizId: number) => {
+  /*const handleDeleteQuiz = async (quizId: number) => {
     if (!confirm('Are you sure you want to delete this quiz?')) return;
     const token = getAuthToken();
     try {
@@ -854,7 +854,7 @@ const clearAuth = () => {
     } catch (err: any) {
       alert('Deletion failed: ' + (err.message || err));
     }
-  };
+  };*/
 
   const handlePreviewArtifact = async (artifact: any) => {
     setPreviewLoading(true);
