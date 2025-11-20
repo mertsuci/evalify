@@ -6,7 +6,7 @@ import unicodedata
 import re
 from functools import wraps
 from werkzeug.utils import secure_filename
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, request, jsonify, send_file, g, has_request_context
 from flask_cors import CORS
 from flask_mail import Mail, Message
 import psycopg2
@@ -395,8 +395,41 @@ def register():
     finally:
         put_conn(conn)
 
-# simple in-memory token -> user_id store (dev only)
-TOKEN_STORE: dict = {}
+class CurrentUserStore(dict):
+    """Backwards-compatible shim that exposes the authenticated user via TOKEN_STORE."""
+
+    @staticmethod
+    def _current_user_payload():
+        if not has_request_context():
+            return None
+        user = getattr(g, "current_user", None)
+        if not user:
+            return None
+        return (user.get("email"), None)
+
+    def __contains__(self, key):
+        if key == "user":
+            return self._current_user_payload() is not None
+        return super().__contains__(key)
+
+    def __getitem__(self, key):
+        if key == "user":
+            payload = self._current_user_payload()
+            if payload is None:
+                raise KeyError("user")
+            return payload
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        if key == "user":
+            payload = self._current_user_payload()
+            if payload is None:
+                return default
+            return payload
+        return super().get(key, default)
+
+
+TOKEN_STORE: dict = CurrentUserStore()
 
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
@@ -729,45 +762,35 @@ def get_user_me():
         404: User not found
         500: Database error
     """
-    # read JSON body (if any) and fallback to query params
-    """ body = request.get_json(silent=True) or {}
-    email = (body.get("email") or request.args.get("email") or "").strip().lower()
-    password = (body.get("password") or request.args.get("password") or "")  # plain text for check
+    current_user = getattr(g, "current_user", None)
+    if not current_user:
+        return jsonify(detail="Authentication required"), 401
 
-    if not email or not password:
-        return jsonify(detail="email and password required"), 400 """
-    [email, password] = TOKEN_STORE.get("user",[None,""])
-    print(email,password)
+    user_identifier = current_user.get("user_id") or current_user.get("id")
 
     conn = get_conn()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT user_id, first_name, last_name, email, password_hash, role, organization
-                    FROM evalify_schema.users
-                    WHERE email = %s
-                    LIMIT 1
-                    """,
-                    (email,)
-                )
-                row = cur.fetchone()
-                if not row:
-                    return jsonify(detail="User not found"), 404
-
-                user_id, first_name, last_name, email_db, pw_hash, role, organization = row
-
-                if not check_password_hash(pw_hash, password):
-                    return jsonify(detail="Invalid credentials"), 401
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT user_id, first_name, last_name, email, role, organization
+                FROM evalify_schema.users
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_identifier,)
+            )
+            row = cur.fetchone()
+            if not row:
+                return jsonify(detail="User not found"), 404
 
         return (
             jsonify(
-                first_name=first_name,
-                last_name=last_name,
-                email=email_db,
-                role=role,
-                organization=organization,  # organization removed from users table
+                first_name=row.get("first_name"),
+                last_name=row.get("last_name"),
+                email=row.get("email"),
+                role=row.get("role"),
+                organization=row.get("organization"),
             ),
             200,
         )
@@ -841,20 +864,38 @@ def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout
     logging.error("Timed out waiting for required tables: %s", names)
     return False
 
+_TOKEN_CACHE_MISS = object()
+
+
 def _extract_token(req):
     """Extract access token from Authorization header, cookie, JSON body or query param."""
+
+    def _cache_and_return(token_value):
+        token_value = token_value or None
+        if has_request_context():
+            setattr(g, "_cached_token", token_value if token_value is not None else None)
+        return token_value
+
+    if has_request_context():
+        cached = getattr(g, "_cached_token", _TOKEN_CACHE_MISS)
+        if cached is not _TOKEN_CACHE_MISS:
+            return cached
+
     auth = (req.headers.get("Authorization") or "").strip()
     if auth.startswith("Bearer "):
-        return auth.split(" ", 1)[1].strip()
+        return _cache_and_return(auth.split(" ", 1)[1].strip())
+
     token = req.cookies.get("access")
     if token:
-        return token
+        return _cache_and_return(token)
+
     body = req.get_json(silent=True) or {}
     token = (body.get("access") or body.get("token") or "").strip()
     if token:
-        return token
+        return _cache_and_return(token)
+
     token = (req.args.get("token") or "").strip()
-    return token or None
+    return _cache_and_return(token)
 
 
 def _get_current_user(token):
@@ -868,8 +909,18 @@ def _get_current_user(token):
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                cursor.execute("SELECT id, email, first_name, last_name, role FROM evalify_schema.users WHERE email = %s", (email,))
+                cursor.execute(
+                    """
+                    SELECT id, user_id, email, first_name, last_name, role, is_active, organization
+                    FROM evalify_schema.users
+                    WHERE email = %s
+                    LIMIT 1
+                    """,
+                    (email,)
+                )
                 user = cursor.fetchone()
+                if not user or user.get("is_active") is False:
+                    return None
                 return user
         finally:
             put_conn(conn)
@@ -879,6 +930,14 @@ def _get_current_user(token):
         return None
     except Exception:
         return None
+
+
+@app.before_request
+def _set_request_user():
+    """Resolve the current user once per request for downstream handlers and TOKEN_STORE shim."""
+    token = _extract_token(request)
+    g.current_token = token
+    g.current_user = _get_current_user(token) if token else None
 
 # --- Update profile (PATCH) -------------------------------------------------
 @app.route("/api/auth/users/me/", methods=["PATCH"])
