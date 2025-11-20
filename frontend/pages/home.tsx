@@ -3,6 +3,7 @@ import Image from 'next/image'
 import logo from '../Images/Logo.png'
 import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
+import { useAuth } from '../contexts/AuthContext'
 
 const repos = [
   { name: 'evalify-core', desc: 'Core evaluation models and utilities', stars: 42, forks: 7 },
@@ -12,6 +13,7 @@ const repos = [
 
 export default function HomePage() {
   const router = useRouter()
+  const { clearUser } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -58,7 +60,7 @@ export default function HomePage() {
                 <button style={profileMenuStyles.item} onClick={handleChangeAccount}>Change account</button>
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/update-profile') }}>Update profile info</button>
                 <hr style={{ margin: '6px 0' }} />
-                <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/?logged_out=1') }}>Logout</button>
+                <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); clearUser(); router.push('/?logged_out=1') }}>Logout</button>
                 <button style={{ ...profileMenuStyles.item, color: '#c53030' }} onClick={handleDeleteAccount}>Delete account</button>
               </div>
             )}
@@ -97,7 +99,7 @@ export default function HomePage() {
 
         <section style={mainStyles.content}>
           <div style={contentStyles.headerRow}>
-            <h2 style={{ margin: 0 }}>Projects</h2>
+            <h2 style={{ margin: 0, color: '#000000 !important' }}>Projects</h2>
             <div>
               <button style={contentStyles.filterBtn}>All</button>
               <button style={contentStyles.filterBtn}>Public</button>

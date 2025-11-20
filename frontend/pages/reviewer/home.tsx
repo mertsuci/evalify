@@ -2,11 +2,13 @@ import Head from 'next/head'
 import React, { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
+import { useAuth } from '../../contexts/AuthContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 export default function ReviewerHome() {
   const router = useRouter()
+  const { clearUser } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -93,7 +95,7 @@ export default function ReviewerHome() {
               <div style={profileMenuStyles.menu} role="menu">
                 <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/update-profile') }}>Update profile info</button>
                 <hr style={{ margin: '6px 0' }} />
-                <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); router.push('/?logged_out=1') }}>Logout</button>
+                <button style={profileMenuStyles.item} onClick={() => { setMenuOpen(false); clearUser(); router.push('/?logged_out=1') }}>Logout</button>
               </div>
             )}
           </div>

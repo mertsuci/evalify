@@ -10,29 +10,32 @@ type ThemeContextType = {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
 export const ThemeProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
-  const [theme, setTheme] = useState<Theme>('dark') // Default to dark
-
-  useEffect(() => {
+  // Get initial theme synchronously
+  const getInitialTheme = (): Theme => {
+    if (typeof window === 'undefined') return 'light' // SSR default
     try {
       const saved = localStorage.getItem('theme') as Theme | null
-      if (saved) {
-        setTheme(saved)
-        document.documentElement.setAttribute('data-theme', saved)
-      } else {
-        // If no saved theme, set to dark and save it
-        document.documentElement.setAttribute('data-theme', 'dark')
-        localStorage.setItem('theme', 'dark')
-      }
+      return saved || 'light'
+    } catch {
+      return 'light'
+    }
+  }
+
+  const [theme, setTheme] = useState<Theme>(getInitialTheme)
+
+  useEffect(() => {
+    // Set the data-theme attribute immediately
+    document.documentElement.setAttribute('data-theme', theme)
+    
+    // Save to localStorage if it changed
+    try {
+      localStorage.setItem('theme', theme)
     } catch {}
-  }, [])
+  }, [theme])
 
   const toggleTheme = () => {
     const newTheme = theme === 'light' ? 'dark' : 'light'
     setTheme(newTheme)
-    document.documentElement.setAttribute('data-theme', newTheme)
-    try {
-      localStorage.setItem('theme', newTheme)
-    } catch {}
   }
 
   return (

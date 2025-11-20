@@ -127,7 +127,7 @@ export default function ResearcherHome() {
     fetchArtifacts();
   }, []);
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, clearUser } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
@@ -1435,7 +1435,7 @@ const clearAuth = () => {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => { clearAuth(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--text)' }}>Logout</button>
+                  <button onClick={() => { clearAuth(); clearUser(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--text)' }}>Logout</button>
                 </div>
               )}
             </div>

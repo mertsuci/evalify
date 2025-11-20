@@ -219,7 +219,7 @@ const handleLogin = async (e: React.FormEvent) => {
   };
 
   return (
-    <div style={styles.fullPageContainer}>
+    <div style={styles.fullPageContainer} className="auth-page">
       <Head>
         <title >Evalify - Sign In</title>
         <meta name="description" content="Sign In Page for the Evalify Project"/>
@@ -348,7 +348,7 @@ const styles: { [key: string]: React.CSSProperties } = {
         textAlign: 'center',
     },
     header: {
-        color: '#1a202c',
+        color: '#000000 !important',
         marginBottom: '5px',
         fontSize: '28px',
         fontWeight: '800',
@@ -368,10 +368,12 @@ const styles: { [key: string]: React.CSSProperties } = {
         display: 'block',
         marginBottom: '6px',
         fontWeight: '600',
-        color: '#4a5568',
+        color: '#000000 !important',
         fontSize: '13px',
     },
     input: {
+        background: 'white !important',
+        color: '#000000 !important',
         width: '100%',
         padding: '12px',
         border: '1px solid #e2e8f0',

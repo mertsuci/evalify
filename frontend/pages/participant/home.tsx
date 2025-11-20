@@ -55,7 +55,7 @@ interface Annotation {
 
 export default function ParticipantHome() {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, clearUser } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
   const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
@@ -520,6 +520,7 @@ export default function ParticipantHome() {
                       localStorage.removeItem('refreshToken');
                       localStorage.removeItem('userEmail');
                     } catch {}
+                    clearUser();
                     window.location.href = '/?logged_out=1';
                   }}
                 >Logout</button>
