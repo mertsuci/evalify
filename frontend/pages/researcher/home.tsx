@@ -2140,9 +2140,6 @@ const clearAuth = () => {
                         alert('No quizzes have been created for this study yet.')
                         return
                       }
-                      // show the most recently added quiz
-                      setViewQuizId(qlist[0].id)
-                      setSelectedPanel('viewQuiz')
                     } catch (e:any) {
                       alert('Failed to load quizzes')
                     }
@@ -2177,24 +2174,7 @@ const clearAuth = () => {
                 onSaveQuiz={handleSaveQuiz}
               />
             )}
-            {selectedPanel === 'viewQuiz' && viewQuizId && (
-              <div style={{ padding: 16 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-                  <QuizViewPanel quizId={viewQuizId} onClose={() => { setSelectedPanel('study'); setViewQuizId(null); }} />
-                </div>
-                <div style={{ marginTop: 12 }}>
-                  <button
-                    onClick={() => setShowQuizResults(true)}
-                    style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer' }}
-                  >
-                    View Quiz Results (Anonymized)
-                  </button>
-                </div>
-                {showQuizResults && (
-                  <QuizResultsPanel quizId={viewQuizId!} onClose={() => setShowQuizResults(false)} />
-                )}
-              </div>
-            )}
+            
 
             {selectedPanel === 'configure' && (
               <div style={{ padding: 16 }}>
