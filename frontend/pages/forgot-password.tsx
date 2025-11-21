@@ -2,7 +2,7 @@ import Head from 'next/head'
 import React, { useState } from 'react'
 import { useRouter } from 'next/router'
 import Image from 'next/image'
-import logo from '../Images/Logo_black.png'
+import logo from '../Images/Logo.png'
 import { useNotification } from '../contexts/NotificationContext'
 
 export default function ForgotPasswordPage() {
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div style={styles.fullPageContainer} className="auth-page">
+    <div style={styles.fullPageContainer}>
       <Head>
         <title>Evalify - Forgot Password</title>
       </Head>
@@ -67,11 +67,11 @@ export default function ForgotPasswordPage() {
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Image src={logo} alt="Evalify" width={140} height={70} />
           </div>
-          <h2 style={{ marginTop: 0, color: '#000000 !important' }}>Reset your password</h2>
-          <p style={{ color: '#000000 !important' }}>Enter your email address and we'll send a password reset link.</p>
+          <h2 style={{ marginTop: 0 }}>Reset your password</h2>
+          <p style={{ color: '#718096' }}>Enter your email address and we'll send a password reset link.</p>
 
           <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-            <label htmlFor="email" style={{ display: 'block', marginBottom: 8, fontWeight: 600, color: '#000000 !important'  }}>Email address</label>
+            <label htmlFor="email" style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Email address</label>
             <input
               id="email"
               type="email"
@@ -125,8 +125,6 @@ const styles: { [k: string]: React.CSSProperties } = {
     borderRadius: 8,
     marginBottom: 12,
     boxSizing: 'border-box',
-    background: 'white !important',
-    color: '#000000 !important',
   },
   forgotLink: {
     display: 'block',

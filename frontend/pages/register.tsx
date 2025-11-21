@@ -121,7 +121,7 @@ export default function RegisterPage() {
 
 
   return (
-    <div style={styles.fullPageContainer} className="auth-page">
+    <div style={styles.fullPageContainer}>
       <Head>
         <title>Evalify - Register</title>
       </Head>
@@ -209,13 +209,13 @@ const styles: { [k: string]: React.CSSProperties } = {
     maxWidth: '640px',
     margin: '40px auto',
   },
-  header: { color: '#000000 !important', fontSize: 22, margin: 0, fontWeight: 800 },
+  header: { fontSize: 22, margin: 0, fontWeight: 800 },
   subHeader: { color: '#718096', marginBottom: 18 },
   form: { marginTop: 12 },
   row: { display: 'flex', gap: 8, marginBottom: 12 },
   inputGroup: { marginBottom: 12 },
-  label: { display: 'block', marginBottom: 6, fontWeight: 600, color: '#000000 !important' },
-  input: { background: 'white !important', color: '#000000 !important', width: '100%', padding: 10, borderRadius: 8, border: '1px solid #e2e8f0' },
+  label: { display: 'block', marginBottom: 6, fontWeight: 600, color: '#4a5568' },
+  input: { width: '100%', padding: 10, borderRadius: 8, border: '1px solid #e2e8f0' },
   error: { color: '#c53030', backgroundColor: '#fed7d7', padding: 10, borderRadius: 8, marginBottom: 12 },
 }
 

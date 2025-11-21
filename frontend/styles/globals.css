@@ -36,47 +36,6 @@ html[data-theme="dark"] {
 	--hover-bg: #334155;        /* Subtle hover in dark mode */
 }
 
-/* Force light mode for authentication pages */
-.auth-page,
-.auth-page * {
-	--bg: #f8f9fa !important;              /* Soft light gray background */
-	--text: #1a202c !important;            /* Dark gray text for readability */
-	--panel-bg: #ffffff !important;        /* Pure white panels/cards */
-	--contrast-text: #000 !important;   /* White text for colored backgrounds */
-	--muted: #6b7280 !important;           /* Medium gray for secondary text */
-	--accent: #6366f1 !important;          /* Vibrant indigo accent */
-	--card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important; /* Subtle shadow */
-	--border: #e5e7eb !important;          /* Light border */
-	--menu-bg: #1e293b !important;         /* Indigo menu bar */
-	--menu-text: #ffffff !important;       /* White menu text */
-	--success: #10b981 !important;         /* Fresh green for success */
-	--danger: #ef4444 !important;          /* Clear red for errors */
-	--link: #3b82f6 !important;            /* Bright blue for links */
-	--hover-bg: #f3f4f6 !important;        /* Subtle hover background */
-}
-
-/* Direct color overrides for auth pages to ensure immediate application */
-.auth-page h1,
-.auth-page h2,
-.auth-page h3,
-.auth-page h4,
-.auth-page h5,
-.auth-page h6,
-.auth-page label,
-.auth-page p,
-.auth-page span,
-.auth-page div {
-	color: #000000 !important;
-}
-
-.auth-page input,
-.auth-page textarea,
-.auth-page select {
-	background: white !important;
-	color: #000000 !important;
-	border: 1px solid #e5e7eb !important;
-}
-
 body {
 	margin: 0;
 	padding: 0;

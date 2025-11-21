@@ -57,7 +57,7 @@ export default function ConfirmResetPage() {
   }
 
   return (
-    <div style={styles.fullPageContainer} className="auth-page">
+    <div style={styles.fullPageContainer}>
       <Head>
         <title>Evalify - Confirm Reset</title>
       </Head>
@@ -77,14 +77,14 @@ export default function ConfirmResetPage() {
             <Image src={logo} alt="Evalify" width={140} height={70} />
           </div>
 
-          <h2 style={{ marginTop: 0, color: '#000000 !important' }}>Reset your password</h2>
+          <h2 style={{ marginTop: 0 }}>Reset your password</h2>
           <p style={{ color: '#718096' }}>Enter your new password below.</p>
 
           <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600, color: '#000000 !important' }}>New password</label>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>New password</label>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={styles.input} placeholder="New password" required />
 
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600, color: '#000000 !important' }}>Confirm new password</label>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Confirm new password</label>
             <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} style={styles.input} placeholder="Repeat new password" required />
 
             {error && <div style={{ color: '#c53030', marginBottom: 8 }}>{error}</div>}
@@ -125,8 +125,6 @@ const styles: { [k: string]: React.CSSProperties } = {
     borderRadius: 8,
     marginBottom: 12,
     boxSizing: 'border-box',
-    background: 'white !important',
-    color: '#000000 !important',
   },
 }
 

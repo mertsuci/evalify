@@ -6,7 +6,6 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { useStudies } from '../../contexts/StudiesContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ParticipantEvaluationView from '../../components/ParticipantEvaluationView'
 
@@ -55,9 +54,8 @@ interface Annotation {
 
 export default function ParticipantHome() {
   const router = useRouter()
-  const { user, clearUser } = useAuth()
+  const { user } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 
     welcome: true, 
@@ -76,6 +74,7 @@ export default function ParticipantHome() {
   const [studyTasks, setStudyTasks] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
   
   // Evaluation tasks state
   const [evaluationTasks, setEvaluationTasks] = useState<EvaluationTask[]>([])
@@ -87,6 +86,26 @@ export default function ParticipantHome() {
   // Notification states
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
+  
+  // Tema yüklemesi ve toggle fonksiyonu
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('theme') as 'light' | 'dark' | null
+      if (saved) {
+        setTheme(saved)
+        document.documentElement.setAttribute('data-theme', saved)
+      }
+    } catch {}
+  }, [])
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light'
+    setTheme(newTheme)
+    document.documentElement.setAttribute('data-theme', newTheme)
+    try {
+      localStorage.setItem('theme', newTheme)
+    } catch {}
+  }
 
   // Helper to read auth token
   const getAuthToken = () => {
@@ -520,7 +539,6 @@ export default function ParticipantHome() {
                       localStorage.removeItem('refreshToken');
                       localStorage.removeItem('userEmail');
                     } catch {}
-                    clearUser();
                     window.location.href = '/?logged_out=1';
                   }}
                 >Logout</button>

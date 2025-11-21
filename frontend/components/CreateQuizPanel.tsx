@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 
 export type CreateQuizPanelProps = {
-  studyId?: number | string;
+  studyId: number | string;
   onClose: () => void;
   onCreateQuiz: (quizData: { title: string; description: string }) => void;
   onCreateQuizWithAI?: (quizData: { title: string; description: string }) => void;

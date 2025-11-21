@@ -51,7 +51,6 @@ const roleToPath = (role?: string) => {
     case 'researcher': return '/researcher/home';
     case 'reviewer': return '/reviewer/home';
     case 'projectmanager': return '/project-manager/home';
-    case 'admin': return '/admin/home';
     default: return '/home';
   }
 };
@@ -219,7 +218,7 @@ const handleLogin = async (e: React.FormEvent) => {
   };
 
   return (
-    <div style={styles.fullPageContainer} className="auth-page">
+    <div style={styles.fullPageContainer}>
       <Head>
         <title >Evalify - Sign In</title>
         <meta name="description" content="Sign In Page for the Evalify Project"/>
@@ -348,7 +347,7 @@ const styles: { [key: string]: React.CSSProperties } = {
         textAlign: 'center',
     },
     header: {
-        color: '#000000 !important',
+        color: '#1a202c',
         marginBottom: '5px',
         fontSize: '28px',
         fontWeight: '800',
@@ -368,12 +367,10 @@ const styles: { [key: string]: React.CSSProperties } = {
         display: 'block',
         marginBottom: '6px',
         fontWeight: '600',
-        color: '#000000 !important',
+        color: '#4a5568',
         fontSize: '13px',
     },
     input: {
-        background: 'white !important',
-        color: '#000000 !important',
         width: '100%',
         padding: '12px',
         border: '1px solid #e2e8f0',
