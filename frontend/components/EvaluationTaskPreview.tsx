@@ -1239,25 +1239,9 @@ const ArtifactContent: React.FC<{
   if (isPDF) {
     if (content && typeof content === 'string' && content.startsWith('blob:')) {
       return (
-        <div style={{ textAlign: 'center' }}>
-          <iframe
-            src={content}
-            style={{
-              width: '100%',
-              height: '600px',
-              border: '1px solid var(--border)',
-              borderRadius: '4px'
-            }}
-            title={artifact.title || 'PDF Document'}
-            onError={(e) => {
-              const target = e.target as HTMLIFrameElement;
-              const parent = target.parentElement;
-              if (parent) {
-                parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + content + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">PDF\'yi Aç</button></div>';
-              }
-            }}
-          />
-        </div>
+      <div style={{ width: '100%' }}>
+        <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
+      </div>
       );
     } else {
       return (
