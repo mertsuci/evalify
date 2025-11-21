@@ -35,8 +35,9 @@ interface EvaluationTaskPreviewProps {
   task: EvaluationTask;
   onClose: () => void;
   onUpdate: (updatedTask: EvaluationTask) => void;
-  onEdit: (task: EvaluationTask) => void;
+  onEdit?: (task: EvaluationTask) => void;
   allArtifacts: Artifact[];
+  editMode?: boolean; // NEW: Prop to control if starting in edit mode
 }
 
 const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
@@ -44,7 +45,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   onClose,
   onUpdate,
   onEdit,
-  allArtifacts
+  allArtifacts,
+  editMode = false // NEW: Default to false for backward compatibility
 }) => {
   const [editingTask, setEditingTask] = useState<EvaluationTask>(task);
   const [selectedArtifacts, setSelectedArtifacts] = useState<Artifact[]>(task.artifacts || []);
@@ -52,7 +54,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   // Local copy of all artifacts so newly created artifacts can be shown immediately
   const [localArtifacts, setLocalArtifacts] = useState<Artifact[]>(allArtifacts || []);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(editMode); // NEW: Initialize with editMode prop
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
   
   // Preview mode states (for demonstration only)
@@ -297,14 +299,31 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          ...editingTask,
+          title: editingTask.title,
+          description: editingTask.description,
+          task_type: editingTask.task_type,
+          evaluation_method: editingTask.evaluation_method,
+          instructions: editingTask.instructions,
+          time_limit_minutes: editingTask.time_limit_minutes,
+          randomize_artifacts: editingTask.randomize_artifacts,
+          is_required: editingTask.is_required,
+          allow_skip: editingTask.allow_skip,
+          blinded: editingTask.blinded,
+          display_order: editingTask.display_order,
+          rating_criteria: editingTask.rating_criteria,
           artifacts: selectedArtifacts.map(a => a.id)
         }),
       });
 
       if (res.ok) {
         const updatedTask = await res.json();
-        setEditingTask(updatedTask);
+        // Merge the updated task with selected artifacts
+        const taskWithArtifacts = {
+          ...updatedTask,
+          artifacts: selectedArtifacts
+        };
+        setEditingTask(taskWithArtifacts);
+        onUpdate(taskWithArtifacts); // Notify parent of update
         setIsEditing(false);
         alert('Task updated successfully!');
       } else {
@@ -371,43 +390,141 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         alignItems: 'center',
         background: 'var(--bg)'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
-            <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
-              {editingTask.description}
-            </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+          <div style={{ flex: 1 }}>
+            {isEditing ? (
+              <>
+                <input
+                  type="text"
+                  value={editingTask.title}
+                  onChange={(e) => updateTaskField('title', e.target.value)}
+                  placeholder="Task Title"
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    fontSize: 20,
+                    fontWeight: 600,
+                    border: '1px solid var(--border)',
+                    borderRadius: 6,
+                    background: 'var(--panel-bg)',
+                    marginBottom: 8
+                  }}
+                />
+                <textarea
+                  value={editingTask.description}
+                  onChange={(e) => updateTaskField('description', e.target.value)}
+                  placeholder="Task Description"
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    fontSize: 14,
+                    color: 'var(--muted)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 6,
+                    background: 'var(--panel-bg)',
+                    resize: 'vertical',
+                    minHeight: '60px',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
+                <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
+                  {editingTask.description}
+                </p>
+              </>
+            )}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            onClick={() => onEdit(task)}
-            style={{
-              padding: '8px 16px',
-              background: 'var(--accent)',
-              color: 'var(--panel-bg)',
-              border: 'none',
-              borderRadius: 6,
-              cursor: 'pointer',
-              fontSize: 14,
-              fontWeight: 600
-            }}
-          >
-            ✏️ Edit Task
-          </button>
-          <button
-            onClick={onClose}
-            style={{
-              padding: '8px 12px',
-              background: 'transparent',
-              border: '1px solid var(--border)',
-              borderRadius: 6,
-              cursor: 'pointer',
-              fontSize: 18
-            }}
-          >
-            ✕
-          </button>
+          {isEditing ? (
+            <>
+              <button
+                onClick={handleSave}
+                style={{
+                  padding: '8px 16px',
+                  background: '#10b981',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                💾 Save Changes
+              </button>
+              <button
+                onClick={() => {
+                  setIsEditing(false);
+                  setEditingTask(task); // Reset to original
+                  setSelectedArtifacts(task.artifacts || []);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  background: '#ef4444',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                ✕ Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => setIsEditing(true)}
+                style={{
+                  padding: '8px 16px',
+                  background: 'var(--accent)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 600
+                }}
+              >
+                ✏️ Quick Edit
+              </button>
+              {onEdit && (
+                <button
+                  onClick={() => onEdit(task)}
+                  style={{
+                    padding: '8px 16px',
+                    background: '#6366f1',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    fontWeight: 600
+                  }}
+                >
+                  ⚙️ Advanced Edit
+                </button>
+              )}
+              <button
+                onClick={onClose}
+                style={{
+                  padding: '8px 12px',
+                  background: 'transparent',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 18
+                }}
+              >
+                ✕
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -419,25 +536,48 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         gap: 12,
         alignItems: 'center',
         background: 'var(--bg)',
-        flexWrap: 'wrap'
+        flexWrap: 'wrap',
+        justifyContent: 'space-between'
       }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Type:</span>
-          <span style={{
-            padding: '4px 8px',
-            background: '#dbeafe',
-            color: '#1e40af',
-            borderRadius: 4,
-            fontSize: 12,
-            fontWeight: 500
-          }}>
-            {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
-             editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
-             editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
-             editingTask.task_type === 'sequential' ? '➡️ Sequential' :
-             editingTask.task_type === 'comparative' ? '📊 Comparative' :
-             editingTask.task_type}
-          </span>
+          {isEditing ? (
+            <select
+              value={editingTask.task_type}
+              onChange={(e) => updateTaskField('task_type', e.target.value)}
+              style={{
+                padding: '4px 8px',
+                borderRadius: 4,
+                border: '1px solid var(--border)',
+                fontSize: 12,
+                fontWeight: 500,
+                background: 'var(--panel-bg)'
+              }}
+            >
+              <option value="side_by_side">🔄 Side-by-Side</option>
+              <option value="three_way">🔺 Three-Way</option>
+              <option value="single_artifact">📄 Single Artifact</option>
+              <option value="sequential">➡️ Sequential</option>
+              <option value="comparative">📊 Comparative</option>
+            </select>
+          ) : (
+            <span style={{
+              padding: '4px 8px',
+              background: '#dbeafe',
+              color: '#1e40af',
+              borderRadius: 4,
+              fontSize: 12,
+              fontWeight: 500
+            }}>
+              {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
+               editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
+               editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
+               editingTask.task_type === 'sequential' ? '➡️ Sequential' :
+               editingTask.task_type === 'comparative' ? '📊 Comparative' :
+               editingTask.task_type}
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -450,51 +590,141 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Evaluation Method:</span>
-          <span style={{
-            padding: '4px 8px',
-            background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
-                       editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
-            color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
-                   editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
-            borderRadius: 4,
-            fontSize: 12,
-            fontWeight: 500
-          }}>
-            {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
-             editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
-             editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
-             editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
-             editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
-             editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
-             editingTask.evaluation_method}
-          </span>
+          {isEditing ? (
+            <select
+              value={editingTask.evaluation_method}
+              onChange={(e) => updateTaskField('evaluation_method', e.target.value)}
+              style={{
+                padding: '4px 8px',
+                borderRadius: 4,
+                border: '1px solid var(--border)',
+                fontSize: 12,
+                fontWeight: 500,
+                background: 'var(--panel-bg)'
+              }}
+            >
+              <option value="multiple_choice">🔘 Multiple Choice</option>
+              <option value="rating">⭐ Rating</option>
+              <option value="ranking">🏆 Ranking</option>
+              <option value="annotation">✏️ Annotation</option>
+              <option value="questionnaire">📋 Questionnaire</option>
+              <option value="mixed">🔀 Mixed</option>
+            </select>
+          ) : (
+            <span style={{
+              padding: '4px 8px',
+              background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
+                         editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
+              color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
+                     editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
+              borderRadius: 4,
+              fontSize: 12,
+              fontWeight: 500
+            }}>
+              {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
+               editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
+               editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
+               editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
+               editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
+               editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
+               editingTask.evaluation_method}
+            </span>
+          )}
         </div>
 
-        {editingTask.randomize_artifacts && (
-          <span style={{
-            padding: '4px 8px',
-            background: '#fef3c7',
-            color: '#92400e',
-            borderRadius: 4,
-            fontSize: 12,
-            fontWeight: 500
-          }}>
-            🔀 Randomized
-          </span>
-        )}
+        {isEditing ? (
+          <>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={editingTask.randomize_artifacts}
+                onChange={(e) => updateTaskField('randomize_artifacts', e.target.checked)}
+              />
+              <span>🔀 Randomize</span>
+            </label>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+              <span>⏱️ Time Limit:</span>
+              <input
+                type="number"
+                value={editingTask.time_limit_minutes || ''}
+                onChange={(e) => updateTaskField('time_limit_minutes', e.target.value ? parseInt(e.target.value) : null)}
+                placeholder="mins"
+                style={{
+                  width: '60px',
+                  padding: '4px 8px',
+                  borderRadius: 4,
+                  border: '1px solid var(--border)',
+                  fontSize: 12
+                }}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            {editingTask.randomize_artifacts && (
+              <span style={{
+                padding: '4px 8px',
+                background: '#fef3c7',
+                color: '#92400e',
+                borderRadius: 4,
+                fontSize: 12,
+                fontWeight: 500
+              }}>
+                🔀 Randomized
+              </span>
+            )}
 
-        {editingTask.time_limit_minutes && (
-          <span style={{
-            padding: '4px 8px',
-            background: '#fef3c7',
-            color: '#92400e',
-            borderRadius: 4,
-            fontSize: 12,
-            fontWeight: 500
-          }}>
-            ⏱️ {editingTask.time_limit_minutes} min
-          </span>
+            {editingTask.time_limit_minutes && (
+              <span style={{
+                padding: '4px 8px',
+                background: '#fef3c7',
+                color: '#92400e',
+                borderRadius: 4,
+                fontSize: 12,
+                fontWeight: 500
+              }}>
+                ⏱️ {editingTask.time_limit_minutes} min
+              </span>
+            )}
+          </>
         )}
+        </div>
+
+        {/* View Mode Toggle */}
+        <div style={{ display: 'flex', gap: 6, background: 'var(--panel-bg)', borderRadius: 6, padding: 4 }}>
+          <button
+            onClick={() => setComparisonMode('preview')}
+            style={{
+              padding: '6px 12px',
+              background: comparisonMode === 'preview' ? 'var(--accent)' : 'transparent',
+              color: comparisonMode === 'preview' ? 'white' : 'var(--text)',
+              border: 'none',
+              borderRadius: 4,
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 500,
+              transition: 'all 0.2s'
+            }}
+          >
+            📝 Design Mode
+          </button>
+          <button
+            onClick={() => setComparisonMode('comparison')}
+            style={{
+              padding: '6px 12px',
+              background: comparisonMode === 'comparison' ? 'var(--accent)' : 'transparent',
+              color: comparisonMode === 'comparison' ? 'white' : 'var(--text)',
+              border: 'none',
+              borderRadius: 4,
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 500,
+              transition: 'all 0.2s'
+            }}
+          >
+            👁️ Preview Mode
+          </button>
+        </div>
       </div>
 
       {/* Content */}
@@ -695,9 +925,29 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
               border: '1px solid var(--border)'
             }}>
               <h3 style={{ margin: '0 0 8px 0', fontSize: 16 }}>📝 Instructions</h3>
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
-                {editingTask.instructions || 'Please evaluate the following artifacts according to the criteria.'}
-              </p>
+              {isEditing ? (
+                <textarea
+                  value={editingTask.instructions || ''}
+                  onChange={(e) => updateTaskField('instructions', e.target.value)}
+                  placeholder="Enter task instructions for participants..."
+                  style={{
+                    width: '100%',
+                    minHeight: '100px',
+                    padding: '12px',
+                    fontSize: 14,
+                    border: '1px solid var(--border)',
+                    borderRadius: 6,
+                    background: 'var(--panel-bg)',
+                    color: 'var(--text)',
+                    fontFamily: 'inherit',
+                    resize: 'vertical'
+                  }}
+                />
+              ) : (
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
+                  {editingTask.instructions || 'Please evaluate the following artifacts according to the criteria.'}
+                </p>
+              )}
             </div>
 
             {/* Evaluation Method Selection for Multiple Choice */}

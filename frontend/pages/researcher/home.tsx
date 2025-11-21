@@ -3958,6 +3958,7 @@ const clearAuth = () => {
             setMyTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
           }}
           onEdit={(task) => {
+            // Advanced Edit: Switch to the old ConfigureEvaluationTasksPanel
             setShowPreviewPanel(false);
             setPreviewTask(null);
             setEditingTask(task);
