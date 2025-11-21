@@ -15,6 +15,7 @@ interface PdfAnnotationViewerProps {
   fileUrl: string; // blob URL or public URL to PDF
   initialPage?: number;
   className?: string;
+  evaluationId?: number;
 }
 
 interface StoredAnnotation {
@@ -34,6 +35,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   fileUrl,
   initialPage = 1,
   className,
+  evaluationId,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -173,11 +175,15 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
   // Fetch annotations from backend for a page
   const fetchAnnotations = async (page: number) => {
+    if (!evaluationId) {
+      setAnnotations([]);
+      return;
+    }
     try {
       const token =
         typeof window !== "undefined" ? localStorage.getItem("authToken") || "" : "";
       const res = await fetch(
-        `${API_BASE}/api/artifacts/${artifactId}/annotations?page=${page}`,
+        `${API_BASE}/api/evaluations/${evaluationId}/annotations/`,
         {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         }
@@ -187,8 +193,28 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         setAnnotations([]);
         return;
       }
-      const payload = await res.json();
-      setAnnotations(payload.annotations || []);
+      const allAnnotations = await res.json();
+      // Filter by artifactId and parse data
+      const filtered = allAnnotations
+        .filter((a: any) => a.artifact_id === artifactId)
+        .map((a: any) => {
+          let parsedData = {};
+          try {
+            parsedData = JSON.parse(a.annotation_text);
+          } catch (e) {
+            // If not JSON, maybe it's a plain text comment
+            parsedData = { text: a.annotation_text };
+          }
+          return {
+            ...a,
+            type: a.annotation_type,
+            data: parsedData,
+            page_number: a.line_number || 1 // Use line_number to store page number if needed, or add a column
+          };
+        })
+        .filter((a: any) => a.page_number === page); // Filter by page
+
+      setAnnotations(filtered);
     } catch (err) {
       console.error("fetchAnnotations error", err);
       setAnnotations([]);
@@ -268,13 +294,24 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
       const token =
         typeof window !== "undefined" ? localStorage.getItem("authToken") || "" : "";
-      const res = await fetch(`${API_BASE}/api/artifacts/${artifactId}/annotations`, {
+      
+      if (!evaluationId) {
+        console.warn("Cannot save annotation: No evaluation ID provided");
+        return null;
+      }
+
+      const res = await fetch(`${API_BASE}/api/evaluations/${evaluationId}/annotations/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ page_number: pageNum, type, data }),
+        body: JSON.stringify({ 
+          artifact_id: artifactId,
+          annotation_type: type,
+          annotation_text: JSON.stringify(data), // Store drawing data as JSON string
+          line_number: pageNum // Store page number in line_number column
+        }),
       });
 
       if (!res.ok) {
@@ -282,7 +319,15 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         return null;
       }
 
-      const created = await res.json();
+      const createdRaw = await res.json();
+      // Map back to StoredAnnotation format
+      const created: StoredAnnotation = {
+        ...createdRaw,
+        type: createdRaw.annotation_type,
+        data: JSON.parse(createdRaw.annotation_text),
+        page_number: createdRaw.line_number
+      };
+
       setAnnotations((prev) => [...prev, created]);
       setUndoStack((s) => [...s, { action: "create", ann: created }]);
       setRedoStack([]);

@@ -16,12 +16,18 @@ interface EvaluationTask {
   id: number;
   title: string;
   description: string;
-  task_type: string;
-  comparison_mode: string;
-  max_artifacts: number;
-  blinded: boolean;
-  rating_scale: string;
+  task_type: 'side_by_side' | 'three_way' | 'single_artifact' | 'sequential' | 'comparative';
+  evaluation_method: 'rating' | 'ranking' | 'multiple_choice' | 'annotation' | 'questionnaire' | 'mixed';
+  display_order?: number;
+  time_limit_minutes?: number;
   instructions: string;
+  rating_criteria?: any;  // JSONB from DB
+  is_required: boolean;
+  randomize_artifacts: boolean;
+  allow_skip: boolean;
+  blinded?: boolean;
+  created_at?: string;
+  updated_at?: string;
   artifacts?: Artifact[];
 }
 
@@ -29,6 +35,7 @@ interface EvaluationTaskPreviewProps {
   task: EvaluationTask;
   onClose: () => void;
   onUpdate: (updatedTask: EvaluationTask) => void;
+  onEdit: (task: EvaluationTask) => void;
   allArtifacts: Artifact[];
 }
 
@@ -36,13 +43,12 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   task,
   onClose,
   onUpdate,
+  onEdit,
   allArtifacts
 }) => {
   const [editingTask, setEditingTask] = useState<EvaluationTask>(task);
   const [selectedArtifacts, setSelectedArtifacts] = useState<Artifact[]>(task.artifacts || []);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [comparisonMode, setComparisonMode] = useState<'preview' | 'comparison'>('preview');
+  const [comparisonMode, setComparisonMode] = useState<'preview' | 'comparison'>('comparison');
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   // Local copy of all artifacts so newly created artifacts can be shown immediately
   const [localArtifacts, setLocalArtifacts] = useState<Artifact[]>(allArtifacts || []);
@@ -53,6 +59,9 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [selectedArtifactChoice, setSelectedArtifactChoice] = useState<number | null>(null);
   const [artifactRatings, setArtifactRatings] = useState<{[key: number]: number}>({});
   const [artifactComments, setArtifactComments] = useState<{[key: number]: string}>({});
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
 
   // AI Artifact Creation states
   const [showAIArtifactModal, setShowAIArtifactModal] = useState(false);
@@ -154,22 +163,16 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
     selectedArtifacts.forEach(artifact => loadArtifactContent(artifact));
   }, [selectedArtifacts]);
 
-  // Handle artifact selection
-  const handleArtifactSelect = (artifact: Artifact) => {
-    setSelectedArtifacts(prev => {
-      const isSelected = prev.some(a => a.id === artifact.id);
-      if (isSelected) {
-        // Remove from selection
-        return prev.filter(a => a.id !== artifact.id);
-      } else {
-        // Add to selection (check max limit)
-        if (prev.length >= editingTask.max_artifacts) {
-          alert(`Maximum ${editingTask.max_artifacts} artifacts allowed for this task type`);
-          return prev;
-        }
-        return [...prev, artifact];
-      }
-    });
+  // Get max artifacts based on task type
+  const getMaxArtifacts = (taskType: string): number => {
+    const maxMap: Record<string, number> = {
+      'side_by_side': 2,
+      'three_way': 3,
+      'single_artifact': 1,
+      'sequential': 999,  // No specific limit
+      'comparative': 999   // No specific limit
+    };
+    return maxMap[taskType] || 999;
   };
 
   // Synchronized scrolling
@@ -186,6 +189,22 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   useEffect(() => {
     setLocalArtifacts(allArtifacts || []);
   }, [allArtifacts]);
+
+  const handleArtifactSelect = (artifact: Artifact) => {
+    setSelectedArtifacts(prev => {
+      const exists = prev.some(a => a.id === artifact.id);
+      if (exists) {
+        return prev.filter(a => a.id !== artifact.id);
+      } else {
+        const max = getMaxArtifacts(editingTask.task_type);
+        if (prev.length >= max) {
+          alert(`You can only select up to ${max} artifacts for this task type.`);
+          return prev;
+        }
+        return [...prev, artifact];
+      }
+    });
+  };
 
   // Filter artifacts based on search and type
   const filteredArtifacts = localArtifacts.filter(artifact => {
@@ -354,102 +373,28 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div>
-            {isEditing ? (
-              <input
-                type="text"
-                value={editingTask.title}
-                onChange={(e) => updateTaskField('title', e.target.value)}
-                style={{
-                  fontSize: 20,
-                  fontWeight: 600,
-                  border: '1px solid var(--border)',
-                  borderRadius: 4,
-                  padding: '4px 8px',
-                  background: 'var(--panel-bg)',
-                  color: 'var(--text)'
-                }}
-              />
-            ) : (
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
-            )}
-            {isEditing ? (
-              <textarea
-                value={editingTask.description}
-                onChange={(e) => updateTaskField('description', e.target.value)}
-                rows={2}
-                style={{
-                  width: '100%',
-                  marginTop: '8px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 4,
-                  padding: '4px 8px',
-                  fontSize: 14,
-                  background: 'var(--panel-bg)',
-                  color: 'var(--text)',
-                  resize: 'vertical'
-                }}
-              />
-            ) : (
-              <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
-                {editingTask.description}
-              </p>
-            )}
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{editingTask.title}</h2>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              {editingTask.description}
+            </p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {isEditing ? (
-            <>
-              <button
-                onClick={() => {
-                  setEditingTask(task);
-                  setSelectedArtifacts(task.artifacts || []);
-                  setIsEditing(false);
-                }}
-                style={{
-                  padding: '8px 16px',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 14
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                style={{
-                  padding: '8px 16px',
-                  background: 'var(--accent)',
-                  color: 'var(--panel-bg)',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 14,
-                  fontWeight: 600
-                }}
-              >
-                Save Changes
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => setIsEditing(true)}
-              style={{
-                padding: '8px 16px',
-                background: 'var(--accent)',
-                color: 'var(--panel-bg)',
-                border: 'none',
-                borderRadius: 6,
-                cursor: 'pointer',
-                fontSize: 14,
-                fontWeight: 600
-              }}
-            >
-              ✏️ Edit Task
-            </button>
-          )}
+          <button
+            onClick={() => onEdit(task)}
+            style={{
+              padding: '8px 16px',
+              background: 'var(--accent)',
+              color: 'var(--panel-bg)',
+              border: 'none',
+              borderRadius: 6,
+              cursor: 'pointer',
+              fontSize: 14,
+              fontWeight: 600
+            }}
+          >
+            ✏️ Edit Task
+          </button>
           <button
             onClick={onClose}
             style={{
@@ -478,97 +423,54 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>Type:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.task_type}
-              onChange={(e) => updateTaskField('task_type', e.target.value)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value="side-by-side">Side-by-Side</option>
-              <option value="three-way">Three-Way</option>
-              <option value="textual-semantic">Textual vs Semantic</option>
-            </select>
-          ) : (
-            <span style={{
-              padding: '4px 8px',
-              background: '#dbeafe',
-              color: '#1e40af',
-              borderRadius: 4,
-              fontSize: 12,
-              fontWeight: 500
-            }}>
-              {editingTask.task_type === 'side-by-side' ? '🔄 Side-by-Side' :
-               editingTask.task_type === 'three-way' ? '🔺 Three-Way' :
-               editingTask.task_type === 'textual-semantic' ? '📝 Textual vs Semantic' :
-               editingTask.task_type}
-            </span>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Max Artifacts:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.max_artifacts}
-              onChange={(e) => updateTaskField('max_artifacts', parseInt(e.target.value))}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value={2}>2</option>
-              <option value={3}>3</option>
-            </select>
-          ) : (
-            <span style={{ fontSize: 14 }}>{editingTask.max_artifacts}</span>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Selected:</span>
-          <span style={{ fontSize: 14, color: 'var(--accent)' }}>
-            {selectedArtifacts.length}/{editingTask.max_artifacts}
+          <span style={{
+            padding: '4px 8px',
+            background: '#dbeafe',
+            color: '#1e40af',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 500
+          }}>
+            {editingTask.task_type === 'side_by_side' ? '🔄 Side-by-Side' :
+             editingTask.task_type === 'three_way' ? '🔺 Three-Way' :
+             editingTask.task_type === 'single_artifact' ? '📄 Single Artifact' :
+             editingTask.task_type === 'sequential' ? '➡️ Sequential' :
+             editingTask.task_type === 'comparative' ? '📊 Comparative' :
+             editingTask.task_type}
           </span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Comparison Mode:</span>
-          {isEditing ? (
-            <select
-              value={editingTask.comparison_mode}
-              onChange={(e) => updateTaskField('comparison_mode', e.target.value)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                fontSize: 12
-              }}
-            >
-              <option value="multiple-choice">Multiple Choice</option>
-              <option value="rating">Rating</option>
-            </select>
-          ) : (
-            <span style={{
-              padding: '4px 8px',
-              background: editingTask.comparison_mode === 'multiple-choice' ? '#dbeafe' : '#dcfce7',
-              color: editingTask.comparison_mode === 'multiple-choice' ? '#1e40af' : '#166534',
-              borderRadius: 4,
-              fontSize: 12,
-              fontWeight: 500
-            }}>
-              {editingTask.comparison_mode === 'multiple-choice' ? '🔘 Multiple Choice' : '⭐ Rating'}
-            </span>
-          )}
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Selected Artifacts:</span>
+          <span style={{ fontSize: 14, color: 'var(--accent)' }}>
+            {selectedArtifacts.length}
+            {getMaxArtifacts(editingTask.task_type) !== 999 && `/${getMaxArtifacts(editingTask.task_type)}`}
+          </span>
         </div>
 
-        {editingTask.blinded && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Evaluation Method:</span>
+          <span style={{
+            padding: '4px 8px',
+            background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
+                       editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
+            color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
+                   editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
+            borderRadius: 4,
+            fontSize: 12,
+            fontWeight: 500
+          }}>
+            {editingTask.evaluation_method === 'multiple_choice' ? '🔘 Multiple Choice' :
+             editingTask.evaluation_method === 'rating' ? '⭐ Rating' :
+             editingTask.evaluation_method === 'ranking' ? '🏆 Ranking' :
+             editingTask.evaluation_method === 'annotation' ? '✏️ Annotation' :
+             editingTask.evaluation_method === 'questionnaire' ? '📋 Questionnaire' :
+             editingTask.evaluation_method === 'mixed' ? '🔀 Mixed' :
+             editingTask.evaluation_method}
+          </span>
+        </div>
+
+        {editingTask.randomize_artifacts && (
           <span style={{
             padding: '4px 8px',
             background: '#fef3c7',
@@ -577,49 +479,22 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             fontSize: 12,
             fontWeight: 500
           }}>
-            👁️‍🗨️ Blinded
+            🔀 Randomized
           </span>
         )}
-      </div>
 
-      {/* Mode Toggle */}
-      <div style={{
-        padding: '12px 20px',
-        borderBottom: '1px solid var(--border)',
-        display: 'flex',
-        gap: 12,
-        background: 'var(--bg)'
-      }}>
-        <button
-          onClick={() => setComparisonMode('preview')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 6,
-            border: comparisonMode === 'preview' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: comparisonMode === 'preview' ? 'var(--accent)' : 'var(--panel-bg)',
-            color: comparisonMode === 'preview' ? 'var(--panel-bg)' : 'var(--text)',
-            cursor: 'pointer',
+        {editingTask.time_limit_minutes && (
+          <span style={{
+            padding: '4px 8px',
+            background: '#fef3c7',
+            color: '#92400e',
+            borderRadius: 4,
+            fontSize: 12,
             fontWeight: 500
-          }}
-        >
-          📋 Manage Artifacts ({selectedArtifacts.length})
-        </button>
-        <button
-          onClick={() => setComparisonMode('comparison')}
-          disabled={selectedArtifacts.length === 0}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 6,
-            border: comparisonMode === 'comparison' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: comparisonMode === 'comparison' ? 'var(--accent)' : 'var(--panel-bg)',
-            color: comparisonMode === 'comparison' ? 'var(--panel-bg)' : 'var(--text)',
-            cursor: selectedArtifacts.length === 0 ? 'not-allowed' : 'pointer',
-            fontWeight: 500,
-            opacity: selectedArtifacts.length === 0 ? 0.5 : 1
-          }}
-        >
-          🔍 Preview Comparison
-        </button>
+          }}>
+            ⏱️ {editingTask.time_limit_minutes} min
+          </span>
+        )}
       </div>
 
       {/* Content */}
@@ -825,8 +700,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
               </p>
             </div>
 
-            {/* Comparison Mode Selection for Multiple Choice */}
-            {editingTask.comparison_mode === 'multiple-choice' && (
+            {/* Evaluation Method Selection for Multiple Choice */}
+            {editingTask.evaluation_method === 'multiple_choice' && (
               <div style={{
                 background: '#dbeafe',
                 padding: '16px',
@@ -875,11 +750,11 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                       alignItems: 'center'
                     }}>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>
-                        {editingTask.blinded ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
+                        {editingTask.randomize_artifacts ? `Artifact ${index + 1}` : (artifact.title || artifact.filename)}
                       </div>
-                      
+
                       {/* Multiple Choice Radio Button */}
-                      {editingTask.comparison_mode === 'multiple-choice' && (
+                      {editingTask.evaluation_method === 'multiple_choice' && (
                         <div
                           onClick={() => setSelectedArtifactChoice(artifact.id)}
                           style={{
@@ -908,7 +783,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                     </div>
 
                     {/* Rating Stars */}
-                    {editingTask.comparison_mode === 'rating' && (
+                    {editingTask.evaluation_method === 'rating' && (
                       <div>
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: '6px' }}>
                           Rate this artifact:
@@ -1132,7 +1007,7 @@ const ArtifactPreviewCard: React.FC<{
       }}>
         {isImage ? (
           <img
-            src={`${apiUrl}/api/artifacts/${artifact.id}/download/`}
+            src={`${apiUrl}/api/artifacts/${artifact.id}/content`}
             alt={artifact.title || 'Artifact'}
             style={{
               width: '100%',
