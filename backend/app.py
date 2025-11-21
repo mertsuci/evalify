@@ -8493,6 +8493,172 @@ def delete_admin_user(user_id):
 #================================================================
 
 
+#================================================================    
+# Start of Reviewer Endpoints
+#================================================================
+
+@app.route('/api/reviewer/reviews/', methods=['GET'])
+def get_reviewer_reviews():
+    """Get all reviews assigned to the current reviewer"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT 
+                        er.id,
+                        er.evaluation_id,
+                        er.status,
+                        er.quality_score,
+                        er.consistency_score,
+                        er.completeness_score,
+                        er.review_notes,
+                        er.reviewed_at,
+                        er.created_at,
+                        e.title as evaluation_title,
+                        s.title as study_title,
+                        u.first_name || ' ' || u.last_name as participant_name
+                    FROM evalify_schema.evaluation_reviews er
+                    JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                    JOIN evalify_schema.studies s ON e.study_id = s.id
+                    JOIN evalify_schema.users u ON e.participant_id = u.id
+                    WHERE er.reviewer_id = %s
+                    ORDER BY er.created_at DESC
+                """, (current_user["id"],))
+                
+                reviews = cursor.fetchall()
+                
+                # Format the response
+                formatted_reviews = []
+                for review in reviews:
+                    formatted_reviews.append({
+                        "id": review["id"],
+                        "evaluation_id": review["evaluation_id"],
+                        "status": review["status"],
+                        "quality_score": review["quality_score"],
+                        "consistency_score": review["consistency_score"],
+                        "completeness_score": review["completeness_score"],
+                        "review_notes": review["review_notes"],
+                        "reviewed_at": review["reviewed_at"],
+                        "created_at": review["created_at"],
+                        "evaluation": {
+                            "id": review["evaluation_id"],
+                            "title": review["evaluation_title"],
+                            "study_title": review["study_title"],
+                            "participant_name": review["participant_name"]
+                        }
+                    })
+                
+                return jsonify({"reviews": formatted_reviews}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching reviewer reviews: %s", str(e))
+        return jsonify({"detail": "Failed to fetch reviews"}), 500
+
+@app.route('/api/reviewer/reviews/<int:review_id>/', methods=['PATCH'])
+def update_reviewer_review(review_id):
+    """Update a review assigned to the current reviewer"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        data = request.get_json()
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        allowed_fields = ['status', 'quality_score', 'consistency_score', 'completeness_score', 'review_notes']
+        updates = {}
+        for field in allowed_fields:
+            if field in data:
+                updates[field] = data[field]
+
+        if not updates:
+            return jsonify({"detail": "No valid fields to update"}), 400
+
+        # Validate status
+        if 'status' in updates and updates['status'] not in ['pending', 'in_progress', 'completed', 'rejected']:
+            return jsonify({"detail": "Invalid status"}), 400
+
+        # Validate scores
+        for score_field in ['quality_score', 'consistency_score', 'completeness_score']:
+            if score_field in updates:
+                score = updates[score_field]
+                if score is not None and (not isinstance(score, (int, float)) or score < 0 or score > 10):
+                    return jsonify({"detail": f"Invalid {score_field}, must be between 0 and 10"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Check if review exists and belongs to current reviewer
+                cursor.execute("""
+                    SELECT id, status FROM evalify_schema.evaluation_reviews 
+                    WHERE id = %s AND reviewer_id = %s
+                """, (review_id, current_user["id"]))
+                
+                review = cursor.fetchone()
+                if not review:
+                    return jsonify({"detail": "Review not found or access denied"}), 404
+
+                # Build update query
+                set_parts = []
+                values = []
+                for field, value in updates.items():
+                    set_parts.append(f"{field} = %s")
+                    values.append(value)
+
+                # Set reviewed_at if status is completed
+                if 'status' in updates and updates['status'] == 'completed':
+                    set_parts.append("reviewed_at = CURRENT_TIMESTAMP")
+
+                query = f"""
+                    UPDATE evalify_schema.evaluation_reviews 
+                    SET {', '.join(set_parts)}, updated_at = CURRENT_TIMESTAMP 
+                    WHERE id = %s AND reviewer_id = %s
+                """
+                values.extend([review_id, current_user["id"]])
+
+                cursor.execute(query, values)
+                
+                if cursor.rowcount == 0:
+                    return jsonify({"detail": "Review not found or access denied"}), 404
+
+                conn.commit()
+                return jsonify({"detail": "Review updated"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating reviewer review: %s", str(e))
+        return jsonify({"detail": "Failed to update review"}), 500
+
+#================================================================    
+# End of Reviewer Endpoints
+#================================================================
+
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
