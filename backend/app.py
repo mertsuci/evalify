@@ -2331,7 +2331,7 @@ def download_artifact(artifact_id):
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Get artifact details
             cur.execute("""
-                SELECT id, title, description, type, file_path, storage_type, file_size, 
+                SELECT id, title, description, type, file_path, file_data, storage_type, file_size, 
                        file_hash, mime_type, programming_language, generation_method, 
                        author, uploaded_by, is_public, metadata, created_at, updated_at
                 FROM evalify_schema.artifacts
@@ -2397,7 +2397,15 @@ def download_artifact(artifact_id):
                 # Add artifact file
                 try:
                     artifact_filename = secure_filename(artifact["title"])
-                    zip_file.write(artifact["file_path"], artifact_filename)
+                    
+                    # Try file-based first (uploaded files)
+                    if artifact["file_path"]:
+                        zip_file.write(artifact["file_path"], artifact_filename)
+                    # Try content-based (AI-generated artifacts)
+                    elif artifact["file_data"]:
+                        zip_file.writestr(artifact_filename, artifact["file_data"])
+                    else:
+                        return jsonify(detail="Artifact has no content"), 404
                 except FileNotFoundError:
                     return jsonify(detail="Artifact file not found"), 404
                 
