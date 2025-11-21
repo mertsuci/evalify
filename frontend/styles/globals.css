@@ -205,3 +205,31 @@ input::placeholder, textarea::placeholder {
 .hover-bg:hover {
 	background: var(--hover-bg) !important;
 }
+
+/* Hide any pdf.js DOM textLayer that may be added by other code inside our viewer.
+   This prevents the faint, slightly-shifted ghost text overlay that appears when a
+   textLayer is present but not aligned with the canvas.
+   We scope the rule to .pdf-annotation-viewer so other areas of the app are unaffected.
+*/
+/* Hide PDF.js text layer in the annotation viewer */
+.pdf-annotation-viewer .textLayer {
+	display: none !important;
+	opacity: 0 !important;
+	visibility: hidden !important;
+	opacity: 0 !important;
+	pointer-events: all !important;
+	cursor: text;
+}
+
+/* Ensure canvas is fully visible */
+.pdf-annotation-viewer canvas {
+	z-index: 1;
+}
+
+.pdf-annotation-viewer .textLayer>span {
+	color: transparent !important;
+}
+
+.pdf-annotation-viewer .textLayer ::selection {
+	background: rgba(0, 0, 255, 0.2) !important;
+}
