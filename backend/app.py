@@ -2,6 +2,7 @@ import os
 import json
 import shutil
 import hashlib
+import tempfile
 import unicodedata
 import re
 from functools import wraps
@@ -3226,6 +3227,227 @@ def bulk_delete_artifacts():
         put_conn(conn)
 
 
+@app.route("/api/artifacts/bulk-upload", methods=["POST"])
+def bulk_upload_artifacts():
+    """
+    Upload multiple artifacts via ZIP file and create/add to collection.
+
+    Input (multipart/form-data):
+        - zip_file: File (required) - ZIP file containing artifacts
+        - collection_name: str (optional) - Name for new collection (if no collection_id)
+        - collection_id: int (optional) - Existing collection ID
+        - collection_description: str (optional) - Description for new collection
+        - default_artifact_type: str (optional) - Default type (default: 'source_code')
+        - default_generation_method: str (optional) - Default method (default: 'human')
+        - auto_detect_types: bool (optional) - Auto-detect types from extensions (default: true)
+
+    Headers: Authorization: Bearer <token>
+
+    Returns (201): {
+        "bulk_upload_id": int,
+        "collection_id": int,
+        "collection_name": str,
+        "total_files": int,
+        "successful_uploads": int,
+        "failed_uploads": int,
+        "status": str,
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "type": str,
+                "file_size": int
+            }
+        ],
+        "errors": [
+            {
+                "filename": str,
+                "error": str
+            }
+        ]
+    }
+
+    Errors:
+        400: Invalid input (no ZIP file, invalid format, etc.)
+        401: Authentication required
+        500: Processing error
+    """
+    from services.bulk_upload_service import process_bulk_upload
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    # Check for ZIP file
+    if 'zip_file' not in request.files:
+        return jsonify(detail="No ZIP file provided"), 400
+
+    zip_file = request.files['zip_file']
+    if not zip_file or zip_file.filename == '':
+        return jsonify(detail="No ZIP file selected"), 400
+
+    # Validate ZIP extension
+    if not zip_file.filename.lower().endswith('.zip'):
+        return jsonify(detail="File must be a ZIP archive"), 400
+
+    # Get form parameters
+    collection_name = request.form.get('collection_name', '')
+    collection_id = request.form.get('collection_id', None)
+    collection_description = request.form.get('collection_description', '')
+    default_artifact_type = request.form.get('default_artifact_type', 'source_code')
+    default_generation_method = request.form.get('default_generation_method', 'human')
+    auto_detect_types = request.form.get('auto_detect_types', 'true').lower() == 'true'
+
+    # Must provide either collection_name or collection_id
+    if not collection_name and not collection_id:
+        return jsonify(detail="Either collection_name or collection_id is required"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user['user_id']
+
+                # If collection_id provided, verify ownership and existence
+                if collection_id:
+                    try:
+                        collection_id = int(collection_id)
+                        cur.execute(
+                            "SELECT id, name FROM evalify_schema.artifact_collections WHERE id = %s AND created_by = %s",
+                            (collection_id, user_id)
+                        )
+                        collection = cur.fetchone()
+                        if not collection:
+                            return jsonify(detail="Collection not found or access denied"), 404
+                        final_collection_name = collection['name']
+                    except (ValueError, TypeError):
+                        return jsonify(detail="Invalid collection_id"), 400
+                else:
+                    # Create new collection
+                    cur.execute(
+                        """
+                        INSERT INTO evalify_schema.artifact_collections (name, description, created_by, created_at, updated_at)
+                        VALUES (%s, %s, %s, NOW(), NOW())
+                        RETURNING id, name
+                        """,
+                        (collection_name, collection_description, user_id)
+                    )
+                    new_collection = cur.fetchone()
+                    collection_id = new_collection['id']
+                    final_collection_name = new_collection['name']
+                    conn.commit()
+
+        # Save ZIP to temp location
+        temp_zip_path = os.path.join(UPLOAD_TEMP, secure_filename(zip_file.filename))
+        zip_file.save(temp_zip_path)
+
+        try:
+            # Process bulk upload
+            result = process_bulk_upload(
+                conn,
+                temp_zip_path,
+                zip_file.filename,
+                user_id,
+                collection_id,
+                UPLOAD_ARTIFACTS,
+                default_artifact_type,
+                default_generation_method,
+                auto_detect_types
+            )
+
+            if not result['success']:
+                return jsonify(detail=result['error']), 500
+
+            # Add collection name to result
+            result['collection_name'] = final_collection_name
+
+            return jsonify(result), 201
+
+        finally:
+            # Clean up temp ZIP file
+            try:
+                if os.path.exists(temp_zip_path):
+                    os.remove(temp_zip_path)
+            except Exception as e:
+                logging.error(f"Failed to remove temp ZIP: {str(e)}")
+
+    except psycopg2.Error as e:
+        logging.exception("Database error in bulk upload: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    except Exception as e:
+        logging.exception("Error in bulk upload: %s", str(e))
+        return jsonify(detail=f"Processing error: {str(e)}"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/bulk-uploads/<int:bulk_upload_id>", methods=["GET"])
+def get_bulk_upload_status(bulk_upload_id: int):
+    """
+    Get status and details of a bulk upload operation.
+
+    Headers: Authorization: Bearer <token>
+
+    Returns (200): {
+        "id": int,
+        "user_id": int,
+        "collection_id": int,
+        "zip_filename": str,
+        "total_files": int,
+        "successful_uploads": int,
+        "failed_uploads": int,
+        "status": str,  // 'processing', 'completed', 'failed', 'cancelled'
+        "error_log": [...],
+        "created_at": str,
+        "completed_at": str
+    }
+
+    Errors:
+        401: Authentication required
+        404: Bulk upload not found or access denied
+        500: Database error
+    """
+    from services.bulk_upload_service import get_bulk_upload_status as get_status
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user['user_id']
+
+        # Get bulk upload status
+        status = get_status(conn, bulk_upload_id, user_id)
+
+        if not status:
+            return jsonify(detail="Bulk upload not found or access denied"), 404
+
+        return jsonify(status), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting bulk upload status: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
 @app.route("/api/artifacts/<int:artifact_id>/", methods=["PATCH"])
 def update_artifact(artifact_id: int):
     """
@@ -4727,9 +4949,20 @@ def generate_quiz():
     if result:
         logging.info(f"AI returned result of length: {len(result)}")
         logging.debug(f"AI result preview: {result[:200]}...")
+        
+        # Clean up markdown code blocks if present
+        cleaned_result = result.strip()
+        if cleaned_result.startswith("```json"):
+            cleaned_result = cleaned_result[7:]
+        elif cleaned_result.startswith("```"):
+            cleaned_result = cleaned_result[3:]
+        if cleaned_result.endswith("```"):
+            cleaned_result = cleaned_result[:-3]
+        cleaned_result = cleaned_result.strip()
+
         # Attempt to parse AI output
         try:
-            quiz = json.loads(result)
+            quiz = json.loads(cleaned_result)
             logging.info(f"Successfully parsed {len(quiz)} questions from AI response")
         except Exception as e:
             logging.warning(f"AI JSON parse failed: {e}; falling back to local generator")
@@ -4849,10 +5082,20 @@ DESCRIPTION (Kullanıcının talimatları):
     if not result:
         return jsonify(detail="AI generation failed"), 400
 
+    # Clean up markdown code blocks if present
+    cleaned_result = result.strip()
+    if cleaned_result.startswith("```json"):
+        cleaned_result = cleaned_result[7:]
+    elif cleaned_result.startswith("```"):
+        cleaned_result = cleaned_result[3:]
+    if cleaned_result.endswith("```"):
+        cleaned_result = cleaned_result[:-3]
+    cleaned_result = cleaned_result.strip()
+
     # Parse AI response
     artifact_data = None
     try:
-        artifact_data = json.loads(result)
+        artifact_data = json.loads(cleaned_result)
         logging.info(f"Successfully parsed AI artifact response")
     except json.JSONDecodeError:
         # Try regex fallback for markdown-wrapped JSON
@@ -5175,12 +5418,26 @@ def submit_quiz_attempt(quiz_id: int):
                         # Only attempt auto-eval for multiple_choice and true_false
                         if qtype == 'multiple_choice' and c is not None and selected_option is not None:
                             try:
-                                # stored correct is string index
+                                # stored correct is string index or text
+                                is_correct = False
+                                # Case 1: Direct match (string vs string or int vs int)
                                 if str(selected_option) == str(c):
                                     is_correct = True
+                                # Case 2: selected_option is index, c is text
+                                elif isinstance(selected_option, int):
+                                    # Fetch options for this question
+                                    cur.execute("SELECT answer_options FROM evalify_schema.questions WHERE id = %s", (qid,))
+                                    q_opts_row = cur.fetchone()
+                                    if q_opts_row:
+                                        opts = q_opts_row['answer_options']
+                                        if isinstance(opts, str):
+                                            opts = json.loads(opts)
+                                        if isinstance(opts, list) and 0 <= selected_option < len(opts):
+                                            if str(opts[selected_option]) == str(c):
+                                                is_correct = True
+                                
+                                if is_correct:
                                     points_earned = 1
-                                else:
-                                    is_correct = False
                             except Exception:
                                 is_correct = False
                             total_possible += 1
@@ -5219,6 +5476,13 @@ def submit_quiz_attempt(quiz_id: int):
                     "UPDATE evalify_schema.quiz_attempts SET score = %s, total_possible_score = %s, percentage_score = %s, passed = %s WHERE id = %s",
                     (score, total_possible, percentage, passed, attempt_id)
                 )
+
+                # Synchronize quiz score to study_participants table if this quiz is linked to a study
+                if study_id and percentage is not None:
+                    cur.execute(
+                        "UPDATE evalify_schema.study_participants SET quiz_score = %s WHERE user_id = %s AND study_id = %s",
+                        (percentage, user_id, study_id)
+                    )
 
                 # If the submitting user is a participant (or any non-researcher), do not reveal scores/results
                 if user_role not in ('researcher', 'admin'):
@@ -5599,10 +5863,8 @@ def update_evaluation_task(task_id):
                 if not cursor.fetchone():
                     return jsonify({"detail": "Task not found or access denied"}), 404
 
-                # If only updating artifacts (PATCH with artifacts key)
-                if "artifacts" in data and len(data) == 1:
-                    # This is handled by the separate artifacts endpoint
-                    # But we can support it here too for convenience
+                # Handle artifacts update if present
+                if "artifacts" in data:
                     artifact_ids = data["artifacts"]
                     
                     # Get study_id for this task
@@ -5633,37 +5895,39 @@ def update_evaluation_task(task_id):
                             VALUES (%s, %s, %s, 1)
                         """, (task_id, artifact_id, idx))
                     
-                    conn.commit()
-                    
-                    # Fetch and return the updated artifacts list
-                    cursor.execute("""
-                        SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
-                               a.description, a.file_size
-                        FROM evalify_schema.artifacts a
-                        JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
-                        WHERE ta.task_id = %s
-                        ORDER BY ta.display_position, a.title
-                    """, (task_id,))
-                    
-                    artifacts_rows = cursor.fetchall()
-                    artifacts = []
-                    for art in artifacts_rows:
-                        filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
-                        artifacts.append({
-                            "id": art["id"],
-                            "title": art["title"],
-                            "filename": filename,
-                            "type": art["artifact_type"],
-                            "description": art["description"],
-                            "file_size": art["file_size"]
-                        })
-                    
-                    return jsonify({
-                        "detail": "Artifacts updated successfully",
-                        "task_id": task_id,
-                        "artifact_count": len(artifact_ids),
-                        "artifacts": artifacts
-                    }), 200
+                    # If only artifacts were updated, we can return early or continue
+                    if len(data) == 1:
+                        conn.commit()
+                        
+                        # Fetch and return the updated artifacts list
+                        cursor.execute("""
+                            SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                                   a.description, a.file_size
+                            FROM evalify_schema.artifacts a
+                            JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                            WHERE ta.task_id = %s
+                            ORDER BY ta.display_position, a.title
+                        """, (task_id,))
+                        
+                        artifacts_rows = cursor.fetchall()
+                        artifacts = []
+                        for art in artifacts_rows:
+                            filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                            artifacts.append({
+                                "id": art["id"],
+                                "title": art["title"],
+                                "filename": filename,
+                                "type": art["artifact_type"],
+                                "description": art["description"],
+                                "file_size": art["file_size"]
+                            })
+                        
+                        return jsonify({
+                            "detail": "Artifacts updated successfully",
+                            "task_id": task_id,
+                            "artifact_count": len(artifact_ids),
+                            "artifacts": artifacts
+                        }), 200
 
                 # Map frontend field names to database field names
                 task_type_mapping = {
@@ -5714,6 +5978,9 @@ def update_evaluation_task(task_id):
                     update_values.append(json.dumps({"scale": data.get("ratingScale", "1-5")}))
                 
                 if not update_fields:
+                    if "artifacts" in data:
+                        conn.commit()
+                        return jsonify({"detail": "Artifacts updated successfully", "id": task_id}), 200
                     return jsonify({"detail": "No fields to update"}), 400
                 
                 update_fields.append("updated_at = CURRENT_TIMESTAMP")
@@ -7685,7 +7952,7 @@ def decline_study_invitation(study_id):
         return jsonify({"detail": "Failed to decline invitation"}), 500
 
 
-#================================================================    
+#================================================================
 # End of Notification Endpoints
 #================================================================
 
@@ -7989,12 +8256,10 @@ def get_researcher_quizzes():
                         "instructions": quiz["instructions"],
                         "is_active": quiz["is_active"],
                         "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
-                        "participant_stats": {
-                            "total_participants": total_participants,
-                            "completed_count": completed_count,
-                            "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
-                            "avg_score": avg_score
-                        }
+                        "total_participants": total_participants,
+                        "completed_count": completed_count,
+                        "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
+                        "avg_score": avg_score
                     })
                 
                 return jsonify(result), 200
@@ -9184,6 +9449,700 @@ def update_reviewer_review(review_id):
 
 #================================================================    
 # End of Reviewer Endpoints
+#================================================================
+
+
+#================================================================
+# Start of Task Template Endpoints
+#================================================================
+
+@app.route("/api/task-templates/", methods=["GET"])
+def get_task_templates():
+    """Get all task templates (user's own + public templates)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get templates (user's own + public)
+                cursor.execute("""
+                    SELECT
+                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
+                        t.instructions_template, t.time_limit_minutes, t.is_required,
+                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
+                        t.is_public, t.usage_count, t.created_at, t.updated_at,
+                        t.created_by,
+                        u.email as creator_email, u.first_name, u.last_name
+                    FROM evalify_schema.task_templates t
+                    JOIN evalify_schema.users u ON t.created_by = u.user_id
+                    WHERE t.created_by = %s OR t.is_public = true
+                    ORDER BY t.created_at DESC
+                """, (current_user_id,))
+
+                templates = cursor.fetchall()
+
+                result = []
+                for t in templates:
+                    result.append({
+                        "id": t["id"],
+                        "name": t["name"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "evaluation_method": t["evaluation_method"],
+                        "instructions_template": t["instructions_template"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "is_required": t["is_required"],
+                        "randomize_artifacts": t["randomize_artifacts"],
+                        "allow_skip": t["allow_skip"],
+                        "rating_criteria": t["rating_criteria"],
+                        "is_public": t["is_public"],
+                        "usage_count": t["usage_count"],
+                        "created_by": t["created_by"],
+                        "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
+                        "is_owner": t["created_by"] == current_user_id,
+                        "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                        "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching templates: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching templates: %s", str(e))
+        return jsonify({"detail": "Failed to fetch templates"}), 500
+
+
+@app.route("/api/task-templates/", methods=["POST"])
+def create_task_template():
+    """Create a new task template"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        # Validate required fields
+        required_fields = ["name", "task_type", "evaluation_method", "instructions_template"]
+        for field in required_fields:
+            if field not in data or not data[field]:
+                return jsonify({"detail": f"'{field}' is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Only researchers can create templates
+                if user_row["role"] != "researcher" and user_row["role"] != "admin":
+                    return jsonify({"detail": "Only researchers can create task templates"}), 403
+
+                # Create template
+                cursor.execute("""
+                    INSERT INTO evalify_schema.task_templates (
+                        created_by, name, description, task_type, evaluation_method,
+                        instructions_template, time_limit_minutes, is_required,
+                        randomize_artifacts, allow_skip, rating_criteria, is_public,
+                        created_at, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                    RETURNING id, created_at, updated_at
+                """, (
+                    current_user_id,
+                    data["name"],
+                    data.get("description", ""),
+                    data["task_type"],
+                    data["evaluation_method"],
+                    data["instructions_template"],
+                    data.get("time_limit_minutes"),
+                    data.get("is_required", True),
+                    data.get("randomize_artifacts", False),
+                    data.get("allow_skip", False),
+                    json.dumps(data.get("rating_criteria", [])),
+                    data.get("is_public", False)
+                ))
+
+                result = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": result["id"],
+                    "name": data["name"],
+                    "description": data.get("description", ""),
+                    "task_type": data["task_type"],
+                    "evaluation_method": data["evaluation_method"],
+                    "instructions_template": data["instructions_template"],
+                    "time_limit_minutes": data.get("time_limit_minutes"),
+                    "is_required": data.get("is_required", True),
+                    "randomize_artifacts": data.get("randomize_artifacts", False),
+                    "allow_skip": data.get("allow_skip", False),
+                    "rating_criteria": data.get("rating_criteria", []),
+                    "is_public": data.get("is_public", False),
+                    "usage_count": 0,
+                    "created_at": result["created_at"].isoformat() if result.get("created_at") else None,
+                    "updated_at": result["updated_at"].isoformat() if result.get("updated_at") else None
+                }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error creating template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating template: %s", str(e))
+        return jsonify({"detail": "Failed to create template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["GET"])
+def get_task_template(template_id):
+    """Get a specific task template"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get template (must be owner or public)
+                cursor.execute("""
+                    SELECT
+                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
+                        t.instructions_template, t.time_limit_minutes, t.is_required,
+                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
+                        t.is_public, t.usage_count, t.created_at, t.updated_at,
+                        t.created_by,
+                        u.email as creator_email, u.first_name, u.last_name
+                    FROM evalify_schema.task_templates t
+                    JOIN evalify_schema.users u ON t.created_by = u.user_id
+                    WHERE t.id = %s AND (t.created_by = %s OR t.is_public = true)
+                """, (template_id, current_user_id))
+
+                t = cursor.fetchone()
+                if not t:
+                    return jsonify({"detail": "Template not found or access denied"}), 404
+
+                return jsonify({
+                    "id": t["id"],
+                    "name": t["name"],
+                    "description": t["description"],
+                    "task_type": t["task_type"],
+                    "evaluation_method": t["evaluation_method"],
+                    "instructions_template": t["instructions_template"],
+                    "time_limit_minutes": t["time_limit_minutes"],
+                    "is_required": t["is_required"],
+                    "randomize_artifacts": t["randomize_artifacts"],
+                    "allow_skip": t["allow_skip"],
+                    "rating_criteria": t["rating_criteria"],
+                    "is_public": t["is_public"],
+                    "usage_count": t["usage_count"],
+                    "created_by": t["created_by"],
+                    "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
+                    "is_owner": t["created_by"] == current_user_id,
+                    "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                    "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching template: %s", str(e))
+        return jsonify({"detail": "Failed to fetch template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["PATCH"])
+def update_task_template(template_id):
+    """Update a task template (only owner can update)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify ownership
+                cursor.execute("""
+                    SELECT created_by FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                template = cursor.fetchone()
+                if not template:
+                    return jsonify({"detail": "Template not found"}), 404
+
+                if template["created_by"] != current_user_id:
+                    return jsonify({"detail": "Access denied: you can only update your own templates"}), 403
+
+                # Build update query dynamically
+                update_fields = []
+                params = []
+
+                allowed_fields = [
+                    "name", "description", "task_type", "evaluation_method",
+                    "instructions_template", "time_limit_minutes", "is_required",
+                    "randomize_artifacts", "allow_skip", "is_public"
+                ]
+
+                for field in allowed_fields:
+                    if field in data:
+                        update_fields.append(f"{field} = %s")
+                        params.append(data[field])
+
+                if "rating_criteria" in data:
+                    update_fields.append("rating_criteria = %s")
+                    params.append(json.dumps(data["rating_criteria"]))
+
+                if not update_fields:
+                    return jsonify({"detail": "No valid fields to update"}), 400
+
+                # Add template_id to params
+                params.append(template_id)
+
+                # Execute update
+                update_query = f"""
+                    UPDATE evalify_schema.task_templates
+                    SET {', '.join(update_fields)}, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, updated_at
+                """
+
+                cursor.execute(update_query, params)
+                result = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": result["id"],
+                    "updated_at": result["updated_at"].isoformat() if result.get("updated_at") else None,
+                    "detail": "Template updated successfully"
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error updating template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating template: %s", str(e))
+        return jsonify({"detail": "Failed to update template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["DELETE"])
+def delete_task_template(template_id):
+    """Delete a task template (only owner can delete)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify ownership
+                cursor.execute("""
+                    SELECT created_by FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                template = cursor.fetchone()
+                if not template:
+                    return jsonify({"detail": "Template not found"}), 404
+
+                if template["created_by"] != current_user_id:
+                    return jsonify({"detail": "Access denied: you can only delete your own templates"}), 403
+
+                # Delete template (CASCADE will handle related records)
+                cursor.execute("""
+                    DELETE FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                conn.commit()
+
+                return jsonify({"detail": "Template deleted successfully"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error deleting template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error deleting template: %s", str(e))
+        return jsonify({"detail": "Failed to delete template"}), 500
+
+#================================================================
+# End of Task Template Endpoints
+#================================================================
+
+
+#================================================================
+# Start of Bulk Task Creation Endpoints
+#================================================================
+
+@app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["POST"])
+def create_bulk_tasks(study_id):
+    """
+    Create multiple tasks from ZIP + CSV + template.
+
+    Expects multipart/form-data with:
+    - zip_file: ZIP file containing artifacts
+    - csv_file: CSV file with task mappings
+    - template_id: Task template ID (as form field)
+    - collection_name: Optional collection name (as form field)
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Validate multipart form
+        if 'zip_file' not in request.files:
+            return jsonify({"detail": "zip_file is required"}), 400
+
+        if 'csv_file' not in request.files:
+            return jsonify({"detail": "csv_file is required"}), 400
+
+        if 'template_id' not in request.form:
+            return jsonify({"detail": "template_id is required"}), 400
+
+        zip_file = request.files['zip_file']
+        csv_file = request.files['csv_file']
+        template_id = request.form.get('template_id')
+        collection_name = request.form.get('collection_name')
+
+        # Validate files
+        if not zip_file or zip_file.filename == '':
+            return jsonify({"detail": "No ZIP file selected"}), 400
+
+        if not csv_file or csv_file.filename == '':
+            return jsonify({"detail": "No CSV file selected"}), 400
+
+        if not zip_file.filename.endswith('.zip'):
+            return jsonify({"detail": "ZIP file must have .zip extension"}), 400
+
+        if not csv_file.filename.endswith('.csv'):
+            return jsonify({"detail": "CSV file must have .csv extension"}), 400
+
+        try:
+            template_id = int(template_id)
+        except (ValueError, TypeError):
+            return jsonify({"detail": "template_id must be an integer"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Only researchers can create bulk tasks
+                if user_row["role"] not in ["researcher", "admin"]:
+                    return jsonify({"detail": "Only researchers can create bulk tasks"}), 403
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+            # Save uploaded files temporarily
+            upload_base = os.environ.get("UPLOAD_BASE", "/app/uploads/artifacts")
+            temp_dir = tempfile.mkdtemp(prefix='bulk_upload_')
+
+            zip_path = os.path.join(temp_dir, secure_filename(zip_file.filename))
+            zip_file.save(zip_path)
+
+            # Read CSV content
+            csv_content = csv_file.read().decode('utf-8')
+
+            # Import and use bulk task service
+            from services.bulk_task_service import BulkTaskCreationService
+
+            service = BulkTaskCreationService(
+                conn=conn,
+                study_id=study_id,
+                user_id=current_user_id,
+                upload_base=upload_base
+            )
+
+            result = service.process_bulk_task_creation(
+                zip_path=zip_path,
+                zip_filename=zip_file.filename,
+                csv_content=csv_content,
+                csv_filename=csv_file.filename,
+                template_id=template_id,
+                collection_name=collection_name
+            )
+
+            # Cleanup temp directory
+            try:
+                shutil.rmtree(temp_dir)
+            except Exception as e:
+                logger.warning(f"Failed to cleanup temp dir: {str(e)}")
+
+            if result['success']:
+                return jsonify({
+                    "detail": "Bulk task creation completed",
+                    "bulk_creation_id": result["bulk_creation_id"],
+                    "collection_id": result["collection_id"],
+                    "collection_name": result["collection_name"],
+                    "total_artifacts": result["total_artifacts"],
+                    "total_csv_rows": result["total_csv_rows"],
+                    "successful_tasks": result["successful_tasks"],
+                    "failed_tasks": result["failed_tasks"],
+                    "errors": result.get("errors", []),
+                    "csv_summary": result.get("csv_summary", {})
+                }), 201
+            else:
+                return jsonify({
+                    "detail": result.get("error", "Bulk task creation failed"),
+                    "csv_errors": result.get("csv_errors", []),
+                    "missing_files": result.get("missing_files", [])
+                }), 400
+
+        except Exception as e:
+            logging.exception("Database error creating bulk tasks: %s", str(e))
+            return jsonify({"detail": f"Database error: {str(e)}"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating bulk tasks: %s", str(e))
+        return jsonify({"detail": f"Failed to create bulk tasks: {str(e)}"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["GET"])
+def get_bulk_task_creations(study_id):
+    """Get bulk task creation history for a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get bulk creation records
+                cursor.execute("""
+                    SELECT
+                        bc.id, bc.study_id, bc.user_id, bc.template_id, bc.collection_id,
+                        bc.zip_filename, bc.csv_filename, bc.total_csv_rows,
+                        bc.total_artifacts_uploaded, bc.successful_tasks, bc.failed_tasks,
+                        bc.status, bc.error_log, bc.created_at, bc.completed_at,
+                        t.name as template_name,
+                        c.name as collection_name
+                    FROM evalify_schema.bulk_task_creations bc
+                    LEFT JOIN evalify_schema.task_templates t ON bc.template_id = t.id
+                    LEFT JOIN evalify_schema.artifact_collections c ON bc.collection_id = c.id
+                    WHERE bc.study_id = %s
+                    ORDER BY bc.created_at DESC
+                """, (study_id,))
+
+                records = cursor.fetchall()
+
+                result = []
+                for r in records:
+                    result.append({
+                        "id": r["id"],
+                        "study_id": r["study_id"],
+                        "template_id": r["template_id"],
+                        "template_name": r["template_name"],
+                        "collection_id": r["collection_id"],
+                        "collection_name": r["collection_name"],
+                        "zip_filename": r["zip_filename"],
+                        "csv_filename": r["csv_filename"],
+                        "total_csv_rows": r["total_csv_rows"],
+                        "total_artifacts_uploaded": r["total_artifacts_uploaded"],
+                        "successful_tasks": r["successful_tasks"],
+                        "failed_tasks": r["failed_tasks"],
+                        "status": r["status"],
+                        "error_log": r["error_log"],
+                        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                        "completed_at": r["completed_at"].isoformat() if r.get("completed_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching bulk creations: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching bulk creations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch bulk creations"}), 500
+
+
+@app.route("/api/bulk-tasks/<int:bulk_creation_id>/", methods=["GET"])
+def get_bulk_task_creation_details(bulk_creation_id):
+    """Get details of a specific bulk task creation"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get bulk creation record
+                cursor.execute("""
+                    SELECT
+                        bc.id, bc.study_id, bc.user_id, bc.template_id, bc.collection_id,
+                        bc.zip_filename, bc.csv_filename, bc.total_csv_rows,
+                        bc.total_artifacts_uploaded, bc.successful_tasks, bc.failed_tasks,
+                        bc.status, bc.error_log, bc.created_at, bc.completed_at,
+                        t.name as template_name,
+                        c.name as collection_name,
+                        s.title as study_title,
+                        s.created_by as study_owner
+                    FROM evalify_schema.bulk_task_creations bc
+                    LEFT JOIN evalify_schema.task_templates t ON bc.template_id = t.id
+                    LEFT JOIN evalify_schema.artifact_collections c ON bc.collection_id = c.id
+                    LEFT JOIN evalify_schema.studies s ON bc.study_id = s.id
+                    WHERE bc.id = %s
+                """, (bulk_creation_id,))
+
+                record = cursor.fetchone()
+                if not record:
+                    return jsonify({"detail": "Bulk creation not found"}), 404
+
+                # Verify user owns the study
+                if record["study_owner"] != current_user_id:
+                    return jsonify({"detail": "Access denied"}), 403
+
+                return jsonify({
+                    "id": record["id"],
+                    "study_id": record["study_id"],
+                    "study_title": record["study_title"],
+                    "template_id": record["template_id"],
+                    "template_name": record["template_name"],
+                    "collection_id": record["collection_id"],
+                    "collection_name": record["collection_name"],
+                    "zip_filename": record["zip_filename"],
+                    "csv_filename": record["csv_filename"],
+                    "total_csv_rows": record["total_csv_rows"],
+                    "total_artifacts_uploaded": record["total_artifacts_uploaded"],
+                    "successful_tasks": record["successful_tasks"],
+                    "failed_tasks": record["failed_tasks"],
+                    "status": record["status"],
+                    "error_log": record["error_log"],
+                    "created_at": record["created_at"].isoformat() if record.get("created_at") else None,
+                    "completed_at": record["completed_at"].isoformat() if record.get("completed_at") else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching bulk creation details: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching bulk creation details: %s", str(e))
+        return jsonify({"detail": "Failed to fetch bulk creation details"}), 500
+
+#================================================================
+# End of Bulk Task Creation Endpoints
 #================================================================
 
 
