@@ -11,9 +11,12 @@ interface Props {
   setLineWidth: (n: number) => void;
   undo: () => void;
   redo: () => void;
+  // new props
+  selectedId?: number | string | null;
+  onDeleteSelected?: () => void;
 }
 
-const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, lineWidth, setLineWidth, undo, redo }) => {
+const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, lineWidth, setLineWidth, undo, redo, selectedId, onDeleteSelected }) => {
   return (
     <div style={{
       background: "#fff",
@@ -26,7 +29,17 @@ const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, li
       minWidth: 220
     }}>
       <div style={{ display: "flex", gap: 6 }}>
-        <button onClick={() => setTool("select")} title="Select" style={{ padding: 6, background: tool === "select" ? "#efefef" : "transparent" }}>Select</button>
+        <button 
+          onClick={() => setTool("select")} 
+          title="Select Annotations (Click on annotations to select them)"
+          style={{ 
+            padding: 6, 
+            background: tool === "select" ? "#efefef" : "transparent",
+            cursor: tool === "select" ? "pointer" : "default"
+          }}
+        >
+          Select
+        </button>
         <button onClick={() => setTool("pen")} title="Pen" style={{ padding: 6, background: tool === "pen" ? "#efefef" : "transparent" }}>✍️</button>
         <button onClick={() => setTool("rect")} title="Rectangle" style={{ padding: 6, background: tool === "rect" ? "#efefef" : "transparent" }}>▭</button>
         <button onClick={() => setTool("highlight")} title="Highlight" style={{ padding: 6, background: tool === "highlight" ? "#efefef" : "transparent" }}>🖍️</button>
@@ -45,6 +58,13 @@ const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, li
         </select>
         <button onClick={undo} title="Undo">↶</button>
         <button onClick={redo} title="Redo">↷</button>
+
+        {/* Delete selected — only shown in select mode and when an annotation is selected */}
+        {tool === "select" && selectedId ? (
+          <button onClick={() => onDeleteSelected && onDeleteSelected()} title="Delete selected" style={{ marginLeft: 6, background: "#ff4d4f", color: "#fff", padding: "6px 8px", borderRadius: 4 }}>
+            Delete
+          </button>
+        ) : null}
       </div>
     </div>
   );

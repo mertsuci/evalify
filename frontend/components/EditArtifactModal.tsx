@@ -36,32 +36,34 @@ type Props = {
 }
 
 export default function EditArtifactModal({ artifact, onClose, onUpdated }: Props) {
+  // Parse author field initially
+  let initialAiTool = ''
+  let initialExternalTool = ''
+  let initialAuthor = artifact.author || ''
+  
+  if (artifact.author) {
+    if (artifact.author.startsWith('AI: ')) {
+      initialAiTool = artifact.author.replace('AI: ', '')
+      initialAuthor = ''
+    } else if (artifact.author.startsWith('Tool: ')) {
+      initialExternalTool = artifact.author.replace('Tool: ', '')
+      initialAuthor = ''
+    }
+  }
+
   const [title, setTitle] = useState(artifact.title)
   const [description, setDescription] = useState(artifact.description || '')
   const [artifactType, setArtifactType] = useState(artifact.type)
   const [programmingLanguage, setProgrammingLanguage] = useState(artifact.programming_language || '')
   const [generationMethod, setGenerationMethod] = useState(artifact.generation_method)
-  const [aiTool, setAiTool] = useState('')
-  const [externalTool, setExternalTool] = useState('')
-  const [author, setAuthor] = useState(artifact.author || '')
+  const [aiTool, setAiTool] = useState(initialAiTool)
+  const [externalTool, setExternalTool] = useState(initialExternalTool)
+  const [author, setAuthor] = useState(initialAuthor)
   const [isPublic, setIsPublic] = useState(artifact.is_public)
   const [tags, setTags] = useState<string[]>((artifact.tags || []).map(t => t.tag_name))
   const [originalTags] = useState<string[]>((artifact.tags || []).map(t => t.tag_name))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-
-  // Parse author field to detect AI tool or external tool
-  useEffect(() => {
-    if (artifact.author) {
-      if (artifact.author.startsWith('AI: ')) {
-        setAiTool(artifact.author.replace('AI: ', ''))
-        setAuthor('')
-      } else if (artifact.author.startsWith('Tool: ')) {
-        setExternalTool(artifact.author.replace('Tool: ', ''))
-        setAuthor('')
-      }
-    }
-  }, [artifact.author])
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -221,7 +223,7 @@ export default function EditArtifactModal({ artifact, onClose, onUpdated }: Prop
             Original File (cannot be changed)
           </div>
           <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
-            {artifact.file_path.split('/').pop()}
+            {artifact.file_path ? artifact.file_path.split('/').pop() : artifact.title}
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>
             {(artifact.file_size / 1024).toFixed(1)} KB • Uploaded {new Date(artifact.created_at).toLocaleDateString()}

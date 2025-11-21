@@ -47,6 +47,8 @@ const detectArtifactType = (filename: string): string => {
     'svg': 'design_diagram',
     'webp': 'design_diagram',
     'bmp': 'design_diagram',
+    'csv': 'documentation',
+    'pkl': 'documentation',
   }
   return typeMap[ext] || 'other'
 }
@@ -77,6 +79,8 @@ const detectProgrammingLanguage = (filename: string): string => {
     'json': 'JSON',
     'yaml': 'YAML',
     'yml': 'YAML',
+    'csv': 'CSV',
+    'pkl': 'Pickle',
   }
   return langMap[ext] || ''
 }
