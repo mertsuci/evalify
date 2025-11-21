@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizzes';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizzes' | 'viewParticipants';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -38,6 +38,7 @@ import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
 import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSidebar'
 import AddToCollectionModal from '../../components/AddToCollectionModal'
 import SimpleCreateCollectionModal from '../../components/SimpleCreateCollectionModal'
+import ViewParticipantsPanel from '../../components/ViewParticipantsPanel'
 import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -234,6 +235,9 @@ export default function ResearcherHome() {
   const [participantSearch, setParticipantSearch] = useState<string>('')
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
+
+  // View Participants state
+  const [viewingParticipants, setViewingParticipants] = useState<any | null>(null)
 
   const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
@@ -4103,6 +4107,23 @@ const clearAuth = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* View Participants Panel */}
+      {viewingParticipants && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0,0,0,0.3)',
+          zIndex: 1100,
+          overflow: 'auto'
+        }}>
+          <ViewParticipantsPanel
+            studyId={viewingParticipants.id}
+            studyTitle={viewingParticipants.title}
+            onClose={() => setViewingParticipants(null)}
+          />
         </div>
       )}
 

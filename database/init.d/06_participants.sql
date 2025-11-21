@@ -45,5 +45,14 @@ CREATE TABLE IF NOT EXISTS question_responses (
     is_correct BOOLEAN,
     points_earned DECIMAL(5,2),
     max_points DECIMAL(5,2),
+    -- Açık uçlu sorular için grading alanları
+    grading_status VARCHAR(50) DEFAULT 'pending', -- pending, ai_graded, researcher_approved, researcher_rejected
+    ai_feedback TEXT, -- AI'ın verdiği geri bildirim
+    ai_score DECIMAL(5,2), -- AI tarafından verilen puan
+    ai_confidence DECIMAL(5,2), -- AI'ın güven düzeyi (0-100)
+    researcher_feedback TEXT, -- Researcher tarafından verilen geri bildirim
+    researcher_score DECIMAL(5,2), -- Researcher tarafından verilen puan
+    graded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- Researcher user_id
+    graded_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

@@ -9187,6 +9187,505 @@ def update_reviewer_review(review_id):
 #================================================================
 
 
+@app.route("/api/projects/<int:study_id>/participants/<int:user_id>/approve/", methods=["POST"])
+def approve_participant(study_id, user_id):
+    """
+    Researcher approves or rejects a participant for a study.
+    Input: {
+        "action": "approve" | "reject",
+        "notes": "optional notes"
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify({"detail": "Invalid JSON"}), 400
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, password = TOKEN_STORE["user"]
+    action = body.get('action', 'approve')
+    notes = body.get('notes', '')
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Get current user
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify({"detail": "User not found"}), 404
+            current_user_id = user_row['user_id']
+
+            # Verify researcher owns this study
+            cur.execute("""
+                SELECT id FROM evalify_schema.studies
+                WHERE id = %s AND created_by = %s
+            """, (study_id, current_user_id))
+            if not cur.fetchone():
+                return jsonify({"detail": "Study not found or access denied"}), 403
+
+            # Check participant exists for this study
+            cur.execute("""
+                SELECT enrollment_status FROM evalify_schema.study_participants
+                WHERE study_id = %s AND user_id = %s
+            """, (study_id, user_id))
+            
+            participant = cur.fetchone()
+            if not participant:
+                return jsonify({"detail": "Participant not found"}), 404
+
+            # Update based on action
+            if action == 'approve':
+                new_status = 'enrolled'
+            elif action == 'reject':
+                new_status = 'rejected'
+            else:
+                return jsonify({"detail": "Invalid action"}), 400
+
+            cur.execute("""
+                UPDATE evalify_schema.study_participants
+                SET enrollment_status = %s, notes = %s, approved_at = CURRENT_TIMESTAMP
+                WHERE study_id = %s AND user_id = %s
+            """, (new_status, notes, study_id, user_id))
+
+            return jsonify({"ok": True, "detail": f"Participant {action}ed"}), 200
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
+        return jsonify({"detail": "Database error"}), 500
+    finally:
+        put_conn(conn)
+
+
+# ================================================================
+# Get Participants with Quiz Results for a Study
+# ================================================================
+
+@app.route("/api/projects/<int:study_id>/participants/", methods=["GET"])
+def get_study_participants_with_results(study_id):
+    """
+    Get all participants enrolled/invited to a study with their quiz results.
+    Returns pending, enrolled, and rejected participants with full quiz response data.
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get current user
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row['user_id']
+
+                # Verify researcher owns this study
+                cur.execute("""
+                    SELECT id FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                if not cur.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 403
+
+                # Get all participants (pending, enrolled, rejected)
+                cur.execute("""
+                    SELECT sp.user_id, sp.enrollment_status, sp.notes,
+                           u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.user_id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.enrollment_status, u.email
+                """, (study_id,))
+
+                participants_data = cur.fetchall()
+                participants = []
+
+                for p in participants_data:
+                    user_id = p['user_id']
+                    
+                    # Get quiz attempts for this participant
+                    cur.execute("""
+                        SELECT qa.id as attempt_id, qa.score, qa.total_possible_score, 
+                               qa.percentage_score, qa.started_at, qa.completed_at
+                        FROM evalify_schema.quiz_attempts qa
+                        WHERE qa.user_id = %s
+                        ORDER BY qa.completed_at DESC
+                        LIMIT 1
+                    """, (user_id,))
+                    
+                    attempt = cur.fetchone()
+                    quiz_responses = []
+                    
+                    if attempt:
+                        # Get responses for this attempt
+                        cur.execute("""
+                            SELECT qr.id, qr.question_id, qr.response_text, qr.selected_option,
+                                   qr.is_correct, qr.points_earned, qr.max_points,
+                                   qr.grading_status, qr.ai_feedback, qr.ai_score, qr.ai_confidence,
+                                   qr.researcher_feedback, qr.researcher_score,
+                                   q.question_type
+                            FROM evalify_schema.question_responses qr
+                            JOIN evalify_schema.questions q ON qr.question_id = q.id
+                            WHERE qr.attempt_id = %s
+                        """, (attempt['attempt_id'],))
+                        
+                        quiz_responses = cur.fetchall()
+
+                    participant = {
+                        'user_id': user_id,
+                        'email': p['email'],
+                        'name': f"{p.get('first_name', '')} {p.get('last_name', '')}".strip(),
+                        'enrollment_status': p['enrollment_status'],
+                        'notes': p.get('notes'),
+                        'quiz_score': attempt['percentage_score'] if attempt else None,
+                        'quiz_attempt_id': attempt['attempt_id'] if attempt else None,
+                        'quiz_responses': quiz_responses
+                    }
+                    
+                    participants.append(participant)
+
+                return jsonify({"participants": participants}), 200
+
+        finally:
+            put_conn(conn)
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
+        return jsonify({"detail": "Database error"}), 500
+    except Exception as e:
+        logging.exception(f"Error: {str(e)}")
+        return jsonify({"detail": str(e)}), 500
+
+
+# ================================================================
+# AI-Based Question Grading for Open-Ended Questions
+# ================================================================
+
+def grade_open_ended_response(question_text: str, correct_answer: str, participant_response: str, max_points: float = 1.0) -> dict:
+    """
+    Use AI to grade an open-ended question response.
+    Returns: {
+        "is_correct": bool,
+        "score": float (0 to max_points),
+        "confidence": float (0-100),
+        "feedback": str
+    }
+    """
+    prompt = f"""You are an expert evaluator. Grade the following open-ended question response.
+
+Question: {question_text}
+
+Expected/Reference Answer: {correct_answer}
+
+Participant's Response: {participant_response}
+
+Provide your evaluation in JSON format:
+{{
+  "is_correct": true/false (whether the response is substantially correct),
+  "score": 0.0-{max_points} (numeric score, can be decimal),
+  "confidence": 0-100 (how confident you are in this grading),
+  "feedback": "Brief explanation of the grade"
+}}
+
+Respond ONLY with valid JSON, no other text."""
+
+    try:
+        result = ai_generate(prompt)
+        if not result:
+            return {
+                "is_correct": None,
+                "score": None,
+                "confidence": 0,
+                "feedback": "AI grading unavailable"
+            }
+        
+        grading = json.loads(result)
+        # Validate returned values
+        grading['is_correct'] = grading.get('is_correct') in [True, 'true', 'True']
+        grading['score'] = float(grading.get('score', 0))
+        grading['confidence'] = float(grading.get('confidence', 0))
+        grading['feedback'] = str(grading.get('feedback', ''))
+        
+        # Clamp score to max_points
+        grading['score'] = min(grading['score'], max_points)
+        grading['score'] = max(grading['score'], 0)
+        
+        return grading
+    except (json.JSONDecodeError, ValueError, KeyError) as e:
+        logging.error(f"Error parsing AI grading response: {e}")
+        return {
+            "is_correct": None,
+            "score": None,
+            "confidence": 0,
+            "feedback": f"Grading error: {str(e)}"
+        }
+
+
+@app.route("/api/quizzes/<int:quiz_id>/grade-open-ended/", methods=["POST"])
+def grade_open_ended_question():
+    """
+    Manually trigger AI grading for open-ended question responses in an attempt.
+    Input: { "attempt_id": int, "question_response_id": int }
+    or trigger all open-ended in attempt: { "attempt_id": int, "grade_all": true }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, password = TOKEN_STORE['user']
+
+    attempt_id = body.get('attempt_id')
+    question_response_id = body.get('question_response_id')
+    grade_all = body.get('grade_all', False)
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user
+                cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id = user_row['user_id']
+                user_role = user_row.get('role')
+
+                # Only researchers can grade
+                if user_role not in ('researcher', 'admin'):
+                    return jsonify(detail="Only researchers can grade responses"), 403
+
+                # Get the attempt to find associated quiz
+                cur.execute("""
+                    SELECT qa.quiz_id, qa.user_id FROM evalify_schema.quiz_attempts qa
+                    WHERE qa.id = %s
+                """, (attempt_id,))
+                attempt_row = cur.fetchone()
+                if not attempt_row:
+                    return jsonify(detail="Attempt not found"), 404
+
+                quiz_id = attempt_row['quiz_id']
+
+                # Verify researcher owns this quiz
+                cur.execute("""
+                    SELECT id FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Access denied"), 403
+
+                # Get responses to grade
+                if grade_all:
+                    # Grade all open-ended responses in this attempt
+                    cur.execute("""
+                        SELECT qr.id, qr.question_id, qr.response_text, q.question_text, q.correct_answer, qr.max_points
+                        FROM evalify_schema.question_responses qr
+                        JOIN evalify_schema.questions q ON qr.question_id = q.id
+                        WHERE qr.attempt_id = %s AND q.question_type = 'open_ended'
+                        AND qr.grading_status IN ('pending', 'ai_graded')
+                    """, (attempt_id,))
+                else:
+                    # Grade specific response
+                    cur.execute("""
+                        SELECT qr.id, qr.question_id, qr.response_text, q.question_text, q.correct_answer, qr.max_points
+                        FROM evalify_schema.question_responses qr
+                        JOIN evalify_schema.questions q ON qr.question_id = q.id
+                        WHERE qr.id = %s AND q.question_type = 'open_ended'
+                    """, (question_response_id,))
+
+                responses = cur.fetchall()
+                if not responses:
+                    return jsonify(detail="No open-ended responses to grade"), 404
+
+                graded_count = 0
+                results = []
+
+                for resp in responses:
+                    qr_id = resp['id']
+                    question_text = resp['question_text']
+                    correct_answer = resp['correct_answer'] or ""
+                    participant_response = resp['response_text'] or ""
+                    max_points = resp['max_points'] or 1.0
+
+                    # Call AI grading
+                    grading = grade_open_ended_response(
+                        question_text,
+                        correct_answer,
+                        participant_response,
+                        max_points
+                    )
+
+                    # Update response in database
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            ai_feedback = %s,
+                            ai_score = %s,
+                            ai_confidence = %s,
+                            is_correct = %s,
+                            points_earned = %s,
+                            grading_status = 'ai_graded'
+                        WHERE id = %s
+                    """, (
+                        grading['feedback'],
+                        grading['score'],
+                        grading['confidence'],
+                        grading['is_correct'],
+                        grading['score'],
+                        qr_id
+                    ))
+
+                    graded_count += 1
+                    results.append({
+                        "response_id": qr_id,
+                        "is_correct": grading['is_correct'],
+                        "score": grading['score'],
+                        "confidence": grading['confidence'],
+                        "feedback": grading['feedback']
+                    })
+
+                return jsonify(ok=True, graded=graded_count, results=results), 200
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error during grading: {getattr(e, 'pgerror', str(e))}")
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/question-responses/<int:response_id>/approve-grade/", methods=["POST"])
+def approve_grade(response_id: int):
+    """
+    Researcher approves or rejects AI grade and optionally provides their own grade.
+    Input: {
+        "action": "approve" | "reject" | "override",
+        "researcher_score": float (optional, for override),
+        "researcher_feedback": str (optional)
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, password = TOKEN_STORE['user']
+
+    action = body.get('action', 'approve')
+    researcher_score = body.get('researcher_score')
+    researcher_feedback = body.get('researcher_feedback', '')
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user
+                cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id = user_row['user_id']
+                user_role = user_row.get('role')
+
+                # Only researchers can approve
+                if user_role not in ('researcher', 'admin'):
+                    return jsonify(detail="Only researchers can approve grades"), 403
+
+                # Get the response
+                cur.execute("""
+                    SELECT qr.id, qr.question_id, qr.attempt_id, qr.ai_score, qr.ai_confidence,
+                           qa.quiz_id
+                    FROM evalify_schema.question_responses qr
+                    JOIN evalify_schema.quiz_attempts qa ON qr.attempt_id = qa.id
+                    WHERE qr.id = %s
+                """, (response_id,))
+                resp_row = cur.fetchone()
+                if not resp_row:
+                    return jsonify(detail="Response not found"), 404
+
+                quiz_id = resp_row['quiz_id']
+
+                # Verify researcher owns quiz
+                cur.execute("""
+                    SELECT id FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Access denied"), 403
+
+                # Update based on action
+                if action == 'approve':
+                    # Keep AI grade
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_approved',
+                            researcher_feedback = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                    """, (researcher_feedback or 'Approved', user_id, response_id))
+
+                elif action == 'reject':
+                    # Reject AI grade, mark for manual review
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_rejected',
+                            researcher_feedback = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP,
+                            is_correct = NULL,
+                            points_earned = NULL
+                        WHERE id = %s
+                    """, (researcher_feedback or 'Rejected - manual review needed', user_id, response_id))
+
+                elif action == 'override':
+                    # Override with researcher's own score
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_approved',
+                            researcher_score = %s,
+                            researcher_feedback = %s,
+                            is_correct = %s,
+                            points_earned = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                    """, (
+                        researcher_score,
+                        researcher_feedback,
+                        researcher_score > 0 if researcher_score is not None else None,
+                        researcher_score,
+                        user_id,
+                        response_id
+                    ))
+
+                return jsonify(ok=True, detail=f"Grade {action}ed"), 200
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
