@@ -2380,12 +2380,6 @@ def upload_artifacts():
                     ))
                     artifact_id = cur.fetchone()[0]
 
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study_id, artifact_id))
-
                     saved_artifacts.append({
                         'id': artifact_id,
                         'name': safe_name,
@@ -5787,14 +5781,7 @@ def create_evaluation_task():
                 artifact_ids = data.get("artifacts", [])
                 if artifact_ids:
                     for idx, artifact_id in enumerate(artifact_ids):
-                        # First, link artifact to study if not already linked
-                        cursor.execute("""
-                            INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                            VALUES (%s, %s)
-                            ON CONFLICT (study_id, artifact_id) DO NOTHING
-                        """, (study_id, artifact_id))
-                        
-                        # Then link artifact to task
+                        # Link artifact to task
                         cursor.execute("""
                             INSERT INTO evalify_schema.task_artifacts 
                             (task_id, artifact_id, display_position, group_id)
@@ -5881,13 +5868,6 @@ def update_evaluation_task(task_id):
                     
                     # Add new artifacts
                     for idx, artifact_id in enumerate(artifact_ids):
-                        # Link artifact to study if not already
-                        cursor.execute("""
-                            INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                            VALUES (%s, %s)
-                            ON CONFLICT (study_id, artifact_id) DO NOTHING
-                        """, (study_id, artifact_id))
-                        
                         # Link artifact to task
                         cursor.execute("""
                             INSERT INTO evalify_schema.task_artifacts 
@@ -6371,12 +6351,10 @@ def update_evaluation_task_artifacts(task_id):
                         is_control = False
                         metadata = None
 
-                    # Verify artifact exists and belongs to the study
+                    # Verify artifact exists
                     cursor.execute("""
-                        SELECT a.id FROM evalify_schema.artifacts a
-                        JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
-                        WHERE a.id = %s AND sa.study_id = %s
-                    """, (artifact_id, study_id))
+                        SELECT id FROM evalify_schema.artifacts WHERE id = %s
+                    """, (artifact_id,))
 
                     if cursor.fetchone():
                         cursor.execute("""
@@ -8437,8 +8415,13 @@ def _user_has_access_to_artifact(conn, artifact_id: int, user_id: int) -> Dict[s
             return {"allowed": False, "reason": "not_found", "studies": [], "artifact_owner": None}
         artifact_owner = art.get("uploaded_by")
 
-        # studies linked via study_artifacts
-        cur.execute("SELECT study_id FROM evalify_schema.study_artifacts WHERE artifact_id = %s", (artifact_id,))
+        # studies linked via task_artifacts
+        cur.execute("""
+            SELECT DISTINCT et.study_id 
+            FROM evalify_schema.task_artifacts ta
+            JOIN evalify_schema.evaluation_tasks et ON ta.task_id = et.id
+            WHERE ta.artifact_id = %s
+        """, (artifact_id,))
         rows = cur.fetchall()
         study_ids = [r["study_id"] for r in rows] if rows else []
 
@@ -8657,7 +8640,12 @@ def delete_artifact_annotation(annotation_id: int):
 
             # check study ownership for artifact
             artifact_id = ann["artifact_id"]
-            cur.execute("SELECT study_id FROM evalify_schema.study_artifacts WHERE artifact_id = %s", (artifact_id,))
+            cur.execute("""
+                SELECT DISTINCT et.study_id 
+                FROM evalify_schema.task_artifacts ta
+                JOIN evalify_schema.evaluation_tasks et ON ta.task_id = et.id
+                WHERE ta.artifact_id = %s
+            """, (artifact_id,))
             rows = cur.fetchall()
             study_ids = [r["study_id"] for r in rows] if rows else []
             if study_ids:
