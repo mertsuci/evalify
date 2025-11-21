@@ -5382,6 +5382,13 @@ def submit_quiz_attempt(quiz_id: int):
                     (score, total_possible, percentage, passed, attempt_id)
                 )
 
+                # Synchronize quiz score to study_participants table if this quiz is linked to a study
+                if study_id and percentage is not None:
+                    cur.execute(
+                        "UPDATE evalify_schema.study_participants SET quiz_score = %s WHERE user_id = %s AND study_id = %s",
+                        (percentage, user_id, study_id)
+                    )
+
                 # If the submitting user is a participant (or any non-researcher), do not reveal scores/results
                 if user_role not in ('researcher', 'admin'):
                     return jsonify(ok=True, attempt_id=attempt_id, detail="Submission received"), 201
@@ -8154,12 +8161,10 @@ def get_researcher_quizzes():
                         "instructions": quiz["instructions"],
                         "is_active": quiz["is_active"],
                         "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
-                        "participant_stats": {
-                            "total_participants": total_participants,
-                            "completed_count": completed_count,
-                            "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
-                            "avg_score": avg_score
-                        }
+                        "total_participants": total_participants,
+                        "completed_count": completed_count,
+                        "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
+                        "avg_score": avg_score
                     })
                 
                 return jsonify(result), 200
