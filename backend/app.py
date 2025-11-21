@@ -1723,7 +1723,7 @@ def download_study_artifacts(study_id):
 
             # Prepare response
             zip_buffer.seek(0)
-            download_name = f"{_slug(study['title']) or f'study-{study['id']}'}-artifacts.zip"
+            download_name = f"{_slug(study['title']) or 'study-' + str(study['id'])}-artifacts.zip"
             return send_file(
                 zip_buffer,
                 mimetype="application/zip",
@@ -8490,6 +8490,369 @@ def delete_admin_user(user_id):
 
 #================================================================    
 # End of Admin Endpoints
+#================================================================
+
+
+#================================================================
+# Start of Project Manager Endpoints
+#================================================================
+
+@app.route('/api/project-manager/studies/', methods=['GET'])
+def project_manager_studies():
+    """
+    Get all studies that the project manager can access.
+    For now, project managers can see all studies (similar to admins).
+    In the future, this could be restricted to assigned studies.
+
+    Input: Authorization: Bearer <token>
+
+    Returns (200): {
+        "studies": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "status": str,
+                "created_by": int,
+                "created_at": ISO8601,
+                "participant_count": int
+            }
+        ]
+    }
+
+    Errors:
+        401: Authentication required
+        403: Not a project manager
+        500: Database error
+    """
+    # --- Authentication check ---
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # --- Get current user's role ---
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            if user_row["role"] != "project_manager":
+                return jsonify(detail="Access denied"), 403
+
+            # --- Get all studies with participant counts ---
+            cur.execute("""
+                SELECT
+                    s.id,
+                    s.title,
+                    s.description,
+                    s.status,
+                    s.created_by,
+                    s.created_at,
+                    COALESCE(p_counts.participant_count, 0) as participant_count
+                FROM evalify_schema.studies s
+                LEFT JOIN (
+                    SELECT study_id, COUNT(*) as participant_count
+                    FROM evalify_schema.study_participants
+                    WHERE enrollment_status = 'active'
+                    GROUP BY study_id
+                ) p_counts ON s.id = p_counts.study_id
+                ORDER BY s.created_at DESC
+            """)
+
+            studies = cur.fetchall()
+
+            return jsonify({"studies": studies}), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting project manager studies: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route('/api/project-manager/artifacts/', methods=['GET'])
+def project_manager_artifacts():
+    """
+    Get all artifacts that the project manager can access.
+    Project managers can see artifacts from all studies.
+
+    Input: Authorization: Bearer <token>
+
+    Returns (200): {
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "filename": str,
+                "file_path": str,
+                "file_size": int,
+                "mime_type": str,
+                "artifact_type": str,
+                "created_at": ISO8601,
+                "updated_at": ISO8601,
+                "uploaded_by": {
+                    "id": int,
+                    "name": str,
+                    "email": str,
+                    "role": str
+                },
+                "studies": [
+                    {
+                        "id": int,
+                        "title": str
+                    }
+                ],
+                "participant_count": int,
+                "reviewer_modifications": int
+            }
+        ]
+    }
+
+    Errors:
+        401: Authentication required
+        403: Not a project manager
+        500: Database error
+    """
+    # --- Authentication check ---
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # --- Get current user's role ---
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            if user_row["role"] != "project_manager":
+                return jsonify(detail="Access denied"), 403
+
+            # --- Get all artifacts with metadata ---
+            cur.execute("""
+                SELECT
+                    a.id,
+                    a.title,
+                    a.description,
+                    a.filename,
+                    a.file_path,
+                    a.file_size,
+                    a.mime_type,
+                    a.artifact_type,
+                    a.created_at,
+                    a.updated_at,
+                    json_build_object(
+                        'id', u.user_id,
+                        'name', CONCAT(u.first_name, ' ', u.last_name),
+                        'email', u.email,
+                        'role', u.role
+                    ) as uploaded_by,
+                    COALESCE(study_list.studies, '[]'::json) as studies,
+                    COALESCE(eval_counts.participant_count, 0) as participant_count,
+                    COALESCE(review_counts.reviewer_modifications, 0) as reviewer_modifications
+                FROM evalify_schema.artifacts a
+                JOIN evalify_schema.users u ON a.uploaded_by = u.user_id
+                LEFT JOIN (
+                    SELECT
+                        sa.artifact_id,
+                        json_agg(json_build_object('id', s.id, 'title', s.title)) as studies
+                    FROM evalify_schema.study_artifacts sa
+                    JOIN evalify_schema.studies s ON sa.study_id = s.id
+                    GROUP BY sa.artifact_id
+                ) study_list ON a.id = study_list.artifact_id
+                LEFT JOIN (
+                    SELECT
+                        e.artifact_id,
+                        COUNT(DISTINCT e.participant_id) as participant_count
+                    FROM evalify_schema.evaluations e
+                    GROUP BY e.artifact_id
+                ) eval_counts ON a.id = eval_counts.artifact_id
+                LEFT JOIN (
+                    SELECT
+                        r.evaluation_id,
+                        COUNT(*) as reviewer_modifications
+                    FROM evalify_schema.evaluation_reviews r
+                    WHERE r.status IN ('completed', 'in_progress')
+                    GROUP BY r.evaluation_id
+                ) review_counts ON review_counts.evaluation_id IN (
+                    SELECT id FROM evalify_schema.evaluations WHERE artifact_id = a.id
+                )
+                ORDER BY a.created_at DESC
+            """)
+
+            artifacts = cur.fetchall()
+
+            return jsonify({"artifacts": artifacts}), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting project manager artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+@app.route('/api/artifacts/<int:artifact_id>/metadata/', methods=['GET'])
+def artifact_metadata(artifact_id):
+    """
+    Get detailed metadata for a specific artifact.
+    Accessible by project managers, admins, and researchers (for their own artifacts).
+
+    Input: Authorization: Bearer <token>
+
+    Returns (200): {
+        "artifact": {
+            "id": int,
+            "title": str,
+            "description": str,
+            "filename": str,
+            "file_path": str,
+            "file_size": int,
+            "mime_type": str,
+            "artifact_type": str,
+            "created_at": ISO8601,
+            "updated_at": ISO8601,
+            "uploaded_by": {
+                "id": int,
+                "name": str,
+                "email": str,
+                "role": str
+            },
+            "studies": [
+                {
+                    "id": int,
+                    "title": str
+                }
+            ]
+        },
+        "participant_count": int,
+        "reviewer_modifications": int
+    }
+
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Artifact not found
+        500: Database error
+    """
+    # --- Authentication check ---
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # --- Get current user ---
+            cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+
+            current_user_id = user_row["user_id"]
+            current_user_role = user_row["role"]
+
+            # --- Check if user can access this artifact ---
+            can_access = False
+            if current_user_role in ['admin', 'project_manager']:
+                can_access = True
+            elif current_user_role == 'researcher':
+                # Check if researcher uploaded this artifact or is assigned to a study containing it
+                cur.execute("""
+                    SELECT 1 FROM evalify_schema.artifacts a
+                    WHERE a.id = %s AND a.uploaded_by = %s
+                """, (artifact_id, current_user_id))
+                if cur.fetchone():
+                    can_access = True
+                else:
+                    # Check if researcher is assigned to any study containing this artifact
+                    cur.execute("""
+                        SELECT 1 FROM evalify_schema.study_artifacts sa
+                        JOIN evalify_schema.study_participants sp ON sa.study_id = sp.study_id
+                        WHERE sa.artifact_id = %s AND sp.user_id = %s AND sp.enrollment_status = 'active'
+                    """, (artifact_id, current_user_id))
+                    if cur.fetchone():
+                        can_access = True
+
+            if not can_access:
+                return jsonify(detail="Access denied"), 403
+
+            # --- Get artifact with metadata ---
+            cur.execute("""
+                SELECT
+                    a.id,
+                    a.title,
+                    a.description,
+                    a.filename,
+                    a.file_path,
+                    a.file_size,
+                    a.mime_type,
+                    a.artifact_type,
+                    a.created_at,
+                    a.updated_at,
+                    json_build_object(
+                        'id', u.user_id,
+                        'name', CONCAT(u.first_name, ' ', u.last_name),
+                        'email', u.email,
+                        'role', u.role
+                    ) as uploaded_by,
+                    COALESCE(study_list.studies, '[]'::json) as studies
+                FROM evalify_schema.artifacts a
+                JOIN evalify_schema.users u ON a.uploaded_by = u.user_id
+                LEFT JOIN (
+                    SELECT
+                        sa.artifact_id,
+                        json_agg(json_build_object('id', s.id, 'title', s.title)) as studies
+                    FROM evalify_schema.study_artifacts sa
+                    JOIN evalify_schema.studies s ON sa.study_id = s.id
+                    GROUP BY sa.artifact_id
+                ) study_list ON a.id = study_list.artifact_id
+                WHERE a.id = %s
+            """, (artifact_id,))
+
+            artifact = cur.fetchone()
+            if not artifact:
+                return jsonify(detail="Artifact not found"), 404
+
+            # --- Get participant count ---
+            cur.execute("""
+                SELECT COUNT(DISTINCT e.participant_id) as participant_count
+                FROM evalify_schema.artifact_ratings ar
+                JOIN evalify_schema.evaluations e ON ar.evaluation_id = e.id
+                WHERE ar.artifact_id = %s
+            """, (artifact_id,))
+            participant_count = cur.fetchone()['participant_count'] or 0
+
+            # --- Get reviewer modifications count ---
+            cur.execute("""
+                SELECT COUNT(er.id) as reviewer_modifications
+                FROM evalify_schema.artifact_ratings ar
+                JOIN evalify_schema.evaluation_reviews er ON ar.evaluation_id = er.evaluation_id
+                WHERE ar.artifact_id = %s AND er.status IN ('approved', 'rejected', 'flagged')
+            """, (artifact_id,))
+            reviewer_modifications = cur.fetchone()['reviewer_modifications'] or 0
+
+            return jsonify({
+                "artifact": artifact,
+                "participant_count": participant_count,
+                "reviewer_modifications": reviewer_modifications
+            }), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting artifact metadata: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+#================================================================
+# End of Project Manager Endpoints
 #================================================================
 
 
