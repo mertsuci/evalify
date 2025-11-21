@@ -25,6 +25,7 @@ interface EvaluationTask {
   is_required: boolean;
   randomize_artifacts: boolean;
   allow_skip: boolean;
+  blinded?: boolean;
   created_at?: string;
   updated_at?: string;
   artifacts?: Artifact[];
@@ -58,6 +59,9 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   const [selectedArtifactChoice, setSelectedArtifactChoice] = useState<number | null>(null);
   const [artifactRatings, setArtifactRatings] = useState<{[key: number]: number}>({});
   const [artifactComments, setArtifactComments] = useState<{[key: number]: string}>({});
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
 
   // AI Artifact Creation states
   const [showAIArtifactModal, setShowAIArtifactModal] = useState(false);
@@ -185,6 +189,22 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
   useEffect(() => {
     setLocalArtifacts(allArtifacts || []);
   }, [allArtifacts]);
+
+  const handleArtifactSelect = (artifact: Artifact) => {
+    setSelectedArtifacts(prev => {
+      const exists = prev.some(a => a.id === artifact.id);
+      if (exists) {
+        return prev.filter(a => a.id !== artifact.id);
+      } else {
+        const max = getMaxArtifacts(editingTask.task_type);
+        if (prev.length >= max) {
+          alert(`You can only select up to ${max} artifacts for this task type.`);
+          return prev;
+        }
+        return [...prev, artifact];
+      }
+    });
+  };
 
   // Filter artifacts based on search and type
   const filteredArtifacts = localArtifacts.filter(artifact => {

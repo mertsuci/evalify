@@ -4854,9 +4854,20 @@ def generate_quiz():
     if result:
         logging.info(f"AI returned result of length: {len(result)}")
         logging.debug(f"AI result preview: {result[:200]}...")
+        
+        # Clean up markdown code blocks if present
+        cleaned_result = result.strip()
+        if cleaned_result.startswith("```json"):
+            cleaned_result = cleaned_result[7:]
+        elif cleaned_result.startswith("```"):
+            cleaned_result = cleaned_result[3:]
+        if cleaned_result.endswith("```"):
+            cleaned_result = cleaned_result[:-3]
+        cleaned_result = cleaned_result.strip()
+
         # Attempt to parse AI output
         try:
-            quiz = json.loads(result)
+            quiz = json.loads(cleaned_result)
             logging.info(f"Successfully parsed {len(quiz)} questions from AI response")
         except Exception as e:
             logging.warning(f"AI JSON parse failed: {e}; falling back to local generator")
@@ -4976,10 +4987,20 @@ DESCRIPTION (Kullanıcının talimatları):
     if not result:
         return jsonify(detail="AI generation failed"), 400
 
+    # Clean up markdown code blocks if present
+    cleaned_result = result.strip()
+    if cleaned_result.startswith("```json"):
+        cleaned_result = cleaned_result[7:]
+    elif cleaned_result.startswith("```"):
+        cleaned_result = cleaned_result[3:]
+    if cleaned_result.endswith("```"):
+        cleaned_result = cleaned_result[:-3]
+    cleaned_result = cleaned_result.strip()
+
     # Parse AI response
     artifact_data = None
     try:
-        artifact_data = json.loads(result)
+        artifact_data = json.loads(cleaned_result)
         logging.info(f"Successfully parsed AI artifact response")
     except json.JSONDecodeError:
         # Try regex fallback for markdown-wrapped JSON
@@ -5302,12 +5323,26 @@ def submit_quiz_attempt(quiz_id: int):
                         # Only attempt auto-eval for multiple_choice and true_false
                         if qtype == 'multiple_choice' and c is not None and selected_option is not None:
                             try:
-                                # stored correct is string index
+                                # stored correct is string index or text
+                                is_correct = False
+                                # Case 1: Direct match (string vs string or int vs int)
                                 if str(selected_option) == str(c):
                                     is_correct = True
+                                # Case 2: selected_option is index, c is text
+                                elif isinstance(selected_option, int):
+                                    # Fetch options for this question
+                                    cur.execute("SELECT answer_options FROM evalify_schema.questions WHERE id = %s", (qid,))
+                                    q_opts_row = cur.fetchone()
+                                    if q_opts_row:
+                                        opts = q_opts_row['answer_options']
+                                        if isinstance(opts, str):
+                                            opts = json.loads(opts)
+                                        if isinstance(opts, list) and 0 <= selected_option < len(opts):
+                                            if str(opts[selected_option]) == str(c):
+                                                is_correct = True
+                                
+                                if is_correct:
                                     points_earned = 1
-                                else:
-                                    is_correct = False
                             except Exception:
                                 is_correct = False
                             total_possible += 1

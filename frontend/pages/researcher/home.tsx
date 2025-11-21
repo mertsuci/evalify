@@ -1734,7 +1734,6 @@ const clearAuth = () => {
 
           {/* Centered buttons for Artifacts panel: keep title left, but show actions centered */}
           {selectedPanel === 'artifacts' && (
-              <>
               <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
               <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
                 <button
@@ -1753,7 +1752,6 @@ const clearAuth = () => {
                 >
                   📦 Bulk Upload
                 </button>
-              </>
                 <button
                   aria-label="New artifact with AI"
                   title="New artifact with AI"
