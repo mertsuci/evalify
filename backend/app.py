@@ -6,9 +6,10 @@ import unicodedata
 import re
 from functools import wraps
 from werkzeug.utils import secure_filename
-from flask import Flask, request, jsonify, send_file, g, has_request_context
+from flask import Flask, request, jsonify, send_file, g, has_request_context, make_response
 from flask_cors import CORS
 from flask_mail import Mail, Message
+from flask_socketio import SocketIO, emit, join_room, leave_room
 import psycopg2
 import psycopg2.pool
 import psycopg2.errors
@@ -65,6 +66,9 @@ FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN") or os.getenv("NEXT_PUBLIC_API_URL
 app = Flask(__name__)
 # accept routes with or without trailing slashes to avoid redirects that break CORS preflight
 app.url_map.strict_slashes = False
+
+# Initialize SocketIO
+socketio = SocketIO(app, cors_allowed_origins=["http://localhost:3000", "http://127.0.0.1:3000"])
 
 # enable CORS for API routes and explicitly allow PATCH (and other methods); allow credentials
 CORS(
@@ -1091,11 +1095,14 @@ def create_project():
         "description": str,
         "objectives": str | null,
         "created_by": int,
+        "creator_email": str,
         "status": str,
         "start_date": ISO8601 | null,
         "end_date": ISO8601 | null,
         "max_participants": int | null,
         "min_participants": int | null,
+        "enrolled_participants": int,
+        "completed_participants": int,
         "blind_evaluation": bool,
         "anonymization_settings": dict | null,
         "instructions": str | null
@@ -1172,6 +1179,61 @@ def create_project():
                 )
                 study.save(conn)
 
+                # Log study creation in audit log
+                study_data = {
+                    'title': title,
+                    'description': description,
+                    'objectives': objectives,
+                    'start_date': start_date,
+                    'end_date': end_date,
+                    'max_participants': max_participants,
+                    'min_participants': min_participants,
+                    'blind_evaluation': blind_evaluation,
+                    'anonymization_settings': anonymization_settings,
+                    'instructions': instructions
+                }
+                
+                with conn.cursor() as audit_cur:
+                    audit_cur.execute("""
+                        INSERT INTO evalify_schema.study_audit_log 
+                        (study_id, user_id, action, new_values, metadata)
+                        VALUES (%s, %s, %s, %s, %s)
+                    """, (
+                        study.id, 
+                        user_id, 
+                        'created',
+                        json.dumps(study_data),
+                        json.dumps({
+                            'ip_address': request.remote_addr,
+                            'user_agent': request.headers.get('User-Agent'),
+                            'timestamp': datetime.now().isoformat()
+                        })
+                    ))
+                    
+                    # Create notification for admins
+                    audit_cur.execute("""
+                        INSERT INTO evalify_schema.notifications 
+                        (user_id, type, title, message, metadata)
+                        SELECT 
+                            u.id,
+                            'study_created',
+                            'New Study Created',
+                            %s,
+                            %s
+                        FROM evalify_schema.users u 
+                        WHERE u.role = 'admin'
+                    """, (
+                        f"Study '{title}' has been created by {email}",
+                        json.dumps({
+                            'study_id': study.id,
+                            'creator_email': email,
+                            'study_title': title
+                        })
+                    ))
+
+                # Log study creation
+                logging.info(f"Study created: ID={study.id}, Title='{title}', Creator={email}, Start={start_date}, End={end_date}")
+
         # If files were included, call the artifact upload endpoint
         if request.files.getlist("artifacts"):
             with app.test_client() as client:
@@ -1202,6 +1264,11 @@ def create_project():
             except:
                 anon_settings = study.anonymization_settings
 
+        # Get creator email and initial participant counts
+        creator_email = email
+        enrolled_participants = 0
+        completed_participants = 0
+
         return jsonify({
             'id': study.id,
             'title': study.title,
@@ -1209,11 +1276,14 @@ def create_project():
             'objectives': study.objectives,
             'artifacts': artifacts,
             'created_by': user_id,
+            'creator_email': creator_email,
             'status': study.status,
             'start_date': study.start_date,
             'end_date': study.end_date,
             'max_participants': study.max_participants,
             'min_participants': study.min_participants,
+            'enrolled_participants': enrolled_participants,
+            'completed_participants': completed_participants,
             'blind_evaluation': study.blind_evaluation,
             'anonymization_settings': anon_settings,
             'instructions': study.instructions
@@ -1250,7 +1320,11 @@ def list_projects():
             "min_participants": int | null,
             "blind_evaluation": bool,
             "anonymization_settings": dict | null,
-            "instructions": str | null
+            "instructions": str | null,
+            "task_count": int,
+            "enrolled_participants": int,
+            "completed_participants": int,
+            "creator_email": str
         }
     ]
     
@@ -1288,17 +1362,38 @@ def list_projects():
             # Fetch only studies created by this user
             studies = Study.bulk_from_query(conn, "created_by = %s", (current_user_id,))
         
-        # Add task_count to each study
+        # Add task_count, participant counts, and creator info to each study
         study_dicts = []
         for study in studies:
             study_dict = study.to_dict()
             with conn.cursor() as cur:
+                # Get task count
                 cur.execute("""
                     SELECT COUNT(*) FROM evalify_schema.evaluation_tasks 
                     WHERE study_id = %s
                 """, (study.id,))
                 task_count = cur.fetchone()[0]
                 study_dict['task_count'] = task_count
+                
+                # Get participant counts
+                cur.execute("""
+                    SELECT 
+                        COUNT(*) as enrolled_participants,
+                        COUNT(CASE WHEN completed_at IS NOT NULL THEN 1 END) as completed_participants
+                    FROM evalify_schema.study_participants 
+                    WHERE study_id = %s AND enrollment_status = 'active'
+                """, (study.id,))
+                participant_counts = cur.fetchone()
+                study_dict['enrolled_participants'] = participant_counts[0]
+                study_dict['completed_participants'] = participant_counts[1]
+                
+                # Get creator email
+                cur.execute("""
+                    SELECT email FROM evalify_schema.users WHERE user_id = %s
+                """, (study.created_by,))
+                creator_row = cur.fetchone()
+                study_dict['creator_email'] = creator_row[0] if creator_row else None
+                
             study_dicts.append(study_dict)
         
         return jsonify(study_dicts), 200
@@ -8492,6 +8587,439 @@ def delete_admin_user(user_id):
 # End of Admin Endpoints
 #================================================================
 
+@app.route("/api/admin/dashboard/", methods=["GET"])
+def get_admin_dashboard():
+    """
+    Get system dashboard data. Admin only.
+    
+    Returns (200): {
+        "metrics": {
+            "total_users": int,
+            "active_users": int,
+            "total_studies": int,
+            "ongoing_studies": int,
+            "total_participants": int,
+            "completed_evaluations": int
+        },
+        "studies": [
+            {
+                "id": int,
+                "title": str,
+                "status": str,
+                "created_at": str,
+                "start_date": str | null,
+                "end_date": str | null,
+                "max_participants": int | null,
+                "min_participants": int | null,
+                "creator_email": str,
+                "enrolled_participants": int,
+                "completed_participants": int,
+                "completion_rate": float
+            }
+        ],
+        "recent_notifications": [
+            {
+                "id": int,
+                "type": str,
+                "title": str,
+                "message": str,
+                "created_at": str
+            }
+        ]
+    }
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get metrics
+                cursor.execute("""
+                    SELECT 
+                        (SELECT COUNT(*) FROM evalify_schema.users) as total_users,
+                        (SELECT COUNT(*) FROM evalify_schema.users WHERE is_active = true) as active_users,
+                        (SELECT COUNT(*) FROM evalify_schema.studies) as total_studies,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE status = 'active') as ongoing_studies,
+                        (SELECT COUNT(*) FROM evalify_schema.study_participants WHERE enrollment_status = 'active') as total_participants,
+                        (SELECT COUNT(*) FROM evalify_schema.evaluations WHERE status = 'completed') as completed_evaluations
+                """)
+                metrics = cursor.fetchone()
+
+                # Get studies with detailed information
+                cursor.execute("""
+                    SELECT 
+                        s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, 
+                        s.max_participants, s.min_participants,
+                        u.email as creator_email,
+                        COUNT(sp.id) as enrolled_participants,
+                        COUNT(CASE WHEN sp.completed_at IS NOT NULL THEN 1 END) as completed_participants,
+                        ROUND(
+                            CASE 
+                                WHEN COUNT(sp.id) > 0 THEN 
+                                    (COUNT(CASE WHEN sp.completed_at IS NOT NULL THEN 1 END) * 100.0 / COUNT(sp.id))
+                                ELSE 0 
+                            END, 2
+                        ) as completion_rate
+                    FROM evalify_schema.studies s
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id AND sp.enrollment_status = 'active'
+                    GROUP BY s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, s.max_participants, s.min_participants, u.email
+                    ORDER BY s.created_at DESC
+                    LIMIT 20
+                """)
+                studies = cursor.fetchall()
+
+                # Get recent notifications (system-wide)
+                cursor.execute("""
+                    SELECT id, type, title, message, created_at
+                    FROM evalify_schema.notifications
+                    WHERE type IN ('deadline_approaching', 'study_completed', 'enrollment_rejected', 'study_created')
+                    ORDER BY created_at DESC
+                    LIMIT 10
+                """)
+                notifications = cursor.fetchall()
+
+                return jsonify({
+                    "metrics": dict(metrics),
+                    "studies": [dict(s) for s in studies],
+                    "recent_notifications": [dict(n) for n in notifications]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting dashboard data: %s", str(e))
+        return jsonify({"detail": "Failed to get dashboard data"}), 500
+
+
+@app.route("/api/admin/studies/", methods=["GET"])
+def get_admin_studies():
+    """
+    Get all studies with detailed stats. Admin only.
+    
+    Query params:
+    - status: filter by status
+    - limit: limit results (default 50)
+    - offset: pagination offset (default 0)
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        status_filter = request.args.get('status')
+        limit = int(request.args.get('limit', 50))
+        offset = int(request.args.get('offset', 0))
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                query = """
+                    SELECT 
+                        s.id, s.title, s.description, s.status, s.start_date, s.end_date, 
+                        s.max_participants, s.min_participants, s.created_at,
+                        u.email as creator_email,
+                        COUNT(sp.id) as enrolled_participants,
+                        COUNT(CASE WHEN sp.completed_at IS NOT NULL THEN 1 END) as completed_participants,
+                        ROUND(
+                            CASE 
+                                WHEN COUNT(sp.id) > 0 THEN 
+                                    (COUNT(CASE WHEN sp.completed_at IS NOT NULL THEN 1 END) * 100.0 / COUNT(sp.id))
+                                ELSE 0 
+                            END, 2
+                        ) as completion_rate
+                    FROM evalify_schema.studies s
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.id
+                    LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id AND sp.enrollment_status = 'active'
+                    WHERE 1=1
+                """
+                params = []
+
+                if status_filter:
+                    query += " AND s.status = %s"
+                    params.append(status_filter)
+
+                query += " GROUP BY s.id, s.title, s.description, s.status, s.start_date, s.end_date, s.max_participants, s.min_participants, s.created_at, u.email"
+                query += " ORDER BY s.created_at DESC"
+                query += " LIMIT %s OFFSET %s"
+                params.extend([limit, offset])
+
+                cursor.execute(query, params)
+                studies = cursor.fetchall()
+
+                return jsonify({"studies": [dict(s) for s in studies]}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting admin studies: %s", str(e))
+        return jsonify({"detail": "Failed to get studies"}), 500
+
+
+@app.route("/api/admin/notifications/", methods=["GET"])
+def get_admin_notifications():
+    """
+    Get system notifications. Admin only.
+    
+    Query params:
+    - type: filter by notification type
+    - limit: limit results (default 50)
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        type_filter = request.args.get('type')
+        limit = int(request.args.get('limit', 50))
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                query = """
+                    SELECT n.id, n.type, n.title, n.message, n.action_url, n.is_read, n.created_at,
+                           u.email as user_email
+                    FROM evalify_schema.notifications n
+                    LEFT JOIN evalify_schema.users u ON n.user_id = u.id
+                    WHERE 1=1
+                """
+                params = []
+
+                if type_filter:
+                    query += " AND n.type = %s"
+                    params.append(type_filter)
+
+                query += " ORDER BY n.created_at DESC LIMIT %s"
+                params.append(limit)
+
+                cursor.execute(query, params)
+                notifications = cursor.fetchall()
+
+                return jsonify({"notifications": [dict(n) for n in notifications]}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting notifications: %s", str(e))
+        return jsonify({"detail": "Failed to get notifications"}), 500
+
+
+@app.route("/api/admin/export/studies/", methods=["GET"])
+def export_admin_studies():
+    """
+    Export studies data as CSV. Admin only.
+    
+    Query params:
+    - format: 'csv' or 'json' (default: csv)
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        format_type = request.args.get('format', 'csv')
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT 
+                        s.id, s.title, s.status, s.start_date, s.end_date, 
+                        s.max_participants, s.min_participants, s.created_at,
+                        u.email as creator_email,
+                        COUNT(sp.id) as enrolled_participants,
+                        COUNT(CASE WHEN sp.completed_at IS NOT NULL THEN 1 END) as completed_participants
+                    FROM evalify_schema.studies s
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.id
+                    LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id AND sp.enrollment_status = 'active'
+                    GROUP BY s.id, s.title, s.status, s.start_date, s.end_date, s.max_participants, s.min_participants, s.created_at, u.email
+                    ORDER BY s.created_at DESC
+                """)
+                studies = cursor.fetchall()
+
+                if format_type == 'json':
+                    return jsonify({"studies": [dict(s) for s in studies]}), 200
+                else:
+                    # Generate CSV
+                    import csv
+                    import io
+                    
+                    output = io.StringIO()
+                    writer = csv.DictWriter(output, fieldnames=[
+                        'id', 'title', 'status', 'start_date', 'end_date', 
+                        'max_participants', 'min_participants', 'created_at',
+                        'creator_email', 'enrolled_participants', 'completed_participants'
+                    ])
+                    writer.writeheader()
+                    for study in studies:
+                        writer.writerow(dict(study))
+                    
+                    csv_data = output.getvalue()
+                    output.close()
+                    
+                    response = make_response(csv_data)
+                    response.headers['Content-Type'] = 'text/csv'
+                    response.headers['Content-Disposition'] = 'attachment; filename=studies_export.csv'
+                    return response
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error exporting studies: %s", str(e))
+        return jsonify({"detail": "Failed to export studies"}), 500
+
+
+#================================================================    
+# SocketIO Event Handlers
+#================================================================
+
+@socketio.on('connect')
+def handle_connect():
+    print('Client connected')
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    print('Client disconnected')
+
+@socketio.on('join_admin_dashboard')
+def handle_join_admin_dashboard(data):
+    """Admin joins dashboard room for real-time updates"""
+    try:
+        token = data.get('token')
+        if not token:
+            return
+        
+        current_user = _get_current_user(token)
+        if current_user and current_user["role"] == "admin":
+            join_room('admin_dashboard')
+            emit('joined_dashboard', {'message': 'Joined admin dashboard'})
+    except Exception as e:
+        logging.exception("Error joining admin dashboard: %s", str(e))
+
+@socketio.on('leave_admin_dashboard')
+def handle_leave_admin_dashboard():
+    """Admin leaves dashboard room"""
+    leave_room('admin_dashboard')
+
+def notify_admin_dashboard_update():
+    """Send real-time update to admin dashboard"""
+    try:
+        socketio.emit('dashboard_update', {}, room='admin_dashboard')
+    except Exception as e:
+        logging.exception("Error sending dashboard update: %s", str(e))
+
+
+#================================================================    
+# End of Admin Endpoints
+#================================================================
+
+
+@app.route("/api/admin/study-audit/", methods=["GET"])
+def get_study_audit_logs():
+    """
+    Get study audit logs. Admin only.
+    
+    Query params:
+    - study_id: filter by specific study
+    - user_id: filter by specific user
+    - action: filter by action type
+    - limit: limit results (default 100)
+    """
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "admin":
+            return jsonify({"detail": "Admin access required"}), 403
+
+        study_id = request.args.get('study_id')
+        user_id = request.args.get('user_id')
+        action = request.args.get('action')
+        limit = int(request.args.get('limit', 100))
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                query = """
+                    SELECT 
+                        sal.id, sal.study_id, sal.user_id, sal.action, sal.old_values, 
+                        sal.new_values, sal.metadata, sal.created_at,
+                        s.title as study_title,
+                        u.email as user_email
+                    FROM evalify_schema.study_audit_log sal
+                    LEFT JOIN evalify_schema.studies s ON sal.study_id = s.id
+                    LEFT JOIN evalify_schema.users u ON sal.user_id = u.id
+                    WHERE 1=1
+                """
+                params = []
+
+                if study_id:
+                    query += " AND sal.study_id = %s"
+                    params.append(study_id)
+                
+                if user_id:
+                    query += " AND sal.user_id = %s"
+                    params.append(user_id)
+                
+                if action:
+                    query += " AND sal.action = %s"
+                    params.append(action)
+
+                query += " ORDER BY sal.created_at DESC LIMIT %s"
+                params.append(limit)
+
+                cursor.execute(query, params)
+                logs = cursor.fetchall()
+
+                return jsonify({"audit_logs": [dict(log) for log in logs]}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting audit logs: %s", str(e))
+        return jsonify({"detail": "Failed to get audit logs"}), 500
+
 
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
@@ -8500,4 +9028,4 @@ if __name__ == "__main__":
         sys.exit(1) """
 
     # 0.0.0.0 so Docker can expose it
-    app.run(host="0.0.0.0", port=8000)
+    socketio.run(app, host="0.0.0.0", port=8000, allow_unsafe_werkzeug=True)

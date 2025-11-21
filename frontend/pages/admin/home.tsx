@@ -7,21 +7,33 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import { io, Socket } from 'socket.io-client'
+import { saveAs } from 'file-saver'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-type PanelType = 'users' | 'system' | 'profile' | 'account';
+type PanelType = 'dashboard' | 'users' | 'audit' | 'profile' | 'account';
 
 export default function AdminHome() {
   const router = useRouter()
   const { user, clearUser } = useAuth()
   const { addNotification } = useNotification()
   const { theme, toggleTheme } = useTheme()
-  const [selectedPanel, setSelectedPanel] = useState<PanelType>('users')
+  const [selectedPanel, setSelectedPanel] = useState<PanelType>('dashboard')
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ account: false })
+  
+  // Dashboard state
+  const [dashboardData, setDashboardData] = useState<any>(null)
+  const [socket, setSocket] = useState<Socket | null>(null)
+  const [studiesFilter, setStudiesFilter] = useState<string>('')
+  const [notificationsFilter, setNotificationsFilter] = useState<string>('')
+  
+  // Audit logs state
+  const [auditLogs, setAuditLogs] = useState<any[]>([])
+  const [auditFilter, setAuditFilter] = useState<string>('')
   
   // Refs for click outside
   const menuRef = useRef<HTMLDivElement>(null)
@@ -32,6 +44,32 @@ export default function AdminHome() {
       router.push('/')
     }
   }, [user, router])
+
+  // Initialize SocketIO connection
+  useEffect(() => {
+    if (user && user.role === 'admin') {
+      const token = localStorage.getItem('authToken')
+      const newSocket = io(API, {
+        auth: { token }
+      })
+
+      newSocket.on('connect', () => {
+        console.log('Connected to server')
+        newSocket.emit('join_admin_dashboard', { token })
+      })
+
+      newSocket.on('dashboard_update', () => {
+        fetchDashboardData()
+      })
+
+      setSocket(newSocket)
+
+      return () => {
+        newSocket.emit('leave_admin_dashboard')
+        newSocket.disconnect()
+      }
+    }
+  }, [user])
 
   const logout = () => {
     clearUser()
@@ -44,6 +82,24 @@ export default function AdminHome() {
   const getAuthToken = () => {
     try { return localStorage.getItem('authToken') || '' } catch { return '' }
   };
+
+  const fetchDashboardData = async () => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/admin/dashboard/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setDashboardData(data)
+      } else {
+        addNotification('Failed to fetch dashboard data', 'error')
+      }
+    } catch (e) {
+      console.error(e)
+      addNotification('Error fetching dashboard data', 'error')
+    }
+  }
 
   const toggleSection = (section: string) => {
     setExpanded(prev => ({ ...prev, [section]: !prev[section] }))
@@ -70,9 +126,34 @@ export default function AdminHome() {
     }
   }
 
+  const fetchAuditLogs = async () => {
+    setLoading(true)
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/admin/study-audit/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setAuditLogs(data.audit_logs)
+      } else {
+        addNotification('Failed to fetch audit logs', 'error')
+      }
+    } catch (e) {
+      console.error(e)
+      addNotification('Error fetching audit logs', 'error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
     if (selectedPanel === 'users') {
       fetchUsers()
+    } else if (selectedPanel === 'dashboard') {
+      fetchDashboardData()
+    } else if (selectedPanel === 'audit') {
+      fetchAuditLogs()
     }
   }, [selectedPanel])
 
@@ -117,6 +198,31 @@ export default function AdminHome() {
     }
   }
 
+  const exportStudies = async (format: 'csv' | 'json') => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/admin/export/studies/?format=${format}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        if (format === 'json') {
+          const data = await res.json()
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+          saveAs(blob, 'studies_export.json')
+        } else {
+          const blob = await res.blob()
+          saveAs(blob, 'studies_export.csv')
+        }
+        addNotification('Export completed successfully', 'success')
+      } else {
+        addNotification('Failed to export studies', 'error')
+      }
+    } catch (e) {
+      console.error(e)
+      addNotification('Error exporting studies', 'error')
+    }
+  }
+
   const isActive = (panel: PanelType) => selectedPanel === panel
 
   const subItemStyle = (panel: PanelType) => ({
@@ -153,6 +259,18 @@ export default function AdminHome() {
             <div
               style={{
                 ...sideStyles.sectionTitle,
+                ...(isActive('dashboard') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+              }}
+              onClick={() => setSelectedPanel('dashboard')}
+            >
+              <span>Dashboard</span>
+            </div>
+
+            <div style={{ height: 8 }} />
+
+            <div
+              style={{
+                ...sideStyles.sectionTitle,
                 ...(isActive('users') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
               }}
               onClick={() => setSelectedPanel('users')}
@@ -165,11 +283,11 @@ export default function AdminHome() {
             <div
               style={{
                 ...sideStyles.sectionTitle,
-                ...(isActive('system') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                ...(isActive('audit') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
               }}
-              onClick={() => setSelectedPanel('system')}
+              onClick={() => setSelectedPanel('audit')}
             >
-              <span>System Status</span>
+              <span>Study Audit Logs</span>
             </div>
 
             <div style={{ height: 12 }} />
@@ -263,20 +381,224 @@ export default function AdminHome() {
             </div>
           )}
 
-          {selectedPanel === 'system' && (
+          {selectedPanel === 'audit' && (
             <div style={contentStyles.panelCard}>
-              <h2>System Status</h2>
-              <p>System is running normally.</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20, marginTop: 20 }}>
-                <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
-                    <div style={{ fontSize: 24, fontWeight: 'bold' }}>{users.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Total Users</div>
-                </div>
-                <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
-                    <div style={{ fontSize: 24, fontWeight: 'bold' }}>Active</div>
-                    <div style={{ color: 'var(--muted)' }}>Database Status</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                <h2 style={{ margin: 0 }}>Study Audit Logs</h2>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={fetchAuditLogs} style={contentStyles.secondaryBtn}>Refresh</button>
+                  <select 
+                    value={auditFilter} 
+                    onChange={(e) => setAuditFilter(e.target.value)}
+                    style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--border)' }}
+                  >
+                    <option value="">All Actions</option>
+                    <option value="created">Created</option>
+                    <option value="updated">Updated</option>
+                    <option value="status_changed">Status Changed</option>
+                  </select>
                 </div>
               </div>
+
+              {loading ? (
+                <div>Loading audit logs...</div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
+                        <th style={{ padding: 12 }}>Timestamp</th>
+                        <th style={{ padding: 12 }}>Study</th>
+                        <th style={{ padding: 12 }}>User</th>
+                        <th style={{ padding: 12 }}>Action</th>
+                        <th style={{ padding: 12 }}>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditLogs
+                        .filter((log: any) => !auditFilter || log.action === auditFilter)
+                        .map((log: any) => (
+                        <tr key={log.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                          <td style={{ padding: 12 }}>{new Date(log.created_at).toLocaleString()}</td>
+                          <td style={{ padding: 12 }}>{log.study_title}</td>
+                          <td style={{ padding: 12 }}>{log.user_email}</td>
+                          <td style={{ padding: 12 }}>
+                            <span style={{
+                              padding: '2px 8px',
+                              borderRadius: 12,
+                              fontSize: 12,
+                              background: log.action === 'created' ? '#d1fae5' : log.action === 'updated' ? '#dbeafe' : '#f3f4f6',
+                              color: log.action === 'created' ? '#065f46' : log.action === 'updated' ? '#1e40af' : '#374151'
+                            }}>
+                              {log.action}
+                            </span>
+                          </td>
+                          <td style={{ padding: 12 }}>
+                            {log.new_values && (
+                              <details>
+                                <summary style={{ cursor: 'pointer', fontSize: 12 }}>View Changes</summary>
+                                <pre style={{ fontSize: 11, marginTop: 4, whiteSpace: 'pre-wrap' }}>
+                                  {JSON.stringify(log.new_values, null, 2)}
+                                </pre>
+                              </details>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedPanel === 'dashboard' && (
+            <div style={contentStyles.panelCard}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+                <div>
+                  <h2 style={{ margin: 0 }}>System Dashboard</h2>
+                  <p style={{ color: 'var(--muted)', margin: '4px 0 0 0' }}>Monitor studies, participants, and system notifications</p>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={fetchDashboardData} style={contentStyles.secondaryBtn}>Refresh</button>
+                  <button onClick={() => exportStudies('csv')} style={contentStyles.secondaryBtn}>Export CSV</button>
+                  <button onClick={() => exportStudies('json')} style={contentStyles.secondaryBtn}>Export JSON</button>
+                </div>
+              </div>
+
+              {!dashboardData ? (
+                <div>Loading dashboard...</div>
+              ) : (
+                <>
+                  {/* Metrics Cards */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20, marginBottom: 30 }}>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.total_users}</div>
+                        <div style={{ color: 'var(--muted)' }}>Total Users</div>
+                    </div>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.active_users}</div>
+                        <div style={{ color: 'var(--muted)' }}>Active Users</div>
+                    </div>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.total_studies}</div>
+                        <div style={{ color: 'var(--muted)' }}>Total Studies</div>
+                    </div>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.ongoing_studies}</div>
+                        <div style={{ color: 'var(--muted)' }}>Ongoing Studies</div>
+                    </div>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.total_participants}</div>
+                        <div style={{ color: 'var(--muted)' }}>Total Participants</div>
+                    </div>
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 8 }}>
+                        <div style={{ fontSize: 24, fontWeight: 'bold' }}>{dashboardData.metrics.completed_evaluations}</div>
+                        <div style={{ color: 'var(--muted)' }}>Completed Evaluations</div>
+                    </div>
+                  </div>
+
+                  {/* Studies Overview */}
+                  <div style={{ marginBottom: 30 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                      <h3 style={{ margin: 0 }}>Recent Studies</h3>
+                      <select 
+                        value={studiesFilter} 
+                        onChange={(e) => setStudiesFilter(e.target.value)}
+                        style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--border)' }}
+                      >
+                        <option value="">All Status</option>
+                        <option value="active">Active</option>
+                        <option value="draft">Draft</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                    </div>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
+                            <th style={{ padding: 12 }}>Title</th>
+                            <th style={{ padding: 12 }}>Status</th>
+                            <th style={{ padding: 12 }}>Creator</th>
+                            <th style={{ padding: 12 }}>Start Date</th>
+                            <th style={{ padding: 12 }}>End Date</th>
+                            <th style={{ padding: 12 }}>Min/Max Participants</th>
+                            <th style={{ padding: 12 }}>Enrolled</th>
+                            <th style={{ padding: 12 }}>Completed</th>
+                            <th style={{ padding: 12 }}>Completion Rate</th>
+                            <th style={{ padding: 12 }}>Created</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {dashboardData.studies
+                            .filter((s: any) => !studiesFilter || s.status === studiesFilter)
+                            .map((study: any) => (
+                            <tr key={study.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <td style={{ padding: 12 }}>{study.title}</td>
+                              <td style={{ padding: 12 }}>
+                                <span style={{
+                                  padding: '2px 8px',
+                                  borderRadius: 12,
+                                  fontSize: 12,
+                                  background: study.status === 'active' ? '#d1fae5' : study.status === 'completed' ? '#dbeafe' : '#f3f4f6',
+                                  color: study.status === 'active' ? '#065f46' : study.status === 'completed' ? '#1e40af' : '#374151'
+                                }}>
+                                  {study.status}
+                                </span>
+                              </td>
+                              <td style={{ padding: 12 }}>{study.creator_email}</td>
+                              <td style={{ padding: 12 }}>{study.start_date ? new Date(study.start_date).toLocaleDateString() : '-'}</td>
+                              <td style={{ padding: 12 }}>{study.end_date ? new Date(study.end_date).toLocaleDateString() : '-'}</td>
+                              <td style={{ padding: 12 }}>{study.min_participants || 0}/{study.max_participants || '∞'}</td>
+                              <td style={{ padding: 12 }}>{study.enrolled_participants}</td>
+                              <td style={{ padding: 12 }}>{study.completed_participants}</td>
+                              <td style={{ padding: 12 }}>{study.completion_rate}%</td>
+                              <td style={{ padding: 12 }}>{new Date(study.created_at).toLocaleDateString()}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Notifications */}
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                      <h3 style={{ margin: 0 }}>Recent Notifications</h3>
+                      <select 
+                        value={notificationsFilter} 
+                        onChange={(e) => setNotificationsFilter(e.target.value)}
+                        style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--border)' }}
+                      >
+                        <option value="">All Types</option>
+                        <option value="system_error">System Error</option>
+                        <option value="study_deadline">Study Deadline</option>
+                        <option value="admin_alert">Admin Alert</option>
+                      </select>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {dashboardData.recent_notifications
+                        .filter((n: any) => !notificationsFilter || n.type === notificationsFilter)
+                        .map((notification: any) => (
+                        <div key={notification.id} style={{
+                          padding: 16,
+                          background: 'var(--bg)',
+                          borderRadius: 8,
+                          border: '1px solid var(--border)'
+                        }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                            <div style={{ fontWeight: 'bold' }}>{notification.title}</div>
+                            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                              {new Date(notification.created_at).toLocaleString()}
+                            </div>
+                          </div>
+                          <div style={{ color: 'var(--muted)' }}>{notification.message}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
