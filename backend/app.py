@@ -135,7 +135,7 @@ def validate_payload(body: dict):
         return "Passwords do not match"
     return None
 
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts'}
+ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts', 'json', 'csv', 'pkl'}
 UPLOAD_BASE = "/app/uploads"
 UPLOAD_TEMP = os.path.join(UPLOAD_BASE, "temp")
 UPLOAD_ARTIFACTS = os.path.join(UPLOAD_BASE, "artifacts")
