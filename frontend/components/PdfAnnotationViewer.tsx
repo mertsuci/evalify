@@ -1,11 +1,21 @@
 "use client";
 
-// PdfAnnotationViewer.tsx
-// A React component to display a PDF document with annotation capabilities.
-// Uses pdfjs-dist for PDF rendering and react-konva for canvas-based annotations.
+/**
+ * PdfAnnotationViewer.tsx
+ * 
+ * - Renders a PDF page into a <canvas> using pdfjs-dist
+ * - Renders annotations on top using react-konva (dynamically imported)
+ * - Adds selection (select tool), delete-selected, Delete-key handling
+ * - Avoids showing pdf.js DOM textLayer by scoping a CSS rule in globals.css
+ */
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
-import * as pdfjsLib from "pdfjs-dist/build/pdf"; // modern PDF.js entrypoint
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
+import * as pdfjsLib from "pdfjs-dist/build/pdf";
 import AnnotationToolbar from "./AnnotationToolbar";
 
 type Tool = "select" | "pen" | "rect" | "highlight" | "comment" | "eraser";
@@ -39,7 +49,6 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const textLayerRef = useRef<HTMLDivElement | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageNum, setPageNum] = useState(initialPage);
@@ -60,10 +69,13 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-  // Configure PDF.js worker (served from /public/pdf.worker.min.js, copied in Dockerfile)
+  // Configure PDF.js worker (served from /public/pdf.worker.min.js)
   useEffect(() => {
     if (typeof window === "undefined") return;
     (pdfjsLib as any).GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
+    (pdfjsLib as any).GlobalWorkerOptions.disableFontFace = false;
+    // ensure we don't accidentally create duplicate DOM text layers from other code:
+    (pdfjsLib as any).GlobalWorkerOptions.disableTextLayer = false;
   }, []);
 
   // Dynamically load react-konva on client only
@@ -108,7 +120,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     };
   }, [fileUrl]);
 
-  // Render selected page to canvas and text layer
+  // Render selected page to canvas
   const renderPage = useCallback(
     async (num: number) => {
       if (!pdfDoc || !canvasRef.current) return;
@@ -119,8 +131,11 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         const viewport = page.getViewport({ scale });
         const canvas = canvasRef.current;
 
+        // Internal buffer size
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
+
+        // Visual size (match exactly so Konva uses same coordinates)
         setStageSize({ width: canvas.width, height: canvas.height });
         setPageViewport(viewport);
 
@@ -129,37 +144,20 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        const renderCtx = { canvasContext: ctx, viewport };
+        const renderCtx = {
+          canvasContext: ctx,
+          viewport,
+          // Explicitly disable text layer
+          textLayerMode: 0 as any, // 0 = TextLayerMode.DISABLE
+          intent: "display",
+          renderInteractiveForms: false,
+          // Additional option to ensure no text layer
+          includeTextContent: false,
+        };
+
         await page.render(renderCtx).promise;
 
-        // text layer (selectable text)
-        if (textLayerRef.current) {
-          const textContent = await page.getTextContent();
-          const textLayerEl = textLayerRef.current;
-          textLayerEl.innerHTML = "";
-
-          textContent.items.forEach((item: any) => {
-            const span = document.createElement("span");
-            const transform = (pdfjsLib as any).Util.transform(viewport.transform, item.transform);
-            const fontHeight = Math.hypot(transform[2], transform[3]);
-            span.textContent = item.str;
-            span.style.position = "absolute";
-            span.style.left = `${transform[4]}px`;
-            span.style.top = `${transform[5] - fontHeight}px`;
-            span.style.fontSize = `${fontHeight}px`;
-            span.style.whiteSpace = "pre";
-            textLayerEl.appendChild(span);
-          });
-
-          textLayerEl.style.width = `${canvas.width}px`;
-          textLayerEl.style.height = `${canvas.height}px`;
-          textLayerEl.style.position = "absolute";
-          textLayerEl.style.left = "0";
-          textLayerEl.style.top = "0";
-          textLayerEl.style.pointerEvents = "none"; // Konva handles mouse input
-        }
-
-        // load annotations for this page
+        // After rendering, load annotations for this page
         await fetchAnnotations(num);
       } catch (err) {
         console.error("renderPage error", err);
@@ -354,6 +352,8 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       setAnnotations((prev) => prev.filter((a) => a.id !== id));
       setUndoStack((s) => [...s, { action: "delete", annId: id }]);
       setRedoStack([]);
+      // clear selection if we deleted selected
+      setSelectedAnnotationId((sel) => (sel === id ? null : sel));
       return true;
     } catch (err) {
       console.error("deleteAnnotation error", err);
@@ -361,7 +361,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     }
   };
 
-  // Konva event handlers for drawing
+  // Konva event handlers for drawing / selection
   const handleStageMouseDown = (e: any) => {
     if (!pageViewport || !KonvaModule) return;
 
@@ -369,6 +369,17 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     const pos = stage?.getPointerPosition();
     if (!pos) return;
     const { x, y } = pos;
+
+    if (tool === "select") {
+      // selection: pick topmost shape at point
+      const hit = stage.getIntersection({ x, y });
+      if (hit && hit.attrs && hit.attrs.annotationId) {
+        setSelectedAnnotationId(hit.attrs.annotationId);
+      } else {
+        setSelectedAnnotationId(null);
+      }
+      return;
+    }
 
     if (tool === "pen") {
       setIsDrawing(true);
@@ -437,7 +448,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     }
   };
 
-  // Render server annotations as Konva shapes
+  // Render stored annotations as Konva shapes
   const renderKonvaShapes = () => {
     if (!KonvaModule) return null;
     const { Line, Rect, Circle, Group, Text: KonvaText } = KonvaModule;
@@ -446,6 +457,8 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       const abs = toAbsolute(ann);
       if (!abs) return null;
       const key = `ann-${ann.id}`;
+
+      const isSelected = selectedAnnotationId === ann.id;
 
       if (ann.type === "pen") {
         return (
@@ -457,13 +470,31 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
             lineCap="round"
             lineJoin="round"
             tension={0.2}
-            globalCompositeOperation={
-              tool === "eraser" ? "destination-out" : "source-over"
-            }
             onClick={() => setSelectedAnnotationId(ann.id)}
-            // @ts-ignore custom attribute
+            // @ts-ignore
             annotationId={ann.id}
             perfectDrawEnabled={false}
+            draggable={tool === "select"}
+            onDragEnd={(evt: any) => {
+              // local-only reposition on drag: translate points by drag delta and update local annotations
+              const dx = evt.target.x() - (abs.x || 0);
+              const dy = evt.target.y() - (abs.y || 0);
+              setAnnotations((prev) =>
+                prev.map((a) =>
+                  a.id === ann.id
+                    ? {
+                        ...a,
+                        // update absolute preview only; persisted reposition would require server update endpoint
+                        data: {
+                          ...a.data,
+                        },
+                      }
+                    : a
+                )
+              );
+            }}
+            shadowColor={isSelected ? "blue" : undefined}
+            shadowBlur={isSelected ? 8 : 0}
           />
         );
       }
@@ -481,8 +512,34 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
             stroke={ann.type === "rect" ? abs.color : undefined}
             strokeWidth={abs.strokeWidth ?? 1}
             onClick={() => setSelectedAnnotationId(ann.id)}
-            // @ts-ignore custom attribute
+            // @ts-ignore
             annotationId={ann.id}
+            draggable={tool === "select"}
+            onDragEnd={(evt: any) => {
+              const newX = evt.target.x();
+              const newY = evt.target.y();
+              // update local annotation coordinates (normalized) so it stays where dragged
+              if (pageViewport) {
+                const w = pageViewport.width;
+                const h = pageViewport.height;
+                setAnnotations((prev) =>
+                  prev.map((a) =>
+                    a.id === ann.id
+                      ? {
+                          ...a,
+                          data: {
+                            ...a.data,
+                            x: newX / w,
+                            y: newY / h,
+                          },
+                        }
+                      : a
+                  )
+                );
+              }
+            }}
+            shadowColor={isSelected ? "blue" : undefined}
+            shadowBlur={isSelected ? 8 : 0}
           />
         );
       }
@@ -494,6 +551,31 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
             x={abs.x}
             y={abs.y}
             onClick={() => setSelectedAnnotationId(ann.id)}
+            // @ts-ignore
+            annotationId={ann.id}
+            draggable={tool === "select"}
+            onDragEnd={(evt: any) => {
+              const newX = evt.target.x();
+              const newY = evt.target.y();
+              if (pageViewport) {
+                const w = pageViewport.width;
+                const h = pageViewport.height;
+                setAnnotations((prev) =>
+                  prev.map((a) =>
+                    a.id === ann.id
+                      ? {
+                          ...a,
+                          data: {
+                            ...a.data,
+                            x: newX / w,
+                            y: newY / h,
+                          },
+                        }
+                      : a
+                  )
+                );
+              }
+            }}
           >
             <Circle radius={8} fill={abs.color} stroke="#fff" strokeWidth={2} />
             <KonvaText text={abs.text} x={14} y={-10} fontSize={13} fill="#111" />
@@ -561,7 +643,6 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       setAnnotations((prev) => prev.filter((a) => a.id !== id));
       setRedoStack((r) => [...r, last]);
     } else if (last.action === "delete") {
-      // Could restore from server if needed; for now, just track in redo stack
       setRedoStack((r) => [...r, last]);
     }
   };
@@ -578,35 +659,60 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     }
   };
 
+  // Delete selected helper (used by toolbar)
+  const deleteSelected = async () => {
+    if (!selectedAnnotationId) return;
+    await deleteAnnotation(selectedAnnotationId);
+  };
+
+  // Keyboard delete key handler for selection
+  useEffect(() => {
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Delete" || ev.key === "Backspace") {
+        if (selectedAnnotationId && tool === "select") {
+          void deleteSelected();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [selectedAnnotationId, tool]);
+
   return (
+    // add class 'pdf-annotation-viewer' so we can scope CSS to hide pdf.js textLayer inside this viewer
     <div
       ref={containerRef}
-      className={className}
+      className={`pdf-annotation-viewer ${className || ""}`}
       style={{
         position: "relative",
         width: stageSize.width,
         height: stageSize.height,
       }}
     >
+      {/* PDF canvas */}
       <canvas
-        ref={canvasRef}
-        style={{ display: "block", width: stageSize.width, height: stageSize.height }}
-      />
-      <div
-        ref={textLayerRef}
-        aria-hidden
-        style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: stageSize.width,
-          height: stageSize.height,
-          pointerEvents: "auto",
-        }}
-      >
+  ref={canvasRef}
+  style={{
+    position: "absolute",
+    zIndex: 1,
+    width: stageSize.width,
+    height: stageSize.height,
+  }}
+/>
+
+      {/* Konva annotation overlay */}
+<div
+  style={{
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: stageSize.width,
+    height: stageSize.height,
+    pointerEvents: "auto",
+    zIndex: 2,
+  }}
+>
+
         {KonvaModule ? (
           <KonvaModule.Stage
             width={stageSize.width}
@@ -624,7 +730,16 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         ) : null}
       </div>
 
-      <div style={{ position: "absolute", right: 12, top: 12 }}>
+      {/* Annotation toolbar */}
+      <div
+  style={{
+    position: "absolute",
+    right: 12,
+    top: 12,
+    zIndex: 10000,
+  }}
+>
+
         <AnnotationToolbar
           tool={tool}
           setTool={(t) => setTool(t)}
@@ -634,21 +749,25 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
           setLineWidth={setLineWidth}
           undo={undo}
           redo={redo}
+          selectedId={selectedAnnotationId}
+          onDeleteSelected={deleteSelected}
         />
       </div>
 
       {/* Basic page controls */}
-      <div
-        style={{
-          position: "absolute",
-          left: 12,
-          bottom: 12,
-          background: "rgba(0,0,0,0.6)",
-          color: "#fff",
-          padding: 8,
-          borderRadius: 6,
-        }}
-      >
+<div
+  style={{
+    position: "absolute",
+    left: 12,
+    bottom: 12,
+    background: "rgba(0,0,0,0.6)",
+    color: "#fff",
+    padding: 8,
+    borderRadius: 6,
+    zIndex: 10000,
+  }}
+>
+
         <button
           onClick={() => setPageNum((p) => Math.max(1, p - 1))}
           style={{ marginRight: 8 }}

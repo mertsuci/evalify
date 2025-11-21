@@ -71,7 +71,7 @@ const QuizBuilderPanel: React.FC<QuizBuilderPanelProps> = ({
   };
 
   return (
-    <div style={{ background: 'var(--bg)', padding: 24, minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', padding: 24 }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, borderBottom: '2px solid var(--border)', paddingBottom: 16 }}>

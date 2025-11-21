@@ -78,7 +78,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'notification_type') THEN
     CREATE TYPE notification_type AS ENUM (
       'study_invitation','task_assigned','task_reminder','quiz_result','enrollment_approved',
-      'enrollment_rejected','deadline_approaching','study_completed','review_feedback'
+      'enrollment_rejected','deadline_approaching','study_completed','review_feedback','study_created'
     );
   END IF;
 END$$;
