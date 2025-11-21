@@ -15,6 +15,27 @@ export type Task = {
   description?: string;
 };
 
+export type Quiz = {
+  id: number;
+  title: string;
+  description: string;
+  type: string;
+  study_id: number;
+  study_title: string;
+  study_description: string;
+  question_count: number;
+  total_participants?: number;
+  completed_count?: number;
+  passing_threshold?: number;
+  time_limit_minutes?: number;
+  instructions?: string;
+  enrollment_status: string;
+  quiz_score?: number;
+  completed_at?: string;
+  is_active: boolean;
+  created_at: string;
+};
+
 export type Participant = {
   id: number | string;
   name?: string;
@@ -28,6 +49,7 @@ export type StudyPanelProps = {
     description?: string;
     tasks?: Task[];
     participants?: Participant[];
+    hasQuiz?: boolean;
   };
   onClose: () => void;
   onInviteParticipant?: () => void;
@@ -69,6 +91,9 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         <div style={{ color: 'var(--muted)' }}>No participants.</div>
       )}
 
+      <h3>Quizzes</h3>
+      <div style={{ color: 'var(--muted)', marginBottom: 16 }}>Quizzes will be displayed here once added to the study.</div>
+
       <div style={{ marginTop: 24, marginBottom: 16, display: 'flex', gap: 12 }}>
         <button
           style={{ background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
@@ -80,7 +105,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           style={{ background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}
           onClick={onCreateQuiz}
         >
-          Create Quiz
+          {study.hasQuiz ? 'Change Quiz' : 'Add Quiz'}
         </button>
         <button
           style={{ background: '#6b7280', color: 'white', border: 'none', borderRadius: 6, padding: '8px 16px', cursor: 'pointer' }}

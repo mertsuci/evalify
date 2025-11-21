@@ -6,7 +6,7 @@ import unicodedata
 import re
 from functools import wraps
 from werkzeug.utils import secure_filename
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, request, jsonify, send_file, g, has_request_context
 from flask_cors import CORS
 from flask_mail import Mail, Message
 import psycopg2
@@ -395,8 +395,41 @@ def register():
     finally:
         put_conn(conn)
 
-# simple in-memory token -> user_id store (dev only)
-TOKEN_STORE: dict = {}
+class CurrentUserStore(dict):
+    """Backwards-compatible shim that exposes the authenticated user via TOKEN_STORE."""
+
+    @staticmethod
+    def _current_user_payload():
+        if not has_request_context():
+            return None
+        user = getattr(g, "current_user", None)
+        if not user:
+            return None
+        return (user.get("email"), None)
+
+    def __contains__(self, key):
+        if key == "user":
+            return self._current_user_payload() is not None
+        return super().__contains__(key)
+
+    def __getitem__(self, key):
+        if key == "user":
+            payload = self._current_user_payload()
+            if payload is None:
+                raise KeyError("user")
+            return payload
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        if key == "user":
+            payload = self._current_user_payload()
+            if payload is None:
+                return default
+            return payload
+        return super().get(key, default)
+
+
+TOKEN_STORE: dict = CurrentUserStore()
 
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
@@ -729,45 +762,35 @@ def get_user_me():
         404: User not found
         500: Database error
     """
-    # read JSON body (if any) and fallback to query params
-    """ body = request.get_json(silent=True) or {}
-    email = (body.get("email") or request.args.get("email") or "").strip().lower()
-    password = (body.get("password") or request.args.get("password") or "")  # plain text for check
+    current_user = getattr(g, "current_user", None)
+    if not current_user:
+        return jsonify(detail="Authentication required"), 401
 
-    if not email or not password:
-        return jsonify(detail="email and password required"), 400 """
-    [email, password] = TOKEN_STORE.get("user",[None,""])
-    print(email,password)
+    user_identifier = current_user.get("user_id") or current_user.get("id")
 
     conn = get_conn()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT user_id, first_name, last_name, email, password_hash, role, organization
-                    FROM evalify_schema.users
-                    WHERE email = %s
-                    LIMIT 1
-                    """,
-                    (email,)
-                )
-                row = cur.fetchone()
-                if not row:
-                    return jsonify(detail="User not found"), 404
-
-                user_id, first_name, last_name, email_db, pw_hash, role, organization = row
-
-                if not check_password_hash(pw_hash, password):
-                    return jsonify(detail="Invalid credentials"), 401
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT user_id, first_name, last_name, email, role, organization
+                FROM evalify_schema.users
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_identifier,)
+            )
+            row = cur.fetchone()
+            if not row:
+                return jsonify(detail="User not found"), 404
 
         return (
             jsonify(
-                first_name=first_name,
-                last_name=last_name,
-                email=email_db,
-                role=role,
-                organization=organization,  # organization removed from users table
+                first_name=row.get("first_name"),
+                last_name=row.get("last_name"),
+                email=row.get("email"),
+                role=row.get("role"),
+                organization=row.get("organization"),
             ),
             200,
         )
@@ -841,20 +864,38 @@ def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout
     logging.error("Timed out waiting for required tables: %s", names)
     return False
 
+_TOKEN_CACHE_MISS = object()
+
+
 def _extract_token(req):
     """Extract access token from Authorization header, cookie, JSON body or query param."""
+
+    def _cache_and_return(token_value):
+        token_value = token_value or None
+        if has_request_context():
+            setattr(g, "_cached_token", token_value if token_value is not None else None)
+        return token_value
+
+    if has_request_context():
+        cached = getattr(g, "_cached_token", _TOKEN_CACHE_MISS)
+        if cached is not _TOKEN_CACHE_MISS:
+            return cached
+
     auth = (req.headers.get("Authorization") or "").strip()
     if auth.startswith("Bearer "):
-        return auth.split(" ", 1)[1].strip()
+        return _cache_and_return(auth.split(" ", 1)[1].strip())
+
     token = req.cookies.get("access")
     if token:
-        return token
+        return _cache_and_return(token)
+
     body = req.get_json(silent=True) or {}
     token = (body.get("access") or body.get("token") or "").strip()
     if token:
-        return token
+        return _cache_and_return(token)
+
     token = (req.args.get("token") or "").strip()
-    return token or None
+    return _cache_and_return(token)
 
 
 def _get_current_user(token):
@@ -868,8 +909,18 @@ def _get_current_user(token):
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                cursor.execute("SELECT id, email, first_name, last_name, role FROM evalify_schema.users WHERE email = %s", (email,))
+                cursor.execute(
+                    """
+                    SELECT id, user_id, email, first_name, last_name, role, is_active, organization
+                    FROM evalify_schema.users
+                    WHERE email = %s
+                    LIMIT 1
+                    """,
+                    (email,)
+                )
                 user = cursor.fetchone()
+                if not user or user.get("is_active") is False:
+                    return None
                 return user
         finally:
             put_conn(conn)
@@ -879,6 +930,14 @@ def _get_current_user(token):
         return None
     except Exception:
         return None
+
+
+@app.before_request
+def _set_request_user():
+    """Resolve the current user once per request for downstream handlers and TOKEN_STORE shim."""
+    token = _extract_token(request)
+    g.current_token = token
+    g.current_user = _get_current_user(token) if token else None
 
 # --- Update profile (PATCH) -------------------------------------------------
 @app.route("/api/auth/users/me/", methods=["PATCH"])
@@ -4781,110 +4840,6 @@ DESCRIPTION (Kullanıcının talimatları):
 # -----------------------
 
 
-@app.route("/api/quizzes/", methods=["POST"])
-def create_quiz():
-    """
-    Create a new quiz and persist questions, link to study.
-
-    Input JSON:
-    {
-      "study_id": int,
-      "title": str,
-      "description": str (optional),
-      "questions": [ { question, type, options?, correctAnswer? }, ... ]
-    }
-
-    Returns: { "ok": True, "quiz_id": <id> }
-    """
-    try:
-        body = request.get_json(force=True, silent=False)
-    except Exception:
-        return jsonify(detail="Invalid JSON"), 400
-
-    study_id = body.get("study_id")
-    title = (body.get("title") or "").strip()
-    description = body.get("description") or None
-    questions = body.get("questions") or []
-
-    if not study_id or not title:
-        return jsonify(detail="study_id and title are required"), 400
-
-    # Derive current user from demo TOKEN_STORE (same pattern used elsewhere)
-    [email, password] = TOKEN_STORE.get("user", [None, ""])
-    if not email:
-        return jsonify(detail="Authentication required"), 401
-
-    conn = get_conn()
-    try:
-        with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Resolve user_id
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
-                row = cur.fetchone()
-                if not row:
-                    return jsonify(detail="User not found"), 404
-                user_id = row["user_id"]
-
-                # Insert quiz
-                cur.execute(
-                    "INSERT INTO evalify_schema.quizzes (title, description, type, created_by) VALUES (%s,%s,%s,%s) RETURNING id, created_at",
-                    (title, description, 'custom', user_id)
-                )
-                quiz_row = cur.fetchone()
-                quiz_id = quiz_row["id"]
-
-                # Insert questions and quiz_questions
-                for idx, q in enumerate(questions):
-                    q_text = q.get("question") or q.get("question_text") or ""
-                    q_type_map = {
-                        'multiple-choice': 'multiple_choice',
-                        'multiple_choice': 'multiple_choice',
-                        'true-false': 'true_false',
-                        'true_false': 'true_false',
-                        'open-ended': 'open_ended',
-                        'open_ended': 'open_ended'
-                    }
-                    frontend_type = q.get("type")
-                    q_type = q_type_map.get(frontend_type, 'open_ended')
-                    correct = q.get("correctAnswer")
-                    options = q.get("options")
-
-                    # normalize correct answer to text
-                    correct_text = None
-                    if correct is not None:
-                        if isinstance(correct, (int, float)):
-                            correct_text = str(int(correct))
-                        else:
-                            correct_text = str(correct)
-
-                    # Insert into questions
-                    cur.execute(
-                        "INSERT INTO evalify_schema.questions (question_text, question_type, correct_answer, answer_options, created_by) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                        (q_text, q_type, correct_text, json.dumps(options) if options is not None else None, user_id)
-                    )
-                    qrow = cur.fetchone()
-                    question_id = qrow["id"]
-
-                    cur.execute(
-                        "INSERT INTO evalify_schema.quiz_questions (quiz_id, question_id, display_order) VALUES (%s,%s,%s)",
-                        (quiz_id, question_id, idx)
-                    )
-
-                # Link quiz to study
-                cur.execute(
-                    "INSERT INTO evalify_schema.study_quizzes (study_id, quiz_id) VALUES (%s,%s) ON CONFLICT (study_id, quiz_id) DO NOTHING",
-                    (study_id, quiz_id)
-                )
-
-                return jsonify(ok=True, quiz_id=quiz_id), 201
-
-    except psycopg2.Error as e:
-        logging.exception("Database error creating quiz: %s", getattr(e, 'pgerror', str(e)))
-        return jsonify(detail="Database error"), 500
-    finally:
-        put_conn(conn)
-
-
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["GET"])
 def get_quiz(quiz_id: int):
     """Return quiz metadata and questions"""
@@ -5819,6 +5774,98 @@ def add_task_to_study(study_id):
     except Exception as e:
         logging.exception("Error adding task to study: %s", str(e))
         return jsonify({"detail": "Failed to add task to study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/add-quiz/", methods=["POST"])
+def add_quiz_to_study(study_id):
+    """Add an existing quiz to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data or "quiz_id" not in data:
+            return jsonify({"detail": "quiz_id is required"}), 400
+        
+        quiz_id = data["quiz_id"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Verify quiz exists and user owns it
+                cursor.execute("""
+                    SELECT q.id FROM evalify_schema.quizzes q
+                    WHERE q.id = %s AND q.created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Check if quiz is already linked to this study
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.study_quizzes 
+                    WHERE study_id = %s AND quiz_id = %s
+                """, (study_id, quiz_id))
+                
+                existing_link = cursor.fetchone()
+                
+                if existing_link:
+                    # Quiz is already linked, no need to do anything
+                    return jsonify({
+                        "detail": "Quiz is already linked to this study",
+                        "study_id": study_id,
+                        "quiz_id": quiz_id
+                    }), 200
+
+                # Remove any existing quiz associations for this study (allow only one quiz per study)
+                cursor.execute("""
+                    DELETE FROM evalify_schema.study_quizzes 
+                    WHERE study_id = %s
+                """, (study_id,))
+
+                # Link quiz to study
+                cursor.execute("""
+                    INSERT INTO evalify_schema.study_quizzes
+                    (study_id, quiz_id, is_prerequisite)
+                    VALUES (%s, %s, %s)
+                """, (study_id, quiz_id, False))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Quiz added to study successfully",
+                    "study_id": study_id,
+                    "quiz_id": quiz_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error adding quiz to study: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error adding quiz to study: %s", str(e))
+        return jsonify({"detail": "Failed to add quiz to study"}), 500
 
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
@@ -7546,6 +7593,462 @@ def decline_study_invitation(study_id):
 #================================================================    
 # End of Notification Endpoints
 #================================================================
+
+#================================================================    
+# Quiz Endpoints for Participants
+#================================================================
+
+@app.route("/api/participant/quizzes/", methods=["GET"])
+def get_participant_quizzes():
+    """Get all quizzes available for the authenticated participant"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get quizzes from studies where user is a participant
+                cursor.execute("""
+                    SELECT DISTINCT q.*, sq.study_id, s.title as study_title, s.description as study_description,
+                           sp.enrollment_status, sp.quiz_score, sp.completed_at
+                    FROM evalify_schema.quizzes q
+                    JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id
+                    JOIN evalify_schema.studies s ON sq.study_id = s.id
+                    JOIN evalify_schema.study_participants sp ON s.id = sp.study_id
+                    WHERE sp.user_id = %s AND sp.enrollment_status IN ('approved', 'active', 'completed')
+                    ORDER BY q.created_at DESC
+                """, (current_user_id,))
+                
+                quizzes = cursor.fetchall()
+                
+                # Format quizzes with question count
+                result = []
+                for quiz in quizzes:
+                    # Get question count for this quiz
+                    cursor.execute("""
+                        SELECT COUNT(*) as question_count
+                        FROM evalify_schema.quiz_questions qq
+                        WHERE qq.quiz_id = %s
+                    """, (quiz["id"],))
+                    
+                    question_count_row = cursor.fetchone()
+                    question_count = question_count_row["question_count"] if question_count_row else 0
+                    
+                    result.append({
+                        "id": quiz["id"],
+                        "title": quiz["title"],
+                        "description": quiz["description"],
+                        "type": quiz["type"],
+                        "study_id": quiz["study_id"],
+                        "study_title": quiz["study_title"],
+                        "study_description": quiz["study_description"],
+                        "question_count": question_count,
+                        "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else None,
+                        "time_limit_minutes": quiz["time_limit_minutes"],
+                        "instructions": quiz["instructions"],
+                        "enrollment_status": quiz["enrollment_status"],
+                        "quiz_score": float(quiz["quiz_score"]) if quiz["quiz_score"] else None,
+                        "completed_at": quiz["completed_at"].isoformat() if quiz["completed_at"] else None,
+                        "is_active": quiz["is_active"],
+                        "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching participant quizzes: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching participant quizzes: %s", str(e))
+        return jsonify({"detail": "Failed to fetch quizzes"}), 500
+
+#================================================================    
+# Quiz Endpoints for Researchers
+#================================================================
+
+@app.route("/api/quizzes/", methods=["POST"])
+def create_quiz():
+    """Create a new quiz with questions"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        required_fields = ["title", "questions"]
+        for field in required_fields:
+            if field not in data:
+                return jsonify({"detail": f"Missing required field: {field}"}), 400
+
+        study_id = data.get("study_id")  # Optional now
+        title = data["title"]
+        description = data.get("description", "")
+        questions = data["questions"]
+
+        if not isinstance(questions, list) or len(questions) == 0:
+            return jsonify({"detail": "Questions must be a non-empty list"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify user has access to the study if study_id is provided
+                if study_id:
+                    cursor.execute("""
+                        SELECT id FROM evalify_schema.studies
+                        WHERE id = %s AND created_by = %s
+                    """, (study_id, current_user_id))
+                    study_row = cursor.fetchone()
+                    if not study_row:
+                        return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Create quiz
+                cursor.execute("""
+                    INSERT INTO evalify_schema.quizzes
+                    (title, description, type, created_by, passing_threshold, time_limit_minutes, instructions, is_active)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                """, (
+                    title,
+                    description,
+                    "custom",  # Use valid enum value
+                    current_user_id,
+                    data.get("passing_threshold"),
+                    data.get("time_limit_minutes"),
+                    data.get("instructions"),
+                    True
+                ))
+
+                quiz_row = cursor.fetchone()
+                quiz_id = quiz_row["id"]
+
+                # Create questions and link to quiz
+                for i, question_data in enumerate(questions):
+                    # Map frontend question types to database enum values
+                    question_type_map = {
+                        'multiple-choice': 'multiple_choice',
+                        'true-false': 'true_false',
+                        'open-ended': 'open_ended'
+                    }
+                    db_question_type = question_type_map.get(question_data.get("type", "open-ended"), "open_ended")
+                    
+                    # Create question
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.questions
+                        (question_text, question_type, correct_answer, answer_options, explanation, created_by)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        RETURNING id
+                    """, (
+                        question_data.get("question", ""),
+                        db_question_type,
+                        question_data.get("correctAnswer", ""),
+                        json.dumps(question_data.get("options", [])),
+                        question_data.get("explanation", ""),
+                        current_user_id
+                    ))
+
+                    question_row = cursor.fetchone()
+                    question_id = question_row["id"]
+
+                    # Link question to quiz
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.quiz_questions
+                        (quiz_id, question_id, display_order, is_required, weight)
+                        VALUES (%s, %s, %s, %s, %s)
+                    """, (
+                        quiz_id,
+                        question_id,
+                        i + 1,  # display_order
+                        True,   # is_required
+                        1.0     # weight
+                    ))
+
+                # Link quiz to study if study_id is provided
+                if study_id:
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.study_quizzes
+                        (study_id, quiz_id, is_prerequisite)
+                        VALUES (%s, %s, %s)
+                    """, (study_id, quiz_id, False))
+
+                conn.commit()
+
+                return jsonify({
+                    "id": quiz_id,
+                    "title": title,
+                    "description": description,
+                    "study_id": study_id,
+                    "question_count": len(questions),
+                    "created_at": datetime.now().isoformat()
+                }), 201
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error creating quiz: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating quiz: %s", str(e))
+        return jsonify({"detail": "Failed to create quiz"}), 500
+
+
+@app.route("/api/quizzes/", methods=["GET"])
+def get_researcher_quizzes():
+    """Get all quizzes created by the authenticated researcher"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get quizzes created by this researcher
+                cursor.execute("""
+                    SELECT DISTINCT q.*, sq.study_id, s.title as study_title, s.description as study_description
+                    FROM evalify_schema.quizzes q
+                    LEFT JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id
+                    LEFT JOIN evalify_schema.studies s ON sq.study_id = s.id
+                    WHERE q.created_by = %s
+                    ORDER BY q.created_at DESC
+                """, (current_user_id,))
+                
+                quizzes = cursor.fetchall()
+                
+                # Format quizzes with question count and participant stats
+                result = []
+                for quiz in quizzes:
+                    # Get question count for this quiz
+                    cursor.execute("""
+                        SELECT COUNT(*) as question_count
+                        FROM evalify_schema.quiz_questions qq
+                        WHERE qq.quiz_id = %s
+                    """, (quiz["id"],))
+                    
+                    question_count_row = cursor.fetchone()
+                    question_count = question_count_row["question_count"] if question_count_row else 0
+                    
+                    # Get participant statistics
+                    cursor.execute("""
+                        SELECT 
+                            COUNT(DISTINCT sp.user_id) as total_participants,
+                            COUNT(DISTINCT CASE WHEN sp.quiz_score IS NOT NULL THEN sp.user_id END) as completed_count,
+                            AVG(sp.quiz_score) as avg_score
+                        FROM evalify_schema.study_participants sp
+                        JOIN evalify_schema.study_quizzes sq ON sp.study_id = sq.study_id
+                        WHERE sq.quiz_id = %s AND sp.enrollment_status IN ('approved', 'active')
+                    """, (quiz["id"],))
+                    
+                    stats_row = cursor.fetchone()
+                    total_participants = stats_row["total_participants"] if stats_row else 0
+                    completed_count = stats_row["completed_count"] if stats_row else 0
+                    avg_score = float(stats_row["avg_score"]) if stats_row and stats_row["avg_score"] else None
+                    
+                    result.append({
+                        "id": quiz["id"],
+                        "title": quiz["title"],
+                        "description": quiz["description"],
+                        "type": quiz["type"],
+                        "study_id": quiz["study_id"],
+                        "study_title": quiz["study_title"],
+                        "study_description": quiz["study_description"],
+                        "question_count": question_count,
+                        "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else None,
+                        "time_limit_minutes": quiz["time_limit_minutes"],
+                        "instructions": quiz["instructions"],
+                        "is_active": quiz["is_active"],
+                        "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
+                        "participant_stats": {
+                            "total_participants": total_participants,
+                            "completed_count": completed_count,
+                            "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
+                            "avg_score": avg_score
+                        }
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching researcher quizzes: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching researcher quizzes: %s", str(e))
+        return jsonify({"detail": "Failed to fetch quizzes"}), 500
+
+
+@app.route("/api/quizzes/<int:quiz_id>/", methods=["DELETE"])
+def delete_quiz(quiz_id):
+    """Delete a quiz created by the authenticated researcher"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if quiz exists and belongs to this researcher
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                quiz_row = cursor.fetchone()
+                if not quiz_row:
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Delete quiz questions first (due to foreign key constraints)
+                cursor.execute("DELETE FROM evalify_schema.quiz_questions WHERE quiz_id = %s", (quiz_id,))
+                
+                # Delete study_quiz associations
+                cursor.execute("DELETE FROM evalify_schema.study_quizzes WHERE quiz_id = %s", (quiz_id,))
+                
+                # Delete the quiz
+                cursor.execute("DELETE FROM evalify_schema.quizzes WHERE id = %s", (quiz_id,))
+                
+                conn.commit()
+                
+                return jsonify({"detail": "Quiz deleted successfully"}), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error deleting quiz: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error deleting quiz: %s", str(e))
+        return jsonify({"detail": "Failed to delete quiz"}), 500
+
+
+@app.route("/api/quizzes/<int:quiz_id>/questions/", methods=["GET"])
+def get_quiz_questions(quiz_id):
+    """Get questions for a specific quiz"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify user has access to the quiz (either created it or is a participant in a study that has this quiz)
+                cursor.execute("""
+                    SELECT q.id FROM evalify_schema.quizzes q
+                    LEFT JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id
+                    LEFT JOIN evalify_schema.studies s ON sq.study_id = s.id
+                    LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id
+                    WHERE q.id = %s AND (q.created_by = %s OR sp.user_id = %s)
+                    LIMIT 1
+                """, (quiz_id, current_user_id, current_user_id))
+
+                access_row = cursor.fetchone()
+                if not access_row:
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Get quiz questions
+                cursor.execute("""
+                    SELECT qq.id, q.question_text, q.question_type, q.correct_answer, q.answer_options
+                    FROM evalify_schema.quiz_questions qq
+                    JOIN evalify_schema.questions q ON qq.question_id = q.id
+                    WHERE qq.quiz_id = %s
+                    ORDER BY qq.display_order, qq.id
+                """, (quiz_id,))
+
+                questions = cursor.fetchall()
+
+                # Format questions for frontend
+                formatted_questions = []
+                for q in questions:
+                    question_data = {
+                        "id": f"q-{q['id']}",
+                        "question": q["question_text"],
+                    }
+
+                    if q["question_type"] == "multiple_choice":
+                        question_data["type"] = "multiple-choice"
+                        question_data["options"] = q["answer_options"] or []
+                        question_data["correctAnswer"] = q["correct_answer"] or 0
+                    elif q["question_type"] == "true_false":
+                        question_data["type"] = "true-false"
+                        question_data["correctAnswer"] = q["correct_answer"] or "false"
+                    elif q["question_type"] == "open_ended":
+                        question_data["type"] = "open-ended"
+                    else:
+                        # Default to open-ended for unknown types
+                        question_data["type"] = "open-ended"
+
+                    formatted_questions.append(question_data)
+
+                return jsonify(formatted_questions), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching quiz questions: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching quiz questions: %s", str(e))
+        return jsonify({"detail": "Failed to fetch quiz questions"}), 500
 
 
 #================================================================    
