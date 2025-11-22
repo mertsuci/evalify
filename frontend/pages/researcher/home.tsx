@@ -193,6 +193,7 @@ export default function ResearcherHome() {
   const [evaluationTasks, setEvaluationTasks] = useState<any[]>([])
   const [showCreateTaskModal, setShowCreateTaskModal] = useState(false)
   const [editingTask, setEditingTask] = useState<any | null>(null)
+  const [configuringStudyId, setConfiguringStudyId] = useState<number | null>(null)
 
   // My Tasks state
   const [myTasks, setMyTasks] = useState<any[]>([])
@@ -225,7 +226,7 @@ export default function ResearcherHome() {
   
   // Quiz selection modal states
   const [showQuizSelectionModal, setShowQuizSelectionModal] = useState(false)
-  const [selectedQuizIdsForStudy, setSelectedQuizIdsForStudy] = useState<number[]>([])
+  const [selectedQuizIdForStudy, setSelectedQuizIdForStudy] = useState<number | null>(null)
   
   // Add to study modal states
   const [showAddToStudyModal, setShowAddToStudyModal] = useState(false)
@@ -625,7 +626,7 @@ const clearAuth = () => {
 
   // file handlers moved into CreateStudyPanel
 
-  const checkStudyHasQuiz = async (studyId: number) => {
+  const fetchStudyQuiz = async (studyId: number) => {
     const token = getAuthToken()
     try {
         // Check if study has any quizzes
@@ -634,12 +635,12 @@ const clearAuth = () => {
         })
         if (res.ok) {
             const quizzes = await res.json()
-            return quizzes.length > 0
+            return quizzes.length > 0 ? quizzes[0] : null
         }
-        return false
+        return null
     } catch (err) {
         console.error('Failed to check study quizzes:', err)
-        return false
+        return null
     }
 }
 
@@ -1173,7 +1174,7 @@ const clearAuth = () => {
     setShowAddToStudyModal(true);
   };
 
-  const handleAddQuizzesToStudy = async (quizIds: number[]) => {
+  const handleAddQuizToStudy = async (quizId: number) => {
     if (!openedStudy) {
       alert('No study selected');
       return;
@@ -1181,8 +1182,7 @@ const clearAuth = () => {
 
     try {
       const token = getAuthToken();
-      const promises = quizIds.map(quizId =>
-        fetch(`${API}/api/studies/${openedStudy.id}/add-quiz/`, {
+      const res = await fetch(`${API}/api/studies/${openedStudy.id}/add-quiz/`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1191,26 +1191,23 @@ const clearAuth = () => {
           body: JSON.stringify({
             quiz_id: quizId
           }),
-        })
-      );
+        });
 
-      const responses = await Promise.all(promises);
-      const failedCount = responses.filter(res => !res.ok).length;
-
-      if (failedCount === 0) {
-        alert(`Successfully added ${quizIds.length} quiz(es) to the study!`);
+      if (res.ok) {
+        alert(`Successfully added quiz to the study!`);
         // Refresh study data
         if (openedStudy) {
           // Reload study tasks and quizzes
           loadTasksForStudy(openedStudy.id);
           // Update hasQuiz status
-          setOpenedStudy((prev: any) => ({ ...prev, hasQuiz: true }));
+          const activeQuiz = await fetchStudyQuiz(openedStudy.id);
+          setOpenedStudy((prev: any) => ({ ...prev, hasQuiz: true, activeQuiz }));
         }
       } else {
-        alert(`Failed to add ${failedCount} quiz(es). Please try again.`);
+        alert(`Failed to add quiz. Please try again.`);
       }
     } catch (err: any) {
-      alert(`Error adding quizzes to study: ${err.message}`);
+      alert(`Error adding quiz to study: ${err.message}`);
     }
   };
 
@@ -1331,7 +1328,7 @@ const clearAuth = () => {
       alert('Please open a study first.');
       return;
     }
-    setSelectedQuizIdsForStudy([]);
+    setSelectedQuizIdForStudy(null);
     setShowQuizSelectionModal(true);
   };
 
@@ -1867,9 +1864,17 @@ const clearAuth = () => {
                 <p>Fill in the details and upload artifacts for your study.</p>
                 <CreateStudyPanel
                   onCancel={() => setSelectedPanel('manage')}
-                  onCreated={async (c) => {
+                  onCreated={async (c, action) => {
                     if (c) setProjects(prev => [c, ...prev]);
-                    setSelectedPanel('manage');
+                    
+                    // Handle next action
+                    if (action === 'add-tasks') {
+                      setConfiguringStudyId(c.id);
+                      setSelectedPanel('configure');
+                    } else {
+                      setSelectedPanel('manage');
+                    }
+
                     // Yeni study eklenince contextleri güncelle
                     await refreshArtifacts();
                     // Manage paneldeki projeleri de güncelle
@@ -1954,9 +1959,9 @@ const clearAuth = () => {
                                   if (res.ok) participants = await res.json();
                                   
                                   // Check if study has quizzes
-                                  const hasQuiz = await checkStudyHasQuiz(p.id);
+                                  const activeQuiz = await fetchStudyQuiz(p.id);
                                   
-                                  setOpenedStudy({ ...p, participants, hasQuiz });
+                                  setOpenedStudy({ ...p, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
                                   setSelectedPanel('study');
                                 } catch (e) {
                                   console.error('Failed to fetch participants for study:', e);
@@ -2179,7 +2184,10 @@ const clearAuth = () => {
                   onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
                   onInviteParticipant={handleInviteParticipant}
                   onCreateQuiz={handleCreateQuiz}
-                  onAddTask={() => { setTaskForm(prev => ({ ...prev, study_id: openedStudy.id })); setShowCreateTaskModal(true); }}
+                  onAddTask={() => { 
+                    setConfiguringStudyId(openedStudy.id);
+                    setSelectedPanel('configure');
+                  }}
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
@@ -2198,10 +2206,30 @@ const clearAuth = () => {
                         return
                       }
                       const data = await res.json()
-                      const qlist = data?.quizzes || []
+                      const qlist = Array.isArray(data) ? data : (data?.quizzes || [])
+                      
                       if (qlist.length === 0) {
                         alert('No quizzes have been created for this study yet.')
                         return
+                      }
+                      
+                      // Open the first (active) quiz
+                      const quiz = qlist[0];
+                      try {
+                        const qRes = await fetch(`${API}/api/quizzes/${quiz.id}/questions/`, {
+                            headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        });
+                        
+                        if (qRes.ok) {
+                            const questions = await qRes.json();
+                            setQuizQuestions(questions);
+                            setCurrentQuiz(quiz);
+                            setSelectedPanel('quizBuilder');
+                        } else {
+                            alert('Failed to load quiz questions');
+                        }
+                      } catch (e) {
+                        alert('Error loading quiz details');
                       }
                     } catch (e:any) {
                       alert('Failed to load quizzes')
@@ -2243,7 +2271,11 @@ const clearAuth = () => {
               <ConfigureEvaluationTasksPanel
                 studies={projects}
                 editingTask={editingTask}
-                onCloseEditing={() => setEditingTask(null)}
+                initialStudyId={configuringStudyId}
+                onCloseEditing={() => {
+                  setEditingTask(null);
+                  setConfiguringStudyId(null);
+                }}
                 onTaskCreated={() => {
                   // Refresh evaluation tasks if needed
                   fetchMyTasks();
@@ -3825,7 +3857,7 @@ const clearAuth = () => {
             
             <div style={{ marginBottom: 20 }}>
               <p style={{ margin: '0 0 12px 0', color: 'var(--muted)', fontSize: 14 }}>
-                Select quizzes to add to this study:
+                Select a quiz to add to this study (only one quiz can be active at a time):
               </p>
               
               <div style={{
@@ -3841,19 +3873,14 @@ const clearAuth = () => {
                     alignItems: 'center',
                     padding: '8px',
                     borderBottom: '1px solid var(--border)',
-                    background: selectedQuizIdsForStudy.includes(quiz.id) ? 'var(--accent-light)' : 'transparent'
+                    background: selectedQuizIdForStudy === quiz.id ? 'var(--accent-light)' : 'transparent'
                   }}>
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="quizSelection"
                       id={`quiz-${quiz.id}`}
-                      checked={selectedQuizIdsForStudy.includes(quiz.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedQuizIdsForStudy(prev => [...prev, quiz.id]);
-                        } else {
-                          setSelectedQuizIdsForStudy(prev => prev.filter(id => id !== quiz.id));
-                        }
-                      }}
+                      checked={selectedQuizIdForStudy === quiz.id}
+                      onChange={() => setSelectedQuizIdForStudy(quiz.id)}
                       style={{ marginRight: '12px' }}
                     />
                     <label htmlFor={`quiz-${quiz.id}`} style={{
@@ -3882,7 +3909,7 @@ const clearAuth = () => {
               <button
                 onClick={() => {
                   setShowQuizSelectionModal(false);
-                  setSelectedQuizIdsForStudy([]);
+                  setSelectedQuizIdForStudy(null);
                 }}
                 style={{
                   padding: '8px 16px',
@@ -3898,30 +3925,30 @@ const clearAuth = () => {
               </button>
               <button
                 onClick={async () => {
-                  if (selectedQuizIdsForStudy.length > 0) {
-                    await handleAddQuizzesToStudy(selectedQuizIdsForStudy);
+                  if (selectedQuizIdForStudy) {
+                    await handleAddQuizToStudy(selectedQuizIdForStudy);
                   }
                   setShowQuizSelectionModal(false);
-                  setSelectedQuizIdsForStudy([]);
+                  setSelectedQuizIdForStudy(null);
                 }}
-                disabled={selectedQuizIdsForStudy.length === 0}
+                disabled={!selectedQuizIdForStudy}
                 style={{
                   padding: '8px 16px',
-                  background: selectedQuizIdsForStudy.length > 0 ? '#10b981' : '#d1d5db',
+                  background: selectedQuizIdForStudy ? '#10b981' : '#d1d5db',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
-                  cursor: selectedQuizIdsForStudy.length > 0 ? 'pointer' : 'not-allowed',
+                  cursor: selectedQuizIdForStudy ? 'pointer' : 'not-allowed',
                   fontSize: 14,
                   fontWeight: 600
                 }}
               >
-                Add Selected Quizzes ({selectedQuizIdsForStudy.length})
+                Add Selected Quiz
               </button>
               <button
                 onClick={() => {
                   setShowQuizSelectionModal(false);
-                  setSelectedQuizIdsForStudy([]);
+                  setSelectedQuizIdForStudy(null);
                   setSelectedPanel('createQuiz');
                 }}
                 style={{

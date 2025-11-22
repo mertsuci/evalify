@@ -34,15 +34,16 @@ type Props = {
   onTaskCreated?: () => void
   onBulkUploadComplete?: () => void
   onCloseEditing?: () => void
+  initialStudyId?: number | null
 }
 
-export default function ConfigureEvaluationTasksPanel({ studies, editingTask, onTaskCreated, onBulkUploadComplete, onCloseEditing }: Props) {
+export default function ConfigureEvaluationTasksPanel({ studies, editingTask, onTaskCreated, onBulkUploadComplete, onCloseEditing, initialStudyId }: Props) {
   const { addNotification } = useNotification()
 
   const [activeTab, setActiveTab] = useState<'templates' | 'bulk' | 'individual'>('templates')
   const [templates, setTemplates] = useState<Template[]>([])
   const [loadingTemplates, setLoadingTemplates] = useState(false)
-  const [selectedStudyId, setSelectedStudyId] = useState<number | null>(null)
+  const [selectedStudyId, setSelectedStudyId] = useState<number | null>(initialStudyId || null)
 
   // Template modals
   const [showTemplateBuilder, setShowTemplateBuilder] = useState(false)
@@ -57,6 +58,14 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
   useEffect(() => {
     loadTemplates()
   }, [])
+
+  useEffect(() => {
+    if (initialStudyId) {
+      setSelectedStudyId(initialStudyId)
+      setActiveTab('individual')
+      setShowIndividualTaskPanel(true)
+    }
+  }, [initialStudyId])
 
   useEffect(() => {
     if (editingTask) {

@@ -1,4 +1,5 @@
 
+
 import Head from 'next/head'
 import NextImage from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -12,7 +13,7 @@ import ParticipantEvaluationView from '../../components/ParticipantEvaluationVie
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-type PanelType = 'welcome' | 'studies' | 'tasks' | 'account' | 'profile' | 'study' | 'evaluation';
+type PanelType = 'welcome' | 'studies' | 'invitations' | 'account' | 'profile' | 'study' | 'evaluation';
 
 interface EvaluationTask {
   id: number;
@@ -42,27 +43,16 @@ interface Artifact {
   artifact_type: string;
 }
 
-interface Annotation {
-  id?: number;
-  artifact_id: number;
-  annotation_text: string;
-  highlighted_text?: string;
-  start_position?: number;
-  end_position?: number;
-  line_number?: number;
-  annotation_type?: string;
-}
-
 export default function ParticipantHome() {
   const router = useRouter()
   const { user, clearUser } = useAuth()
-  const { studies, setStudies, setArtifactsForStudy } = useStudies()
+  const { studies, setStudies } = useStudies()
   const { theme, toggleTheme } = useTheme()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 
     welcome: true, 
-    studies: false, 
-    tasks: false,
+    studies: true, 
+    invitations: true,
     account: false 
   })
 
@@ -72,13 +62,15 @@ export default function ParticipantHome() {
   const [showNotifications, setShowNotifications] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
-  const [projectArtifacts, setProjectArtifacts] = useState<any[]>([])
   const [studyTasks, setStudyTasks] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   
+  // New state for split lists
+  const [invitations, setInvitations] = useState<any[]>([])
+  const [myStudies, setMyStudies] = useState<any[]>([])
+  
   // Evaluation tasks state
-  const [evaluationTasks, setEvaluationTasks] = useState<EvaluationTask[]>([])
   const [selectedTask, setSelectedTask] = useState<EvaluationTask | null>(null)
   const [taskArtifacts, setTaskArtifacts] = useState<Artifact[]>([])
   const [currentEvaluationId, setCurrentEvaluationId] = useState<number | null>(null)
@@ -136,17 +128,29 @@ export default function ParticipantHome() {
   }, [])
 
   useEffect(() => {
-    // Studies'i yükle
     const fetchStudies = async () => {
       setLoading(true)
       try {
         const token = getAuthToken()
-        const res = await fetch(`${API}/api/projects/?role=participant`, {
+        
+        // Fetch Invitations
+        const invRes = await fetch(`${API}/api/projects/?role=participant&statuses=invited`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-        if (!res.ok) throw new Error(`Failed to load studies (${res.status})`)
-        const data = await res.json()
-        setStudies(data)
+        if (invRes.ok) {
+            const invData = await invRes.json()
+            setInvitations(invData)
+        }
+
+        // Fetch My Studies
+        const myRes = await fetch(`${API}/api/projects/?role=participant&statuses=active,approved,completed,dropped,rejected,quiz_completed`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (myRes.ok) {
+            const myData = await myRes.json()
+            setMyStudies(myData)
+            setStudies(myData)
+        }
       } catch (e: any) {
         setError(e.message || 'Failed to load studies')
       } finally {
@@ -154,46 +158,6 @@ export default function ParticipantHome() {
       }
     }
     fetchStudies()
-  }, [])
-
-  // Fetch evaluation tasks
-  useEffect(() => {
-    const fetchEvaluationTasks = async () => {
-      try {
-        const token = getAuthToken()
-        const res = await fetch(`${API}/api/participant/evaluation-tasks/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setEvaluationTasks(data)
-        }
-      } catch (e) {
-        console.error('Failed to load evaluation tasks:', e)
-      }
-    }
-    fetchEvaluationTasks()
-  }, [])
-
-  // Fetch project artifacts from backend
-  useEffect(() => {
-    const fetchArtifacts = async () => {
-      try {
-        const token = getAuthToken();
-        const res = await fetch(`${API}/api/projects/artifacts/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (!res.ok) throw new Error('Failed to load project artifacts');
-        const data = await res.json();
-        if (data && Array.isArray(data.studies)) {
-          setProjectArtifacts(data.studies);
-        }
-      } catch (e) {
-        // Keep artifacts empty on error
-        setProjectArtifacts([]);
-      }
-    };
-    fetchArtifacts();
   }, [])
 
   useEffect(() => {
@@ -224,7 +188,10 @@ export default function ParticipantHome() {
         const data = await res.json()
         setStudyTasks(data)
       }
-    } catch {}
+    } catch (e) {
+      console.error('Error fetching study details:', e)
+      setStudyTasks([])
+    }
   }
 
   // Start evaluation
@@ -291,17 +258,35 @@ export default function ParticipantHome() {
       setCurrentEvaluationId(null)
       setTaskArtifacts([])
       
-      // Refresh evaluation tasks
-      const tasksRes = await fetch(`${API}/api/participant/evaluation-tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-      if (tasksRes.ok) {
-        const data = await tasksRes.json()
-        setEvaluationTasks(data)
+      // Refresh tasks if needed
+      if (openedStudy) {
+          openStudyPanel(openedStudy)
       }
     } catch (e) {
       console.error('Error completing evaluation:', e)
       alert('Failed to complete evaluation')
+    }
+  }
+
+  // Join study (for approved users)
+  const joinStudy = async (studyId: number) => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/projects/${studyId}/accept-invitation/`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      
+      if (res.ok) {
+        alert('You have successfully joined the study!')
+        // Refresh studies
+        window.location.reload()
+      } else {
+        throw new Error('Failed to join study')
+      }
+    } catch (e) {
+      console.error('Error joining study:', e)
+      alert('Failed to join study')
     }
   }
 
@@ -445,7 +430,7 @@ export default function ParticipantHome() {
 
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
-                    <nav style={sideStyles.navCard}>
+            <nav style={sideStyles.navCard}>
             <div
               style={{
                 ...sideStyles.sectionTitle,
@@ -459,17 +444,38 @@ export default function ParticipantHome() {
 
             <div style={{ height: 12 }} />
 
-            {/* Studies accordion */}
+            {/* Invitations accordion */}
+            <div
+              style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'invitations' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
+              onClick={() => { toggleSection('invitations'); setSelectedPanel('invitations') }}
+            >
+              <span>Invitations {invitations.length > 0 && `(${invitations.length})`}</span>
+              <span>{expanded['invitations'] ? '▾' : '▸'}</span>
+            </div>
+            {expanded['invitations'] && (
+              <ul style={{ paddingLeft: 16, marginTop: 8 }}>
+                {invitations && invitations.length > 0 ? invitations.map((s: any) => (
+                  <li key={s.id} style={{ marginBottom: 8, cursor: 'pointer', color: 'var(--link)' }} 
+                      onClick={() => router.push(`/participant/study-invitation?study_id=${s.id}`)}>
+                      {s.title}
+                  </li>
+                )) : <li style={{ color: 'var(--muted)' }}>No pending invitations</li>}
+              </ul>
+            )}
+
+            <div style={{ height: 12 }} />
+
+            {/* My Studies accordion */}
             <div
               style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'studies' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
               onClick={() => { toggleSection('studies'); setSelectedPanel('studies') }}
             >
-              <span>Studies</span>
+              <span>My Studies</span>
               <span>{expanded['studies'] ? '▾' : '▸'}</span>
             </div>
             {expanded['studies'] && (
               <ul style={{ paddingLeft: 16, marginTop: 8 }}>
-                {studies && studies.length > 0 ? studies.map((s: any) => (
+                {myStudies && myStudies.length > 0 ? myStudies.map((s: any) => (
                   <li key={s.id} style={{ marginBottom: 8, cursor: 'pointer', color: 'var(--link)' }} onClick={() => openStudyPanel(s)}>{s.title}</li>
                 )) : <li style={{ color: 'var(--muted)' }}>You haven't joined any studies yet</li>}
               </ul>
@@ -477,30 +483,6 @@ export default function ParticipantHome() {
             
             <div style={{ height: 12 }} />
             
-            {/* Evaluation Tasks accordion */}
-            <div
-              style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'tasks' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
-              onClick={() => { toggleSection('tasks'); setSelectedPanel('tasks') }}
-            >
-              <span>Evaluation Tasks</span>
-              <span>{expanded['tasks'] ? '▾' : '▸'}</span>
-            </div>
-            {expanded['tasks'] && (
-              <ul style={{ paddingLeft: 16, marginTop: 8 }}>
-                {evaluationTasks && evaluationTasks.length > 0 ? evaluationTasks.map((task: EvaluationTask) => (
-                  <li key={task.id} style={{ marginBottom: 8 }}>
-                    <div style={{ color: 'var(--text)', fontWeight: 500 }}>{task.title}</div>
-                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                      {task.evaluation_status === 'completed' ? '✅ Completed' : 
-                       task.evaluation_status === 'in_progress' ? '🔄 In Progress' : 
-                       '⏳ Not Started'}
-                    </div>
-                  </li>
-                )) : <li style={{ color: 'var(--muted)' }}>No evaluation tasks available</li>}
-              </ul>
-            )}
-            
-            <div style={{ height: 12 }} />
             {/* Account Paneli */}
             <div
               style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'account' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
@@ -533,8 +515,8 @@ export default function ParticipantHome() {
           <div style={contentStyles.headerRow}>
             <h2 style={{ margin: 0 }}>
               {selectedPanel === 'welcome' ? 'Welcome!' :
+                selectedPanel === 'invitations' ? 'Invitations' :
                 selectedPanel === 'studies' ? 'My Studies' :
-                selectedPanel === 'tasks' ? 'Evaluation Tasks' :
                 selectedPanel === 'account' ? 'Account' :
                 openedStudy?.title}
             </h2>
@@ -550,91 +532,124 @@ export default function ParticipantHome() {
                 <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
                 <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies?.length || 0}</div>
-                    <div style={{ color: 'var(--muted)' }}>Studies</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{invitations.length}</div>
+                    <div style={{ color: 'var(--muted)' }}>Invitations</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{evaluationTasks?.length || 0}</div>
-                    <div style={{ color: 'var(--muted)' }}>Evaluation Tasks</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>
-                      {evaluationTasks?.filter(t => t.evaluation_status === 'completed').length || 0}
-                    </div>
-                    <div style={{ color: 'var(--muted)' }}>Completed</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>{myStudies.length}</div>
+                    <div style={{ color: 'var(--muted)' }}>Active Studies</div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {selectedPanel === 'invitations' && (
+              <div style={contentStyles.panelCard}>
+                <h3>Pending Invitations</h3>
+                {invitations && invitations.length > 0 ? (
+                    <div style={{ display: 'grid', gap: 16 }}>
+                        {invitations.map((s: any) => (
+                            <div key={s.id} style={{ 
+                                padding: 16, 
+                                background: 'var(--bg)', 
+                                borderRadius: 8, 
+                                border: '1px solid var(--border)',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center'
+                            }}>
+                                <div>
+                                    <h4 style={{ margin: '0 0 8px 0' }}>{s.title}</h4>
+                                    <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>{s.description}</p>
+                                    <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
+                                        Invited by: {s.creator_email}
+                                    </div>
+                                </div>
+                                <button 
+                                    onClick={() => router.push(`/participant/study-invitation?study_id=${s.id}`)}
+                                    style={{
+                                        padding: '8px 16px',
+                                        background: 'var(--accent)',
+                                        color: 'white',
+                                        border: 'none',
+                                        borderRadius: 6,
+                                        cursor: 'pointer',
+                                        fontWeight: 600
+                                    }}
+                                >
+                                    View Invitation
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div style={{ color: 'var(--muted)' }}>No pending invitations.</div>
+                )}
               </div>
             )}
 
             {selectedPanel === 'studies' && (
               <div style={contentStyles.panelCard}>
                 <h3>My Studies</h3>
-                <ul>
-                  {studies && studies.length > 0 ? studies.map((s: any) => (
-                    <li key={s.id} style={{ marginBottom: 12, cursor: 'pointer', color: 'var(--link)' }} onClick={() => openStudyPanel(s)}>
-                      {s.title}
-                    </li>
-                  )) : <li style={{ color: 'var(--muted)' }}>You haven't joined any studies yet</li>}
-                </ul>
-              </div>
-            )}
+                {myStudies && myStudies.length > 0 ? (
+                    <div style={{ display: 'grid', gap: 16 }}>
+                        {myStudies.map((s: any) => (
+                            <div key={s.id} style={{ 
+                                padding: 16, 
+                                background: 'var(--bg)', 
+                                borderRadius: 8, 
+                                border: '1px solid var(--border)',
+                                cursor: 'pointer'
+                            }} onClick={() => openStudyPanel(s)}>
+                                <h4 style={{ margin: '0 0 8px 0' }}>{s.title}</h4>
+                                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>{s.description}</p>
+                                <div style={{ marginTop: 8, fontSize: 12, display: 'flex', gap: 12 }}>
+                                    {(() => {
+                                        const status = s.user_enrollment_status;
+                                        let badge = { bg: '#f3f4f6', color: '#4b5563', text: 'Enrolled' };
 
-            {selectedPanel === 'tasks' && (
-              <div style={contentStyles.panelCard}>
-                <h3>Evaluation Tasks</h3>
-                {evaluationTasks && evaluationTasks.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    {evaluationTasks.map((task) => (
-                      <div key={task.id} style={{
-                        padding: 16,
-                        background: 'var(--bg)',
-                        borderRadius: 8,
-                        border: '1px solid var(--border)'
-                      }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                          <div style={{ flex: 1 }}>
-                            <h4 style={{ margin: '0 0 8px 0' }}>{task.title}</h4>
-                            <p style={{ margin: '0 0 8px 0', color: 'var(--muted)', fontSize: '14px' }}>
-                              {task.description}
-                            </p>
-                            <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
-                              <div>Study: {task.study_title}</div>
-                              <div>Type: {task.task_type} | Method: {task.evaluation_method}</div>
-                              {task.time_limit_minutes && <div>Time Limit: {task.time_limit_minutes} minutes</div>}
+                                        switch(status) {
+                                            case 'active':
+                                                badge = { bg: '#dcfce7', color: '#166534', text: 'Active' };
+                                                break;
+                                            case 'approved':
+                                                badge = { bg: '#dbeafe', color: '#1e40af', text: 'Approved - Join Now' };
+                                                break;
+                                            case 'quiz_completed':
+                                                badge = { bg: '#fef3c7', color: '#92400e', text: 'Pending Approval' };
+                                                break;
+                                            case 'completed':
+                                                badge = { bg: '#f3f4f6', color: '#374151', text: 'Completed' };
+                                                break;
+                                            case 'rejected':
+                                                badge = { bg: '#fee2e2', color: '#991b1b', text: 'Rejected' };
+                                                break;
+                                            case 'dropped':
+                                                badge = { bg: '#fef3c7', color: '#854d0e', text: 'Dropped' };
+                                                break;
+                                            default:
+                                                badge.text = status || 'Enrolled';
+                                        }
+
+                                        return (
+                                            <span style={{
+                                                padding: '2px 8px',
+                                                borderRadius: 10,
+                                                background: badge.bg,
+                                                color: badge.color,
+                                                fontWeight: 600
+                                            }}>
+                                                {badge.text}
+                                            </span>
+                                        );
+                                    })()}
+                                    <span style={{ color: 'var(--muted)' }}>{s.task_count} Tasks</span>
+                                </div>
                             </div>
-                            <div style={{ marginTop: 8, fontSize: '14px', fontWeight: 600 }}>
-                              Status: {task.evaluation_status === 'completed' ? (
-                                <span style={{ color: '#10b981' }}>✅ Completed</span>
-                              ) : task.evaluation_status === 'in_progress' ? (
-                                <span style={{ color: '#f59e0b' }}>🔄 In Progress</span>
-                              ) : (
-                                <span style={{ color: '#6b7280' }}>⏳ Not Started</span>
-                              )}
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => startEvaluation(task)}
-                            disabled={task.evaluation_status === 'completed'}
-                            style={{
-                              padding: '8px 16px',
-                              background: task.evaluation_status === 'completed' ? 'var(--muted)' : 'var(--accent)',
-                              color: 'white',
-                              border: 'none',
-                              borderRadius: 6,
-                              cursor: task.evaluation_status === 'completed' ? 'not-allowed' : 'pointer',
-                              fontWeight: 600
-                            }}
-                          >
-                            {task.evaluation_status === 'completed' ? 'Completed' : 
-                             task.evaluation_status === 'in_progress' ? 'Continue' : 'Start'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                        ))}
+                    </div>
                 ) : (
-                  <div style={{ color: 'var(--muted)' }}>No evaluation tasks available</div>
+                    <div style={{ color: 'var(--muted)' }}>You haven't joined any studies yet.</div>
                 )}
               </div>
             )}
@@ -657,27 +672,136 @@ export default function ParticipantHome() {
             )}
 
             {selectedPanel === 'study' && openedStudy && (
-              <div style={contentStyles.panelCard}>
-                <button style={{ float: 'right', background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} onClick={() => { setSelectedPanel('studies'); setOpenedStudy(null); setStudyTasks([]); }}>Close</button>
-                <h2>{openedStudy.title}</h2>
-                <p>{openedStudy.description || 'No description.'}</p>
-                <h4>Evaluation Tasks</h4>
-                {studyTasks && studyTasks.length > 0 ? (
-                  <ul>
-                    {studyTasks.map((task: any) => (
-                      <li key={task.id} style={{ marginBottom: 12 }}>
-                        <span style={{ fontWeight: 600 }}>{task.title}</span>
-                        <p style={{ fontSize: 14, color: 'var(--muted)', margin: '4px 0' }}>{task.description}</p>
-                        <button 
-                          style={{ marginLeft: 12, background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer' }} 
-                          onClick={() => startEvaluation(task)}
-                        >
-                          Start Task
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <div style={{ color: 'var(--muted)' }}>No evaluation tasks in this study.</div>}
+              <div style={{ ...contentStyles.panelCard, padding: 0, overflow: 'hidden' }}>
+                {/* Header */}
+                <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border)', background: 'var(--bg)', display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                  <div>
+                    <h2 style={{ margin: '0 0 8px 0', fontSize: 24 }}>{openedStudy.title}</h2>
+                    <div style={{ color: 'var(--muted)', fontSize: 14 }}>
+                      Study ID: {openedStudy.id} • {studyTasks.length} Tasks
+                    </div>
+                  </div>
+                  <button 
+                    onClick={() => { setSelectedPanel('studies'); setOpenedStudy(null); setStudyTasks([]); }}
+                    style={{ 
+                      padding: '8px 16px', 
+                      background: 'transparent', 
+                      color: 'var(--text)', 
+                      border: '1px solid var(--border)', 
+                      borderRadius: 8, 
+                      cursor: 'pointer', 
+                      fontWeight: 600
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {/* Content */}
+                <div style={{ padding: 24 }}>
+                  <div style={{ marginBottom: 32 }}>
+                    <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 12 }}>About this Study</h3>
+                    <p style={{ lineHeight: 1.6, color: 'var(--text)', margin: 0 }}>
+                      {openedStudy.description || 'No description provided.'}
+                    </p>
+                  </div>
+
+                  {/* If approved, show Join button */}
+                  {openedStudy.user_enrollment_status === 'approved' && (
+                      <div style={{ marginBottom: 32, padding: 20, background: '#eff6ff', borderRadius: 12, border: '1px solid #bfdbfe' }}>
+                          <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px 0', color: '#1e40af' }}>You have been approved!</h3>
+                          <p style={{ margin: '0 0 16px 0', color: '#1e3a8a' }}>The researcher has approved your participation. You can now join the study to start tasks.</p>
+                          <button 
+                              onClick={() => joinStudy(openedStudy.id)}
+                              style={{ padding: '10px 20px', background: '#2563eb', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}
+                          >
+                              Join Study
+                          </button>
+                      </div>
+                  )}
+
+                  {/* Progress Section */}
+                  <div style={{ marginBottom: 32, padding: 20, background: 'var(--bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 16px 0' }}>Your Progress</h3>
+                    <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+                      <div style={{ flex: 1, minWidth: 200 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 14, fontWeight: 600 }}>
+                          <span>Tasks Completed</span>
+                          <span>{studyTasks.filter(t => t.evaluation_status === 'completed').length} / {studyTasks.length}</span>
+                        </div>
+                        <div style={{ height: 8, background: '#e5e7eb', borderRadius: 4, overflow: 'hidden' }}>
+                          <div style={{ 
+                            height: '100%', 
+                            background: '#10b981', 
+                            width: `${studyTasks.length > 0 ? (studyTasks.filter(t => t.evaluation_status === 'completed').length / studyTasks.length) * 100 : 0}%`,
+                            transition: 'width 0.3s ease'
+                          }} />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tasks Section */}
+                  <div style={{ marginBottom: 32 }}>
+                    <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 16 }}>Evaluation Tasks</h3>
+                    {studyTasks && studyTasks.length > 0 ? (
+                      <div style={{ display: 'grid', gap: 16 }}>
+                        {studyTasks.map((task: any) => (
+                          <div key={task.id} style={{ 
+                            padding: 20, 
+                            background: 'var(--bg)', 
+                            borderRadius: 12, 
+                            border: '1px solid var(--border)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 16
+                          }}>
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+                                <h4 style={{ margin: 0, fontSize: 16 }}>{task.title}</h4>
+                                {task.evaluation_status === 'completed' ? (
+                                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#dcfce7', color: '#166534', fontWeight: 600 }}>Completed</span>
+                                ) : task.evaluation_status === 'in_progress' ? (
+                                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>In Progress</span>
+                                ) : (
+                                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#f3f4f6', color: '#4b5563', fontWeight: 600 }}>Not Started</span>
+                                )}
+                              </div>
+                              <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>{task.description}</p>
+                              {task.time_limit_minutes > 0 && (
+                                <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <span>⏱️</span> Time Limit: {task.time_limit_minutes} mins
+                                </div>
+                              )}
+                            </div>
+                            <button 
+                              onClick={() => startEvaluation(task)}
+                              disabled={task.evaluation_status === 'completed'}
+                              style={{ 
+                                padding: '10px 20px', 
+                                background: task.evaluation_status === 'completed' ? 'var(--muted)' : 'var(--accent)', 
+                                color: 'white', 
+                                border: 'none', 
+                                borderRadius: 8, 
+                                cursor: task.evaluation_status === 'completed' ? 'not-allowed' : 'pointer',
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                minWidth: 120
+                              }} 
+                            >
+                              {task.evaluation_status === 'completed' ? 'Done' : task.evaluation_status === 'in_progress' ? 'Continue' : 'Start Task'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ padding: 40, textAlign: 'center', background: 'var(--bg)', borderRadius: 12, border: '1px dashed var(--border)', color: 'var(--muted)' }}>
+                        No evaluation tasks assigned to this study.
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>

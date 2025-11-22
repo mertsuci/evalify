@@ -10,7 +10,7 @@ const getAuthToken = () => {
 
 type Props = {
   onCancel?: () => void
-  onCreated?: (created: any) => void
+  onCreated?: (created: any, action?: 'manage' | 'add-tasks') => void
 }
 
 export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
@@ -69,7 +69,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
     return true
   }
 
-  const handleCreate = async () => {
+  const handleCreate = async (action: 'manage' | 'add-tasks' = 'manage') => {
     if (saving) return
     if (!validateForm()) return
 
@@ -116,7 +116,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
         setStudies(prev => [created, ...prev])
       } catch {}
 
-      onCreated?.(created)
+      onCreated?.(created, action)
 
       // Reset form
       setTitle('')
@@ -272,7 +272,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       <div style={{ display: 'flex', gap: 8, paddingTop: 8, borderTop: '1px solid var(--menu-bg)', position: 'sticky', bottom: 0, background: 'var(--bg-color)', paddingBottom: 8 }}>
         <button
           type="button"
-          onClick={handleCreate}
+          onClick={() => handleCreate('add-tasks')}
           disabled={saving}
           style={{
             padding: '10px 20px',
@@ -285,7 +285,24 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
             opacity: saving ? 0.6 : 1
           }}
         >
-          {saving ? 'Creating…' : 'Create Study'}
+          {saving ? 'Creating…' : 'Create & Add Tasks'}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleCreate('manage')}
+          disabled={saving}
+          style={{
+            padding: '10px 20px',
+            background: 'transparent',
+            color: '#B0003A',
+            border: '1px solid #B0003A',
+            borderRadius: 8,
+            fontWeight: 600,
+            cursor: saving ? 'not-allowed' : 'pointer',
+            opacity: saving ? 0.6 : 1
+          }}
+        >
+          Create Only
         </button>
         <button
           type="button"

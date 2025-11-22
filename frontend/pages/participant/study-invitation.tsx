@@ -255,6 +255,35 @@ export default function StudyInvitation() {
               }}>
                 You are already participating in this study.
               </div>
+            ) : participantStatus === 'quiz_completed' ? (
+              <div style={{
+                textAlign: 'center',
+                padding: 20,
+                background: '#fffbeb',
+                color: '#92400e',
+                borderRadius: 8,
+                border: '1px solid #fcd34d'
+              }}>
+                <strong>Quiz Completed</strong>
+                <p style={{ margin: '8px 0 0 0', fontSize: 14 }}>
+                  Your quiz responses have been submitted and are pending researcher approval. 
+                  You will be notified once your participation is approved.
+                </p>
+              </div>
+            ) : participantStatus === 'rejected' ? (
+              <div style={{
+                textAlign: 'center',
+                padding: 20,
+                background: '#fef2f2',
+                color: '#991b1b',
+                borderRadius: 8,
+                border: '1px solid #fecaca'
+              }}>
+                <strong>Application Rejected</strong>
+                <p style={{ margin: '8px 0 0 0', fontSize: 14 }}>
+                  Unfortunately, your application to participate in this study was not accepted.
+                </p>
+              </div>
             ) : (
               <>
                 <button
@@ -273,7 +302,7 @@ export default function StudyInvitation() {
                     transition: 'all 0.2s'
                   }}
                 >
-                  {processing ? 'Processing...' : 'Accept Invitation'}
+                  {processing ? 'Processing...' : (participantStatus === 'approved' ? 'Join Study' : 'Accept Invitation')}
                 </button>
 
                 <button

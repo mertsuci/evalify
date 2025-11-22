@@ -15,12 +15,19 @@ export default function TakeQuiz() {
   const [answers, setAnswers] = useState<Record<number, any>>({})
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<any | null>(null)
+  const [studyInfo, setStudyInfo] = useState<any>(null)
 
   useEffect(() => {
     if (!quiz_id) return
     fetchQuiz()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quiz_id])
+
+  useEffect(() => {
+    if (!study_id) return
+    fetchStudyInfo()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [study_id])
 
   const fetchQuiz = async () => {
     setLoading(true)
@@ -46,6 +53,24 @@ export default function TakeQuiz() {
       setError('Failed to load quiz')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchStudyInfo = async () => {
+    try {
+      const token = localStorage.getItem('authToken')
+      const res = await fetch(`${API}/api/projects/${study_id}/`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setStudyInfo(data)
+      }
+    } catch (e) {
+      console.log('Could not fetch study info:', e)
+      // Continue anyway - study info is optional
     }
   }
 
@@ -109,14 +134,28 @@ export default function TakeQuiz() {
       return (
         <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ background: '#10b981', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>Evaluated</div>
+            <div style={{ background: '#10b981', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Evaluated</div>
             <h2 style={{ margin: 0 }}>Quiz complete</h2>
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 14, color: '#555' }}>Attempt id: {result.attempt_id}</div>
+          {studyInfo && (
+            <div style={{ marginTop: 16, padding: 16, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 16, color: '#166534', marginBottom: 8 }}>
+                Study Application: {studyInfo.title}
+              </div>
+              <div style={{ fontSize: 14, color: '#166534', lineHeight: 1.6 }}>
+                Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
+                Check your "My Studies" page to track the approval status.
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginTop: 16, padding: 16, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+            <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 4 }}>Attempt ID: {result.attempt_id}</div>
             {typeof result.score !== 'undefined' && (
-              <div style={{ marginTop: 8, fontWeight: 600 }}>Score: {result.score} / {result.total_possible} ({result.percentage ? result.percentage.toFixed(2) : 'N/A'}%)</div>
+              <div style={{ marginTop: 8, fontSize: 18, fontWeight: 600, color: '#111827' }}>
+                Score: {result.score} / {result.total_possible} ({result.percentage ? result.percentage.toFixed(2) : 'N/A'}%)
+              </div>
             )}
           </div>
 
@@ -148,7 +187,21 @@ export default function TakeQuiz() {
           </div>
 
           <div style={{ marginTop: 20 }}>
-            <button onClick={() => router.push('/participant/home')} style={{ padding: '10px 18px' }}>Back to home</button>
+            <button
+              onClick={() => router.push('/participant/home')}
+              style={{
+                padding: '12px 24px',
+                background: '#3b82f6',
+                color: 'white',
+                border: 'none',
+                borderRadius: 6,
+                fontSize: 15,
+                fontWeight: 500,
+                cursor: 'pointer'
+              }}
+            >
+              {study_id ? 'View My Studies' : 'Back to Home'}
+            </button>
           </div>
         </div>
       )
@@ -158,17 +211,58 @@ export default function TakeQuiz() {
     return (
       <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ background: '#60a5fa', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>Submitted</div>
-          <h2 style={{ margin: 0 }}>Quiz submitted</h2>
+          <div style={{ background: '#10b981', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Submitted</div>
+          <h2 style={{ margin: 0 }}>Quiz submitted successfully</h2>
         </div>
 
-        <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 14, color: '#555' }}>Attempt id: {result.attempt_id}</div>
-          <div style={{ marginTop: 8, color: '#666' }}>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
+        {studyInfo && (
+          <div style={{ marginTop: 16, padding: 16, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
+            <div style={{ fontWeight: 600, fontSize: 16, color: '#166534', marginBottom: 8 }}>
+              Study Application: {studyInfo.title}
+            </div>
+            <div style={{ fontSize: 14, color: '#166534', lineHeight: 1.6 }}>
+              Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
+              The researcher will review your responses and decide whether to approve your participation.
+            </div>
+          </div>
+        )}
+
+        <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: '#1e40af', marginBottom: 8 }}>What happens next?</div>
+          <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
+            {study_id ? (
+              <>
+                <div style={{ marginBottom: 8 }}>1. The researcher will review your quiz responses</div>
+                <div style={{ marginBottom: 8 }}>2. You'll receive an email notification when they make a decision</div>
+                <div style={{ marginBottom: 8 }}>3. If approved, you can join the study from your "My Studies" page</div>
+                <div>4. Check your "My Studies" page to track the status</div>
+              </>
+            ) : (
+              <div>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
+            )}
+          </div>
         </div>
 
-        <div style={{ marginTop: 20 }}>
-          <button onClick={() => router.push('/participant/home')} style={{ padding: '10px 18px' }}>Back to home</button>
+        <div style={{ marginTop: 12, fontSize: 13, color: '#888' }}>
+          Attempt ID: {result.attempt_id}
+        </div>
+
+        <div style={{ marginTop: 20, display: 'flex', gap: 12 }}>
+          <button
+            onClick={() => router.push('/participant/home')}
+            style={{
+              padding: '12px 24px',
+              background: '#3b82f6',
+              color: 'white',
+              border: 'none',
+              borderRadius: 6,
+              fontSize: 15,
+              fontWeight: 500,
+              cursor: 'pointer'
+            }}
+          >
+            {study_id ? 'View My Studies' : 'Back to Home'}
+          </button>
         </div>
       </div>
     )
@@ -179,6 +273,23 @@ export default function TakeQuiz() {
       <Head>
         <title>Take Quiz - Evalify</title>
       </Head>
+
+      {studyInfo && (
+        <div style={{
+          marginBottom: 20,
+          padding: 16,
+          background: '#fef3c7',
+          border: '1px solid #fcd34d',
+          borderRadius: 8
+        }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: '#92400e', marginBottom: 4 }}>
+            Study Application Quiz
+          </div>
+          <div style={{ fontSize: 14, color: '#92400e' }}>
+            You are taking this quiz as part of your application to join: <strong>{studyInfo.title}</strong>
+          </div>
+        </div>
+      )}
 
       <h1 style={{ marginBottom: 6 }}>{quiz?.title}</h1>
       {quiz?.description && <p style={{ color: '#666' }}>{quiz.description}</p>}
