@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizzes' | 'viewParticipants' | 'tasks';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -32,6 +32,7 @@ import {
 import CreateQuizPanel from '../../components/CreateQuizPanel'
 import QuizBuilderPanel from '../../components/QuizBuilderPanel'
 import QuizViewPanel from '../../components/QuizViewPanel'
+import QuizTakingPanel from '../../components/QuizTakingPanel'
 import QuizResultsPanel from '../../components/QuizResultsPanel'
 import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ConfigureEvaluationTasksPanel from '../../components/ConfigureEvaluationTasksPanel'
@@ -41,6 +42,8 @@ import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSideba
 import AddToCollectionModal from '../../components/AddToCollectionModal'
 import SimpleCreateCollectionModal from '../../components/SimpleCreateCollectionModal'
 import ViewParticipantsPanel from '../../components/ViewParticipantsPanel'
+import EditQuizModal from '../../components/EditQuizModal'
+import QuizResultsPage from '../../components/QuizResultsPage'
 import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -310,11 +313,15 @@ export default function ResearcherHome() {
       setAIGlobalLoading(false);
     }
   }
-  const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string } | null>(null)
+  const [currentQuiz, setCurrentQuiz] = useState<{ title: string; description: string; passing_threshold?: number; time_limit_minutes?: number } | null>(null)
   const [quizQuestions, setQuizQuestions] = useState<any[]>([])
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [quizLoading, setQuizLoading] = useState(false)
   const [quizError, setQuizError] = useState<string | null>(null)
+  const [quizForTaking, setQuizForTaking] = useState<any | null>(null)
+  const [quizQuestionsForTaking, setQuizQuestionsForTaking] = useState<any[]>([])
+  const [quizToEdit, setQuizToEdit] = useState<any | null>(null)
+  const [quizToShowResults, setQuizToShowResults] = useState<any | null>(null)
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -378,7 +385,9 @@ export default function ResearcherHome() {
         })
         if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
         const data = await res.json()
-        setQuizzes(data)
+        // Deduplicate quizzes by quiz ID to avoid showing same quiz multiple times if added to multiple studies
+        const uniqueQuizzes = Array.from(new Map(data.map((q: any) => [q.id, q])).values()) as Quiz[]
+        setQuizzes(uniqueQuizzes)
       } catch (e: any) {
         setQuizError(e.message || 'Failed to load quizzes')
       } finally {
@@ -1339,13 +1348,13 @@ const clearAuth = () => {
     setShowQuizSelectionModal(true);
   };
 
-  const handleQuizCreated = (quizData: { title: string; description: string }) => {
+  const handleQuizCreated = (quizData: { title: string; description: string; passing_threshold?: number; time_limit_minutes?: number }) => {
     setCurrentQuiz(quizData);
     setQuizQuestions([]);
     setSelectedPanel('quizBuilder');
   };
 
-  const handleQuizCreatedWithAI = async (quizData: { title: string; description: string }) => {
+  const handleQuizCreatedWithAI = async (quizData: { title: string; description: string; passing_threshold?: number; time_limit_minutes?: number }) => {
     try {
       // Set quiz data
       setCurrentQuiz(quizData);
@@ -1513,9 +1522,11 @@ const clearAuth = () => {
 
       const token = getAuthToken();
       const quizPayload = {
-        study_id: openedStudy?.id,  // Optional now
+        study_id: openedStudy?.id,
         title: currentQuiz.title,
         description: currentQuiz.description,
+        passing_threshold: currentQuiz.passing_threshold,
+        time_limit_minutes: currentQuiz.time_limit_minutes,
         questions: questions
       };
 
@@ -1536,25 +1547,21 @@ const clearAuth = () => {
       const savedQuiz = await res.json();
       alert('Quiz created successfully!');
 
-      // Refresh quizzes list
-      const fetchQuizzes = async () => {
-        setQuizLoading(true)
-        setQuizError(null)
+      // Add study to quiz if study_id provided
+      if (openedStudy?.id && savedQuiz.id) {
         try {
-          const token = getAuthToken()
-          const res = await fetch(`${API}/api/quizzes/`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          })
-          if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
-          const data = await res.json()
-          setQuizzes(data)
-        } catch (e: any) {
-          setQuizError(e.message || 'Failed to load quizzes')
-        } finally {
-          setQuizLoading(false)
+          await fetch(`${API}/api/studies/${openedStudy.id}/add-quizzes/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ quiz_ids: [savedQuiz.id] }),
+          });
+        } catch (e) {
+          console.error('Failed to add quiz to study:', e);
         }
       }
-      await fetchQuizzes();
 
       setCurrentQuiz(null);
       setQuizQuestions([]);
@@ -2109,6 +2116,13 @@ const clearAuth = () => {
                               <td style={{ padding: '12px 16px' }}>
                                 <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
                                   <button
+                                    onClick={() => setQuizToEdit(quiz)}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    title="Edit Quiz Settings"
+                                  >
+                                    ⚙️ Settings
+                                  </button>
+                                  <button
                                     onClick={async () => {
                                       try {
                                         const token = getAuthToken();
@@ -2128,16 +2142,13 @@ const clearAuth = () => {
                                         alert('Failed to load quiz questions: ' + (error.message || error));
                                       }
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                    title="Edit Quiz"
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#7c3aed', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    title="Edit Questions"
                                   >
-                                    ✏️ Edit
+                                    ✏️ Questions
                                   </button>
                                   <button
-                                    onClick={() => {
-                                      // TODO: Implement view results functionality
-                                      alert('View results functionality coming soon!');
-                                    }}
+                                    onClick={() => setQuizToShowResults(quiz)}
                                     style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="View Results"
                                   >
@@ -2207,6 +2218,23 @@ const clearAuth = () => {
                         alert('No quizzes have been created for this study yet.')
                         return
                       }
+                      // If there's only one quiz, open it for taking
+                      if (qlist.length === 1) {
+                        const quiz = qlist[0]
+                        setQuizForTaking(quiz)
+                        // Fetch quiz questions
+                        const qRes = await fetch(`${API}/api/quizzes/${quiz.id}/`, {
+                          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                        })
+                        if (qRes.ok) {
+                          const qData = await qRes.json()
+                          setQuizQuestionsForTaking(qData.questions || [])
+                        }
+                        setSelectedPanel('quizTaking')
+                        return
+                      }
+                      // If multiple quizzes, show selection panel
+                      setSelectedPanel('quizzes')
                     } catch (e:any) {
                       alert('Failed to load quizzes')
                     }
@@ -2241,7 +2269,25 @@ const clearAuth = () => {
                 onSaveQuiz={handleSaveQuiz}
               />
             )}
-            
+
+            {selectedPanel === 'quizTaking' && quizForTaking && (
+              <QuizTakingPanel
+                quiz={quizForTaking}
+                questions={quizQuestionsForTaking}
+                isResearcher={true}
+                onClose={() => {
+                  setQuizForTaking(null)
+                  setQuizQuestionsForTaking([])
+                  setSelectedPanel('study')
+                }}
+                onSubmit={() => {
+                  alert('Quiz submitted successfully!')
+                  setQuizForTaking(null)
+                  setQuizQuestionsForTaking([])
+                  setSelectedPanel('study')
+                }}
+              />
+            )}
 
             {selectedPanel === 'configure' && (
               <ConfigureEvaluationTasksPanel
@@ -2884,6 +2930,30 @@ const clearAuth = () => {
                       artifact={editingArtifact}
                       onClose={() => setEditingArtifact(null)}
                       onUpdated={handleArtifactUpdated}
+                    />
+                  )}
+
+                  {/* Edit Quiz Modal */}
+                  {quizToEdit && (
+                    <EditQuizModal
+                      quiz={quizToEdit}
+                      onClose={() => setQuizToEdit(null)}
+                      onSave={async (updated) => {
+                        // Update quiz in the list
+                        setQuizzes(prev => prev.map(q => q.id === quizToEdit.id ? { ...q, ...updated } : q));
+                      }}
+                    />
+                  )}
+
+                  {/* Quiz Results Modal */}
+                  {quizToShowResults && (
+                    <QuizResultsPage
+                      quizId={quizToShowResults.id}
+                      quizTitle={quizToShowResults.title}
+                      quizDescription={quizToShowResults.description}
+                      studyTitle={quizToShowResults.study_title}
+                      passingThreshold={quizToShowResults.passing_threshold || 70}
+                      onClose={() => setQuizToShowResults(null)}
                     />
                   )}
 

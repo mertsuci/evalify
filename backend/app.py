@@ -8338,6 +8338,77 @@ def delete_quiz(quiz_id):
         return jsonify({"detail": "Failed to delete quiz"}), 500
 
 
+@app.route("/api/quizzes/<int:quiz_id>/", methods=["PUT"])
+def update_quiz(quiz_id):
+    """Update quiz fields (title, description, passing_threshold, time_limit_minutes)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if quiz exists and belongs to this researcher
+                cursor.execute("""
+                    SELECT id, title, description, passing_threshold, time_limit_minutes 
+                    FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                quiz_row = cursor.fetchone()
+                if not quiz_row:
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Update quiz fields
+                title = data.get("title", quiz_row["title"])
+                description = data.get("description", quiz_row["description"])
+                passing_threshold = data.get("passing_threshold", quiz_row["passing_threshold"])
+                time_limit_minutes = data.get("time_limit_minutes", quiz_row["time_limit_minutes"])
+
+                cursor.execute("""
+                    UPDATE evalify_schema.quizzes
+                    SET title = %s, description = %s, passing_threshold = %s, time_limit_minutes = %s, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, description, passing_threshold, time_limit_minutes
+                """, (title, description, passing_threshold, time_limit_minutes, quiz_id))
+
+                updated_quiz = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": updated_quiz["id"],
+                    "title": updated_quiz["title"],
+                    "description": updated_quiz["description"],
+                    "passing_threshold": updated_quiz["passing_threshold"],
+                    "time_limit_minutes": updated_quiz["time_limit_minutes"]
+                }), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error updating quiz: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating quiz: %s", str(e))
+        return jsonify({"detail": "Failed to update quiz"}), 500
+
+
 @app.route("/api/quizzes/<int:quiz_id>/questions/", methods=["GET"])
 def get_quiz_questions(quiz_id):
     """Get questions for a specific quiz"""

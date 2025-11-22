@@ -3,8 +3,8 @@ import React, { useState } from 'react';
 export type CreateQuizPanelProps = {
   studyId?: number | string;
   onClose: () => void;
-  onCreateQuiz: (quizData: { title: string; description: string }) => void;
-  onCreateQuizWithAI?: (quizData: { title: string; description: string }) => void;
+  onCreateQuiz: (quizData: { title: string; description: string; passing_threshold?: number; time_limit_minutes?: number }) => void;
+  onCreateQuizWithAI?: (quizData: { title: string; description: string; passing_threshold?: number; time_limit_minutes?: number }) => void;
 };
 
 const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
@@ -15,6 +15,8 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [passingThreshold, setPassingThreshold] = useState(70);
+  const [timeLimit, setTimeLimit] = useState(30);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
 
   const spinKeyframes = `
@@ -29,7 +31,7 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
       alert('Please enter a quiz title');
       return;
     }
-    onCreateQuiz({ title, description });
+    onCreateQuiz({ title, description, passing_threshold: passingThreshold, time_limit_minutes: timeLimit });
   };
 
   const handleAISubmit = async () => {
@@ -45,7 +47,7 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
     setIsGeneratingAI(true);
     try {
       if (onCreateQuizWithAI) {
-        await onCreateQuizWithAI({ title, description });
+        await onCreateQuizWithAI({ title, description, passing_threshold: passingThreshold, time_limit_minutes: timeLimit });
       }
     } finally {
       setIsGeneratingAI(false);
@@ -99,6 +101,35 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
           rows={4}
           style={{ width: '100%', padding: '10px 12px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 14, resize: 'vertical', background: 'var(--panel-bg)', color: 'var(--text)' }}
         />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 24 }}>
+        <div>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
+            Minimum Passing Grade (%)
+          </label>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={passingThreshold}
+            onChange={(e) => setPassingThreshold(Math.max(0, Math.min(100, Number(e.target.value))))}
+            style={{ width: '100%', padding: '10px 12px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 14, background: 'var(--panel-bg)', color: 'var(--text)' }}
+          />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
+            Time Limit (minutes)
+          </label>
+          <input
+            type="number"
+            min="1"
+            max="300"
+            value={timeLimit}
+            onChange={(e) => setTimeLimit(Math.max(1, Number(e.target.value)))}
+            style={{ width: '100%', padding: '10px 12px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 14, background: 'var(--panel-bg)', color: 'var(--text)' }}
+          />
+        </div>
       </div>
 
         <div style={{ display: 'flex', gap: 12 }}>

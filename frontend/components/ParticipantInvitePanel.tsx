@@ -457,14 +457,6 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                     </div>
                   </div>
 
-                  {/* Quiz Score */}
-                  <div style={{ textAlign: 'center', minWidth: 80 }}>
-                    <div style={{ fontSize: 12, color: '#888', marginBottom: 2 }}>Quiz Score</div>
-                    <div style={{ fontWeight: 600, fontSize: 16 }}>
-                      {participant.avg_quiz_score.toFixed(1)}%
-                    </div>
-                  </div>
-
                   {/* Status Badge */}
                   <div
                     style={{

@@ -135,7 +135,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         }}>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gridTemplateColumns: 'repeat(4, 1fr)',
             gap: 12,
             marginBottom: 12
           }}>
@@ -210,9 +210,9 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
               }}
               onClick={() => onViewQuiz && onViewQuiz()}
               >
-                <div style={{ fontSize: 24, marginBottom: 6 }}>👁️</div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>View Quiz</div>
-                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Review questions</div>
+              <div style={{ fontSize: 24, marginBottom: 6 }}>👁️</div>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>Review Questions</div>
+              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>View quiz details</div>
               </div>
             )}
 
