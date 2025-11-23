@@ -69,6 +69,7 @@ interface Quiz {
   instructions?: string;
   is_active: boolean;
   created_at: string;
+  is_ai_generated?: boolean;
 }
 // Separate GlobalAIModal component to prevent re-renders from losing cursor position
 interface GlobalAIModalProps {
@@ -2092,9 +2093,8 @@ const clearAuth = () => {
                         <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
                           <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Title</th>
                           <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Questions</th>
-                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Participants</th>
                           <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Completed</th>
-                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</th>
                           <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Created</th>
                           <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
                         </tr>
@@ -2121,18 +2121,10 @@ const clearAuth = () => {
                                 {quiz.question_count || 0}
                               </td>
                               <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
-                                {quiz.total_participants || 0}
-                              </td>
-                              <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
                                 {quiz.completed_count || 0}
-                                {quiz.total_participants > 0 && (
-                                  <span style={{ color: 'var(--muted)', fontSize: 12, marginLeft: 4 }}>
-                                    ({Math.round(((quiz.completed_count || 0) / quiz.total_participants) * 100)}%)
-                                  </span>
-                                )}
                               </td>
                               <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
-                                {quiz.study_title || 'N/A'}
+                                {(quiz.is_ai_generated ?? (quiz.question_count === 0)) ? 'AI-Generated' : 'Self-Created'}
                               </td>
                               <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
                                 {formatDate(quiz.created_at)}
