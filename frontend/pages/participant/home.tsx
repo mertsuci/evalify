@@ -143,7 +143,7 @@ export default function ParticipantHome() {
         }
 
         // Fetch My Studies
-        const myRes = await fetch(`${API}/api/projects/?role=participant&statuses=active,approved,completed,dropped,rejected,quiz_completed`, {
+        const myRes = await fetch(`${API}/api/projects/?role=participant&statuses=active,approved,completed,dropped,quiz_completed`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (myRes.ok) {

@@ -657,7 +657,9 @@ const clearAuth = () => {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (res.ok) {
-            const quizzes = await res.json()
+            const data = await res.json()
+            // Backend returns {ok: true, quizzes: [...]}
+            const quizzes = data.quizzes || []
             return quizzes.length > 0 ? quizzes[0] : null
         }
         return null
@@ -1432,12 +1434,14 @@ const clearAuth = () => {
           return {
             ...baseQuestion,
             type: 'open-ended' as const,
+            correctAnswer: q.answer || ''
           };
         } else {
           // Fallback for unknown types
           return {
             ...baseQuestion,
             type: 'open-ended' as const,
+            correctAnswer: q.answer || ''
           };
         }
       });

@@ -372,7 +372,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
               gap: 8
             }}
           >
-            <span>{study.hasQuiz ? '✏️' : '+'}</span> {study.hasQuiz ? 'Change Quiz' : 'Set Active Quiz'}
+            <span>{study.hasQuiz ? '✏️' : '+'}</span> {study.hasQuiz ? 'Change Quiz' : 'Set Quiz'}
           </button>
         </div>
       </div>
@@ -440,7 +440,6 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         <div>
           <h2 style={{ margin: '0 0 8px 0', fontSize: 24 }}>{study.title}</h2>
           <div style={{ display: 'flex', gap: 12, fontSize: 13, color: 'var(--muted)' }}>
-            <span>🆔 ID: {study.id}</span>
             <span>📅 Created: {new Date().toLocaleDateString()}</span>
           </div>
         </div>

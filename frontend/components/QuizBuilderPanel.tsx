@@ -37,7 +37,8 @@ const QuizBuilderPanel: React.FC<QuizBuilderPanelProps> = ({
       type,
       question: '',
       ...(type === 'multiple-choice' && { options: ['', '', '', ''], correctAnswer: 0 }),
-      ...(type === 'true-false' && { correctAnswer: 'true' })
+      ...(type === 'true-false' && { correctAnswer: 'true' }),
+      ...(type === 'open-ended' && { correctAnswer: '' })
     };
     setQuestions([...questions, newQuestion]);
     setShowMenu(false);

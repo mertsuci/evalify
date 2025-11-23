@@ -9,13 +9,14 @@
   },
   "dependencies": {
     "file-saver": "2.0.5",
+    "konva": "^9.3.0",
+    "ms": "^2.1.3",
     "next": "14.0.0",
+    "pdfjs-dist": "^3.11.172",
     "react": "18.2.0",
     "react-dom": "18.2.0",
-    "recharts": "^3.4.1",
-    "pdfjs-dist": "^3.11.172",
-    "konva": "^9.3.0",
     "react-konva": "^18.0.9",
+    "recharts": "^3.4.1",
     "socket.io-client": "^4.7.5",
     "uuid": "^9.0.0"
   },
@@ -23,7 +24,7 @@
     "@types/file-saver": "2.0.7",
     "@types/node": "20.11.0",
     "@types/react": "18.2.26",
-    "typescript": "5.2.2",
-    "@types/uuid": "^9.0.1"
+    "@types/uuid": "^9.0.1",
+    "typescript": "5.2.2"
   }
 }

@@ -4740,11 +4740,14 @@ Allowed question types (exactly these):
      - answer must be true or false
 3) open_ended
      - Short written answer (1–4 sentences)
+     - MUST include an "answer" field with the expected/model answer
+     - The answer will be used by AI to evaluate participant responses
      - If a code snippet is necessary, include the code inline in the question text as plain text (do NOT use markdown triple-backtick fences).
          Example (inline code): "What does the following Python code output?\nprint(3*7)"
 
 IMPORTANT RULES:
 - Every question must include the `type` field.
+- For open_ended questions, the `answer` field is REQUIRED and must contain a clear, correct model answer.
 - A code snippet is not a standalone question type; it must be part of an `open_ended` question's `question` string.
 - Do NOT add commentary or explanation outside the JSON array.
 - Return ONLY a valid JSON array (no surrounding text, no markdown).
@@ -4766,7 +4769,7 @@ JSON FORMAT EXAMPLE:
     {
         "type": "open_ended",
         "question": "...",
-        "answer": "..."
+        "answer": "A clear, complete model answer that AI will use to evaluate participant responses"
     }
 ]
 """
@@ -4784,7 +4787,7 @@ def evaluate_open_ended_question_with_explanation(question_text: str, correct_an
     
     Returns:
         dict: {
-            'score': float (0, 0.25, 0.50, 0.75, or 1.0),
+            'score': float (0 or 1.0),
             'explanation': str (why this score was given)
         }
     """
@@ -4796,21 +4799,53 @@ def evaluate_open_ended_question_with_explanation(question_text: str, correct_an
             return {'score': 0.0, 'explanation': 'No correct answer defined for this question'}
         
         evaluation_prompt = f"""You are an expert evaluator for quiz questions.
-Evaluate the participant's response to an open-ended question.
+
+Your task is to evaluate if a participant's answer is correct for the given question.
 
 QUESTION: {question_text}
 
-EXPECTED/MODEL ANSWER: {correct_answer}
+EXPECTED CORRECT ANSWER: {correct_answer}
 
-PARTICIPANT'S RESPONSE: {participant_response}
+PARTICIPANT'S ANSWER: {participant_response}
 
-Based on accuracy, completeness, and understanding of the topic, provide:
-1. A numerical score (only one of: 0, 0.25, 0.50, 0.75, or 1.0)
-2. A brief explanation (1-2 sentences) of why this score was given
+EVALUATION CRITERIA:
+1. First, check if the participant's answer is RELEVANT to the question asked
+2. Then, compare the participant's answer with the expected correct answer
+3. The answer is CORRECT (score 1.0) if:
+   - It contains the key concepts from the expected answer
+   - It demonstrates understanding of the topic
+   - Minor wording differences are acceptable if the meaning is correct
+4. The answer is INCORRECT (score 0) if:
+   - It's irrelevant to the question
+   - It contradicts the expected answer
+   - It shows fundamental misunderstanding
+   - It's completely unrelated
 
-Format your response EXACTLY as follows:
-SCORE: [number]
-EXPLANATION: [brief explanation]"""
+Provide your evaluation in this EXACT format:
+RELEVANT: [YES or NO - is the answer relevant to the question?]
+CORRECT: [YES or NO - is the answer correct?]
+SCORE: [0 or 1.0]
+EXPLANATION: [Brief 1-2 sentence explanation of your decision]
+
+Example 1:
+RELEVANT: YES
+CORRECT: YES
+SCORE: 1.0
+EXPLANATION: The answer correctly identifies all key concepts and demonstrates clear understanding.
+
+Example 2:
+RELEVANT: YES
+CORRECT: NO
+SCORE: 0
+EXPLANATION: While the answer is related to the topic, it contradicts the correct answer by stating the opposite.
+
+Example 3:
+RELEVANT: NO
+CORRECT: NO
+SCORE: 0
+EXPLANATION: The answer is completely unrelated to the question asked.
+
+Now evaluate the participant's answer:"""
 
         result = ai_generate(evaluation_prompt)
         if not result:
@@ -4819,14 +4854,21 @@ EXPLANATION: [brief explanation]"""
         
         try:
             lines = result.strip().split('\n')
+            relevant_line = None
+            correct_line = None
             score_line = None
             explanation_line = None
             
             for line in lines:
-                if line.startswith('SCORE:'):
-                    score_line = line.replace('SCORE:', '').strip()
-                elif line.startswith('EXPLANATION:'):
-                    explanation_line = line.replace('EXPLANATION:', '').strip()
+                line_upper = line.upper().strip()
+                if line_upper.startswith('RELEVANT:'):
+                    relevant_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('CORRECT:'):
+                    correct_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('SCORE:'):
+                    score_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('EXPLANATION:'):
+                    explanation_line = line.split(':', 1)[1].strip()
             
             if not score_line or not explanation_line:
                 logging.warning(f"Could not parse AI evaluation result: {result}")
@@ -4834,14 +4876,20 @@ EXPLANATION: [brief explanation]"""
             
             score = float(score_line)
             
-            # Ensure score is one of the allowed values
-            if score not in [0, 0.25, 0.50, 0.75, 1.0]:
-                allowed = [0, 0.25, 0.50, 0.75, 1.0]
-                score = min(allowed, key=lambda x: abs(x - score))
+            # Only allow 0 or 1.0
+            if score >= 0.5:
+                score = 1.0
+            else:
+                score = 0.0
+            
+            # Build detailed explanation
+            full_explanation = f"{explanation_line}"
+            if relevant_line and correct_line:
+                full_explanation = f"Relevant: {relevant_line}, Correct: {correct_line}. {explanation_line}"
             
             return {
                 'score': score,
-                'explanation': explanation_line[:200]  # Limit explanation to 200 chars
+                'explanation': full_explanation[:300]  # Limit explanation to 300 chars
             }
         except (ValueError, IndexError) as e:
             logging.warning(f"Could not parse AI evaluation result: {result}, error: {e}")
@@ -5358,10 +5406,22 @@ def list_study_quizzes(study_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT q.id, q.title, q.description, q.type, q.created_by, q.created_at FROM evalify_schema.quizzes q JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id WHERE sq.study_id = %s ORDER BY sq.added_at DESC",
-                    (study_id,)
-                )
+                cur.execute("""
+                    SELECT 
+                        q.id, 
+                        q.title, 
+                        q.description, 
+                        q.type, 
+                        q.passing_threshold, 
+                        q.time_limit_minutes, 
+                        q.created_by, 
+                        q.created_at,
+                        (SELECT COUNT(*) FROM evalify_schema.quiz_questions qq WHERE qq.quiz_id = q.id) as question_count
+                    FROM evalify_schema.quizzes q 
+                    JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id 
+                    WHERE sq.study_id = %s 
+                    ORDER BY sq.added_at DESC
+                """, (study_id,))
                 rows = cur.fetchall()
 
                 # convert datetimes and ensure answer_options not leaked
@@ -5663,7 +5723,8 @@ def submit_quiz_attempt(quiz_id: int):
                     (quiz_id,)
                 )
                 quiz_info = cur.fetchone()
-                passing_threshold = float(quiz_info.get('passing_threshold', 70)) if quiz_info else 70.0
+                passing_threshold_value = quiz_info.get('passing_threshold') if quiz_info else None
+                passing_threshold = float(passing_threshold_value) if passing_threshold_value is not None else 70.0
 
                 score = 0.0
                 total_possible = 0.0
@@ -5719,6 +5780,11 @@ def submit_quiz_attempt(quiz_id: int):
                             # Evaluate open-ended using AI
                             if response_text and response_text.strip() and c:
                                 question_text = qinfo.get('text', '[Question not available]')
+                                logging.info(f"Evaluating open-ended Q{qid}:")
+                                logging.info(f"  Question: {question_text}")
+                                logging.info(f"  Expected answer: {c}")
+                                logging.info(f"  Participant response: {response_text}")
+                                
                                 ai_result = evaluate_open_ended_question_with_explanation(
                                     question_text=question_text,
                                     correct_answer=str(c),
@@ -5728,7 +5794,11 @@ def submit_quiz_attempt(quiz_id: int):
                                 ai_explanation = ai_result['explanation']
                                 is_correct = (points_earned >= 0.5)  # 0.5+ is considered correct
                                 score += points_earned
-                                logging.info(f"Open-ended Q{qid}: AI score={points_earned}, is_correct={is_correct}, explanation={ai_explanation}")
+                                
+                                logging.info(f"Open-ended Q{qid} AI RESULT:")
+                                logging.info(f"  AI score: {points_earned}")
+                                logging.info(f"  Is correct: {is_correct}")
+                                logging.info(f"  AI explanation: {ai_explanation}")
                             else:
                                 # No response or no correct answer to compare
                                 points_earned = 0.0
@@ -5766,50 +5836,46 @@ def submit_quiz_attempt(quiz_id: int):
 
                 if study_id and percentage is not None:
                     logging.info(f"Attempting to update study_participants for user_id={user_id}, study_id={study_id}, percentage={percentage}")
-                    cur.execute(
-                        """UPDATE evalify_schema.study_participants
-                           SET quiz_score = %s,
-                               enrollment_status = CASE
-                                   WHEN enrollment_status = 'invited' THEN 'quiz_completed'::evalify_schema.enrollment_status
-                                   ELSE enrollment_status
-                               END,
-                               updated_at = CURRENT_TIMESTAMP
-                           WHERE user_id = %s AND study_id = %s
-                           RETURNING id, enrollment_status""",
-                        (percentage, user_id, study_id)
-                    )
                     
-                    # Check if participant passed the quiz threshold and auto-approve or reject accordingly
-                    # Get the quiz's passing_threshold
+                    # Get the quiz's passing_threshold first
                     cur.execute(
                         "SELECT passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
                         (quiz_id,)
                     )
                     quiz_row = cur.fetchone()
-                    if quiz_row and quiz_row['passing_threshold'] is not None:
-                        passing_threshold = float(quiz_row['passing_threshold'])
-                        
-                        # If participant passed the threshold, auto-enroll them (set to active)
-                        if percentage >= passing_threshold:
-                            cur.execute(
-                                """UPDATE evalify_schema.study_participants 
-                                   SET enrollment_status = 'active', 
-                                       approved_at = CURRENT_TIMESTAMP,
-                                       enrolled_at = CURRENT_TIMESTAMP 
-                                   WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'""",
-                                (user_id, study_id)
-                            )
-                            logging.info(f"Participant {user_id} auto-enrolled (active) in study {study_id} after passing quiz with {percentage}% (threshold: {passing_threshold}%)")
-                        else:
-                            # If participant failed the threshold, reject them from the study
-                            cur.execute(
-                                """UPDATE evalify_schema.study_participants 
-                                   SET enrollment_status = 'rejected', 
-                                       notes = COALESCE(notes || E'\n', '') || %s
-                                   WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'""",
-                                (f"Quiz score ({percentage}%) did not meet the passing threshold ({passing_threshold}%)", user_id, study_id)
-                            )
-                            logging.info(f"Participant {user_id} rejected from study {study_id} - quiz score {percentage}% below threshold {passing_threshold}%")
+                    quiz_passing_threshold = float(quiz_row['passing_threshold']) if quiz_row and quiz_row['passing_threshold'] is not None else 70.0
+                    
+                    # Determine if participant passed
+                    passed_quiz = percentage >= quiz_passing_threshold
+                    
+                    # Update quiz score and enrollment status based on pass/fail
+                    if passed_quiz:
+                        # Passed: auto-approve and activate
+                        cur.execute(
+                            """UPDATE evalify_schema.study_participants
+                               SET quiz_score = %s,
+                                   enrollment_status = 'active'::evalify_schema.enrollment_status,
+                                   approved_at = CURRENT_TIMESTAMP,
+                                   enrolled_at = CURRENT_TIMESTAMP,
+                                   updated_at = CURRENT_TIMESTAMP
+                               WHERE user_id = %s AND study_id = %s AND enrollment_status IN ('invited', 'quiz_completed')
+                               RETURNING id, enrollment_status""",
+                            (percentage, user_id, study_id)
+                        )
+                        logging.info(f"Participant {user_id} auto-approved in study {study_id} - quiz score {percentage}% passed threshold {quiz_passing_threshold}%")
+                    else:
+                        # Failed: auto-reject
+                        cur.execute(
+                            """UPDATE evalify_schema.study_participants
+                               SET quiz_score = %s,
+                                   enrollment_status = 'rejected'::evalify_schema.enrollment_status,
+                                   notes = COALESCE(notes || E'\n', '') || %s,
+                                   updated_at = CURRENT_TIMESTAMP
+                               WHERE user_id = %s AND study_id = %s AND enrollment_status IN ('invited', 'quiz_completed')
+                               RETURNING id, enrollment_status""",
+                            (percentage, f"Quiz score {percentage:.1f}% did not meet passing threshold {quiz_passing_threshold}%", user_id, study_id)
+                        )
+                        logging.info(f"Participant {user_id} rejected from study {study_id} - quiz score {percentage}% below threshold {quiz_passing_threshold}%")
 
                 # If the submitting user is a participant (or any non-researcher), do not reveal scores/results
                 if user_role not in ('researcher', 'admin'):
@@ -11027,79 +11093,6 @@ def create_bulk_tasks(study_id):
 #================================================================
 # End of Bulk Task Creation Endpoints
 #================================================================
-
-
-@app.route("/api/projects/<int:study_id>/participants/<int:user_id>/approve/", methods=["POST"])
-def approve_participant(study_id, user_id):
-    """
-    Researcher approves or rejects a participant for a study.
-    Input: {
-        "action": "approve" | "reject",
-        "notes": "optional notes"
-    }
-    """
-    try:
-        body = request.get_json(force=True, silent=False)
-    except Exception:
-        return jsonify({"detail": "Invalid JSON"}), 400
-
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
-        return jsonify({"detail": "Authentication required"}), 401
-
-    email, password = TOKEN_STORE["user"]
-    action = body.get('action', 'approve')
-    notes = body.get('notes', '')
-
-    conn = get_conn()
-    try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # Get current user
-            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-            user_row = cur.fetchone()
-            if not user_row:
-                return jsonify({"detail": "User not found"}), 404
-            current_user_id = user_row['user_id']
-
-            # Verify researcher owns this study
-            cur.execute("""
-                SELECT id FROM evalify_schema.studies
-                WHERE id = %s AND created_by = %s
-            """, (study_id, current_user_id))
-            if not cur.fetchone():
-                return jsonify({"detail": "Study not found or access denied"}), 403
-
-            # Check participant exists for this study
-            cur.execute("""
-                SELECT enrollment_status FROM evalify_schema.study_participants
-                WHERE study_id = %s AND user_id = %s
-            """, (study_id, user_id))
-            
-            participant = cur.fetchone()
-            if not participant:
-                return jsonify({"detail": "Participant not found"}), 404
-
-            # Update based on action
-            if action == 'approve':
-                new_status = 'enrolled'
-            elif action == 'reject':
-                new_status = 'rejected'
-            else:
-                return jsonify({"detail": "Invalid action"}), 400
-
-            cur.execute("""
-                UPDATE evalify_schema.study_participants
-                SET enrollment_status = %s, notes = %s, approved_at = CURRENT_TIMESTAMP
-                WHERE study_id = %s AND user_id = %s
-            """, (new_status, notes, study_id, user_id))
-
-            return jsonify({"ok": True, "detail": f"Participant {action}ed"}), 200
-
-    except psycopg2.Error as e:
-        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
-        return jsonify({"detail": "Database error"}), 500
-    finally:
-        put_conn(conn)
 
 
 # ================================================================
