@@ -5193,7 +5193,7 @@ def get_quiz(quiz_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("SELECT id, title, description, type, created_by, created_at, updated_at FROM evalify_schema.quizzes WHERE id = %s", (quiz_id,))
+                cur.execute("SELECT id, title, description, type, created_by, created_at, updated_at, time_limit_minutes, passing_threshold FROM evalify_schema.quizzes WHERE id = %s", (quiz_id,))
                 quiz = cur.fetchone()
                 if not quiz:
                     return jsonify(detail="Quiz not found"), 404
@@ -5491,6 +5491,38 @@ def submit_quiz_attempt(quiz_id: int):
                         "UPDATE evalify_schema.study_participants SET quiz_score = %s WHERE user_id = %s AND study_id = %s",
                         (percentage, user_id, study_id)
                     )
+                    
+                    # Check if participant passed the quiz threshold and auto-approve or reject accordingly
+                    # Get the quiz's passing_threshold
+                    cur.execute(
+                        "SELECT passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
+                        (quiz_id,)
+                    )
+                    quiz_row = cur.fetchone()
+                    if quiz_row and quiz_row['passing_threshold'] is not None:
+                        passing_threshold = float(quiz_row['passing_threshold'])
+                        
+                        # If participant passed the threshold, auto-enroll them (set to active)
+                        if percentage >= passing_threshold:
+                            cur.execute(
+                                """UPDATE evalify_schema.study_participants 
+                                   SET enrollment_status = 'active', 
+                                       approved_at = CURRENT_TIMESTAMP,
+                                       enrolled_at = CURRENT_TIMESTAMP 
+                                   WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'""",
+                                (user_id, study_id)
+                            )
+                            logging.info(f"Participant {user_id} auto-enrolled (active) in study {study_id} after passing quiz with {percentage}% (threshold: {passing_threshold}%)")
+                        else:
+                            # If participant failed the threshold, reject them from the study
+                            cur.execute(
+                                """UPDATE evalify_schema.study_participants 
+                                   SET enrollment_status = 'rejected', 
+                                       notes = COALESCE(notes || E'\n', '') || %s
+                                   WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'""",
+                                (f"Quiz score ({percentage}%) did not meet the passing threshold ({passing_threshold}%)", user_id, study_id)
+                            )
+                            logging.info(f"Participant {user_id} rejected from study {study_id} - quiz score {percentage}% below threshold {passing_threshold}%")
 
                 # If the submitting user is a participant (or any non-researcher), do not reveal scores/results
                 if user_role not in ('researcher', 'admin'):
@@ -7823,20 +7855,27 @@ def accept_study_invitation(study_id):
                     if existing["enrollment_status"] == "active":
                         return jsonify({"detail": "Already participating in this study"}), 400
                     elif existing["enrollment_status"] == "invited":
-                        # Update status to active
+                        # Don't auto-activate - participant must complete and pass the quiz first
+                        # Just acknowledge the invitation acceptance, status will be updated after quiz
+                        # Keep status as 'invited' until quiz is completed and passed
+                        pass  # Status remains 'invited' until quiz completion
+                    elif existing["enrollment_status"] == "approved":
+                        # If already approved (passed quiz), activate them
                         cursor.execute("""
                             UPDATE evalify_schema.study_participants 
                             SET enrollment_status = 'active', enrolled_at = CURRENT_TIMESTAMP
                             WHERE id = %s
                         """, (existing["id"],))
+                    elif existing["enrollment_status"] == "rejected":
+                        return jsonify({"detail": "Your application was not approved for this study"}), 403
                     else:
                         return jsonify({"detail": f"Cannot join study with status: {existing['enrollment_status']}"}), 400
                 else:
-                    # Add as active participant
+                    # Add as invited participant (they still need to complete the quiz)
                     cursor.execute("""
                         INSERT INTO evalify_schema.study_participants 
-                        (study_id, user_id, enrollment_status, enrolled_at)
-                        VALUES (%s, %s, 'active', CURRENT_TIMESTAMP)
+                        (study_id, user_id, enrollment_status, invitation_sent_at)
+                        VALUES (%s, %s, 'invited', CURRENT_TIMESTAMP)
                     """, (study_id, current_user_id))
 
                 # Mark notification as read
@@ -7846,33 +7885,35 @@ def accept_study_invitation(study_id):
                     WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
                 """, (current_user_id, str(study_id)))
 
-                # Notify the study owner (researcher) that this participant accepted
-                try:
-                    cursor.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
-                    owner_row = cursor.fetchone()
-                    if owner_row and owner_row.get('created_by') and owner_row.get('created_by') != current_user_id:
-                        owner_id = owner_row['created_by']
-                        # Fetch participant info for notification text
-                        cursor.execute("SELECT email, first_name, last_name FROM evalify_schema.users WHERE id = %s", (current_user_id,))
-                        pinfo = cursor.fetchone() or {}
-                        participant_email = pinfo.get('email') or email
-                        participant_name = (f"{pinfo.get('first_name') or ''} {pinfo.get('last_name') or ''}".strip() or participant_email)
+                # Only notify researcher if participant was actually activated (approved -> active)
+                # Don't notify for 'invited' -> 'invited' (waiting for quiz) or 'approved' -> 'active'
+                if existing and existing["enrollment_status"] == "approved":
+                    try:
+                        cursor.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                        owner_row = cursor.fetchone()
+                        if owner_row and owner_row.get('created_by') and owner_row.get('created_by') != current_user_id:
+                            owner_id = owner_row['created_by']
+                            # Fetch participant info for notification text
+                            cursor.execute("SELECT email, first_name, last_name FROM evalify_schema.users WHERE id = %s", (current_user_id,))
+                            pinfo = cursor.fetchone() or {}
+                            participant_email = pinfo.get('email') or email
+                            participant_name = (f"{pinfo.get('first_name') or ''} {pinfo.get('last_name') or ''}".strip() or participant_email)
 
-                        # Create notification for researcher
-                        cursor.execute("""
-                            INSERT INTO evalify_schema.notifications
-                            (user_id, type, title, message, action_url, metadata)
-                            VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
-                        """, (
-                            owner_id,
-                            f"New participant joined: {participant_email}",
-                            f"{participant_name} has joined your study '{study['title']}'.",
-                            f"/researcher/home",
-                            json.dumps({"study_id": study_id, "participant_id": current_user_id, "participant_email": participant_email})
-                        ))
-                except Exception:
-                    # Don't fail the whole flow if notification to researcher can't be created
-                    logging.exception("Failed to create researcher notification after accept")
+                            # Create notification for researcher
+                            cursor.execute("""
+                                INSERT INTO evalify_schema.notifications
+                                (user_id, type, title, message, action_url, metadata)
+                                VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
+                            """, (
+                                owner_id,
+                                f"New participant joined: {participant_email}",
+                                f"{participant_name} has joined your study '{study['title']}'.",
+                                f"/researcher/home",
+                                json.dumps({"study_id": study_id, "participant_id": current_user_id, "participant_email": participant_email})
+                            ))
+                    except Exception:
+                        # Don't fail the whole flow if notification to researcher can't be created
+                        logging.exception("Failed to create researcher notification after accept")
 
                 conn.commit()
 
@@ -7904,7 +7945,6 @@ def accept_study_invitation(study_id):
         return jsonify({"detail": "Failed to accept invitation"}), 500
 
 
-@app.route("/api/projects/<int:study_id>/decline-invitation/", methods=["POST"])
 @app.route("/api/studies/<int:study_id>/decline-invitation/", methods=["POST"])
 def decline_study_invitation(study_id):
     """Decline a study invitation"""

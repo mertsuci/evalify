@@ -4,6 +4,14 @@ import { useRouter } from 'next/router'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
+const formatTime = (seconds: number): string => {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const secs = seconds % 60
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  return `${minutes}:${String(secs).padStart(2, '0')}`
+}
+
 export default function TakeQuiz() {
   const router = useRouter()
   const { quiz_id, study_id } = router.query
@@ -15,12 +23,34 @@ export default function TakeQuiz() {
   const [answers, setAnswers] = useState<Record<number, any>>({})
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<any | null>(null)
+  const [timeRemaining, setTimeRemaining] = useState<number>(0)
+  const [timeExpired, setTimeExpired] = useState(false)
+  const [startTime, setStartTime] = useState<number>(Date.now())
 
   useEffect(() => {
     if (!quiz_id) return
     fetchQuiz()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quiz_id])
+
+  // Timer countdown
+  useEffect(() => {
+    if (timeRemaining <= 0 || submitting || result || !quiz) return
+
+    const timer = setInterval(() => {
+      setTimeRemaining(prev => {
+        if (prev <= 1) {
+          setTimeExpired(true)
+          // Auto-submit when time expires
+          handleSubmit()
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [timeRemaining, submitting, result, quiz])
 
   const fetchQuiz = async () => {
     setLoading(true)
@@ -39,6 +69,11 @@ export default function TakeQuiz() {
       if (data && data.ok) {
         setQuiz(data.quiz)
         setQuestions(data.questions || [])
+        // Set timer - default to 30 minutes if not set
+        const timeLimit = data.quiz.time_limit_minutes || 30
+        setTimeRemaining(timeLimit * 60)
+        // Set start time for calculating time spent
+        setStartTime(Date.now())
       } else {
         setError('Invalid quiz data')
       }
@@ -75,6 +110,8 @@ export default function TakeQuiz() {
 
       const payload: any = { responses }
       if (study_id) payload.study_id = parseInt(String(study_id))
+      // Calculate time spent in seconds
+      payload.time_spent_seconds = Math.floor((Date.now() - startTime) / 1000)
 
       const res = await fetch(`${API}/api/quizzes/${quiz_id}/attempts/`, {
         method: 'POST',
@@ -114,10 +151,7 @@ export default function TakeQuiz() {
           </div>
 
           <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 14, color: '#555' }}>Attempt id: {result.attempt_id}</div>
-            {typeof result.score !== 'undefined' && (
-              <div style={{ marginTop: 8, fontWeight: 600 }}>Score: {result.score} / {result.total_possible} ({result.percentage ? result.percentage.toFixed(2) : 'N/A'}%)</div>
-            )}
+            <div style={{ color: '#666' }}>Quiz evaluation completed. You can review the detailed results below.</div>
           </div>
 
           <div style={{ marginTop: 18 }}>
@@ -163,8 +197,7 @@ export default function TakeQuiz() {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 14, color: '#555' }}>Attempt id: {result.attempt_id}</div>
-          <div style={{ marginTop: 8, color: '#666' }}>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
+          <div style={{ color: '#666' }}>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
         </div>
 
         <div style={{ marginTop: 20 }}>
@@ -182,6 +215,20 @@ export default function TakeQuiz() {
 
       <h1 style={{ marginBottom: 6 }}>{quiz?.title}</h1>
       {quiz?.description && <p style={{ color: '#666' }}>{quiz.description}</p>}
+      
+      {timeRemaining >= 0 && !result && (
+        <div style={{ marginTop: 16, marginBottom: 16, padding: 12, background: timeRemaining < 300 ? '#fef2f2' : timeRemaining < 900 ? '#fefce8' : '#f0fdf4', borderRadius: 8, border: `1px solid ${timeRemaining < 300 ? '#fecaca' : timeRemaining < 900 ? '#fde047' : '#bbf7d0'}` }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: timeRemaining < 300 ? '#dc2626' : timeRemaining < 900 ? '#d97706' : '#16a34a' }}>
+              ⏱️ Time Remaining
+            </div>
+            <div style={{ fontSize: 24, fontWeight: 700, fontFamily: 'monospace', color: timeRemaining < 300 ? '#dc2626' : timeRemaining < 900 ? '#d97706' : '#16a34a' }}>
+              {formatTime(timeRemaining)}
+            </div>
+          </div>
+          {timeExpired && <div style={{ marginTop: 8, fontSize: 14, color: '#dc2626', fontWeight: 600 }}>Time expired - Auto-submitting...</div>}
+        </div>
+      )}
 
       <div style={{ marginTop: 20 }}>
         {questions.map((q: any, idx: number) => (

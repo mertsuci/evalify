@@ -374,26 +374,27 @@ export default function ResearcherHome() {
   }, [])
 
   // Load quizzes
-  useEffect(() => {
-    const fetchQuizzes = async () => {
-      setQuizLoading(true)
-      setQuizError(null)
-      try {
-        const token = getAuthToken()
-        const res = await fetch(`${API}/api/quizzes/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-        if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
-        const data = await res.json()
-        // Deduplicate quizzes by quiz ID to avoid showing same quiz multiple times if added to multiple studies
-        const uniqueQuizzes = Array.from(new Map(data.map((q: any) => [q.id, q])).values()) as Quiz[]
-        setQuizzes(uniqueQuizzes)
-      } catch (e: any) {
-        setQuizError(e.message || 'Failed to load quizzes')
-      } finally {
-        setQuizLoading(false)
-      }
+  const fetchQuizzes = async () => {
+    setQuizLoading(true)
+    setQuizError(null)
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/quizzes/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
+      const data = await res.json()
+      // Deduplicate quizzes by quiz ID to avoid showing same quiz multiple times if added to multiple studies
+      const uniqueQuizzes = Array.from(new Map(data.map((q: any) => [q.id, q])).values()) as Quiz[]
+      setQuizzes(uniqueQuizzes)
+    } catch (e: any) {
+      setQuizError(e.message || 'Failed to load quizzes')
+    } finally {
+      setQuizLoading(false)
     }
+  }
+
+  useEffect(() => {
     fetchQuizzes()
   }, [])
 
@@ -1546,6 +1547,9 @@ const clearAuth = () => {
 
       const savedQuiz = await res.json();
       alert('Quiz created successfully!');
+
+      // Refresh quizzes list
+      await fetchQuizzes();
 
       // Add study to quiz if study_id provided
       if (openedStudy?.id && savedQuiz.id) {
