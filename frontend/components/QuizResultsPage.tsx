@@ -57,16 +57,19 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
   passingThreshold = 70,
   onClose,
 }) => {
+  console.log('QuizResultsPage render - quizId:', quizId, 'quizTitle:', quizTitle)
   const [participants, setParticipants] = useState<Participant[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    console.log('QuizResultsPage useEffect - fetching results for quiz:', quizId)
     fetchResults()
   }, [quizId])
 
   const fetchResults = async () => {
     try {
+      console.log('fetchResults called for quiz:', quizId)
       setLoading(true)
       setError(null)
       const token = getAuthToken()
@@ -82,7 +85,17 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
 
       const data = await res.json()
       const attempts = data.attempts || []
-      setParticipants(attempts)
+      const stats = data.stats || {}
+      // Use passing threshold from backend if available, otherwise use prop
+      const effectiveThreshold = stats.passing_threshold || passingThreshold
+      
+      // Update passing status for each participant based on backend's passing threshold
+      const updatedAttempts = attempts.map((p: any) => ({
+        ...p,
+        passed: p.percentage_score !== null && p.percentage_score >= effectiveThreshold
+      }))
+      
+      setParticipants(updatedAttempts)
     } catch (err: any) {
       setError(err.message || 'Failed to load results')
       console.error('Failed to fetch quiz results:', err)
@@ -108,25 +121,26 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
       overflow: 'auto'
     }}>
       <div style={{
-        background: 'white',
+        background: 'var(--panel-bg)',
         borderRadius: 12,
         padding: 24,
         maxWidth: 1200,
         width: '95%',
         maxHeight: '90vh',
         overflowY: 'auto',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+        boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+        color: 'var(--text)'
       }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700, marginBottom: 8 }}>📊 Quiz Results</h2>
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#374151' }}>{quizTitle}</h3>
+            <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700, marginBottom: 8, color: 'var(--text)' }}>📊 Quiz Results</h2>
+            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>{quizTitle}</h3>
             {quizDescription && (
-              <p style={{ margin: '8px 0 0 0', fontSize: 14, color: '#6b7280' }}>{quizDescription}</p>
+              <p style={{ margin: '8px 0 0 0', fontSize: 14, color: 'var(--muted)' }}>{quizDescription}</p>
             )}
             {studyTitle && (
-              <p style={{ margin: '4px 0 0 0', fontSize: 13, color: '#9ca3af' }}>📚 Study: {studyTitle}</p>
+              <p style={{ margin: '4px 0 0 0', fontSize: 13, color: 'var(--muted)' }}>📚 Study: {studyTitle}</p>
             )}
           </div>
           <button
@@ -136,7 +150,13 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               border: 'none',
               fontSize: 24,
               cursor: 'pointer',
-              color: '#6b7280'
+              color: 'var(--muted)',
+              padding: 0,
+              width: 32,
+              height: 32,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
             }}
           >
             ✕
@@ -150,85 +170,86 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               flex: 1,
               minWidth: 150,
               padding: '16px',
-              background: '#f3f4f6',
+              background: 'var(--bg)',
               borderRadius: 8,
-              borderLeft: '4px solid #3b82f6'
+              borderLeft: '4px solid var(--accent)'
             }}>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>{participants.length}</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Total Participants</div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent)' }}>{participants.length}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Total Participants</div>
             </div>
 
             <div style={{
               flex: 1,
               minWidth: 150,
               padding: '16px',
-              background: '#f3f4f6',
+              background: 'var(--bg)',
               borderRadius: 8,
               borderLeft: '4px solid #10b981'
             }}>
               <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
                 {passedCount} ({Math.round((passedCount / participants.length) * 100)}%)
               </div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Passed</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Passed</div>
             </div>
 
             <div style={{
               flex: 1,
               minWidth: 150,
               padding: '16px',
-              background: '#f3f4f6',
+              background: 'var(--bg)',
               borderRadius: 8,
               borderLeft: '4px solid #7c3aed'
             }}>
               <div style={{ fontSize: 24, fontWeight: 700, color: '#7c3aed' }}>
                 {Math.round(averageScore)}%
               </div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Average Score</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Average Score</div>
             </div>
 
             <div style={{
               flex: 1,
               minWidth: 150,
               padding: '16px',
-              background: '#f3f4f6',
+              background: 'var(--bg)',
               borderRadius: 8,
               borderLeft: '4px solid #f59e0b'
             }}>
               <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
                 {passingThreshold}%
               </div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Passing Grade</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Passing Grade</div>
             </div>
           </div>
         )}
 
         {error && (
           <div style={{
-            background: '#fee2e2',
-            color: '#991b1b',
+            background: 'rgba(239, 68, 68, 0.1)',
+            color: '#dc2626',
             padding: 16,
             borderRadius: 8,
-            marginBottom: 20
+            marginBottom: 20,
+            border: '1px solid rgba(239, 68, 68, 0.2)'
           }}>
-            {error}
+            Error: {error}
           </div>
         )}
 
         {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
-            <div style={{ fontSize: 18, color: '#6b7280' }}>Loading results...</div>
+          <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+            <div style={{ fontSize: 18 }}>Loading results...</div>
           </div>
         ) : participants.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
+          <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}>📋</div>
-            <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>No Results Yet</div>
-            <div style={{ fontSize: 14, color: '#6b7280' }}>No participants have completed this quiz yet.</div>
+            <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>No Results Yet</div>
+            <div style={{ fontSize: 14 }}>No participants have completed this quiz yet.</div>
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ borderBottom: '2px solid #e5e7eb', background: '#f9fafb' }}>
+                <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
                   <th style={{
                     padding: '12px 16px',
                     textAlign: 'left',
@@ -236,7 +257,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Participant
                   </th>
@@ -247,7 +268,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Score
                   </th>
@@ -258,7 +279,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Percentage
                   </th>
@@ -269,7 +290,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Status
                   </th>
@@ -280,7 +301,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Time Taken
                   </th>
@@ -291,7 +312,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     fontSize: 13,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
-                    color: '#374151'
+                    color: 'var(--text)'
                   }}>
                     Completed
                   </th>
@@ -299,13 +320,13 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               </thead>
               <tbody>
                 {participants.map((participant) => (
-                  <tr key={participant.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                  <tr key={participant.id} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td style={{ padding: '12px 16px' }}>
-                      <div style={{ fontWeight: 600, fontSize: 14, color: '#111827' }}>
-                        {participant.name || participant.email || `Participant ${participant.user_id}`}
+                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>
+                        {participant.name || 'Unknown Participant'}
                       </div>
                       {participant.email && (
-                        <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>{participant.email}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{participant.email}</div>
                       )}
                     </td>
                     <td style={{
@@ -313,7 +334,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                       textAlign: 'center',
                       fontSize: 14,
                       fontWeight: 600,
-                      color: '#111827'
+                      color: 'var(--text)'
                     }}>
                       {participant.score} / {participant.total_possible_score || 0}
                     </td>
@@ -333,16 +354,16 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                         borderRadius: 4,
                         fontSize: 12,
                         fontWeight: 600,
-                        background: participant.passed ? '#dcfce7' : '#fee2e2',
-                        color: participant.passed ? '#166534' : '#991b1b'
+                        background: participant.passed ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                        color: participant.passed ? '#10b981' : '#ef4444'
                       }}>
                         {participant.passed ? '✅ Passed' : '❌ Failed'}
                       </span>
                     </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: '#6b7280' }}>
+                    <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: 'var(--muted)' }}>
                       {formatTime(participant.time_taken_seconds)}
                     </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: '#6b7280' }}>
+                    <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: 'var(--muted)' }}>
                       {formatDate(participant.completed_at)}
                     </td>
                   </tr>
@@ -353,13 +374,13 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
         )}
 
         {/* Footer */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24, paddingTop: 16, borderTop: '1px solid #e5e7eb' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
           <button
             onClick={onClose}
             style={{
               padding: '10px 20px',
-              background: '#3b82f6',
-              color: 'white',
+              background: 'var(--accent)',
+              color: 'var(--panel-bg)',
               border: 'none',
               borderRadius: 6,
               cursor: 'pointer',

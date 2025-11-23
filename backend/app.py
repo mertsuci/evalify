@@ -4743,6 +4743,97 @@ JSON FORMAT EXAMPLE:
 
 # AI Helper Function (Global Reusable Gemini Caller)
 
+def evaluate_open_ended_question_with_explanation(question_text: str, correct_answer: str, participant_response: str) -> dict:
+    """
+    Evaluate an open-ended question response using AI and return score + explanation.
+    
+    Args:
+        question_text: The question being asked
+        correct_answer: The expected/model answer
+        participant_response: The participant's response
+    
+    Returns:
+        dict: {
+            'score': float (0, 0.25, 0.50, 0.75, or 1.0),
+            'explanation': str (why this score was given)
+        }
+    """
+    try:
+        if not participant_response or not participant_response.strip():
+            return {'score': 0.0, 'explanation': 'No response provided'}
+        
+        evaluation_prompt = f"""You are an expert evaluator for quiz questions.
+Evaluate the participant's response to an open-ended question.
+
+QUESTION: {question_text}
+
+EXPECTED/MODEL ANSWER: {correct_answer}
+
+PARTICIPANT'S RESPONSE: {participant_response}
+
+Based on accuracy, completeness, and understanding of the topic, provide:
+1. A numerical score (only one of: 0, 0.25, 0.50, 0.75, or 1.0)
+2. A brief explanation (1-2 sentences) of why this score was given
+
+Format your response EXACTLY as follows:
+SCORE: [number]
+EXPLANATION: [brief explanation]"""
+
+        result = ai_generate(evaluation_prompt)
+        if not result:
+            logging.warning(f"AI evaluation returned None for question: {question_text}")
+            return {'score': 0.0, 'explanation': 'AI evaluation failed'}
+        
+        try:
+            lines = result.strip().split('\n')
+            score_line = None
+            explanation_line = None
+            
+            for line in lines:
+                if line.startswith('SCORE:'):
+                    score_line = line.replace('SCORE:', '').strip()
+                elif line.startswith('EXPLANATION:'):
+                    explanation_line = line.replace('EXPLANATION:', '').strip()
+            
+            if not score_line or not explanation_line:
+                logging.warning(f"Could not parse AI evaluation result: {result}")
+                return {'score': 0.0, 'explanation': 'Could not parse AI response'}
+            
+            score = float(score_line)
+            
+            # Ensure score is one of the allowed values
+            if score not in [0, 0.25, 0.50, 0.75, 1.0]:
+                allowed = [0, 0.25, 0.50, 0.75, 1.0]
+                score = min(allowed, key=lambda x: abs(x - score))
+            
+            return {
+                'score': score,
+                'explanation': explanation_line[:200]  # Limit explanation to 200 chars
+            }
+        except (ValueError, IndexError) as e:
+            logging.warning(f"Could not parse AI evaluation result: {result}, error: {e}")
+            return {'score': 0.0, 'explanation': 'Error parsing AI response'}
+    except Exception as e:
+        logging.error(f"Error evaluating open-ended question: {e}", exc_info=True)
+        return {'score': 0.0, 'explanation': f'Error: {str(e)[:100]}'}
+
+
+def evaluate_open_ended_question(question_text: str, correct_answer: str, participant_response: str) -> dict:
+    """
+    Evaluate an open-ended question response using AI.
+    
+    Args:
+        question_text: The question being asked
+        correct_answer: The expected/model answer
+        participant_response: The participant's response
+    
+    Returns:
+        float: Score between 0 and 1.0 (0, 0.25, 0.50, 0.75, or 1.0)
+    """
+    result = evaluate_open_ended_question_with_explanation(question_text, correct_answer, participant_response)
+    return result['score']
+
+
 def ai_generate(prompt: str, model_name: str = ""):
     """
     Universal AI call helper.
@@ -5256,9 +5347,9 @@ def list_study_quizzes(study_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["GET"])
 def list_quiz_attempts(quiz_id: int):
-    """List anonymized quiz attempts and basic statistics for researchers/admins.
+    """List quiz attempts with participant info and statistics for researchers/admins.
 
-    Returns: { ok: True, attempts: [{id, score, total_possible_score, percentage_score, passed, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
+    Returns: { ok: True, attempts: [{id, user_id, name, email, score, total_possible_score, percentage_score, passed, time_taken_seconds, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -5269,79 +5360,210 @@ def list_quiz_attempts(quiz_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Verify user is researcher/admin
                 cur.execute("SELECT role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
                 u = cur.fetchone()
                 role = u.get('role') if u else None
                 if role not in ('researcher', 'admin'):
                     return jsonify(detail="Forbidden"), 403
 
+                # Get quiz info to retrieve passing threshold
                 cur.execute(
-                    "SELECT id, score, total_possible_score, percentage_score, passed, started_at, completed_at FROM evalify_schema.quiz_attempts WHERE quiz_id = %s ORDER BY completed_at DESC",
+                    "SELECT id, passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
                     (quiz_id,)
                 )
+                quiz_row = cur.fetchone()
+                if not quiz_row:
+                    return jsonify(detail="Quiz not found"), 404
+                
+                passing_threshold = quiz_row.get('passing_threshold', 70)
+
+                # Get attempts with participant information
+                cur.execute("""
+                    SELECT 
+                        qa.id, 
+                        qa.user_id,
+                        CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as name,
+                        u.email,
+                        qa.score, 
+                        qa.total_possible_score, 
+                        qa.percentage_score, 
+                        qa.time_spent_seconds,
+                        qa.started_at, 
+                        qa.completed_at
+                    FROM evalify_schema.quiz_attempts qa
+                    JOIN evalify_schema.users u ON qa.user_id = u.user_id
+                    WHERE qa.quiz_id = %s 
+                    ORDER BY qa.completed_at DESC
+                """, (quiz_id,))
                 rows = cur.fetchall() or []
 
-                # compute simple stats
+                # Compute statistics
                 count = len(rows)
                 pct_values = [r['percentage_score'] for r in rows if r.get('percentage_score') is not None]
-                avg_percentage = (sum(pct_values) / len(pct_values)) if pct_values else None
-                pass_count = sum(1 for r in rows if r.get('passed') is True)
-                pass_rate = (pass_count / len(pct_values) * 100) if pct_values else None
+                avg_percentage = (sum(pct_values) / len(pct_values)) if pct_values else 0.0
+                pass_count = sum(1 for r in rows if r.get('percentage_score') is not None and r['percentage_score'] >= passing_threshold)
+                pass_rate = (pass_count / len(rows) * 100) if len(rows) > 0 else 0.0
 
-                # Fetch per-question responses for each attempt to show answers (still anonymous)
+                # Build attempts list with participant info
                 attempts = []
-                attempt_ids = [r['id'] for r in rows]
-                responses_map = {}
-                if attempt_ids:
-                    cur.execute(
-                        "SELECT attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points FROM evalify_schema.question_responses WHERE attempt_id = ANY(%s) ORDER BY id ASC",
-                        (attempt_ids,)
-                    )
-                    for rr in cur.fetchall():
-                        aid = rr['attempt_id']
-                        if aid not in responses_map:
-                            responses_map[aid] = []
-                        sel = rr.get('selected_option')
-                        # attempt to parse JSON stored in selected_option
-                        parsed_selected = None
-                        try:
-                            if sel is not None:
-                                parsed_selected = json.loads(sel) if isinstance(sel, (str, bytes)) else sel
-                        except Exception:
-                            parsed_selected = sel
-
-                        responses_map[aid].append({
-                            'question_id': rr.get('question_id'),
-                            'response_text': rr.get('response_text'),
-                            'selected_option': parsed_selected,
-                            'is_correct': rr.get('is_correct'),
-                            'points_earned': rr.get('points_earned'),
-                            'max_points': rr.get('max_points')
-                        })
-
-                for idx, r in enumerate(rows, start=1):
+                for r in rows:
+                    # Calculate passed status based on quiz's specific passing threshold
+                    percentage = r.get('percentage_score')
+                    is_passed = percentage is not None and percentage >= passing_threshold
+                    
                     attempts.append({
-                        'attempt_id': r['id'],
-                        'anon_label': f'Participant #{idx}',
+                        'id': r['id'],
+                        'user_id': r['user_id'],
+                        'name': r['name'] or 'Unknown Participant',
+                        'email': r['email'],
                         'score': r.get('score'),
-                        'total_possible': r.get('total_possible_score'),
-                        'percentage': r.get('percentage_score'),
-                        'passed': r.get('passed'),
+                        'total_possible_score': r.get('total_possible_score'),
+                        'percentage_score': percentage,
+                        'passed': is_passed,
+                        'time_taken_seconds': r.get('time_spent_seconds'),
                         'started_at': r.get('started_at').isoformat() if r.get('started_at') else None,
                         'completed_at': r.get('completed_at').isoformat() if r.get('completed_at') else None,
-                        'responses': responses_map.get(r['id'], [])
                     })
 
                 stats = {
                     'count': count,
                     'avg_percentage': float(avg_percentage) if avg_percentage is not None else None,
                     'pass_rate_percent': float(pass_rate) if pass_rate is not None else None,
+                    'passing_threshold': passing_threshold,
                 }
 
                 return jsonify(ok=True, attempts=attempts, stats=stats), 200
 
     except psycopg2.Error as e:
         logging.exception("Database error listing quiz attempts: %s", getattr(e, 'pgerror', str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/details/", methods=["GET"])
+def get_attempt_details(quiz_id: int, attempt_id: int):
+    """Get detailed question responses for an attempt (researcher/admin only).
+    
+    Returns: { ok: True, attempt_id, participant_name, participant_email, questions: [{id, text, type, answer_options, correct_answer, participant_response, is_correct, points_earned, ai_explanation}, ...] }
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, _ = TOKEN_STORE['user']
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Verify user is researcher/admin
+                cur.execute("SELECT role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                u = cur.fetchone()
+                role = u.get('role') if u else None
+                if role not in ('researcher', 'admin'):
+                    return jsonify(detail="Forbidden"), 403
+
+                # Get attempt info
+                cur.execute("""
+                    SELECT qa.id, qa.user_id, qa.quiz_id, u.first_name, u.last_name, u.email
+                    FROM evalify_schema.quiz_attempts qa
+                    JOIN evalify_schema.users u ON qa.user_id = u.user_id
+                    WHERE qa.id = %s AND qa.quiz_id = %s
+                """, (attempt_id, quiz_id))
+                attempt = cur.fetchone()
+                
+                if not attempt:
+                    return jsonify(detail="Attempt not found"), 404
+                
+                participant_name = f"{attempt['first_name'] or ''} {attempt['last_name'] or ''}".strip()
+                participant_email = attempt['email']
+                
+                # Get all questions for this quiz
+                cur.execute("""
+                    SELECT id, question_text, question_type, correct_answer, answer_options
+                    FROM evalify_schema.questions
+                    WHERE quiz_id = %s
+                    ORDER BY id
+                """, (quiz_id,))
+                questions_raw = cur.fetchall() or []
+                
+                # Get participant's responses for this attempt
+                cur.execute("""
+                    SELECT question_id, response_text, selected_option, is_correct, points_earned
+                    FROM evalify_schema.question_responses
+                    WHERE attempt_id = %s
+                    ORDER BY question_id
+                """, (attempt_id,))
+                responses_raw = cur.fetchall() or []
+                
+                # Build response map
+                response_map = {r['question_id']: r for r in responses_raw}
+                
+                # Build questions list with participant responses
+                questions = []
+                for q in questions_raw:
+                    qid = q['id']
+                    resp = response_map.get(qid)
+                    
+                    participant_response = None
+                    is_correct = None
+                    points_earned = None
+                    ai_explanation = None
+                    
+                    if resp:
+                        response_text = resp.get('response_text')
+                        selected_option = resp.get('selected_option')
+                        
+                        if selected_option:
+                            try:
+                                selected_option = json.loads(selected_option) if isinstance(selected_option, str) else selected_option
+                            except:
+                                pass
+                        
+                        participant_response = response_text or selected_option
+                        is_correct = resp.get('is_correct')
+                        points_earned = resp.get('points_earned')
+                        
+                        # For open-ended, re-evaluate to get explanation
+                        if q['question_type'] == 'open_ended' and response_text and q.get('correct_answer'):
+                            eval_result = evaluate_open_ended_question_with_explanation(
+                                question_text=q.get('question_text', ''),
+                                correct_answer=str(q['correct_answer']),
+                                participant_response=response_text
+                            )
+                            ai_explanation = eval_result.get('explanation')
+                    
+                    # Parse answer options if needed
+                    answer_options = q.get('answer_options')
+                    if answer_options and isinstance(answer_options, str):
+                        try:
+                            answer_options = json.loads(answer_options)
+                        except:
+                            answer_options = None
+                    
+                    questions.append({
+                        'id': qid,
+                        'text': q.get('question_text'),
+                        'type': q.get('question_type'),
+                        'answer_options': answer_options,
+                        'correct_answer': q.get('correct_answer'),
+                        'participant_response': participant_response,
+                        'is_correct': is_correct,
+                        'points_earned': points_earned,
+                        'ai_explanation': ai_explanation,
+                    })
+                
+                return jsonify(
+                    ok=True,
+                    attempt_id=attempt_id,
+                    participant_name=participant_name,
+                    participant_email=participant_email,
+                    questions=questions
+                ), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error fetching attempt details: %s", getattr(e, 'pgerror', str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
@@ -5406,8 +5628,16 @@ def submit_quiz_attempt(quiz_id: int):
                     for q in cur.fetchall():
                         correct_map[q['id']] = {'type': q['question_type'], 'correct': q['correct_answer']}
 
-                score = 0
-                total_possible = 0
+                # Fetch quiz info including passing threshold
+                cur.execute(
+                    "SELECT passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
+                    (quiz_id,)
+                )
+                quiz_info = cur.fetchone()
+                passing_threshold = float(quiz_info.get('passing_threshold', 70)) if quiz_info else 70.0
+
+                score = 0.0
+                total_possible = 0.0
 
                 responses_summary = []
                 for r in responses:
@@ -5416,24 +5646,24 @@ def submit_quiz_attempt(quiz_id: int):
                     selected_option = r.get('selected_option')
 
                     is_correct = None
-                    max_points = 1
-                    points_earned = 0
+                    max_points = 1.0
+                    points_earned = 0.0
+                    ai_explanation = None
+
+                    # Always count this question towards total possible (even if not in map)
+                    total_possible += 1.0
 
                     if qid and qid in correct_map:
                         qinfo = correct_map[qid]
                         c = qinfo.get('correct')
                         qtype = qinfo.get('type')
-                        # Only attempt auto-eval for multiple_choice and true_false
+                        
                         if qtype == 'multiple_choice' and c is not None and selected_option is not None:
                             try:
-                                # stored correct is string index or text
                                 is_correct = False
-                                # Case 1: Direct match (string vs string or int vs int)
                                 if str(selected_option) == str(c):
                                     is_correct = True
-                                # Case 2: selected_option is index, c is text
                                 elif isinstance(selected_option, int):
-                                    # Fetch options for this question
                                     cur.execute("SELECT answer_options FROM evalify_schema.questions WHERE id = %s", (qid,))
                                     q_opts_row = cur.fetchone()
                                     if q_opts_row:
@@ -5444,21 +5674,35 @@ def submit_quiz_attempt(quiz_id: int):
                                             if str(opts[selected_option]) == str(c):
                                                 is_correct = True
                                 
-                                if is_correct:
-                                    points_earned = 1
+                                points_earned = 1.0 if is_correct else 0.0
                             except Exception:
                                 is_correct = False
-                            total_possible += 1
-                            score += (1 if is_correct else 0)
+                                points_earned = 0.0
+                            score += points_earned
+                            
                         elif qtype == 'true_false' and c is not None and selected_option is not None:
                             if str(selected_option).lower() in ['true','false']:
                                 is_correct = (str(selected_option).lower() == str(c).lower())
-                                points_earned = 1 if is_correct else 0
-                                total_possible += 1
-                                score += (1 if is_correct else 0)
-                        else:
-                            # open_ended or not auto-evaluable: leave is_correct NULL
-                            pass
+                                points_earned = 1.0 if is_correct else 0.0
+                                score += points_earned
+                            
+                        elif qtype == 'open_ended':
+                            # Evaluate open-ended using AI
+                            if response_text and response_text.strip() and c:
+                                ai_result = evaluate_open_ended_question_with_explanation(
+                                    question_text="[Question from database]",
+                                    correct_answer=str(c),
+                                    participant_response=response_text
+                                )
+                                points_earned = ai_result['score']
+                                ai_explanation = ai_result['explanation']
+                                is_correct = (points_earned >= 0.5)  # 0.5+ is considered correct
+                                score += points_earned
+                                logging.info(f"Open-ended Q{qid}: AI score={points_earned}, is_correct={is_correct}, explanation={ai_explanation}")
+                            else:
+                                # No response or no correct answer to compare
+                                points_earned = 0.0
+                                is_correct = False
 
                     # Insert question response
                     cur.execute(
@@ -5471,13 +5715,14 @@ def submit_quiz_attempt(quiz_id: int):
                         'is_correct': qr.get('is_correct') if qr else is_correct,
                         'points_earned': qr.get('points_earned') if qr else points_earned,
                         'max_points': qr.get('max_points') if qr else max_points,
+                        'ai_explanation': ai_explanation,
                     })
 
                 percentage = None
                 passed = None
                 if total_possible > 0:
                     percentage = (score / total_possible) * 100
-                    passed = percentage >= 50
+                    passed = percentage >= passing_threshold  # Use quiz-specific threshold
 
                 # Update attempt with computed score
                 cur.execute(
@@ -6238,13 +6483,7 @@ def add_quiz_to_study(study_id):
                         "quiz_id": quiz_id
                     }), 200
 
-                # Remove any existing quiz associations for this study (allow only one quiz per study)
-                cursor.execute("""
-                    DELETE FROM evalify_schema.study_quizzes 
-                    WHERE study_id = %s
-                """, (study_id,))
-
-                # Link quiz to study
+                # Link quiz to study (support multiple quizzes per study)
                 cursor.execute("""
                     INSERT INTO evalify_schema.study_quizzes
                     (study_id, quiz_id, is_prerequisite)
@@ -6268,6 +6507,75 @@ def add_quiz_to_study(study_id):
     except Exception as e:
         logging.exception("Error adding quiz to study: %s", str(e))
         return jsonify({"detail": "Failed to add quiz to study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/remove-quiz/", methods=["POST"])
+def remove_quiz_from_study(study_id):
+    """Remove a quiz from a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data or "quiz_id" not in data:
+            return jsonify({"detail": "quiz_id is required"}), 400
+        
+        quiz_id = data["quiz_id"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Verify quiz exists and user owns it
+                cursor.execute("""
+                    SELECT q.id FROM evalify_schema.quizzes q
+                    WHERE q.id = %s AND q.created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Remove the quiz from the study
+                cursor.execute("""
+                    DELETE FROM evalify_schema.study_quizzes 
+                    WHERE study_id = %s AND quiz_id = %s
+                """, (study_id, quiz_id))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Quiz removed from study successfully",
+                    "study_id": study_id,
+                    "quiz_id": quiz_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error removing quiz from study: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error removing quiz from study: %s", str(e))
+        return jsonify({"detail": "Failed to remove quiz from study"}), 500
 
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])

@@ -19,6 +19,7 @@ const getAuthToken = () => {
 }
 
 const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) => {
+  console.log('EditQuizModal render - quiz:', quiz)
   const [title, setTitle] = useState(quiz?.title || '')
   const [description, setDescription] = useState(quiz?.description || '')
   const [passingThreshold, setPassingThreshold] = useState(quiz?.passing_threshold || 70)
@@ -27,6 +28,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
   const [error, setError] = useState('')
 
   const handleSave = async () => {
+    console.log('handleSave called with:', { title, description, passingThreshold, timeLimitMinutes })
     setError('')
     setIsSaving(true)
 

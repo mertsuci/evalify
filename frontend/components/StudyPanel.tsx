@@ -54,6 +54,7 @@ export type StudyPanelProps = {
   onClose: () => void;
   onInviteParticipant?: () => void;
   onCreateQuiz?: () => void;
+  onAddQuiz?: () => void;
   onAddTask?: () => void;
   onDeleteArtifact?: (artifactId: number | string) => void;
   onPreviewArtifact?: (artifact: Artifact) => void;
@@ -66,6 +67,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   onClose,
   onInviteParticipant,
   onCreateQuiz,
+  onAddQuiz,
   onAddTask,
   onDeleteArtifact,
   onPreviewArtifact,
@@ -73,7 +75,6 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   onViewQuiz
 }) => {
   const [showInvitePanel, setShowInvitePanel] = useState(false);
-  const [showActionPanel, setShowActionPanel] = useState(false);
 
   return (
     <div style={{ background: 'var(--panel-bg)', padding: 24, borderRadius: 12, boxShadow: 'var(--card-shadow)', maxWidth: 800, margin: '0 auto' }}>
@@ -99,150 +100,137 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
         </button>
       </div>
 
-      {/* Action Buttons */}
+      {/* Action Buttons - 4 buttons always visible */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+        gridTemplateColumns: 'repeat(4, 1fr)',
         gap: 12,
         marginBottom: 24
       }}>
+        {/* Invite Participants Button */}
         <button
-          onClick={() => setShowActionPanel(!showActionPanel)}
+          onClick={() => setShowInvitePanel(true)}
           style={{
-            background: showActionPanel ? 'var(--accent)' : '#f3f4f6',
-            color: showActionPanel ? 'white' : '#111827',
-            border: '1px solid #d1d5db',
+            padding: 16,
+            background: 'white',
+            border: '1px solid #e5e7eb',
             borderRadius: 8,
-            padding: '10px 16px',
             cursor: 'pointer',
-            fontWeight: '600',
+            transition: 'all 0.2s',
+            textAlign: 'center',
+            fontWeight: 600,
             fontSize: 14,
-            transition: 'all 0.2s'
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8
+          }}
+          onMouseOver={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
+            (e.currentTarget as HTMLButtonElement).style.background = '#f9fafb';
+          }}
+          onMouseOut={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLButtonElement).style.background = 'white';
           }}
         >
-          {showActionPanel ? '▼ Close' : '▶ Open'}
+          <span style={{ fontSize: 24 }}>👥</span>
+          Invite Participants
+        </button>
+
+        {/* Add Quiz Button */}
+        <button
+          onClick={onAddQuiz}
+          style={{
+            padding: 16,
+            background: 'white',
+            border: '1px solid #e5e7eb',
+            borderRadius: 8,
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+            textAlign: 'center',
+            fontWeight: 600,
+            fontSize: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8
+          }}
+          onMouseOver={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
+            (e.currentTarget as HTMLButtonElement).style.background = '#f9fafb';
+          }}
+          onMouseOut={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLButtonElement).style.background = 'white';
+          }}
+        >
+          <span style={{ fontSize: 24 }}>➕</span>
+          Add Quiz
+        </button>
+
+        {/* View Quiz Button */}
+        <button
+          onClick={() => onViewQuiz && onViewQuiz()}
+          style={{
+            padding: 16,
+            background: 'white',
+            border: '1px solid #e5e7eb',
+            borderRadius: 8,
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+            textAlign: 'center',
+            fontWeight: 600,
+            fontSize: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8
+          }}
+          onMouseOver={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
+            (e.currentTarget as HTMLButtonElement).style.background = '#f9fafb';
+          }}
+          onMouseOut={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLButtonElement).style.background = 'white';
+          }}
+        >
+          <span style={{ fontSize: 24 }}>👁️</span>
+          View Quiz
+        </button>
+
+        {/* Add Task Button */}
+        <button
+          onClick={onAddTask}
+          style={{
+            padding: 16,
+            background: 'white',
+            border: '1px solid #e5e7eb',
+            borderRadius: 8,
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+            textAlign: 'center',
+            fontWeight: 600,
+            fontSize: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8
+          }}
+          onMouseOver={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
+            (e.currentTarget as HTMLButtonElement).style.background = '#f9fafb';
+          }}
+          onMouseOut={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+            (e.currentTarget as HTMLButtonElement).style.background = 'white';
+          }}
+        >
+          <span style={{ fontSize: 24 }}>📝</span>
+          Add Task
         </button>
       </div>
-
-      {/* Expandable Action Panel */}
-      {showActionPanel && (
-        <div style={{
-          padding: 16,
-          background: '#fafbfc',
-          border: '1px solid #e5e7eb',
-          borderRadius: 8,
-          marginBottom: 24
-        }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: 12,
-            marginBottom: 12
-          }}>
-            {/* Invite Participants Button */}
-            <div style={{
-              padding: 12,
-              background: 'white',
-              border: '1px solid #e5e7eb',
-              borderRadius: 6,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              textAlign: 'center'
-            }}
-            onMouseOver={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-              (e.currentTarget as HTMLDivElement).style.background = '#f9fafb';
-            }}
-            onMouseOut={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
-              (e.currentTarget as HTMLDivElement).style.background = 'white';
-            }}
-            onClick={() => setShowInvitePanel(true)}
-            >
-              <div style={{ fontSize: 24, marginBottom: 6 }}>👥</div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>Invite Participants</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Add study members</div>
-            </div>
-
-            {/* Add Quiz Button */}
-            <div style={{
-              padding: 12,
-              background: 'white',
-              border: '1px solid #e5e7eb',
-              borderRadius: 6,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              textAlign: 'center'
-            }}
-            onMouseOver={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-              (e.currentTarget as HTMLDivElement).style.background = '#f9fafb';
-            }}
-            onMouseOut={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
-              (e.currentTarget as HTMLDivElement).style.background = 'white';
-            }}
-            onClick={onCreateQuiz}
-            >
-              <div style={{ fontSize: 24, marginBottom: 6 }}>❓</div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{study.hasQuiz ? 'Change Quiz' : 'Add Quiz'}</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Manage questions</div>
-            </div>
-
-            {/* View Quiz Button */}
-            {study.hasQuiz && (
-              <div style={{
-                padding: 12,
-                background: 'white',
-                border: '1px solid #e5e7eb',
-                borderRadius: 6,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                textAlign: 'center'
-              }}
-              onMouseOver={(e) => {
-                (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-                (e.currentTarget as HTMLDivElement).style.background = '#f9fafb';
-              }}
-              onMouseOut={(e) => {
-                (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
-                (e.currentTarget as HTMLDivElement).style.background = 'white';
-              }}
-              onClick={() => onViewQuiz && onViewQuiz()}
-              >
-              <div style={{ fontSize: 24, marginBottom: 6 }}>👁️</div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>Review Questions</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>View quiz details</div>
-              </div>
-            )}
-
-            {/* Add Task Button */}
-            <div style={{
-              padding: 12,
-              background: 'white',
-              border: '1px solid #e5e7eb',
-              borderRadius: 6,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              textAlign: 'center'
-            }}
-            onMouseOver={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-              (e.currentTarget as HTMLDivElement).style.background = '#f9fafb';
-            }}
-            onMouseOut={(e) => {
-              (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
-              (e.currentTarget as HTMLDivElement).style.background = 'white';
-            }}
-            onClick={onAddTask}
-            >
-              <div style={{ fontSize: 24, marginBottom: 6 }}>➕</div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>Add Task</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>Create evaluation</div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Participants Section */}
       <div style={{ marginBottom: 24 }}>

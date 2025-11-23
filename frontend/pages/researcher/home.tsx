@@ -44,6 +44,9 @@ import SimpleCreateCollectionModal from '../../components/SimpleCreateCollection
 import ViewParticipantsPanel from '../../components/ViewParticipantsPanel'
 import EditQuizModal from '../../components/EditQuizModal'
 import QuizResultsPage from '../../components/QuizResultsPage'
+import QuizSelectionModal from '../../components/QuizSelectionModal'
+import AddQuizModal from '../../components/AddQuizModal'
+import ViewQuizModal from '../../components/ViewQuizModal'
 import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -253,6 +256,10 @@ export default function ResearcherHome() {
   const [previewLoading, setPreviewLoading] = useState(false)
   // Quiz states
 
+  // Add/View Quiz modal states (new modals)
+  const [showAddQuizModal, setShowAddQuizModal] = useState(false)
+  const [showViewQuizModal, setShowViewQuizModal] = useState(false)
+
   // Global AI Artifact Creator states (for Artifacts page)
   const [showGlobalAIModal, setShowGlobalAIModal] = useState(false)
   const [aiGlobalDescription, setAIGlobalDescription] = useState('')
@@ -322,6 +329,8 @@ export default function ResearcherHome() {
   const [quizQuestionsForTaking, setQuizQuestionsForTaking] = useState<any[]>([])
   const [quizToEdit, setQuizToEdit] = useState<any | null>(null)
   const [quizToShowResults, setQuizToShowResults] = useState<any | null>(null)
+  const [selectedStudyQuizzes, setSelectedStudyQuizzes] = useState<any[]>([]) // Quizzes for current study
+  const [showSelectQuizModal, setShowSelectQuizModal] = useState(false) // Show quiz selection modal
   // create state moved into CreateStudyPanel component
 
   // Load theme from localStorage on mount
@@ -2120,7 +2129,10 @@ const clearAuth = () => {
                               <td style={{ padding: '12px 16px' }}>
                                 <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
                                   <button
-                                    onClick={() => setQuizToEdit(quiz)}
+                                    onClick={() => {
+                                      console.log('Settings button clicked, quiz:', quiz)
+                                      setQuizToEdit(quiz)
+                                    }}
                                     style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Edit Quiz Settings"
                                   >
@@ -2152,7 +2164,10 @@ const clearAuth = () => {
                                     ✏️ Questions
                                   </button>
                                   <button
-                                    onClick={() => setQuizToShowResults(quiz)}
+                                    onClick={() => {
+                                      console.log('Results button clicked, quiz:', quiz)
+                                      setQuizToShowResults(quiz)
+                                    }}
                                     style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="View Results"
                                   >
@@ -2198,51 +2213,12 @@ const clearAuth = () => {
                   onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
                   onInviteParticipant={handleInviteParticipant}
                   onCreateQuiz={handleCreateQuiz}
+                  onAddQuiz={() => setShowAddQuizModal(true)}
                   onAddTask={() => { setTaskForm(prev => ({ ...prev, study_id: openedStudy.id })); setShowCreateTaskModal(true); }}
                   onDeleteArtifact={handleDeleteArtifact}
                   onPreviewArtifact={handlePreviewArtifact}
                   onDownloadArtifact={handleDownloadArtifact}
-                  onViewQuiz={async () => {
-                    try {
-                      if (!openedStudy) return
-                      const token = localStorage.getItem('authToken')
-                      const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
-                        headers: {
-                          ...(token ? { Authorization: `Bearer ${token}` } : {})
-                        }
-                      })
-                      if (!res.ok) {
-                        const err = await res.json().catch(() => ({}))
-                        alert('Failed to load quizzes: ' + (err.detail || res.status))
-                        return
-                      }
-                      const data = await res.json()
-                      const qlist = data?.quizzes || []
-                      if (qlist.length === 0) {
-                        alert('No quizzes have been created for this study yet.')
-                        return
-                      }
-                      // If there's only one quiz, open it for taking
-                      if (qlist.length === 1) {
-                        const quiz = qlist[0]
-                        setQuizForTaking(quiz)
-                        // Fetch quiz questions
-                        const qRes = await fetch(`${API}/api/quizzes/${quiz.id}/`, {
-                          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
-                        })
-                        if (qRes.ok) {
-                          const qData = await qRes.json()
-                          setQuizQuestionsForTaking(qData.questions || [])
-                        }
-                        setSelectedPanel('quizTaking')
-                        return
-                      }
-                      // If multiple quizzes, show selection panel
-                      setSelectedPanel('quizzes')
-                    } catch (e:any) {
-                      alert('Failed to load quizzes')
-                    }
-                  }}
+                  onViewQuiz={() => setShowViewQuizModal(true)}
                 />
               </div>
             )}
@@ -2937,29 +2913,7 @@ const clearAuth = () => {
                     />
                   )}
 
-                  {/* Edit Quiz Modal */}
-                  {quizToEdit && (
-                    <EditQuizModal
-                      quiz={quizToEdit}
-                      onClose={() => setQuizToEdit(null)}
-                      onSave={async (updated) => {
-                        // Update quiz in the list
-                        setQuizzes(prev => prev.map(q => q.id === quizToEdit.id ? { ...q, ...updated } : q));
-                      }}
-                    />
-                  )}
 
-                  {/* Quiz Results Modal */}
-                  {quizToShowResults && (
-                    <QuizResultsPage
-                      quizId={quizToShowResults.id}
-                      quizTitle={quizToShowResults.title}
-                      quizDescription={quizToShowResults.description}
-                      studyTitle={quizToShowResults.study_title}
-                      passingThreshold={quizToShowResults.passing_threshold || 70}
-                      onClose={() => setQuizToShowResults(null)}
-                    />
-                  )}
 
                   {/* Add to Collection Modal */}
                   <AddToCollectionModal
@@ -4061,6 +4015,66 @@ const clearAuth = () => {
           allArtifacts={allArtifacts}
         />
       )}
+
+      {/* Edit Quiz Modal - moved outside of selectedPanel condition */}
+      {quizToEdit && (
+        <EditQuizModal
+          quiz={quizToEdit}
+          onClose={() => setQuizToEdit(null)}
+          onSave={async (updated) => {
+            // Update quiz in the list
+            setQuizzes(prev => prev.map(q => q.id === quizToEdit.id ? { ...q, ...updated } : q));
+          }}
+        />
+      )}
+
+      {/* Quiz Results Modal - moved outside of selectedPanel condition */}
+      {quizToShowResults && (
+        <QuizResultsPage
+          quizId={quizToShowResults.id}
+          quizTitle={quizToShowResults.title}
+          quizDescription={quizToShowResults.description}
+          studyTitle={quizToShowResults.study_title}
+          passingThreshold={quizToShowResults.passing_threshold || 70}
+          onClose={() => setQuizToShowResults(null)}
+        />
+      )}
+
+      {/* Add Quiz Modal */}
+      {showAddQuizModal && openedStudy && (
+        <AddQuizModal
+          isOpen={showAddQuizModal}
+          studyId={openedStudy.id}
+          onClose={() => setShowAddQuizModal(false)}
+          onQuizAdded={() => {
+            setShowAddQuizModal(false)
+            // Optionally refresh the study or show a success message
+          }}
+        />
+      )}
+
+      {/* View Quiz Modal */}
+      {showViewQuizModal && openedStudy && (
+        <ViewQuizModal
+          isOpen={showViewQuizModal}
+          studyId={openedStudy.id}
+          onClose={() => setShowViewQuizModal(false)}
+        />
+      )}
+
+      {/* Quiz Selection Modal */}
+      <QuizSelectionModal
+        isOpen={showSelectQuizModal}
+        quizzes={selectedStudyQuizzes}
+        onSelect={(quiz) => {
+          setShowSelectQuizModal(false)
+          setQuizForTaking(quiz)
+          // Optionally fetch questions if needed
+          setSelectedPanel('quizTaking')
+        }}
+        onClose={() => setShowSelectQuizModal(false)}
+        studyId={openedStudy?.id || 0}
+      />
     </div>
   )
 }
