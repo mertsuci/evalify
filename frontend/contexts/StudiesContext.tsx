@@ -13,6 +13,7 @@ export type Study = {
   description?: string
   artifacts_count?: number
   participants_count?: number
+  total_participants?: number
   artifacts?: Artifact[]
 }
 

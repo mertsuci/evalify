@@ -1831,7 +1831,9 @@ const clearAuth = () => {
                     <div style={{ color: 'var(--muted)' }}>Artifacts</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{allParticipants.length}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>
+                      {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
+                    </div>
                     <div style={{ color: 'var(--muted)' }}>Participants</div>
                   </div>
                   <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>

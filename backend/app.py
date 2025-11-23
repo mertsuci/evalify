@@ -9349,19 +9349,22 @@ def get_admin_dashboard():
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Get metrics
+                # Get metrics - for admin, show counts across all their studies
                 cursor.execute("""
                     SELECT 
                         (SELECT COUNT(*) FROM evalify_schema.users) as total_users,
                         (SELECT COUNT(*) FROM evalify_schema.users WHERE is_active = true) as active_users,
-                        (SELECT COUNT(*) FROM evalify_schema.studies) as total_studies,
-                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE status = 'active') as ongoing_studies,
-                        (SELECT COUNT(*) FROM evalify_schema.study_participants WHERE enrollment_status = 'active') as total_participants,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = %s) as total_studies,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = %s AND status = 'active') as ongoing_studies,
+                        (SELECT COUNT(DISTINCT sp.user_id) 
+                         FROM evalify_schema.study_participants sp
+                         JOIN evalify_schema.studies s ON sp.study_id = s.id
+                         WHERE s.created_by = %s) as total_participants,
                         (SELECT COUNT(*) FROM evalify_schema.evaluations WHERE status = 'completed') as completed_evaluations
-                """)
+                """, (current_user["id"], current_user["id"], current_user["id"]))
                 metrics = cursor.fetchone()
 
-                # Get studies with detailed information
+                # Get studies with detailed information - only studies created by this admin
                 cursor.execute("""
                     SELECT 
                         s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, 
@@ -9379,10 +9382,11 @@ def get_admin_dashboard():
                     FROM evalify_schema.studies s
                     LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
                     LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id AND sp.enrollment_status = 'active'
+                    WHERE s.created_by = %s
                     GROUP BY s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, s.max_participants, s.min_participants, u.email
                     ORDER BY s.created_at DESC
                     LIMIT 20
-                """)
+                """, (current_user["id"],))
                 studies = cursor.fetchall()
 
                 # Get recent notifications (system-wide)
