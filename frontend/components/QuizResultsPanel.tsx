@@ -206,28 +206,52 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
                       <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                         {a.started_at ? new Date(a.started_at).toLocaleString() : 'No date'}
                       </div>
-                      <button
-                        onClick={() => setSelectedAttempt(a)}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: 6,
-                          border: 'none',
-                          background: '#3b82f6',
-                          color: 'white',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          transition: 'background 0.2s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'
-                        }}
-                      >
-                        View Details
-                      </button>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          onClick={() => setSelectedAttempt(a)}
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: '#3b82f6',
+                            color: 'white',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            transition: 'background 0.2s ease',
+                          }}
+                          onMouseEnter={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'
+                          }}
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => setSelectedAttempt(a)}
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: '#10b981',
+                            color: 'white',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            transition: 'background 0.2s ease',
+                          }}
+                          onMouseEnter={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = '#059669'
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = '#10b981'
+                          }}
+                        >
+                          View Answers
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

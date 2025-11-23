@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import QuizAttemptDetailsModal from './QuizAttemptDetailsModal'
 
 interface Participant {
   id: number
@@ -61,6 +62,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
   const [participants, setParticipants] = useState<Participant[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [selectedAttempt, setSelectedAttempt] = useState<any>(null)
 
   useEffect(() => {
     console.log('QuizResultsPage useEffect - fetching results for quiz:', quizId)
@@ -120,6 +122,16 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
       zIndex: 1000,
       overflow: 'auto'
     }}>
+      {selectedAttempt && (
+        <QuizAttemptDetailsModal
+          quizId={Number(quizId)}
+          attemptId={selectedAttempt.id}
+          participantName={selectedAttempt.name}
+          participantEmail={selectedAttempt.email}
+          onClose={() => setSelectedAttempt(null)}
+        />
+      )}
+
       <div style={{
         background: 'var(--panel-bg)',
         borderRadius: 12,
@@ -316,6 +328,17 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                   }}>
                     Completed
                   </th>
+                  <th style={{
+                    padding: '12px 16px',
+                    textAlign: 'center',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    color: 'var(--text)'
+                  }}>
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -365,6 +388,30 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     </td>
                     <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: 14, color: 'var(--muted)' }}>
                       {formatDate(participant.completed_at)}
+                    </td>
+                    <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                      <button
+                        onClick={() => setSelectedAttempt(participant)}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: '#10b981',
+                          color: 'white',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'background 0.2s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          (e.currentTarget as HTMLButtonElement).style.background = '#059669'
+                        }}
+                        onMouseLeave={(e) => {
+                          (e.currentTarget as HTMLButtonElement).style.background = '#10b981'
+                        }}
+                      >
+                        View Answers
+                      </button>
                     </td>
                   </tr>
                 ))}

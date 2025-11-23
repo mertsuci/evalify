@@ -4762,6 +4762,9 @@ def evaluate_open_ended_question_with_explanation(question_text: str, correct_an
         if not participant_response or not participant_response.strip():
             return {'score': 0.0, 'explanation': 'No response provided'}
         
+        if not correct_answer:
+            return {'score': 0.0, 'explanation': 'No correct answer defined for this question'}
+        
         evaluation_prompt = f"""You are an expert evaluator for quiz questions.
 Evaluate the participant's response to an open-ended question.
 
@@ -5479,18 +5482,19 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
                 participant_name = f"{attempt['first_name'] or ''} {attempt['last_name'] or ''}".strip()
                 participant_email = attempt['email']
                 
-                # Get all questions for this quiz
+                # Get all questions for this quiz (via junction table)
                 cur.execute("""
-                    SELECT id, question_text, question_type, correct_answer, answer_options
-                    FROM evalify_schema.questions
-                    WHERE quiz_id = %s
-                    ORDER BY id
+                    SELECT q.id, q.question_text, q.question_type, q.correct_answer, q.answer_options
+                    FROM evalify_schema.questions q
+                    JOIN evalify_schema.quiz_questions qq ON q.id = qq.question_id
+                    WHERE qq.quiz_id = %s
+                    ORDER BY qq.display_order, q.id
                 """, (quiz_id,))
                 questions_raw = cur.fetchall() or []
                 
                 # Get participant's responses for this attempt
                 cur.execute("""
-                    SELECT question_id, response_text, selected_option, is_correct, points_earned
+                    SELECT question_id, response_text, selected_option, is_correct, points_earned, ai_feedback
                     FROM evalify_schema.question_responses
                     WHERE attempt_id = %s
                     ORDER BY question_id
@@ -5524,16 +5528,8 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
                         participant_response = response_text or selected_option
                         is_correct = resp.get('is_correct')
                         points_earned = resp.get('points_earned')
-                        
-                        # For open-ended, re-evaluate to get explanation
-                        if q['question_type'] == 'open_ended' and response_text and q.get('correct_answer'):
-                            eval_result = evaluate_open_ended_question_with_explanation(
-                                question_text=q.get('question_text', ''),
-                                correct_answer=str(q['correct_answer']),
-                                participant_response=response_text
-                            )
-                            ai_explanation = eval_result.get('explanation')
-                    
+                        ai_explanation = resp.get('ai_feedback')  # Get from database
+
                     # Parse answer options if needed
                     answer_options = q.get('answer_options')
                     if answer_options and isinstance(answer_options, str):
@@ -5622,11 +5618,11 @@ def submit_quiz_attempt(quiz_id: int):
                 correct_map = {}
                 if question_ids:
                     cur.execute(
-                        "SELECT id, question_type, correct_answer FROM evalify_schema.questions WHERE id = ANY(%s)",
+                        "SELECT id, question_type, correct_answer, question_text FROM evalify_schema.questions WHERE id = ANY(%s)",
                         (question_ids,)
                     )
                     for q in cur.fetchall():
-                        correct_map[q['id']] = {'type': q['question_type'], 'correct': q['correct_answer']}
+                        correct_map[q['id']] = {'type': q['question_type'], 'correct': q['correct_answer'], 'text': q['question_text']}
 
                 # Fetch quiz info including passing threshold
                 cur.execute(
@@ -5689,8 +5685,9 @@ def submit_quiz_attempt(quiz_id: int):
                         elif qtype == 'open_ended':
                             # Evaluate open-ended using AI
                             if response_text and response_text.strip() and c:
+                                question_text = qinfo.get('text', '[Question not available]')
                                 ai_result = evaluate_open_ended_question_with_explanation(
-                                    question_text="[Question from database]",
+                                    question_text=question_text,
                                     correct_answer=str(c),
                                     participant_response=response_text
                                 )
@@ -5706,8 +5703,8 @@ def submit_quiz_attempt(quiz_id: int):
 
                     # Insert question response
                     cur.execute(
-                        "INSERT INTO evalify_schema.question_responses (attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id, is_correct, points_earned, max_points",
-                        (attempt_id, qid, response_text, json.dumps(selected_option) if selected_option is not None else None, is_correct, points_earned if points_earned is not None else None, max_points)
+                        "INSERT INTO evalify_schema.question_responses (attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points, ai_feedback, ai_score, grading_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, is_correct, points_earned, max_points",
+                        (attempt_id, qid, response_text, json.dumps(selected_option) if selected_option is not None else None, is_correct, points_earned if points_earned is not None else None, max_points, ai_explanation, points_earned if ai_explanation else None, 'ai_graded' if ai_explanation else 'pending')
                     )
                     qr = cur.fetchone()
                     responses_summary.append({
@@ -8470,10 +8467,19 @@ def create_quiz():
                     # Map frontend question types to database enum values
                     question_type_map = {
                         'multiple-choice': 'multiple_choice',
+                        'multiple_choice': 'multiple_choice',
                         'true-false': 'true_false',
-                        'open-ended': 'open_ended'
+                        'true_false': 'true_false',
+                        'open-ended': 'open_ended',
+                        'open_ended': 'open_ended'
                     }
-                    db_question_type = question_type_map.get(question_data.get("type", "open-ended"), "open_ended")
+                    incoming_type = question_data.get("question_type") or question_data.get("type", "open_ended")
+                    db_question_type = question_type_map.get(incoming_type, "open_ended")
+                    
+                    # Support both "question_text" and "question" field names
+                    question_text = question_data.get("question_text") or question_data.get("question", "")
+                    # Support both "correct_answer" and "correctAnswer" field names
+                    correct_answer = question_data.get("correct_answer") or question_data.get("correctAnswer", "")
                     
                     # Create question
                     cursor.execute("""
@@ -8482,9 +8488,9 @@ def create_quiz():
                         VALUES (%s, %s, %s, %s, %s, %s)
                         RETURNING id
                     """, (
-                        question_data.get("question", ""),
+                        question_text,
                         db_question_type,
-                        question_data.get("correctAnswer", ""),
+                        correct_answer,
                         json.dumps(question_data.get("options", [])),
                         question_data.get("explanation", ""),
                         current_user_id
