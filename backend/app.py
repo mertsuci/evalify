@@ -8559,10 +8559,8 @@ def get_researcher_quizzes():
 
                 # Get quizzes created by this researcher
                 cursor.execute("""
-                    SELECT DISTINCT q.*, sq.study_id, s.title as study_title, s.description as study_description
+                    SELECT q.*
                     FROM evalify_schema.quizzes q
-                    LEFT JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id
-                    LEFT JOIN evalify_schema.studies s ON sq.study_id = s.id
                     WHERE q.created_by = %s
                     ORDER BY q.created_at DESC
                 """, (current_user_id,))
@@ -8572,6 +8570,17 @@ def get_researcher_quizzes():
                 # Format quizzes with question count and participant stats
                 result = []
                 for quiz in quizzes:
+                    # Get all studies this quiz is linked to
+                    cursor.execute("""
+                        SELECT s.id, s.title, s.description
+                        FROM evalify_schema.studies s
+                        JOIN evalify_schema.study_quizzes sq ON s.id = sq.study_id
+                        WHERE sq.quiz_id = %s
+                        ORDER BY sq.added_at DESC
+                    """, (quiz["id"],))
+                    
+                    linked_studies = cursor.fetchall()
+                    
                     # Get question count for this quiz
                     cursor.execute("""
                         SELECT COUNT(*) as question_count
@@ -8598,14 +8607,22 @@ def get_researcher_quizzes():
                     completed_count = stats_row["completed_count"] if stats_row else 0
                     avg_score = float(stats_row["avg_score"]) if stats_row and stats_row["avg_score"] else None
                     
+                    # Format linked studies
+                    studies = [
+                        {
+                            "id": study["id"],
+                            "title": study["title"],
+                            "description": study["description"]
+                        }
+                        for study in linked_studies
+                    ]
+                    
                     result.append({
                         "id": quiz["id"],
                         "title": quiz["title"],
                         "description": quiz["description"],
                         "type": quiz["type"],
-                        "study_id": quiz["study_id"],
-                        "study_title": quiz["study_title"],
-                        "study_description": quiz["study_description"],
+                        "linked_studies": studies,  # Array of studies instead of single study fields
                         "question_count": question_count,
                         "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else None,
                         "time_limit_minutes": quiz["time_limit_minutes"],
