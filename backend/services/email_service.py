@@ -703,3 +703,270 @@ Evalify Platform
         conn=conn,
         log_to_db=log_to_db
     )
+
+
+def send_participant_approval_email(
+    mail_instance,
+    recipient: str,
+    participant_name: str,
+    study_title: str,
+    study_id: int,
+    frontend_url: str = "http://localhost:3000",
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send email notification when participant is approved for a study.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Participant's email address
+        participant_name: Name of the participant
+        study_title: Title of the study
+        study_id: Study ID
+        frontend_url: Frontend URL for links
+        conn: Database connection for logging
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success', 'message', and optional 'email_id'
+    """
+    subject = f"You've been approved for '{study_title}' - Evalify"
+
+    body_html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; margin: 0; padding: 0; }}
+        .container {{ max-width: 600px; margin: 40px auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }}
+        .header {{ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 30px; text-align: center; }}
+        .header h1 {{ margin: 0; font-size: 28px; font-weight: 700; }}
+        .content {{ padding: 40px 30px; }}
+        .success-badge {{ display: inline-block; background: #10b981; color: white; padding: 8px 16px; border-radius: 20px; font-size: 14px; font-weight: 600; margin-bottom: 20px; }}
+        .study-name {{ font-size: 20px; font-weight: 700; color: #667eea; margin: 20px 0; }}
+        .message {{ font-size: 16px; color: #555; margin: 20px 0; line-height: 1.8; }}
+        .cta-button {{ display: inline-block; background: #10b981; color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; margin: 20px 0; transition: background 0.3s; }}
+        .cta-button:hover {{ background: #059669; }}
+        .next-steps {{ background: #f0f9ff; border-left: 4px solid #3b82f6; padding: 20px; margin: 20px 0; border-radius: 8px; }}
+        .next-steps h3 {{ margin-top: 0; color: #1e40af; font-size: 16px; }}
+        .next-steps ol {{ margin: 10px 0; padding-left: 20px; }}
+        .next-steps li {{ margin: 8px 0; color: #555; }}
+        .footer {{ background: #f9fafb; padding: 30px; text-align: center; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb; }}
+        .footer a {{ color: #667eea; text-decoration: none; }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎉 Congratulations!</h1>
+        </div>
+        <div class="content">
+            <div class="success-badge">✓ APPROVED</div>
+            <p class="message">Dear {participant_name},</p>
+            <p class="message">
+                Great news! The researcher has reviewed your quiz responses and approved your participation in the study:
+            </p>
+            <div class="study-name">"{study_title}"</div>
+
+            <div class="next-steps">
+                <h3>📋 Next Steps</h3>
+                <ol>
+                    <li>Click the button below to access the study</li>
+                    <li>Click "Join Study" to activate your participation</li>
+                    <li>Start completing the evaluation tasks</li>
+                </ol>
+            </div>
+
+            <div style="text-align: center;">
+                <a href="{frontend_url}/participant/home" class="cta-button">
+                    Go to Study Dashboard →
+                </a>
+            </div>
+
+            <p class="message" style="margin-top: 30px; font-size: 14px; color: #6b7280;">
+                Thank you for your participation in this research study. Your contributions are valuable to advancing knowledge in this field.
+            </p>
+        </div>
+        <div class="footer">
+            <p><strong>Evalify Research Platform</strong></p>
+            <p>This is an automated email. Please do not reply to this message.</p>
+            <p>Questions? Contact the study researcher for assistance.</p>
+        </div>
+    </div>
+</body>
+</html>
+"""
+
+    body_text = f"""
+CONGRATULATIONS - You've Been Approved!
+
+Dear {participant_name},
+
+Great news! The researcher has reviewed your quiz responses and approved your participation in the study:
+
+"{study_title}"
+
+NEXT STEPS:
+1. Visit your participant dashboard: {frontend_url}/participant/home
+2. Click "Join Study" to activate your participation
+3. Start completing the evaluation tasks
+
+Thank you for your participation in this research study. Your contributions are valuable to advancing knowledge in this field.
+
+---
+Evalify Research Platform
+This is an automated email. Please do not reply to this message.
+Questions? Contact the study researcher for assistance.
+"""
+
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=recipient,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=log_to_db
+    )
+
+
+def send_participant_rejection_email(
+    mail_instance,
+    recipient: str,
+    participant_name: str,
+    study_title: str,
+    rejection_reason: Optional[str] = None,
+    frontend_url: str = "http://localhost:3000",
+    conn: Optional[psycopg2.extensions.connection] = None,
+    log_to_db: bool = True
+) -> Dict[str, Any]:
+    """
+    Send email notification when participant is rejected from a study.
+
+    Args:
+        mail_instance: Flask-Mail instance
+        recipient: Participant's email address
+        participant_name: Name of the participant
+        study_title: Title of the study
+        rejection_reason: Optional reason for rejection
+        frontend_url: Frontend URL for links
+        conn: Database connection for logging
+        log_to_db: Whether to log email to database
+
+    Returns:
+        Dict with 'success', 'message', and optional 'email_id'
+    """
+    subject = f"Application Update for '{study_title}' - Evalify"
+
+    reason_html = ""
+    reason_text = ""
+    if rejection_reason:
+        reason_html = f"""
+            <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; margin: 20px 0; border-radius: 8px;">
+                <p style="margin: 0; color: #92400e;"><strong>Researcher's Note:</strong></p>
+                <p style="margin: 8px 0 0 0; color: #92400e;">{rejection_reason}</p>
+            </div>
+        """
+        reason_text = f"\n\nRESEARCHER'S NOTE:\n{rejection_reason}\n"
+
+    body_html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; background-color: #f5f5f5; margin: 0; padding: 0; }}
+        .container {{ max-width: 600px; margin: 40px auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }}
+        .header {{ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 30px; text-align: center; }}
+        .header h1 {{ margin: 0; font-size: 28px; font-weight: 700; }}
+        .content {{ padding: 40px 30px; }}
+        .study-name {{ font-size: 18px; font-weight: 700; color: #667eea; margin: 20px 0; }}
+        .message {{ font-size: 16px; color: #555; margin: 20px 0; line-height: 1.8; }}
+        .cta-button {{ display: inline-block; background: #667eea; color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; margin: 20px 0; transition: background 0.3s; }}
+        .cta-button:hover {{ background: #5568d3; }}
+        .footer {{ background: #f9fafb; padding: 30px; text-align: center; font-size: 13px; color: #6b7280; border-top: 1px solid #e5e7eb; }}
+        .footer a {{ color: #667eea; text-decoration: none; }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Application Status Update</h1>
+        </div>
+        <div class="content">
+            <p class="message">Dear {participant_name},</p>
+            <p class="message">
+                Thank you for your interest in participating in the study:
+            </p>
+            <div class="study-name">"{study_title}"</div>
+
+            <p class="message">
+                After careful review, the researcher has decided not to proceed with your participation at this time.
+                This decision may be based on study requirements, participant quota limits, or other research criteria.
+            </p>
+
+            {reason_html}
+
+            <p class="message">
+                We appreciate your time and effort in completing the screening quiz. We encourage you to explore other
+                available studies on the Evalify platform that may be a better match.
+            </p>
+
+            <div style="text-align: center;">
+                <a href="{frontend_url}/participant/home" class="cta-button">
+                    Browse Other Studies →
+                </a>
+            </div>
+
+            <p class="message" style="margin-top: 30px; font-size: 14px; color: #6b7280;">
+                Thank you for your understanding and continued interest in research participation.
+            </p>
+        </div>
+        <div class="footer">
+            <p><strong>Evalify Research Platform</strong></p>
+            <p>This is an automated email. Please do not reply to this message.</p>
+            <p>Questions? Contact the study researcher for more information.</p>
+        </div>
+    </div>
+</body>
+</html>
+"""
+
+    body_text = f"""
+Application Status Update
+
+Dear {participant_name},
+
+Thank you for your interest in participating in the study:
+
+"{study_title}"
+
+After careful review, the researcher has decided not to proceed with your participation at this time.
+This decision may be based on study requirements, participant quota limits, or other research criteria.
+{reason_text}
+We appreciate your time and effort in completing the screening quiz. We encourage you to explore other
+available studies on the Evalify platform that may be a better match.
+
+Browse other studies: {frontend_url}/participant/home
+
+Thank you for your understanding and continued interest in research participation.
+
+---
+Evalify Research Platform
+This is an automated email. Please do not reply to this message.
+Questions? Contact the study researcher for more information.
+"""
+
+    return send_email(
+        mail_instance=mail_instance,
+        recipient=recipient,
+        subject=subject,
+        body_html=body_html,
+        body_text=body_text,
+        conn=conn,
+        log_to_db=log_to_db
+    )

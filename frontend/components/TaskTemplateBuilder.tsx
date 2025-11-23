@@ -328,25 +328,25 @@ export default function TaskTemplateBuilder({
       maxWidth: '900px',
       margin: '0 auto',
       padding: '20px',
-      backgroundColor: '#f9fafb',
+      backgroundColor: 'var(--panel-bg)',
       borderRadius: '8px'
     }}>
-      <h2 style={{ marginBottom: '24px', color: '#1f2937' }}>
+      <h2 style={{ marginBottom: '24px', color: 'var(--text)' }}>
         {mode === 'edit' ? '✏️ Edit Task Template' : '🎨 Create Task Template'}
       </h2>
 
       {/* Template Basic Info */}
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '24px',
         borderRadius: '8px',
         marginBottom: '20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
       }}>
-        <h3 style={{ marginBottom: '16px', color: '#374151' }}>📋 Template Information</h3>
+        <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>📋 Template Information</h3>
 
         <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text)' }}>
             Template Name *
           </label>
           <input
@@ -365,7 +365,7 @@ export default function TaskTemplateBuilder({
         </div>
 
         <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text)' }}>
             Description
           </label>
           <textarea
@@ -392,7 +392,7 @@ export default function TaskTemplateBuilder({
               onChange={(e) => setIsPublic(e.target.checked)}
               style={{ width: '18px', height: '18px', cursor: 'pointer' }}
             />
-            <span style={{ fontSize: '14px', color: '#374151' }}>
+            <span style={{ fontSize: '14px', color: 'var(--text)' }}>
               🌐 Make this template public (shareable with other researchers)
             </span>
           </label>
@@ -401,13 +401,13 @@ export default function TaskTemplateBuilder({
 
       {/* Step 1: Task Type Selection */}
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '24px',
         borderRadius: '8px',
         marginBottom: '20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
       }}>
-        <h3 style={{ marginBottom: '16px', color: '#374151' }}>Step 1: Select Task Type</h3>
+        <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 1: Select Task Type</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
           {taskTypesInfo.map((type) => (
             <div
@@ -418,19 +418,19 @@ export default function TaskTemplateBuilder({
                 border: taskType === type.value ? `3px solid ${type.color}` : '2px solid #e5e7eb',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                backgroundColor: taskType === type.value ? `${type.color}15` : 'white',
+                backgroundColor: taskType === type.value ? `${type.color}15` : 'var(--panel-bg)',
                 transition: 'all 0.2s',
                 textAlign: 'center'
               }}
             >
               <div style={{ fontSize: '32px', marginBottom: '8px' }}>{type.icon}</div>
-              <div style={{ fontWeight: '600', marginBottom: '4px', color: '#1f2937' }}>{type.label}</div>
+              <div style={{ fontWeight: '600', marginBottom: '4px', color: 'var(--text)' }}>{type.label}</div>
               <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>{type.description}</div>
               <div style={{
                 fontSize: '11px',
                 color: type.color,
                 fontWeight: '600',
-                backgroundColor: 'white',
+                backgroundColor: 'var(--panel-bg)',
                 padding: '4px 8px',
                 borderRadius: '4px',
                 display: 'inline-block'
@@ -444,7 +444,7 @@ export default function TaskTemplateBuilder({
         <div style={{
           marginTop: '16px',
           padding: '12px',
-          backgroundColor: '#eff6ff',
+          backgroundColor: 'var(--panel-bg)',
           borderRadius: '6px',
           borderLeft: `4px solid ${currentTaskTypeInfo.color}`
         }}>
@@ -462,13 +462,13 @@ export default function TaskTemplateBuilder({
 
       {/* Step 2: Instructions */}
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '24px',
         borderRadius: '8px',
         marginBottom: '20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
       }}>
-        <h3 style={{ marginBottom: '16px', color: '#374151' }}>
+        <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>
           Step 2: Write Instructions/Question Template *
         </h3>
 
@@ -503,13 +503,13 @@ export default function TaskTemplateBuilder({
 
       {/* Step 3: Evaluation Method */}
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '24px',
         borderRadius: '8px',
         marginBottom: '20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
       }}>
-        <h3 style={{ marginBottom: '16px', color: '#374151' }}>Step 3: Evaluation Method</h3>
+        <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 3: Evaluation Method</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
           {evaluationMethods.map((method) => (
             <div
@@ -520,11 +520,11 @@ export default function TaskTemplateBuilder({
                 border: evaluationMethod === method.value ? '3px solid #3b82f6' : '2px solid #e5e7eb',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                backgroundColor: evaluationMethod === method.value ? '#eff6ff' : 'white',
+                backgroundColor: 'var(--panel-bg)',
                 transition: 'all 0.2s'
               }}
             >
-              <div style={{ fontWeight: '600', marginBottom: '4px', color: '#1f2937' }}>{method.label}</div>
+              <div style={{ fontWeight: '600', marginBottom: '4px', color: 'var(--text)' }}>{method.label}</div>
               <div style={{ fontSize: '12px', color: '#6b7280' }}>{method.description}</div>
             </div>
           ))}
@@ -534,13 +534,13 @@ export default function TaskTemplateBuilder({
       {/* Step 4: Rating Criteria (if rating method selected) */}
       {evaluationMethod === 'rating' && (
         <div style={{
-          backgroundColor: 'white',
+          backgroundColor: 'var(--panel-bg)',
           padding: '24px',
           borderRadius: '8px',
           marginBottom: '20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
         }}>
-          <h3 style={{ marginBottom: '16px', color: '#374151' }}>Step 4: Rating Criteria</h3>
+          <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 4: Rating Criteria</h3>
 
           {criteria.length > 0 && (
             <div style={{ marginBottom: '16px' }}>
@@ -558,7 +558,7 @@ export default function TaskTemplateBuilder({
                   }}
                 >
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: '600', color: '#1f2937' }}>{criterion.criterion_name}</div>
+                    <div style={{ fontWeight: '600', color: 'var(--text)' }}>{criterion.criterion_name}</div>
                     <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
                       {criterion.description}
                     </div>
@@ -625,7 +625,7 @@ export default function TaskTemplateBuilder({
               borderRadius: '6px',
               border: '1px solid #e5e7eb'
             }}>
-              <h4 style={{ marginBottom: '12px', color: '#374151' }}>
+              <h4 style={{ marginBottom: '12px', color: 'var(--text)' }}>
                 {editingCriterionIndex !== null ? 'Edit Criterion' : 'Add New Criterion'}
               </h4>
 
@@ -802,17 +802,17 @@ export default function TaskTemplateBuilder({
 
       {/* Step 5: Advanced Settings */}
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '24px',
         borderRadius: '8px',
         marginBottom: '20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
       }}>
-        <h3 style={{ marginBottom: '16px', color: '#374151' }}>Step 5: Advanced Settings</h3>
+        <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 5: Advanced Settings</h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
           <div>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text)' }}>
               Time Limit (minutes)
             </label>
             <input
@@ -838,7 +838,7 @@ export default function TaskTemplateBuilder({
                 onChange={(e) => setIsRequired(e.target.checked)}
                 style={{ width: '18px', height: '18px', cursor: 'pointer' }}
               />
-              <span style={{ fontSize: '14px', color: '#374151' }}>Task is required</span>
+              <span style={{ fontSize: '14px', color: 'var(--text)' }}>Task is required</span>
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
@@ -848,7 +848,7 @@ export default function TaskTemplateBuilder({
                 onChange={(e) => setRandomizeArtifacts(e.target.checked)}
                 style={{ width: '18px', height: '18px', cursor: 'pointer' }}
               />
-              <span style={{ fontSize: '14px', color: '#374151' }}>Randomize artifact order</span>
+              <span style={{ fontSize: '14px', color: 'var(--text)' }}>Randomize artifact order</span>
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
@@ -858,7 +858,7 @@ export default function TaskTemplateBuilder({
                 onChange={(e) => setAllowSkip(e.target.checked)}
                 style={{ width: '18px', height: '18px', cursor: 'pointer' }}
               />
-              <span style={{ fontSize: '14px', color: '#374151' }}>Allow participants to skip</span>
+              <span style={{ fontSize: '14px', color: 'var(--text)' }}>Allow participants to skip</span>
             </label>
           </div>
         </div>

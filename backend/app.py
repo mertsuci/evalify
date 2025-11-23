@@ -29,7 +29,13 @@ import os, io, zipfile, unicodedata
 import jwt
 
 # Import email service
-from services.email_service import send_welcome_email, send_password_reset_email, send_study_invitation_email
+from services.email_service import (
+    send_welcome_email,
+    send_password_reset_email,
+    send_study_invitation_email,
+    send_participant_approval_email,
+    send_participant_rejection_email
+)
 
 import google.generativeai as genai
 
@@ -1304,6 +1310,8 @@ def list_projects():
     
     Query params:
         role: 'participant' to list studies the user is participating in
+        statuses: comma-separated list of enrollment statuses to filter by (only for role='participant')
+                  e.g. "invited,active"
     
     Input: Authorization: Bearer <token>
     
@@ -1325,7 +1333,8 @@ def list_projects():
             "task_count": int,
             "enrolled_participants": int,
             "completed_participants": int,
-            "creator_email": str
+            "creator_email": str,
+            "user_enrollment_status": str | null  # Only if role='participant'
         }
     ]
     
@@ -1340,6 +1349,7 @@ def list_projects():
 
     email, password = TOKEN_STORE["user"]
     role = request.args.get('role')
+    statuses_param = request.args.get('statuses')
 
     conn = get_conn()
     try:
@@ -1352,13 +1362,24 @@ def list_projects():
             current_user_id = user_row[0]
 
         if role == 'participant':
-            # Fetch studies where user is an active participant
-            studies = Study.bulk_from_query(conn, """
-                id IN (
-                    SELECT study_id FROM evalify_schema.study_participants 
-                    WHERE user_id = %s AND enrollment_status = 'active'
-                )
-            """, (current_user_id,))
+            if statuses_param:
+                status_list = statuses_param.split(',')
+                # Fetch studies where user has one of the specified statuses
+                # Cast enum to text for comparison with string array
+                studies = Study.bulk_from_query(conn, """
+                    id IN (
+                        SELECT study_id FROM evalify_schema.study_participants
+                        WHERE user_id = %s AND enrollment_status::text = ANY(%s)
+                    )
+                """, (current_user_id, status_list))
+            else:
+                # Default behavior: Fetch studies where user is an active participant
+                studies = Study.bulk_from_query(conn, """
+                    id IN (
+                        SELECT study_id FROM evalify_schema.study_participants 
+                        WHERE user_id = %s AND enrollment_status = 'active'
+                    )
+                """, (current_user_id,))
         else:
             # Fetch only studies created by this user
             studies = Study.bulk_from_query(conn, "created_by = %s", (current_user_id,))
@@ -1394,6 +1415,15 @@ def list_projects():
                 """, (study.created_by,))
                 creator_row = cur.fetchone()
                 study_dict['creator_email'] = creator_row[0] if creator_row else None
+
+                # Get user's enrollment status if role is participant
+                if role == 'participant':
+                     cur.execute("""
+                        SELECT enrollment_status FROM evalify_schema.study_participants
+                        WHERE study_id = %s AND user_id = %s
+                     """, (study.id, current_user_id))
+                     status_row = cur.fetchone()
+                     study_dict['user_enrollment_status'] = status_row[0] if status_row else None
                 
             study_dicts.append(study_dict)
         
@@ -5587,6 +5617,9 @@ def submit_quiz_attempt(quiz_id: int):
     responses = body.get('responses') or []
     time_spent = body.get('time_spent_seconds')
 
+    # Log received parameters for debugging
+    logging.info(f"Quiz submission received: quiz_id={quiz_id}, study_id={study_id}, responses_count={len(responses)}")
+
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
         return jsonify({"detail": "Authentication required"}), 401
@@ -5728,9 +5761,21 @@ def submit_quiz_attempt(quiz_id: int):
                 )
 
                 # Synchronize quiz score to study_participants table if this quiz is linked to a study
+                # Also update enrollment_status from 'invited' to 'quiz_completed'
+                logging.info(f"Checking update conditions: study_id={study_id}, percentage={percentage}, user_id={user_id}")
+
                 if study_id and percentage is not None:
+                    logging.info(f"Attempting to update study_participants for user_id={user_id}, study_id={study_id}, percentage={percentage}")
                     cur.execute(
-                        "UPDATE evalify_schema.study_participants SET quiz_score = %s WHERE user_id = %s AND study_id = %s",
+                        """UPDATE evalify_schema.study_participants
+                           SET quiz_score = %s,
+                               enrollment_status = CASE
+                                   WHEN enrollment_status = 'invited' THEN 'quiz_completed'::evalify_schema.enrollment_status
+                                   ELSE enrollment_status
+                               END,
+                               updated_at = CURRENT_TIMESTAMP
+                           WHERE user_id = %s AND study_id = %s
+                           RETURNING id, enrollment_status""",
                         (percentage, user_id, study_id)
                     )
                     
@@ -5775,20 +5820,9 @@ def submit_quiz_attempt(quiz_id: int):
 
     except psycopg2.Error as e:
         logging.exception("Database error saving quiz attempt: %s", getattr(e, 'pgerror', str(e)))
-        return jsonify(detail="Database error"), 500
+        return jsonify(detail=f"Database error: {getattr(e, 'pgerror', str(e))}"), 500
     finally:
         put_conn(conn)
-
-    result = ai_generate(combined_prompt)
-    if not result:
-        return jsonify(detail="AI generation failed"), 500
-
-    try:
-        artifact = json.loads(result)
-    except:
-        return jsonify(detail="Invalid AI JSON output"), 500
-
-    return jsonify(ok=True, artifact=artifact), 200
 
 
 #================================================================    
@@ -7543,12 +7577,12 @@ def get_notifications():
                     return jsonify({"detail": "User not found"}), 404
                 current_user_id = user_row["user_id"]
 
-                # Get notifications (only unread)
+                # Get notifications (recent 50, both read and unread)
                 cursor.execute("""
                     SELECT id, type, title, message, action_url, is_read, read_at, 
                            metadata, created_at
                     FROM evalify_schema.notifications
-                    WHERE user_id = %s AND is_read = false
+                    WHERE user_id = %s
                     ORDER BY created_at DESC
                     LIMIT 50
                 """, (current_user_id,))
@@ -7711,12 +7745,16 @@ def get_study_participants(study_id):
                     else:
                         return jsonify({"detail": "Access denied"}), 403
 
-                # Fetch participants
+                # Fetch participants with quiz scores and approval details
                 cursor.execute("""
                     SELECT sp.id as participant_id, sp.user_id, sp.enrollment_status, sp.enrolled_at,
-                           u.email, u.first_name, u.last_name
+                           sp.quiz_score, sp.approved_by, sp.approved_at, sp.invitation_sent_at,
+                           sp.created_at, sp.updated_at,
+                           u.email, u.first_name, u.last_name,
+                           approver.email as approver_email, approver.first_name as approver_first_name, approver.last_name as approver_last_name
                     FROM evalify_schema.study_participants sp
                     JOIN evalify_schema.users u ON sp.user_id = u.id
+                    LEFT JOIN evalify_schema.users approver ON sp.approved_by = approver.id
                     WHERE sp.study_id = %s
                     ORDER BY sp.created_at ASC
                 """, (study_id,))
@@ -7732,7 +7770,14 @@ def get_study_participants(study_id):
                         "last_name": r["last_name"],
                         "full_name": f"{r['first_name'] or ''} {r['last_name'] or ''}".strip() or r["email"],
                         "enrollment_status": r["enrollment_status"],
-                        "enrolled_at": r["enrolled_at"].isoformat() if r.get("enrolled_at") else None
+                        "enrolled_at": r["enrolled_at"].isoformat() if r.get("enrolled_at") else None,
+                        "quiz_score": float(r["quiz_score"]) if r.get("quiz_score") is not None else None,
+                        "approved_by": r["approved_by"],
+                        "approved_at": r["approved_at"].isoformat() if r.get("approved_at") else None,
+                        "approver_name": f"{r['approver_first_name'] or ''} {r['approver_last_name'] or ''}".strip() if r.get("approver_first_name") or r.get("approver_last_name") else r.get("approver_email"),
+                        "invitation_sent_at": r["invitation_sent_at"].isoformat() if r.get("invitation_sent_at") else None,
+                        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                        "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None
                     })
 
                 return jsonify(result), 200
@@ -7746,6 +7791,299 @@ def get_study_participants(study_id):
     except Exception as e:
         logging.exception("Error fetching study participants: %s", str(e))
         return jsonify({"detail": "Failed to fetch participants"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/participants/<int:participant_id>/approve", methods=["POST"])
+@app.route("/api/projects/<int:study_id>/participants/<int:participant_id>/approve", methods=["POST"])
+def approve_participant(study_id, participant_id):
+    """
+    Approve a participant who has completed the quiz.
+    Changes enrollment_status from 'quiz_completed' to 'approved'.
+    Only accessible by the study owner (researcher) or admin.
+
+    Returns (200): {
+        "message": "Participant approved successfully",
+        "participant_id": int,
+        "enrollment_status": "approved"
+    }
+
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study or participant not found
+        400: Invalid status transition
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id and role
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Verify study exists and check ownership
+                cursor.execute("SELECT id, title, created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Only study owner or admin can approve participants
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied. Only the study owner can approve participants."}), 403
+
+                # Get participant record
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.id = %s AND sp.study_id = %s
+                """, (participant_id, study_id))
+
+                participant = cursor.fetchone()
+                if not participant:
+                    return jsonify({"detail": "Participant not found in this study"}), 404
+
+                # Check current status
+                current_status = participant["enrollment_status"]
+                if current_status != "quiz_completed":
+                    return jsonify({
+                        "detail": f"Cannot approve participant with status '{current_status}'. Only participants who have completed the quiz can be approved."
+                    }), 400
+
+                # Update status to approved
+                cursor.execute("""
+                    UPDATE evalify_schema.study_participants
+                    SET enrollment_status = 'approved',
+                        approved_by = %s,
+                        approved_at = CURRENT_TIMESTAMP,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING enrollment_status
+                """, (current_user_id, participant_id))
+
+                updated = cursor.fetchone()
+
+                # Create notification for participant
+                try:
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
+                    """, (
+                        participant["user_id"],
+                        f"You've been approved for '{study['title']}'",
+                        f"The researcher has approved your participation. You can now join the study to start evaluation tasks.",
+                        f"/participant/home",
+                        json.dumps({"study_id": study_id, "participant_id": participant_id})
+                    ))
+                except Exception:
+                    logging.exception("Failed to create approval notification")
+                    # Don't fail the approval if notification fails
+
+                conn.commit()
+
+                # Send approval email to participant
+                try:
+                    participant_name = f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                    send_participant_approval_email(
+                        mail_instance=mail,
+                        recipient=participant["email"],
+                        participant_name=participant_name,
+                        study_title=study["title"],
+                        study_id=study_id,
+                        frontend_url=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
+                        conn=conn,
+                        log_to_db=True
+                    )
+                    logging.info(f"Approval email sent to {participant['email']}")
+                except Exception as e:
+                    logging.exception(f"Failed to send approval email: {e}")
+                    # Don't fail the approval if email fails
+
+                return jsonify({
+                    "message": "Participant approved successfully",
+                    "participant_id": participant_id,
+                    "enrollment_status": updated["enrollment_status"],
+                    "participant_email": participant["email"],
+                    "participant_name": f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error approving participant: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error approving participant: %s", str(e))
+        return jsonify({"detail": "Failed to approve participant"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/participants/<int:participant_id>/reject", methods=["POST"])
+@app.route("/api/projects/<int:study_id>/participants/<int:participant_id>/reject", methods=["POST"])
+def reject_participant(study_id, participant_id):
+    """
+    Reject a participant who has completed the quiz.
+    Changes enrollment_status from 'quiz_completed' to 'rejected'.
+    Only accessible by the study owner (researcher) or admin.
+
+    Optional body: {
+        "reason": str (optional rejection reason)
+    }
+
+    Returns (200): {
+        "message": "Participant rejected",
+        "participant_id": int,
+        "enrollment_status": "rejected"
+    }
+
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study or participant not found
+        400: Invalid status transition
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Get optional rejection reason from body
+        rejection_reason = None
+        try:
+            body = request.get_json(silent=True) or {}
+            rejection_reason = body.get("reason")
+        except:
+            pass
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id and role
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Verify study exists and check ownership
+                cursor.execute("SELECT id, title, created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Only study owner or admin can reject participants
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied. Only the study owner can reject participants."}), 403
+
+                # Get participant record
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.id = %s AND sp.study_id = %s
+                """, (participant_id, study_id))
+
+                participant = cursor.fetchone()
+                if not participant:
+                    return jsonify({"detail": "Participant not found in this study"}), 404
+
+                # Check current status - allow rejecting from quiz_completed or invited
+                current_status = participant["enrollment_status"]
+                if current_status not in ["quiz_completed", "invited"]:
+                    return jsonify({
+                        "detail": f"Cannot reject participant with status '{current_status}'. Only participants with 'invited' or 'quiz_completed' status can be rejected."
+                    }), 400
+
+                # Update status to rejected
+                notes_update = f"Rejected by researcher. Reason: {rejection_reason}" if rejection_reason else "Rejected by researcher."
+                cursor.execute("""
+                    UPDATE evalify_schema.study_participants
+                    SET enrollment_status = 'rejected',
+                        notes = CASE
+                            WHEN notes IS NULL THEN %s
+                            ELSE notes || E'\n' || %s
+                        END,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING enrollment_status
+                """, (notes_update, notes_update, participant_id))
+
+                updated = cursor.fetchone()
+
+                # Create notification for participant
+                try:
+                    rejection_msg = f"The researcher has reviewed your application for '{study['title']}' and decided not to proceed with your participation."
+                    if rejection_reason:
+                        rejection_msg += f" Reason: {rejection_reason}"
+
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'enrollment_rejected', %s, %s, %s, %s)
+                    """, (
+                        participant["user_id"],
+                        f"Application for '{study['title']}' not accepted",
+                        rejection_msg,
+                        f"/participant/home",
+                        json.dumps({"study_id": study_id, "participant_id": participant_id, "reason": rejection_reason})
+                    ))
+                except Exception:
+                    logging.exception("Failed to create rejection notification")
+                    # Don't fail the rejection if notification fails
+
+                conn.commit()
+
+                # Send rejection email to participant
+                try:
+                    participant_name = f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                    send_participant_rejection_email(
+                        mail_instance=mail,
+                        recipient=participant["email"],
+                        participant_name=participant_name,
+                        study_title=study["title"],
+                        rejection_reason=rejection_reason,
+                        frontend_url=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
+                        conn=conn,
+                        log_to_db=True
+                    )
+                    logging.info(f"Rejection email sent to {participant['email']}")
+                except Exception as e:
+                    logging.exception(f"Failed to send rejection email: {e}")
+                    # Don't fail the rejection if email fails
+
+                return jsonify({
+                    "message": "Participant rejected",
+                    "participant_id": participant_id,
+                    "enrollment_status": updated["enrollment_status"],
+                    "participant_email": participant["email"],
+                    "participant_name": f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error rejecting participant: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error rejecting participant: %s", str(e))
+        return jsonify({"detail": "Failed to reject participant"}), 500
 
 
 @app.route("/api/studies/<int:study_id>/potential-participants/", methods=["GET"])
@@ -7972,6 +8310,11 @@ def invite_participants_to_study(study_id):
                 if not study:
                     return jsonify({"detail": "Study not found or access denied"}), 404
 
+                # Check if study has a quiz (Requirement: check whether the study has a quiz to show to the participant)
+                cursor.execute("SELECT 1 FROM evalify_schema.study_quizzes WHERE study_id = %s", (study_id,))
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Cannot invite participants: This study does not have a quiz assigned. Please create and assign a quiz first."}), 400
+
                 invited_count = 0
                 already_invited = []
                 not_found = []
@@ -8156,6 +8499,18 @@ def accept_study_invitation(study_id):
                 """, (study_id, current_user_id))
                 
                 existing = cursor.fetchone()
+
+                # Find a quiz linked to this study (prefer prerequisite)
+                try:
+                    cursor.execute(
+                        "SELECT quiz_id FROM evalify_schema.study_quizzes WHERE study_id = %s ORDER BY is_prerequisite DESC, added_at ASC LIMIT 1",
+                        (study_id,)
+                    )
+                    sq = cursor.fetchone()
+                    linked_quiz_id = sq['quiz_id'] if sq else None
+                except Exception:
+                    linked_quiz_id = None
+
                 if existing:
                     if existing["enrollment_status"] == "active":
                         return jsonify({"detail": "Already participating in this study"}), 400
@@ -8221,17 +8576,6 @@ def accept_study_invitation(study_id):
                         logging.exception("Failed to create researcher notification after accept")
 
                 conn.commit()
-
-                # Find a quiz linked to this study (prefer prerequisite) to send participant there
-                try:
-                    cursor.execute(
-                        "SELECT quiz_id FROM evalify_schema.study_quizzes WHERE study_id = %s ORDER BY is_prerequisite DESC, added_at ASC LIMIT 1",
-                        (study_id,)
-                    )
-                    sq = cursor.fetchone()
-                    linked_quiz_id = sq['quiz_id'] if sq else None
-                except Exception:
-                    linked_quiz_id = None
 
                 return jsonify({
                     "detail": f"Successfully joined study '{study['title']}'",
