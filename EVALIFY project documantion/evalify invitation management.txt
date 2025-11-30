@@ -1,0 +1,759 @@
+  4️⃣ INVITATION MANAGEMENT - COMPLETE ANALYSIS
+
+  Part 1 - What is Invitation Management?
+
+  Invitation Management is the system that handles the participant recruitment workflow for research studies. It enables
+  researchers to:
+
+  1. Discover potential participants (filtered by quiz scores, availability)
+  2. Invite participants via email and in-app notifications
+  3. Track invitation status (invited, quiz_completed, approved, rejected, active)
+  4. Approve/Reject participants after quiz completion
+  5. Manage participant enrollment lifecycle
+
+  Key Concepts:
+  - Enrollment Statuses: invited → quiz_completed → approved → active → completed/dropped
+  - Dual Notification System: Email (Gmail SMTP) + In-app notifications
+  - Two Invitation Modes: Manual email entry OR participant list selection
+  - Participant Discovery: Top 10 by quiz score, search by name/email, exclude filters
+  - Researcher Approval Workflow: Review quiz responses, approve/reject with feedback
+
+  ---
+  Part 2 - Database Layer
+
+  2.1 Enrollment Status Enum (01_enums.sql:43-46)
+
+  CREATE TYPE enrollment_status AS ENUM (
+      'invited',          -- Participant received invitation
+      'quiz_completed',   -- Completed quiz, waiting for researcher approval
+      'approved',         -- Researcher approved, can join study
+      'rejected',         -- Researcher rejected application
+      'active',           -- Actively participating in study
+      'completed',        -- Finished all tasks
+      'dropped'           -- Dropped out of study
+  );
+
+  Status Flow:
+  invited → (takes quiz) → quiz_completed → (researcher reviews) → approved/rejected
+  approved → (accepts invitation) → active → (finishes tasks) → completed
+
+  ---
+  2.2 study_participants Table (06a_participants.sql:3-22)
+
+  Purpose: Tracks participant enrollment in studies
+
+  | Column             | Type                      | Description                                    |
+  |--------------------|---------------------------|------------------------------------------------|
+  | id                 | SERIAL PRIMARY KEY        | Unique participant enrollment ID               |
+  | study_id           | INTEGER NOT NULL          | References studies(id) ON DELETE CASCADE       |
+  | user_id            | INTEGER NOT NULL          | References users(id) ON DELETE CASCADE         |
+  | enrollment_status  | enrollment_status         | DEFAULT 'invited' - Current status             |
+  | invitation_sent_at | TIMESTAMP                 | When invitation was sent                       |
+  | invitation_token   | VARCHAR(255) UNIQUE       | Unique token for invitation link               |
+  | quiz_score         | DECIMAL(5,2)              | Score from screening quiz                      |
+  | approved_by        | INTEGER                   | References users(id) - Researcher who approved |
+  | approved_at        | TIMESTAMP                 | When participant was approved                  |
+  | enrolled_at        | TIMESTAMP                 | When participant joined (active status)        |
+  | completed_at       | TIMESTAMP                 | When all tasks finished                        |
+  | dropped_at         | TIMESTAMP                 | If participant dropped out                     |
+  | drop_reason        | TEXT                      | Reason for dropping out                        |
+  | background_info    | JSONB                     | Additional participant background data         |
+  | notes              | TEXT                      | Researcher notes (rejection reasons, etc.)     |
+  | created_at         | TIMESTAMP                 | DEFAULT CURRENT_TIMESTAMP                      |
+  | updated_at         | TIMESTAMP                 | DEFAULT CURRENT_TIMESTAMP                      |
+  | Constraint         | UNIQUE(study_id, user_id) | One enrollment per participant per study       |
+
+  ---
+  2.3 notifications Table (10_notifications.sql:3-14)
+
+  Purpose: In-app notifications for users
+
+  | Column     | Type               | Description                                                            |
+  |------------|--------------------|------------------------------------------------------------------------|
+  | id         | SERIAL PRIMARY KEY | Unique notification ID                                                 |
+  | user_id    | INTEGER NOT NULL   | References users(id) ON DELETE CASCADE                                 |
+  | type       | notification_type  | 'study_invitation', 'enrollment_approved', 'enrollment_rejected', etc. |
+  | title      | VARCHAR(255)       | Notification title                                                     |
+  | message    | TEXT               | Full notification message                                              |
+  | action_url | VARCHAR(500)       | Link to related page (e.g., /participant/study-invitation?study_id=5)  |
+  | is_read    | BOOLEAN            | DEFAULT false                                                          |
+  | read_at    | TIMESTAMP          | When notification was read                                             |
+  | metadata   | JSONB              | Additional data (study_id, researcher name, etc.)                      |
+  | created_at | TIMESTAMP          | DEFAULT CURRENT_TIMESTAMP                                              |
+
+  Notification Types for Invitations:
+  - study_invitation - Sent when participant is invited
+  - enrollment_approved - Sent when researcher approves participant
+  - enrollment_rejected - Sent when researcher rejects participant
+
+  ---
+  2.4 email_queue Table (10_notifications.sql:16-28)
+
+  Purpose: Track email delivery status
+
+  | Column          | Type               | Description                            |
+  |-----------------|--------------------|----------------------------------------|
+  | id              | SERIAL PRIMARY KEY | Unique email ID                        |
+  | recipient_email | VARCHAR(255)       | Email address of recipient             |
+  | subject         | VARCHAR(255)       | Email subject line                     |
+  | body_html       | TEXT               | HTML email body                        |
+  | body_text       | TEXT               | Plain text fallback                    |
+  | status          | VARCHAR(20)        | 'pending', 'sending', 'sent', 'failed' |
+  | attempts        | INTEGER            | DEFAULT 0 - Number of send attempts    |
+  | sent_at         | TIMESTAMP          | When email was successfully sent       |
+  | error_message   | TEXT               | Error details if failed                |
+  | created_at      | TIMESTAMP          | DEFAULT CURRENT_TIMESTAMP              |
+  | scheduled_for   | TIMESTAMP          | DEFAULT CURRENT_TIMESTAMP              |
+
+  ---
+  Part 3 - Who Does What?
+
+  3.1 Researcher Actions
+
+  | Action                      | Description                       | Database Changes
+                                                              | Emails/Notifications              |
+  |-----------------------------|-----------------------------------|-------------------------------------------------------------    
+  ------------------------------------------------------------|-----------------------------------|
+  | View Potential Participants | Browse participants by quiz score | SELECT from users, quiz_attempts
+                                                              | None                              |
+  | Send Invitations            | Invite participants to study      | INSERT into study_participants (status='invited')INSERT into    
+   notificationsINSERT into email_queue                       | ✅ Email sent✅ In-app notification |
+  | View Participant Status     | Check who accepted/declined       | SELECT from study_participants
+                                                              | None                              |
+  | Approve Participant         | Approve after quiz completion     | UPDATE study_participants SET status='approved'INSERT into      
+  notificationsINSERT into email_queue                         | ✅ Approval email✅ Notification    |
+  | Reject Participant          | Reject after quiz review          | UPDATE study_participants SET status='rejected'UPDATE notes     
+  with reasonINSERT into notificationsINSERT into email_queue | ✅ Rejection email✅ Notification   |
+
+  ---
+  3.2 Participant Actions
+
+  | Action             | Description                         | Database Changes
+     | Emails/Notifications                   |
+  |--------------------|-------------------------------------|--------------------------------------------------------------------    
+  ---|----------------------------------------|
+  | Receive Invitation | Email + in-app notification         | Researcher creates record
+     | ✅ Email received✅ Notification appears |
+  | View Invitation    | See study details                   | SELECT from studies
+     | None                                   |
+  | Accept Invitation  | Join study (must take quiz first)   | UPDATE notifications SET is_read=trueINSERT/UPDATE
+  study_participants | None (waiting for quiz)                |
+  | Decline Invitation | Reject study participation          | UPDATE notifications SET is_read=true, metadata='{"declined":true}'    
+     | None                                   |
+  | Complete Quiz      | Take screening quiz                 | UPDATE study_participants SET status='quiz_completed', quiz_score=X    
+     | None (waiting for approval)            |
+  | Join Study         | After approval, activate enrollment | UPDATE study_participants SET status='active', enrolled_at=NOW()       
+     | ✅ Researcher notified                  |
+
+  ---
+  3.3 Enrollment Status Workflow Diagram
+
+  ┌─────────────┐
+  │  RESEARCHER │
+  └─────────────┘
+        │
+        │ 1. Send Invitation (email + notification)
+        ↓
+  ┌─────────────────────────────────────────────┐
+  │ study_participants: status = 'invited'      │
+  │ notifications: type = 'study_invitation'    │
+  │ email_queue: invitation email               │
+  └─────────────────────────────────────────────┘
+        │
+        │ 2. Participant accepts invitation
+        ↓
+  ┌─────────────┐
+  │ PARTICIPANT │──── Takes quiz
+  └─────────────┘
+        │
+        │ 3. Quiz submitted
+        ↓
+  ┌─────────────────────────────────────────────┐
+  │ study_participants: status='quiz_completed' │
+  │ quiz_attempts: score, passed                │
+  └─────────────────────────────────────────────┘
+        │
+        │ 4. Researcher reviews quiz responses
+        ↓
+  ┌─────────────┐
+  │  RESEARCHER │──── Approve OR Reject
+  └─────────────┘
+        │
+        ├──── APPROVE ───────┐              ├──── REJECT ─────┐
+        ↓                    │              ↓                 │
+  ┌─────────────────────┐   │         ┌─────────────────────┐│
+  │ status = 'approved' │   │         │ status = 'rejected' ││
+  │ ✉️ Approval email    │   │         │ ✉️ Rejection email   ││
+  │ 🔔 Notification      │   │         │ 🔔 Notification      ││
+  └─────────────────────┘   │         └─────────────────────┘│
+        │                    │              │                 │
+        │ 5. Participant     │              │ END             │
+        │    clicks "Join"   │              └─────────────────┘
+        ↓                    │
+  ┌─────────────────────┐   │
+  │ status = 'active'   │   │
+  │ enrolled_at = NOW() │   │
+  │ 🔔 Researcher       │   │
+  │    notified         │   │
+  └─────────────────────┘   │
+        │                    │
+        │ 6. Complete tasks  │
+        ↓                    │
+  ┌─────────────────────┐   │
+  │ status='completed'  │   │
+  └─────────────────────┘   │
+
+  ---
+  Part 4 - Backend Layer (API Endpoints)
+
+  4.1 Get Potential Participants (app.py:8155-8320)
+
+  Endpoint: GET /api/studies/<study_id>/potential-participants/
+
+  Purpose: Fetch participants available for invitation
+
+  Query Parameters:
+  - search - Search by name or email
+  - limit - Max results (default: 10, use 0 for all)
+  - exclude_enrolled - Exclude already enrolled (default: true)
+  - exclude_invited - Exclude already invited (default: false)
+
+  SQL Query (Lines 8203-8280):
+  SELECT DISTINCT
+      u.user_id, u.email, u.first_name, u.last_name, u.role,
+      -- Calculate average quiz score
+      COALESCE((SELECT AVG(qa.score) FROM quiz_attempts qa
+                WHERE qa.user_id = u.user_id AND qa.completed_at IS NOT NULL), 0) as avg_quiz_score,
+      -- Check if enrolled
+      EXISTS(SELECT 1 FROM study_participants sp
+             WHERE sp.study_id = %s AND sp.user_id = u.user_id) as is_enrolled,
+      -- Check if invited
+      EXISTS(SELECT 1 FROM notifications n
+             WHERE n.user_id = u.user_id
+               AND n.type = 'study_invitation'
+               AND n.metadata->>'study_id' = %s) as is_invited
+  FROM users u
+  WHERE u.role = 'participant'
+    AND [search filter if provided]
+    AND [NOT EXISTS enrollment if exclude_enrolled]
+    AND [NOT EXISTS invitation if exclude_invited]
+  ORDER BY avg_quiz_score DESC, u.first_name, u.last_name
+  LIMIT [limit if > 0]
+
+  Response (Lines 8298-8308):
+  {
+    "study_id": 5,
+    "study_title": "UML vs Code Evaluation",
+    "participants": [
+      {
+        "user_id": 42,
+        "email": "alice@example.com",
+        "full_name": "Alice Johnson",
+        "avg_quiz_score": 95.5,
+        "invitation_status": "not_invited"
+      }
+    ],
+    "total_count": 10,
+    "showing_top": 10
+  }
+
+  ---
+  4.2 Send Invitations (app.py:8323-8485)
+
+  Endpoint: POST /api/studies/<study_id>/invite/
+
+  Purpose: Invite participants via email and in-app notification
+
+  Request Body:
+  {
+    "email": "participant@example.com",              // Single email
+    "participant_emails": ["p1@ex.com", "p2@ex.com"] // OR array
+  }
+
+  Backend Process (Lines 8388-8466):
+
+  1. Validate participants (Lines 8390-8398):
+  cursor.execute("SELECT user_id FROM users WHERE email = %s AND role = 'participant'", (email,))
+  if not found: not_found.append(email)
+  2. Create study_participants record (Lines 8404-8416):
+  cursor.execute("""
+      INSERT INTO study_participants (study_id, user_id, enrollment_status, invitation_sent_at)
+      VALUES (%s, %s, 'invited', CURRENT_TIMESTAMP)
+  """, (study_id, participant_id))
+  3. Create in-app notification (Lines 8429-8444):
+  cursor.execute("""
+      INSERT INTO notifications (user_id, type, title, message, action_url, metadata)
+      VALUES (%s, 'study_invitation', %s, %s, %s, %s)
+  """, (
+      participant_id,
+      f"Study Invitation: {study['title']}",
+      f"{researcher_name} has invited you to participate...",
+      f"/participant/study-invitation?study_id={study_id}",
+      json.dumps({"study_id": study_id, "study_title": study["title"]})
+  ))
+  4. Send email invitation (Lines 8447-8464):
+  send_study_invitation_email(
+      mail_instance=mail,
+      recipient=participant_email,
+      study_data={'id': study_id, 'title': study['title']},
+      researcher_name=researcher_name,
+      conn=conn,
+      log_to_db=True  # Logs to email_queue table
+  )
+
+  Response (Lines 8470-8475):
+  {
+    "detail": "Invitations sent successfully",
+    "invited_count": 5,
+    "already_invited": ["p6@ex.com"],
+    "not_found": ["invalid@ex.com"]
+  }
+
+  ---
+  4.3 Accept Invitation (app.py:8530-8660)
+
+  Endpoint: POST /api/studies/<study_id>/accept-invitation/
+
+  Purpose: Participant accepts invitation (must complete quiz first)
+
+  Backend Process (Lines 8561-8605):
+
+  1. Check existing enrollment (Lines 8562-8598):
+  cursor.execute("SELECT enrollment_status FROM study_participants WHERE study_id=%s AND user_id=%s")
+  if status == 'active': return "Already participating"
+  if status == 'invited': pass  # Keep as 'invited' until quiz
+  if status == 'approved': update to 'active'  # Activate if already approved
+  if status == 'rejected': return "Not approved"
+  2. Mark notification as read (Lines 8607-8612):
+  cursor.execute("""
+      UPDATE notifications SET is_read=true, read_at=CURRENT_TIMESTAMP
+      WHERE user_id=%s AND type='study_invitation' AND metadata->>'study_id'=%s
+  """)
+  3. Get linked quiz (Lines 8570-8578):
+  cursor.execute("SELECT quiz_id FROM study_quizzes WHERE study_id=%s ORDER BY is_prerequisite DESC LIMIT 1")
+
+  Response (Lines 8646-8650):
+  {
+    "detail": "Successfully joined study",
+    "study_id": 5,
+    "quiz_id": 12  // Frontend redirects to /participant/take-quiz?quiz_id=12
+  }
+
+  ---
+  4.4 Decline Invitation (app.py:8663-8715)
+
+  Endpoint: POST /api/studies/<study_id>/decline-invitation/
+
+  Purpose: Participant declines invitation
+
+  Backend Process (Lines 8693-8698):
+  cursor.execute("""
+      UPDATE notifications
+      SET is_read=true, read_at=CURRENT_TIMESTAMP,
+          metadata = metadata || '{"declined": true}'
+      WHERE user_id=%s AND type='study_invitation' AND metadata->>'study_id'=%s
+  """)
+
+  ---
+  4.5 Approve Participant (app.py:7864-7996)
+
+  Endpoint: POST /api/studies/<study_id>/participants/<participant_id>/approve
+
+  Purpose: Researcher approves participant after quiz review
+
+  Backend Process:
+
+  1. Verify ownership (Lines 7902-7909):
+  cursor.execute("SELECT created_by FROM studies WHERE id=%s")
+  if study["created_by"] != current_user_id and current_role != 'admin':
+      return 403 "Access denied"
+  2. Check status (Lines 7924-7928):
+  if current_status != "quiz_completed":
+      return 400 "Cannot approve - quiz not completed"
+  3. Update to approved (Lines 7931-7939):
+  cursor.execute("""
+      UPDATE study_participants
+      SET enrollment_status='approved', approved_by=%s, approved_at=CURRENT_TIMESTAMP
+      WHERE id=%s
+  """, (current_user_id, participant_id))
+  4. Create notification (Lines 7944-7956):
+  cursor.execute("""
+      INSERT INTO notifications (user_id, type, title, message, action_url)
+      VALUES (%s, 'enrollment_approved',
+              'You''ve been approved for {study_title}',
+              'You can now join the study', '/participant/home')
+  """)
+  5. Send approval email (Lines 7963-7974):
+  send_participant_approval_email(
+      mail_instance=mail,
+      recipient=participant["email"],
+      participant_name=participant_name,
+      study_title=study["title"],
+      study_id=study_id
+  )
+
+  ---
+  4.6 Reject Participant (app.py:7999-8152)
+
+  Endpoint: POST /api/studies/<study_id>/participants/<participant_id>/reject
+
+  Purpose: Researcher rejects participant
+
+  Request Body (Optional):
+  {
+    "reason": "Quiz score below threshold"
+  }
+
+  Backend Process:
+
+  1. Update to rejected (Lines 8080-8091):
+  notes_update = f"Rejected by researcher. Reason: {rejection_reason}"
+  cursor.execute("""
+      UPDATE study_participants
+      SET enrollment_status='rejected',
+          notes = CASE WHEN notes IS NULL THEN %s ELSE notes || '\n' || %s END
+      WHERE id=%s
+  """)
+  2. Send rejection email (Lines 8119-8130):
+  send_participant_rejection_email(
+      recipient=participant["email"],
+      study_title=study["title"],
+      rejection_reason=rejection_reason  # Included in email
+  )
+
+  ---
+  Part 5 - Email Service (services/email_service.py)
+
+  5.1 Study Invitation Email (email_service.py:498-705)
+
+  Function: send_study_invitation_email()
+
+  Email Template (Lines 534-671):
+  - Subject: "Study Invitation: {study_title}"
+  - HTML Email: Beautiful gradient design with Bilkent colors (#B0003A)
+  - Contains:
+    - Study title and description
+    - Researcher name
+    - "Accept Invitation" button linking to /participant/study-invitation?study_id={id}
+    - Next steps: Accept → Complete quiz → Participate
+
+  Database Logging (Lines 697-704):
+  return send_email(
+      mail_instance=mail_instance,
+      recipient=recipient,
+      subject=subject,
+      body_html=body_html,
+      body_text=body_text,
+      conn=conn,
+      log_to_db=True  # Inserts into email_queue table
+  )
+
+  ---
+  5.2 Approval Email (email_service.py:708-833)
+
+  Function: send_participant_approval_email()
+
+  Email Template:
+  - Subject: "You've been approved for '{study_title}' - Evalify"
+  - Badge: "✓ APPROVED" in green
+  - Message: "Researcher has reviewed your quiz and approved your participation"
+  - CTA Button: "Go to Study Dashboard →" linking to /participant/home
+  - Next Steps:
+    a. Access the study
+    b. Click "Join Study" to activate
+    c. Start completing tasks
+
+  ---
+  5.3 Rejection Email (email_service.py:836-972)
+
+  Function: send_participant_rejection_email()
+
+  Email Template:
+  - Subject: "Application Update for '{study_title}' - Evalify"
+  - Message: Polite rejection with optional reason
+  - Researcher's Note (if provided): Yellow highlight box with rejection reason
+  - CTA Button: "Browse Other Studies →"
+  - Tone: Encouraging, suggests exploring other studies
+
+  ---
+  Part 6 - Frontend Layer
+
+  6.1 Participant Invite Panel (components/ParticipantInvitePanel.tsx)
+
+  Purpose: Two-mode invitation interface for researchers
+
+  Component Structure (Lines 30-533):
+
+  Mode 1: Manual Email Entry (Lines 272-296)
+
+  // Lines 119-139: Parse emails
+  const parsed = manualEmails
+    .split(/[\n,;]+/)  // Split by newline, comma, or semicolon
+    .map(e => e.trim())
+    .filter(e => e.length > 0)
+
+  // Lines 132-136: Validate emails
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const invalid = parsed.filter(e => !emailRegex.test(e))
+
+  UI: Large textarea for entering emails (one per line or comma-separated)
+
+  ---
+  Mode 2: Participant List (Lines 300-481)
+
+  Features:
+  1. Search (Lines 309-320): Real-time search by name/email (300ms debounce)
+  2. Filters (Lines 323-362):
+    - Show top 10 only (checkbox)
+    - Exclude enrolled (checkbox)
+    - Exclude invited (checkbox)
+  3. Participant Cards (Lines 426-478):
+    - Checkbox for selection
+    - Full name + email
+    - Status badge: "Enrolled" (green), "Invited" (yellow), "Not Invited" (gray)
+  4. Bulk Actions (Lines 373-402):
+    - "Select All" button
+    - "Deselect All" button
+
+  API Call (Lines 55-92):
+  const params = new URLSearchParams()
+  if (searchQuery) params.append('search', searchQuery)
+  if (excludeEnrolled) params.append('exclude_enrolled', 'true')
+  if (excludeInvited) params.append('exclude_invited', 'true')
+  if (showTop10) params.append('limit', '10')
+
+  fetch(`${API}/api/studies/${studyId}/potential-participants/?${params}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+
+  ---
+  Send Invitations (Lines 113-223)
+
+  // Lines 158-165: POST request
+  fetch(`${API}/api/studies/${studyId}/invite/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ participant_emails: emailsToSend })
+  })
+
+  // Lines 180-191: Display results
+  addNotification(`Successfully invited ${invitedCount} participant(s). Emails and notifications sent!`)
+  if (alreadyInvited.length > 0) message += `\n${alreadyInvited.length} already invited`
+  if (notFound.length > 0) message += `\n${notFound.length} not found`
+
+  ---
+  6.2 Study Invitation Page (pages/participant/study-invitation.tsx)
+
+  Purpose: Participant views invitation and accepts/declines
+
+  Component Features (Lines 10-349):
+
+  1. Fetch Study Details (Lines 30-77):
+  fetch(`${API}/api/projects/${study_id}/`)  // Get study info
+  fetch(`${API}/api/projects/${study_id}/participant-status/`)  // Check enrollment status
+  2. Accept Invitation (Lines 80-110):
+  // Lines 84-90: POST to accept
+  fetch(`${API}/api/projects/${study_id}/accept-invitation/`, { method: 'POST' })
+
+  // Lines 94-97: Redirect to quiz
+  if (data.quiz_id) {
+    router.push(`/participant/take-quiz?quiz_id=${data.quiz_id}&study_id=${study_id}`)
+  }
+  3. Decline Invitation (Lines 112-136):
+  fetch(`${API}/api/projects/${study_id}/decline-invitation/`, { method: 'POST' })
+  alert('Invitation declined')
+  router.push('/participant/home')
+  4. Status-Based UI (Lines 247-327):
+    - Active: "You are already participating" (green banner)
+    - Quiz Completed: "Pending researcher approval" (yellow banner)
+    - Rejected: "Application rejected" (red banner)
+    - Invited/Approved: "Accept" and "Decline" buttons
+
+  ---
+  Part 7 - Complete Data Flow Diagrams
+
+  7.1 Researcher Invites Participants
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────────────┘
+         │
+         │ 1. Opens study page
+         │ 2. Clicks "Invite Participants"
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ ParticipantInvitePanel.tsx                          │
+  │ - Mode: List (default) or Manual                    │
+  │ - Fetch: GET /api/studies/5/potential-participants/ │
+  │   ?limit=10&exclude_enrolled=true                   │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ 3. Selects participants
+         │ 4. Clicks "Send Invitations"
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ POST /api/studies/5/invite/                         │
+  │ Body: {"participant_emails": ["p1@ex.com", ...]}    │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ Backend (app.py:8323-8485)
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ For each email:                                     │
+  │ 1. Validate user exists (role='participant')        │
+  │ 2. INSERT INTO study_participants                   │
+  │    (study_id, user_id, status='invited')            │
+  │ 3. INSERT INTO notifications                        │
+  │    (type='study_invitation', action_url=...)        │
+  │ 4. send_study_invitation_email()                    │
+  │    - INSERT INTO email_queue                        │
+  │    - Send via Gmail SMTP                            │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ Response
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ {                                                   │
+  │   "invited_count": 5,                               │
+  │   "already_invited": [],                            │
+  │   "not_found": []                                   │
+  │ }                                                   │
+  └─────────────────────────────────────────────────────┘
+
+  ---
+  7.2 Participant Receives and Accepts Invitation
+
+  ┌──────────────┐
+  │ PARTICIPANT  │
+  └──────────────┘
+         │
+         │ 1. Receives email: "Study Invitation: UML Evaluation"
+         │ 2. Receives in-app notification (bell icon)
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ Email: Click "Accept Invitation" button             │
+  │ → Links to: /participant/study-invitation?study_id=5│
+  └─────────────────────────────────────────────────────┘
+         │
+         │ 3. Opens invitation page
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ study-invitation.tsx                                │
+  │ - Fetch: GET /api/projects/5/ (study details)      │
+  │ - Fetch: GET /api/projects/5/participant-status/    │
+  │ - Shows: Study title, description, researcher name  │
+  │ - Buttons: "Accept Invitation" | "Decline"          │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ 4. Clicks "Accept Invitation"
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ POST /api/projects/5/accept-invitation/             │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ Backend (app.py:8530-8660)
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ 1. UPDATE notifications SET is_read=true            │
+  │ 2. Check enrollment_status:                         │
+  │    - 'invited' → Keep as 'invited' (must take quiz) │
+  │    - 'approved' → UPDATE to 'active'                │
+  │ 3. SELECT quiz_id FROM study_quizzes                │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ Response: {"quiz_id": 12}
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ Frontend redirects to:                              │
+  │ /participant/take-quiz?quiz_id=12&study_id=5        │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ 5. Participant completes quiz
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ POST /api/quizzes/12/attempts/                      │
+  │ → UPDATE study_participants                         │
+  │   SET status='quiz_completed', quiz_score=85        │
+  └─────────────────────────────────────────────────────┘
+         │
+         │ Now waiting for researcher approval
+         ↓
+         🔔 "Quiz submitted - pending approval"
+
+  ---
+  7.3 Researcher Approves/Rejects Participant
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────────────┘
+         │
+         │ 1. Views study participants
+         │ 2. Sees participant status='quiz_completed'
+         │ 3. Reviews quiz responses (AI grades + feedback)
+         ↓
+  ┌─────────────────────────────────────────────────────┐
+  │ Decision: Approve OR Reject                         │
+  └─────────────────────────────────────────────────────┘
+         │
+         ├─── APPROVE ──────────────────┬─── REJECT ──────────────────┐
+         ↓                               ↓                             │
+  POST /api/studies/5/participants/42/approve    POST .../42/reject   │
+         │                               │ Body: {"reason": "..."}     │
+         ↓                               ↓                             │
+  ┌──────────────────────────────┐  ┌──────────────────────────────┐ │
+  │ 1. UPDATE study_participants │  │ 1. UPDATE study_participants │ │
+  │    SET status='approved'     │  │    SET status='rejected'     │ │
+  │    approved_by=researcher_id │  │    notes='Rejected...'       │ │
+  │                              │  │                              │ │
+  │ 2. INSERT notification       │  │ 2. INSERT notification       │ │
+  │    'enrollment_approved'     │  │    'enrollment_rejected'     │ │
+  │                              │  │                              │ │
+  │ 3. send_approval_email()     │  │ 3. send_rejection_email()    │ │
+  │    - Beautiful HTML email    │  │    - Polite rejection email  │ │
+  │    - "Go to Dashboard" CTA   │  │    - Includes reason         │ │
+  └──────────────────────────────┘  └──────────────────────────────┘ │
+         │                               │                             │
+         │ Participant receives email    │                             │
+         ↓                               ↓                             │
+  ┌──────────────────────────────┐  ┌──────────────────────────────┐ │
+  │ "Congratulations!"           │  │ "Application Update"         │ │
+  │ - Status: APPROVED           │  │ - Not accepted at this time  │ │
+  │ - Next: Join study           │  │ - Browse other studies       │ │
+  └──────────────────────────────┘  └──────────────────────────────┘ │
+         │                               │                             │
+         │ Participant clicks "Join"     │ END                         │
+         ↓                               │                             │
+  POST /api/studies/5/accept-invitation/ │                             │
+         │                               │                             │
+         ↓                               │                             │
+  UPDATE study_participants              │                             │
+  SET status='active', enrolled_at=NOW() │                             │
+         │                               │                             │
+         ↓                               │                             │
+  🎉 ACTIVE PARTICIPANT - Can do tasks   │                             │
+
+  ---
+  Part 8 - Summary
+
+  Key Files and Line Numbers
+
+  Database:
+  - database/init.d/01_enums.sql:43-46 - enrollment_status enum
+  - database/init.d/06a_participants.sql:3-22 - study_participants table
+  - database/init.d/10_notifications.sql:3-14 - notifications table
+  - database/init.d/10_notifications.sql:16-28 - email_queue table
+
+  Backend:
+  - backend/app.py:8155-8320 - GET potential participants
+  - backend/app.py:8323-8485 - POST invite participants
+  - backend/app.py:8530-8660 - POST accept invitation
+  - backend/app.py:8663-8715 - POST decline invitation
+  - backend/app.py:7864-7996 - POST approve participant
+  - backend/app.py:7999-8152 - POST reject participant
+  - backend/services/email_service.py:498-705 - send_study_invitation_email()
+  - backend/services/email_service.py:708-833 - send_participant_approval_email()
+  - backend/services/email_service.py:836-972 - send_participant_rejection_email()
+
+  Frontend:
+  - frontend/components/ParticipantInvitePanel.tsx:1-533 - Invitation interface (2 modes)
+  - frontend/pages/participant/study-invitation.tsx:1-349 - Accept/decline page

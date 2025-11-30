@@ -1,0 +1,1400 @@
+EVALIFY QUIZ MANAGEMENT
+
+  1. WHAT IS QUIZ MANAGEMENT?
+
+  Quiz Management in Evalify is the Participant Competency Assessment System used to:
+  - Screen participants for technical skills before study participation
+  - Assess background and expertise levels
+  - Gate study access - participants must pass quiz to proceed
+  - Filter participants based on quiz performance (e.g., top 10 scorers)
+
+  From the course PDF (page 3, section 3.3), quizzes ensure participants have relevant technical skills before evaluating
+  artifacts.
+
+  ---
+  2. DATABASE LAYER - QUIZ STORAGE
+
+  Location:
+
+  C:\Users\ahmet\Desktop\319 project\S1-T7-IGroup-Evalify\database\init.d\
+
+  Schema Files:
+
+  05_quizzes.sql (Lines 1-51)
+
+  Table: quizzes (Lines 3-16)
+  CREATE TABLE quizzes (
+      id SERIAL PRIMARY KEY,                          -- Line 4: Quiz ID
+      title VARCHAR(255) NOT NULL,                    -- Line 5: Quiz title
+      description TEXT,                               -- Line 6: Description
+      type quiz_type NOT NULL,                        -- Line 7: Type enum (background, competency, screening, custom)
+      created_by INTEGER NOT NULL REFERENCES users(id), -- Line 8: Creator (researcher)
+      passing_threshold DECIMAL(5,2),                 -- Line 9: Passing score (e.g., 70.0 for 70%)
+      time_limit_minutes INTEGER,                     -- Line 10: Time limit in minutes
+      is_randomized BOOLEAN DEFAULT false,            -- Line 11: Randomize question order
+      instructions TEXT,                              -- Line 12: Quiz instructions
+      is_active BOOLEAN DEFAULT true,                 -- Line 13: Active/inactive status
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 14: Creation timestamp
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- Line 15: Last update timestamp
+  );
+
+  Quiz Types (from 01_enums.sql):
+  - background - Background information gathering
+  - competency - Technical skill assessment
+  - screening - Participant screening for eligibility
+  - custom - Custom/other quiz types
+
+  ---
+  Table: questions (Lines 18-32)
+  CREATE TABLE questions (
+      id SERIAL PRIMARY KEY,                          -- Line 19: Question ID
+      question_text TEXT NOT NULL,                    -- Line 20: The question text
+      question_type question_type NOT NULL,           -- Line 21: Type enum (multiple_choice, true_false, open_ended, etc.)
+      category VARCHAR(100),                          -- Line 22: Question category/topic
+      difficulty_level INTEGER CHECK (difficulty_level BETWEEN 1 AND 5), -- Line 23: Difficulty (1=easy, 5=hard)
+      correct_answer TEXT,                            -- Line 24: Expected/correct answer
+      answer_options JSONB,                           -- Line 25: For MCQ - array of options as JSON
+      explanation TEXT,                               -- Line 26: Explanation of the answer
+      tags TEXT[],                                    -- Line 27: Array of tags for categorization
+      created_by INTEGER NOT NULL REFERENCES users(id), -- Line 28: Question creator
+      is_archived BOOLEAN DEFAULT false,              -- Line 29: Archived/deleted status
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 30: Creation timestamp
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- Line 31: Last update timestamp
+  );
+
+  Question Types (from 01_enums.sql):
+  - multiple_choice - Multiple choice question with options
+  - true_false - Boolean/True-False question
+  - open_ended - Free-text response (AI graded) 🤖
+  - short_answer - Brief text response
+  - code_snippet - Code-based question
+  - rating_scale - Likert-scale question
+
+  ---
+  Table: quiz_questions (Lines 34-42)
+  CREATE TABLE quiz_questions (
+      id SERIAL PRIMARY KEY,                          -- Line 35: Link ID
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, -- Line 36: Quiz foreign key
+      question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE, -- Line 37: Question foreign key
+      display_order INTEGER,                          -- Line 38: Order to display question
+      is_required BOOLEAN DEFAULT true,               -- Line 39: Is this question required
+      weight DECIMAL(5,2) DEFAULT 1.0,                -- Line 40: Weight for scoring (allows weighted questions)
+      UNIQUE(quiz_id, question_id)                    -- Line 41: Prevent duplicate questions in same quiz
+  );
+
+  Purpose: Many-to-many relationship between quizzes and questions
+  - One quiz can have multiple questions
+  - One question can be reused in multiple quizzes
+  - Each quiz-question link has its own display order and weight
+
+  ---
+  Table: study_quizzes (Lines 44-51)
+  CREATE TABLE study_quizzes (
+      id SERIAL PRIMARY KEY,                          -- Line 45: Link ID
+      study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE, -- Line 46: Study foreign key
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,  -- Line 47: Quiz foreign key
+      is_prerequisite BOOLEAN DEFAULT false,          -- Line 48: Must complete quiz before study access
+      added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,   -- Line 49: When quiz was added to study
+      UNIQUE(study_id, quiz_id)                       -- Line 50: Prevent duplicate quiz in same study
+  );
+
+  Purpose: Links quizzes to studies
+  - A study can have multiple quizzes
+  - If is_prerequisite = true, participants must complete and pass the quiz before accessing study tasks
+  - Used for participant screening and competency assessment
+
+  ---
+  06a_participants.sql (Lines 24-58)
+
+  Table: quiz_attempts (Lines 24-37)
+  CREATE TABLE quiz_attempts (
+      id SERIAL PRIMARY KEY,                          -- Line 25: Attempt ID
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, -- Line 26: Quiz FK
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- Line 27: Participant who took quiz
+      study_id INTEGER REFERENCES studies(id) ON DELETE CASCADE,         -- Line 28: Study context (optional, can be NULL)
+      score DECIMAL(5,2),                             -- Line 29: Final score (e.g., 8.5 out of 10)
+      total_possible_score DECIMAL(5,2),              -- Line 30: Maximum possible score (e.g., 10.0)
+      percentage_score DECIMAL(5,2),                  -- Line 31: Percentage score (e.g., 85.0 for 85%)
+      passed BOOLEAN,                                 -- Line 32: Did participant pass? (score >= passing_threshold)
+      started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 33: When quiz was started
+      completed_at TIMESTAMP,                         -- Line 34: When quiz was completed
+      time_spent_seconds INTEGER,                     -- Line 35: Duration in seconds
+      UNIQUE(quiz_id, user_id, study_id)              -- Line 36: One attempt per user per study per quiz
+  );
+
+  Purpose: Records each quiz attempt by a participant
+  - Stores final score, percentage, and pass/fail status
+  - Tracks time spent
+  - Links to study if quiz is part of study screening
+  - Prevents multiple attempts (unless quiz is retaken in different study)
+
+  ---
+  Table: question_responses (Lines 39-58)
+  CREATE TABLE question_responses (
+      id SERIAL PRIMARY KEY,                          -- Line 40: Response ID
+      attempt_id INTEGER NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE, -- Line 41: Which attempt
+      question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,    -- Line 42: Which question
+      response_text TEXT,                             -- Line 43: Text answer (for open-ended questions)
+      selected_option JSONB,                          -- Line 44: Selected option (for MCQ/true-false)
+      is_correct BOOLEAN,                             -- Line 45: Was the answer correct?
+      points_earned DECIMAL(5,2),                     -- Line 46: Points awarded for this response
+      max_points DECIMAL(5,2),                        -- Line 47: Maximum possible points for this question
+
+      -- ============================================
+      -- AI GRADING SYSTEM (Lines 49-56) 🤖
+      -- ============================================
+      grading_status VARCHAR(50) DEFAULT 'pending',   -- Line 49: Grading workflow status
+      ai_feedback TEXT,                               -- Line 50: AI-generated explanation/feedback
+      ai_score DECIMAL(5,2),                          -- Line 51: Score assigned by AI
+      ai_confidence DECIMAL(5,2),                     -- Line 52: AI confidence level (0-100)
+      researcher_feedback TEXT,                       -- Line 53: Researcher's override feedback
+      researcher_score DECIMAL(5,2),                  -- Line 54: Researcher's override score
+      graded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- Line 55: Researcher who reviewed
+      graded_at TIMESTAMP,                            -- Line 56: When researcher reviewed
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- Line 57: Response timestamp
+  );
+
+  Grading Status Values:
+  - pending - Not yet graded (new response)
+  - ai_graded - AI has provided score and feedback
+  - researcher_approved - Researcher accepted AI grade
+  - researcher_rejected - Researcher rejected AI grade and provided override
+
+  AI Grading Workflow:
+  1. Participant submits open-ended response → status: pending
+  2. AI grades response → status: ai_graded, ai_score, ai_feedback, ai_confidence populated
+  3. Researcher reviews:
+    - Approve: status: researcher_approved, graded_by, graded_at set
+    - Reject/Override: status: researcher_rejected, researcher_score, researcher_feedback, graded_by, graded_at set
+
+  ---
+  06b_update_question_responses.sql (Lines 1-25)
+
+  AI Grading System Migration:
+  -- Add grading-related columns to question_responses table
+  -- This migration adds support for AI-based grading and researcher approval workflow
+
+  ALTER TABLE question_responses
+    ADD COLUMN IF NOT EXISTS grading_status VARCHAR(50) DEFAULT 'pending',     -- Line 7
+    ADD COLUMN IF NOT EXISTS ai_feedback TEXT,                                 -- Line 8
+    ADD COLUMN IF NOT EXISTS ai_score DECIMAL(5,2),                            -- Line 9
+    ADD COLUMN IF NOT EXISTS ai_confidence DECIMAL(5,2),                       -- Line 10
+    ADD COLUMN IF NOT EXISTS researcher_feedback TEXT,                         -- Line 11
+    ADD COLUMN IF NOT EXISTS researcher_score DECIMAL(5,2),                    -- Line 12
+    ADD COLUMN IF NOT EXISTS graded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- Line 13
+    ADD COLUMN IF NOT EXISTS graded_at TIMESTAMP;                              -- Line 14
+
+  -- Create index for faster grading status queries
+  CREATE INDEX IF NOT EXISTS idx_question_responses_grading_status ON question_responses(grading_status); -- Line 17
+  CREATE INDEX IF NOT EXISTS idx_question_responses_graded_by ON question_responses(graded_by);           -- Line 18
+
+  -- Add comment to document the grading status workflow
+  COMMENT ON COLUMN question_responses.grading_status IS 'Status of grading: pending, ai_graded, researcher_approved,
+  researcher_rejected'; -- Line 21
+  COMMENT ON COLUMN question_responses.ai_feedback IS 'Feedback provided by AI grading system';          -- Line 22
+  COMMENT ON COLUMN question_responses.ai_score IS 'Score assigned by AI (0 to max_points)';             -- Line 23
+  COMMENT ON COLUMN question_responses.ai_confidence IS 'Confidence level of AI grading (0-100)';        -- Line 24
+
+  Purpose: Extends the question_responses table to support AI grading workflow
+  - Adds columns for AI grading results
+  - Adds columns for researcher review
+  - Creates indexes for performance
+  - Documents the grading workflow
+
+  ---
+  3. WHO DOES WHAT IN QUIZ MANAGEMENT
+
+  RESEARCHER ACTIONS:
+
+  | Action                | Description                           | Database Impact
+                                              | API Endpoint                                         |
+  |-----------------------|---------------------------------------|---------------------------------------------------------------    
+  --------------------------------------------|------------------------------------------------------|
+  | Create Quiz           | Design quiz with questions            | INSERT INTO quizzes, questions, quiz_questions
+                                              | POST /api/quizzes/                                   |
+  | Add to Study          | Link quiz to study as prerequisite    | INSERT INTO study_quizzes
+                                              | POST /api/studies/<id>/add-quiz/                     |
+  | View Attempts         | See who took quiz and scores          | SELECT FROM quiz_attempts
+                                              | GET /api/quizzes/<id>/attempts/                      |
+  | View Responses        | See individual question responses     | SELECT FROM question_responses
+                                              | GET /api/quizzes/<id>/attempts/<attempt_id>/details/ |
+  | Trigger AI Grading    | Grade open-ended responses with AI 🤖 | UPDATE question_responses SET ai_score, ai_feedback,
+  grading_status='ai_graded'                           | POST /api/quizzes/<id>/grade-open-ended/             |
+  | Approve AI Grade      | Accept AI's assessment                | UPDATE question_responses SET
+  grading_status='researcher_approved', graded_by, graded_at                  | POST /api/question-responses/<id>/approve-grade/      
+     |
+  | Override AI Grade     | Provide own score/feedback            | UPDATE question_responses SET researcher_score,
+  researcher_feedback, grading_status='researcher_rejected' | POST /api/question-responses/<id>/approve-grade/     |
+  | Edit Quiz             | Modify quiz details                   | UPDATE quizzes
+                                              | PUT /api/quizzes/<id>/                               |
+  | Delete Quiz           | Remove quiz (if no attempts)          | DELETE FROM quizzes (CASCADE to questions)
+                                              | DELETE /api/quizzes/<id>/                            |
+  | Generate Quiz with AI | AI creates quiz questions 🤖          | INSERT INTO quizzes, questions, quiz_questions
+                                              | POST /api/ai/generate-quiz/                          |
+
+  ---
+  PARTICIPANT ACTIONS:
+
+  | Action                       | Description                             | Database Impact
+                    | API Endpoint                                         |
+  |------------------------------|-----------------------------------------|------------------------------------------------------    
+  ------------------|------------------------------------------------------|
+  | View Assigned Quizzes        | See quizzes required for studies        | SELECT FROM study_quizzes JOIN quizzes WHERE user        
+  enrolled             | GET /api/participant/quizzes/                        |
+  | Take Quiz                    | Answer questions within time limit      | INSERT INTO quiz_attempts, question_responses
+                    | POST /api/quizzes/<id>/attempts/                     |
+  | Submit Responses             | Submit all answers                      | UPDATE quiz_attempts SET score, percentage_score,        
+  passed, completed_at | POST /api/quizzes/<id>/attempts/                     |
+  | Auto-grading (MCQ/T-F)       | Instant grading for objective questions | is_correct, points_earned calculated immediately
+                    | Part of submit endpoint                              |
+  | Auto-grading (Open-ended) 🤖 | AI evaluates free-text responses        | ai_score, ai_feedback populated via AI call during       
+  submission          | Part of submit endpoint                              |
+  | View Results                 | See score, pass/fail, feedback          | SELECT FROM quiz_attempts WHERE user_id =
+  current_user                 | GET /api/quizzes/<id>/attempts/<attempt_id>/details/ |
+
+  ---
+  ADMIN ACTIONS:
+
+  | Action            | Description               | Database Impact                            | API Endpoint
+              |
+  |-------------------|---------------------------|--------------------------------------------|----------------------------------    
+  ------------|
+  | View All Quizzes  | System-wide quiz overview | SELECT FROM quizzes (all users)            | GET /api/quizzes/ (admin mode)       
+              |
+  | View All Attempts | All participant attempts  | SELECT FROM quiz_attempts (all users)      | GET /api/quizzes/<id>/attempts/      
+  (admin mode) |
+  | Delete Any Quiz   | Remove any quiz           | DELETE FROM quizzes                        | DELETE /api/quizzes/<id>/
+              |
+  | Analytics         | Quiz performance metrics  | Complex queries across attempts, responses | Custom analytics endpoints
+              |
+
+  ---
+  DATABASE RELATIONSHIPS:
+
+  ┌─────────────┐
+  │   users     │ (Researchers, Participants)
+  └──────┬──────┘
+         │
+         │ created_by
+         ▼
+  ┌─────────────┐         ┌──────────────┐
+  │   quizzes   │◄────────│   studies    │
+  │             │         │              │
+  │ - title     │         │ (via study_  │
+  │ - passing_  │         │  quizzes)    │
+  │   threshold │         └──────────────┘
+  │ - time_limit│              │
+  └──────┬──────┘              │
+         │                     │
+         │ quiz_id             │ study_id
+         ▼                     │
+  ┌──────────────┐             │
+  │ quiz_        │             │
+  │ questions    │             │
+  │ (link table) │             │
+  └──────┬───────┘             │
+         │                     │
+         │ question_id         │
+         ▼                     │
+  ┌──────────────┐             │
+  │  questions   │             │
+  │              │             │
+  │ - question_  │             │
+  │   text       │             │
+  │ - type       │             │
+  │ - correct_   │             │
+  │   answer     │             │
+  │ - options    │             │
+  └──────────────┘             │
+                               │
+         ┌─────────────────────┘
+         │
+         ▼
+  ┌──────────────┐         ┌──────────────┐
+  │ quiz_        │         │ study_       │
+  │ attempts     │◄────────│ participants │
+  │              │         │              │
+  │ - score      │         │ - quiz_score │
+  │ - percentage │         │ - enrollment_│
+  │ - passed     │         │   status     │
+  │ - time_spent │         └──────────────┘
+  └──────┬───────┘
+         │
+         │ attempt_id
+         ▼
+  ┌──────────────────────────┐
+  │ question_responses       │
+  │                          │
+  │ - response_text          │
+  │ - selected_option        │
+  │ - is_correct             │
+  │ - points_earned          │
+  │                          │
+  │ AI GRADING: 🤖           │
+  │ - grading_status         │
+  │ - ai_feedback            │
+  │ - ai_score               │
+  │ - ai_confidence          │
+  │ - researcher_feedback    │
+  │ - researcher_score       │
+  │ - graded_by              │
+  │ - graded_at              │
+  └──────────────────────────┘
+
+  ---
+  DATA FLOW EXAMPLE:
+
+  Researcher Creates Quiz:
+  1. Researcher fills quiz form (frontend)
+     ↓
+  2. POST /api/quizzes/
+     ↓
+  3. Backend inserts:
+     - INSERT INTO quizzes (title, passing_threshold, time_limit, created_by)
+     - FOR EACH question:
+       - INSERT INTO questions (question_text, question_type, correct_answer, options)
+       - INSERT INTO quiz_questions (quiz_id, question_id, display_order)
+     ↓
+  4. Returns quiz_id
+
+  Participant Takes Quiz:
+  1. Participant clicks "Take Quiz" (frontend)
+     ↓
+  2. GET /api/quizzes/{id}/questions/
+     ↓
+  3. Backend returns questions (without correct answers!)
+     ↓
+  4. Participant answers all questions
+     ↓
+  5. POST /api/quizzes/{id}/attempts/
+     ↓
+  6. Backend:
+     - INSERT INTO quiz_attempts (quiz_id, user_id, study_id, started_at)
+     - FOR EACH response:
+       - Grade MCQ/True-False: Compare with correct_answer
+       - Grade Open-Ended: Call AI grading function 🤖
+       - INSERT INTO question_responses (attempt_id, question_id, response_text, is_correct, points_earned, ai_score, ai_feedback)    
+     - Calculate total score
+     - UPDATE quiz_attempts SET score, percentage_score, passed, completed_at
+     - UPDATE study_participants SET quiz_score (if study context)
+     ↓
+  7. Returns: { score, percentage, passed }
+
+  Researcher Reviews AI Grading:
+  1. Researcher opens attempt details
+     ↓
+  2. GET /api/quizzes/{id}/attempts/{attempt_id}/details/
+     ↓
+  3. Backend returns all responses with ai_score, ai_feedback, ai_confidence
+     ↓
+  4. Researcher clicks "Approve" or "Override"
+     ↓
+  5. POST /api/question-responses/{id}/approve-grade/
+     ↓
+  6. Backend:
+     - If approve: UPDATE question_responses SET grading_status='researcher_approved', graded_by, graded_at
+     - If override: UPDATE question_responses SET grading_status='researcher_rejected', researcher_score, researcher_feedback,        
+  graded_by, graded_at
+-
+  3. AI Grade Open-Ended (POST /api/quizzes/<id>/grade-open-ended/ - Lines 11267-11401) 🤖
+
+  WHO: Researchers only
+
+  PURPOSE: Manually trigger AI grading for open-ended responses (or re-grade)
+
+  INPUT (JSON):
+  {
+    attempt_id: number (required),
+    question_response_id: number (optional), // Grade specific response
+    grade_all: boolean (optional)            // Grade all open-ended in attempt
+  }
+
+  PROCESS:
+  - Line 11279-11281: Authenticate
+  - Line 11294-11303: Verify researcher role
+  - Line 11306-11322: Verify quiz ownership
+  - Line 11325-11345: Get responses to grade
+    - If grade_all=true: Get all open-ended responses
+    - Otherwise: Get specific response
+  - Line 11350-11393: For each response:
+    - Call grade_open_ended_response() (Line 11358)
+    - Update database with AI results (Lines 11366-11383):
+        - ai_feedback
+      - ai_score
+      - ai_confidence
+      - is_correct
+      - points_earned
+      - grading_status = 'ai_graded'
+  - Line 11394: Return grading results
+
+  ---
+  4. Approve/Reject AI Grade (POST /api/question-responses/<id>/approve-grade/ - Lines 11403-11507)
+
+  WHO: Researchers only
+
+  PURPOSE: Review and approve/reject/override AI grading
+
+  INPUT (JSON):
+  {
+    action: "approve" | "reject" | "override",
+    researcher_score: number (optional, for override),
+    researcher_feedback: string (optional)
+  }
+
+  PROCESS:
+  - Line 11418-11420: Authenticate
+  - Line 11433-11442: Verify researcher role
+  - Line 11445-11454: Get response details
+  - Line 11458-11464: Verify quiz ownership
+  - Line 11466-11503: Update based on action:
+    - approve: Set grading_status = 'researcher_approved'
+    - reject: Set grading_status = 'researcher_rejected'
+    - override: Set researcher_score, researcher_feedback
+  - Line 11504: Return success
+
+  ---
+  AI GRADING FUNCTIONS:
+
+  1. evaluate_open_ended_question_with_explanation() (Lines 4779-4899)
+
+  PURPOSE: AI evaluation of open-ended responses with detailed explanation
+
+  PARAMETERS:
+  - question_text: The question
+  - correct_answer: Expected answer
+  - participant_response: Participant's answer
+
+  RETURNS:
+  {
+    'score': 0.0 or 1.0,
+    'explanation': "Reasoning for the score"
+  }
+
+  PROCESS:
+  1. Validate Input (Lines 4795-4799)
+    - Return 0 if no response or no correct answer
+  2. Build Prompt (Lines 4801-4848)
+  You are an expert evaluator for quiz questions.
+
+  QUESTION: {question_text}
+  EXPECTED CORRECT ANSWER: {correct_answer}
+  PARTICIPANT'S ANSWER: {participant_response}
+
+  EVALUATION CRITERIA:
+  1. Check if answer is RELEVANT to question
+  2. Compare with expected answer
+  3. CORRECT (1.0) if:
+     - Contains key concepts
+     - Demonstrates understanding
+     - Minor wording differences OK
+  4. INCORRECT (0) if:
+     - Irrelevant
+     - Contradicts expected answer
+     - Fundamental misunderstanding
+
+  Format:
+  RELEVANT: YES/NO
+  CORRECT: YES/NO
+  SCORE: 0 or 1.0
+  EXPLANATION: [Brief explanation]
+  3. Call AI (Line 4850)
+    - Uses Google Gemini API
+  4. Parse Response (Lines 4856-4893)
+    - Extract RELEVANT, CORRECT, SCORE, EXPLANATION
+    - Normalize score (>=0.5 becomes 1.0, <0.5 becomes 0)
+    - Build full explanation
+    - Limit to 300 characters
+  5. Error Handling (Lines 4894-4899)
+    - Return 0 score on parse error
+
+  ---
+  2. grade_open_ended_response() (Lines 11207-11265)
+
+  PURPOSE: AI grading with confidence and detailed feedback (used for researcher grading)
+
+  PARAMETERS:
+  - question_text: The question
+  - correct_answer: Expected answer
+  - participant_response: Participant's answer
+  - max_points: Maximum score (default 1.0)
+
+  RETURNS:
+  {
+    "is_correct": bool,
+    "score": 0.0 to max_points,
+    "confidence": 0-100,
+    "feedback": "Explanation"
+  }
+
+  PROMPT (Lines 11217-11233):
+  You are an expert evaluator. Grade the following:
+
+  Question: {question_text}
+  Expected/Reference Answer: {correct_answer}
+  Participant's Response: {participant_response}
+
+  Provide JSON:
+  {
+    "is_correct": true/false,
+    "score": 0.0-{max_points},
+    "confidence": 0-100,
+    "feedback": "Brief explanation"
+  }
+
+  Respond ONLY with valid JSON.
+
+  PROCESS:
+  - Call ai_generate() (Line 11236)
+  - Parse JSON response (Line 11245)
+  - Validate and clamp values (Lines 11247-11254)
+  - Error handling (Lines 11257-11264)
+
+  ---
+  3. ai_generate() (Lines 4918+)
+
+  PURPOSE: Universal AI call helper using Google Gemini
+
+  INTEGRATION:
+  - API: Google Gemini (via GEMINI_API_KEY)
+  - Model: gemini-pro or gemini-1.5-flash
+  - Used for: Quiz generation, grading, artifact generation
+
+  ---
+  4. FRONTEND LAYER - USER INTERFACE
+
+  Location:
+
+  C:\Users\ahmet\Desktop\319 project\S1-T7-IGroup-Evalify\frontend\
+
+  QUIZ COMPONENTS:
+
+  1. QuizBuilderPanel.tsx (Lines 1-150+)
+
+  WHO USES: Researchers
+
+  PURPOSE: Interactive quiz builder
+
+  QUESTION TYPES:
+  - multiple-choice - MCQ with 4 options
+  - open-ended - Free-text response
+  - true-false - Boolean question
+
+  STATE:
+  - questions: Array of Question objects
+  - showMenu: Add question menu visibility
+
+  FEATURES:
+  - Add Questions - Dropdown menu with 3 types (Lines 34-45)
+  - Edit Questions - Inline editing (Lines 47-49)
+  - Delete Questions - Confirmation dialog (Lines 51-55)
+  - Validation - Ensure all fields filled (Lines 57-68)
+  - Save Quiz - Call onSaveQuiz() callback (Line 70)
+
+  QUESTION COMPONENTS:
+  - MultipleChoiceQuestion.tsx (Lines 121-126)
+  - OpenEndedQuestion.tsx (Lines 127-132)
+  - TrueFalseQuestion.tsx (Lines 133-138)
+
+  API CONNECTION:
+  // Parent component creates quiz
+  POST /api/quizzes/
+  body: {
+    title,
+    description,
+    questions: [...],
+    passing_threshold,
+    time_limit_minutes
+  }
+
+  ---
+  2. QuizTakingPanel.tsx (Lines 1-150+)
+
+  WHO USES: Participants
+
+  PURPOSE: Take quiz with timer
+
+  STATE:
+  - answers: Map of question_id → answer
+  - timeRemaining: Countdown timer (seconds)
+  - isSubmitting: Submission in progress
+  - submitted: Quiz submitted
+
+  FEATURES:
+
+  Timer (Lines 54-69):
+  - Countdown from time_limit_minutes
+  - Auto-submit when time expires
+  - Color coding (green → yellow → red)
+
+  Auto-Save (Lines 72-82):
+  - Save answers to localStorage every 5 seconds
+  - Prevent data loss on accidental close
+
+  Answer Tracking (Lines 137-139):
+  - Store answers in state
+  - Update on each change
+
+  Submission (Lines 101-135):
+  - Build payload with responses
+  - POST to /api/quizzes/<id>/submit/
+  - Clear localStorage on success
+  - Handle errors
+
+  TIME DISPLAY:
+  - Green: >15 minutes remaining
+  - Yellow: 5-15 minutes
+  - Red: <5 minutes
+
+  ---
+  3. CreateQuizPanel.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: Quiz creation form
+
+  FORM FIELDS:
+  - Title: Quiz name
+  - Description: Quiz description
+  - Type: background, competency, screening, custom
+  - Passing Threshold: Percentage (0-100)
+  - Time Limit: Minutes
+  - Instructions: Rich text
+  - Questions: Use QuizBuilderPanel
+
+  API CONNECTION:
+  POST /api/quizzes/
+  body: {
+    title, description, questions,
+    passing_threshold, time_limit_minutes,
+    instructions, study_id
+  }
+
+  ---
+  4. QuizResultsPanel.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: View quiz attempts and results
+
+  DISPLAY:
+  - Attempt List with scores and pass/fail
+  - Score Distribution chart
+  - Question Analysis - which questions were difficult
+  - Participant Performance - individual scores
+
+  FEATURES:
+  - Filter by pass/fail
+  - Sort by score, date
+  - View individual attempt details
+  - AI grading interface for open-ended questions
+
+  API CONNECTION:
+  GET /api/quizzes/{id}/attempts/
+  GET /api/quizzes/{id}/attempts/{attempt_id}/details/
+
+  ---
+  5. QuizAttemptDetailsModal.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: Detailed view of single attempt
+
+  SECTIONS:
+  1. Participant Info - Name, email, date
+  2. Score Summary - Score, percentage, pass/fail
+  3. Question-by-Question:
+    - Question text
+    - Participant's answer
+    - Correct answer
+    - Points earned
+    - AI feedback (for open-ended) 🤖
+
+  AI GRADING INTERFACE:
+  - Pending: Show "Grade with AI" button
+  - AI Graded: Show AI score, confidence, feedback
+    - "Approve" button
+    - "Reject & Override" button
+  - Researcher Approved: Show final grade
+  - Researcher Rejected: Show researcher override
+
+  API CONNECTIONS:
+  // Trigger AI grading
+  POST /api/quizzes/{id}/grade-open-ended/
+  body: { attempt_id, grade_all: true }
+
+  // Approve AI grade
+  POST /api/question-responses/{id}/approve-grade/
+  body: { action: "approve" }
+
+  // Override AI grade
+  POST /api/question-responses/{id}/approve-grade/
+  body: {
+    action: "override",
+    researcher_score: 0.8,
+    researcher_feedback: "Good attempt but missing key concept"
+  }
+
+  ---
+  6. AddQuizModal.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: Add existing quiz to study
+
+  FEATURES:
+  - List researcher's quizzes
+  - Preview quiz questions
+  - Add to study
+  - Mark as prerequisite
+
+  API CONNECTION:
+  POST /api/studies/{study_id}/add-quiz/
+  body: { quiz_id, is_prerequisite: true }
+
+  ---
+  PARTICIPANT PAGES:
+
+  participant/take-quiz.tsx
+
+  FLOW:
+  1. Participant clicks quiz from dashboard
+  2. Page loads quiz details and questions
+  3. QuizTakingPanel component displays
+  4. Participant answers questions
+  5. Timer counts down
+  6. Submit quiz (or auto-submit on timeout)
+  7. View results (score, pass/fail)
+  8. If passed and linked to study → proceed to study tasks
+
+  QUIZ REQUIREMENT CHECK (Line 8379-8382 in backend):
+  # Researchers cannot invite participants if study has no quiz
+  if not cursor.fetchone():
+      return jsonify({"detail": "Cannot invite: This study does not have a quiz"}), 400
+
+  ---
+  5. DATA FLOW - END-TO-END
+
+  SCENARIO 1: Researcher Creates Quiz
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────┬───────┘
+         │
+         │ 1. Opens CreateQuizPanel
+         │ 2. Fills quiz details
+         │    - Title: "Java Competency Test"
+         │    - Passing threshold: 70%
+         │    - Time limit: 30 minutes
+         │ 3. Clicks "Add Questions"
+         ▼
+  ┌─────────────────────┐
+  │  QuizBuilderPanel   │
+  └──────┬──────────────┘
+         │
+         │ 4. Adds Question 1 (Multiple Choice)
+         │    Q: "What is encapsulation?"
+         │    Options: ["Data hiding", "Inheritance", "Polymorphism", "Abstraction"]
+         │    Correct: "Data hiding"
+         │
+         │ 5. Adds Question 2 (True/False)
+         │    Q: "Java supports multiple inheritance."
+         │    Correct: false
+         │
+         │ 6. Adds Question 3 (Open-Ended) 🤖
+         │    Q: "Explain the difference between abstract class and interface."
+         │    Correct: "Abstract classes can have implementation, interfaces cannot..."
+         │
+         │ 7. Clicks "Save Quiz"
+         ▼
+  ┌─────────────────────┐
+  │  POST /api/quizzes/ │
+  └──────┬──────────────┘
+         │
+         │ Body: {
+         │   title: "Java Competency Test",
+         │   description: "Test Java knowledge",
+         │   questions: [
+         │     { question_text: "What is encapsulation?",
+         │       question_type: "multiple-choice",
+         │       options: [...],
+         │       correct_answer: "Data hiding" },
+         │     { question_text: "Java supports multiple inheritance.",
+         │       question_type: "true-false",
+         │       correct_answer: "false" },
+         │     { question_text: "Explain difference...",
+         │       question_type: "open-ended",
+         │       correct_answer: "Abstract classes..." }
+         │   ],
+         │   passing_threshold: 70.0,
+         │   time_limit_minutes: 30
+         │ }
+         ▼
+  ┌─────────────────────┐
+  │  Flask Backend      │
+  │  app.py:8808-8953   │
+  └──────┬──────────────┘
+         │
+         │ Authenticate (8812-8814)
+         │ Get user ID (8838-8843)
+         │
+         │ Insert quiz (8856-8873)
+         │   ┌─────────────────┐
+         │   │  INSERT INTO    │
+         │   │  quizzes (...)  │
+         │   │  RETURNING id   │
+         │   │  → quiz_id = 10 │
+         │   └─────────────────┘
+         │
+         │ Loop questions (8876-8923)
+         │   FOR EACH question:
+         │     ├─ Map type to enum (8878-8887)
+         │     │  "multiple-choice" → "multiple_choice"
+         │     ├─ INSERT INTO questions (...) → question_id
+         │     └─ INSERT INTO quiz_questions (quiz_id=10, question_id=X)
+         │
+         │ Commit (8933)
+         ▼
+  ┌─────────────────────┐
+  │  Response 201       │
+  │  {                  │
+  │    id: 10,          │
+  │    title: "Java...", │
+  │    question_count: 3│
+  │  }                  │
+  └──────┬──────────────┘
+         │
+         ▼
+  ┌─────────────────────┐
+  │  Frontend Update    │
+  │  Quiz created       │
+  │  Added to quiz list │
+  └─────────────────────┘
+
+  ---
+  SCENARIO 2: Participant Takes Quiz with AI Grading 🤖
+
+  ┌─────────────┐
+  │ PARTICIPANT │
+  └──────┬──────┘
+         │
+         │ 1. Invited to study
+         │ 2. Clicks "Take Quiz"
+         ▼
+  ┌────────────────────────┐
+  │  GET /api/quizzes/10/  │
+  │  questions/            │
+  └──────┬─────────────────┘
+         │
+         │ Returns: [
+         │   { id: 101, question_text: "What is encapsulation?",
+         │     question_type: "multiple_choice", answer_options: [...] },
+         │   { id: 102, question_text: "Java supports...",
+         │     question_type: "true_false" },
+         │   { id: 103, question_text: "Explain difference...",
+         │     question_type: "open_ended" }
+         │ ]
+         ▼
+  ┌────────────────────────┐
+  │  QuizTakingPanel       │
+  │  Timer: 30:00          │
+  └──────┬─────────────────┘
+         │
+         │ 3. Participant answers:
+         │    Q1 (MCQ): Selects "Data hiding" ✓
+         │    Q2 (True/False): Selects "false" ✓
+         │    Q3 (Open-ended): Types:
+         │       "Abstract classes can have concrete methods and
+         │        constructors, while interfaces only have abstract
+         │        methods until Java 8. Interfaces are for contracts."
+         │
+         │ 4. Auto-save every 5 seconds to localStorage
+         │ 5. Timer: 28:30 remaining
+         │ 6. Clicks "Submit Quiz"
+         ▼
+  ┌────────────────────────┐
+  │  POST /api/quizzes/10/ │
+  │  attempts/             │
+  └──────┬─────────────────┘
+         │
+         │ Body: {
+         │   study_id: 5,
+         │   responses: [
+         │     { question_id: 101, selected_option: "Data hiding" },
+         │     { question_id: 102, selected_option: "false" },
+         │     { question_id: 103, response_text: "Abstract classes can..." }
+         │   ],
+         │   time_spent_seconds: 90
+         │ }
+         ▼
+  ┌────────────────────────┐
+  │  Flask Backend         │
+  │  app.py:5658-5862      │
+  └──────┬─────────────────┘
+         │
+         │ 1. Create attempt (5702-5707)
+         │    INSERT INTO quiz_attempts (...) → attempt_id = 42
+         │
+         │ 2. Get correct answers (5709-5718)
+         │    correct_map = {
+         │      101: { type: 'multiple_choice', correct: 'Data hiding' },
+         │      102: { type: 'true_false', correct: 'false' },
+         │      103: { type: 'open_ended', correct: 'Abstract classes...' }
+         │    }
+         │
+         │ 3. Grade responses:
+         ▼
+     ┌────────────────────┐
+     │ Response 1 (MCQ)   │
+     │ Q101: "Data hiding"│
+     └────────┬───────────┘
+              │
+              │ Compare: "Data hiding" == "Data hiding"
+              │ is_correct = True
+              │ points_earned = 1.0
+              │ score = 1.0
+              │ INSERT INTO question_responses (...)
+              │
+     ┌────────▼───────────┐
+     │ Response 2 (T/F)   │
+     │ Q102: "false"      │
+     └────────┬───────────┘
+              │
+              │ Compare: "false" == "false"
+              │ is_correct = True
+              │ points_earned = 1.0
+              │ score = 2.0
+              │ INSERT INTO question_responses (...)
+              │
+     ┌────────▼───────────┐
+     │ Response 3 (Open)  │
+     │ Q103: "Abstract ..." 🤖
+     └────────┬───────────┘
+              │
+              │ Call AI grading (5788)
+              │ evaluate_open_ended_question_with_explanation(
+              │   question_text="Explain difference...",
+              │   correct_answer="Abstract classes can have implementation...",
+              │   participant_response="Abstract classes can have concrete methods..."
+              │ )
+              ▼
+         ┌─────────────────────┐
+         │  Google Gemini API  │
+         │  AI Evaluation      │
+         └──────┬──────────────┘
+                │
+                │ AI analyzes response...
+                │ Returns:
+                │ {
+                │   'score': 1.0,
+                │   'explanation': "Correct! The answer demonstrates clear
+                │                   understanding of key differences. Mentions
+                │                   concrete methods, constructors, and contract
+                │                   nature of interfaces."
+                │ }
+                ▼
+         ┌─────────────────────┐
+         │  Backend Updates    │
+         │  points_earned = 1.0│
+         │  is_correct = True  │
+         │  score = 3.0        │
+         └──────┬──────────────┘
+                │
+                │ INSERT INTO question_responses (
+                │   attempt_id=42, question_id=103,
+                │   response_text="Abstract classes can...",
+                │   is_correct=True,
+                │   points_earned=1.0,
+                │   max_points=1.0
+                │ )
+                │
+                │ Log AI result:
+                │   AI score: 1.0
+                │   Is correct: True
+                │   AI explanation: "Correct! ..."
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Calculate Final    │
+         │  Score              │
+         └──────┬──────────────┘
+                │
+                │ score = 3.0
+                │ total_possible = 3.0
+                │ percentage = (3.0 / 3.0) * 100 = 100.0%
+                │ passed = 100.0 >= 70.0 = True ✓
+                │
+                │ UPDATE quiz_attempts
+                │ SET score=3.0, total_possible=3.0,
+                │     percentage_score=100.0, passed=True,
+                │     completed_at=NOW()
+                │ WHERE id=42
+                │
+                │ UPDATE study_participants
+                │ SET quiz_score=100.0,
+                │     enrollment_status='quiz_completed'
+                │ WHERE study_id=5 AND user_id=456
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Response 200       │
+         │  {                  │
+         │    ok: true,        │
+         │    attempt_id: 42,  │
+         │    score: 3.0,      │
+         │    total_possible:3,│
+         │    percentage: 100, │
+         │    passed: true ✓   │
+         │  }                  │
+         └──────┬──────────────┘
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Frontend Shows     │
+         │  Results:           │
+         │  ✓ PASSED (100%)    │
+         │  3/3 correct        │
+         │  You can now proceed│
+         │  to study tasks!    │
+         └─────────────────────┘
+
+  ---
+  SCENARIO 3: Researcher Reviews and Grades Open-Ended Responses 🤖
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────┬───────┘
+         │
+         │ 1. Opens QuizResultsPanel
+         │ 2. Views attempts for quiz 10
+         │ 3. Clicks attempt #42 (participant who scored 100%)
+         ▼
+  ┌────────────────────────┐
+  │  GET /api/quizzes/10/  │
+  │  attempts/42/details/  │
+  └──────┬─────────────────┘
+         │
+         │ Returns: {
+         │   attempt_id: 42,
+         │   score: 3.0,
+         │   responses: [
+         │     { question_id: 101, is_correct: true, ... },
+         │     { question_id: 102, is_correct: true, ... },
+         │     { question_id: 103, response_text: "Abstract classes...",
+         │       is_correct: true, points_earned: 1.0,
+         │       grading_status: "pending" }  ← NOT YET AI GRADED!
+         │   ]
+         │ }
+         ▼
+  ┌────────────────────────┐
+  │  QuizAttemptDetails    │
+  │  Modal                 │
+  └──────┬─────────────────┘
+         │
+         │ Shows:
+         │ Q1 (MCQ): ✓ Correct (1.0 pts)
+         │ Q2 (True/False): ✓ Correct (1.0 pts)
+         │ Q3 (Open-Ended):
+         │   Response: "Abstract classes can have concrete methods..."
+         │   Status: ⏳ Pending AI Grading
+         │   [Grade with AI] button
+         │
+         │ 4. Researcher clicks "Grade with AI"
+         ▼
+  ┌────────────────────────┐
+  │  POST /api/quizzes/10/ │
+  │  grade-open-ended/     │
+  └──────┬─────────────────┘
+         │
+         │ Body: {
+         │   attempt_id: 42,
+         │   grade_all: true  // Grade all open-ended in attempt
+         │ }
+         ▼
+  ┌────────────────────────┐
+  │  Flask Backend         │
+  │  app.py:11267-11401    │
+  └──────┬─────────────────┘
+         │
+         │ Authenticate & verify researcher (11279-11303)
+         │ Verify quiz ownership (11317-11322)
+         │
+         │ Get open-ended responses (11327-11333)
+         │   SELECT qr.* FROM question_responses qr
+         │   JOIN questions q ON qr.question_id = q.id
+         │   WHERE qr.attempt_id = 42
+         │   AND q.question_type = 'open_ended'
+         │   AND qr.grading_status IN ('pending', 'ai_graded')
+         │
+         │ Results: [
+         │   { id: 203, question_id: 103, response_text: "Abstract classes...",
+         │     question_text: "Explain difference...",
+         │     correct_answer: "Abstract classes can have..." }
+         │ ]
+         │
+         │ For each response (11350-11393):
+         ▼
+     ┌────────────────────┐
+     │  Call AI Grading   │
+     │  (Line 11358)      │
+     └────────┬───────────┘
+              │
+              │ grade_open_ended_response(
+              │   question_text="Explain difference...",
+              │   correct_answer="Abstract classes can have...",
+              │   participant_response="Abstract classes can have concrete methods...",
+              │   max_points=1.0
+              │ )
+              ▼
+         ┌─────────────────────┐
+         │  AI Grading Function│
+         │  (Lines 11207-11265)│
+         └──────┬──────────────┘
+                │
+                │ Prompt to Gemini:
+                │ "You are an expert evaluator. Grade:
+                │  Question: Explain difference...
+                │  Expected: Abstract classes can have...
+                │  Participant: Abstract classes can have concrete methods...
+                │
+                │  Return JSON:
+                │  { is_correct, score, confidence, feedback }"
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Google Gemini API  │
+         └──────┬──────────────┘
+                │
+                │ AI returns JSON:
+                │ {
+                │   "is_correct": true,
+                │   "score": 1.0,
+                │   "confidence": 95,
+                │   "feedback": "Excellent answer. Demonstrates clear understanding
+                │                of key differences: concrete methods, constructors,
+                │                and interface contracts. All major points covered."
+                │ }
+                ▼
+         ┌─────────────────────┐
+         │  Update Database    │
+         │  (Lines 11366-11383)│
+         └──────┬──────────────┘
+                │
+                │ UPDATE question_responses
+                │ SET
+                │   ai_feedback = "Excellent answer. Demonstrates...",
+                │   ai_score = 1.0,
+                │   ai_confidence = 95,
+                │   is_correct = true,
+                │   points_earned = 1.0,
+                │   grading_status = 'ai_graded'
+                │ WHERE id = 203
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Response 200       │
+         │  {                  │
+         │    ok: true,        │
+         │    graded: 1,       │
+         │    results: [       │
+         │      {              │
+         │        response_id: 203,│
+         │        is_correct: true,│
+         │        score: 1.0,  │
+         │        confidence: 95,│
+         │        feedback: "..."│
+         │      }              │
+         │    ]                │
+         │  }                  │
+         └──────┬──────────────┘
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Frontend Updates   │
+         │  Shows AI Grading:  │
+         │                     │
+         │  Q3 (Open-Ended):   │
+         │  Response: "Abstract│
+         │   classes can..."   │
+         │  ✓ AI Grade: 1.0/1.0│
+         │  🤖 Confidence: 95% │
+         │  💬 Feedback:       │
+         │     "Excellent      │
+         │     answer..."      │
+         │                     │
+         │  [✓ Approve] button │
+         │  [✗ Reject] button  │
+         └──────┬──────────────┘
+                │
+                │ 5. Researcher reviews and clicks "Approve"
+                ▼
+         ┌─────────────────────┐
+         │  POST /api/question-│
+         │  responses/203/     │
+         │  approve-grade/     │
+         └──────┬──────────────┘
+                │
+                │ Body: {
+                │   action: "approve"
+                │ }
+                ▼
+         ┌─────────────────────┐
+         │  Backend Updates    │
+         │  (Lines 11403-11507)│
+         └──────┬──────────────┘
+                │
+                │ UPDATE question_responses
+                │ SET grading_status = 'researcher_approved',
+                │     graded_by = {researcher_user_id},
+                │     graded_at = NOW()
+                │ WHERE id = 203
+                │
+                ▼
+         ┌─────────────────────┐
+         │  Frontend Shows:    │
+         │  ✓ Approved by      │
+         │    Researcher       │
+         │  Final Grade: 1.0/1 │
+         └─────────────────────┘
+
+  ALTERNATIVE: Researcher Rejects and Overrides:
+  5. Researcher clicks "Reject & Override"
+     ↓
+     Modal opens:
+     - Override Score: [0.8] (slider)
+     - Feedback: "Good attempt but missing discussion
+                  of default methods in Java 8 interfaces"
+     ↓
+     POST /api/question-responses/203/approve-grade/
+     Body: {
+       action: "override",
+       researcher_score: 0.8,
+       researcher_feedback: "Good attempt but..."
+     }
+     ↓
+     UPDATE question_responses
+     SET grading_status = 'researcher_rejected',
+         researcher_score = 0.8,
+         researcher_feedback = "Good attempt but...",
+         points_earned = 0.8,
+         is_correct = true,
+         graded_by = {researcher_user_id},
+         graded_at = NOW()
+     WHERE id = 203
+     ↓
+     Frontend shows:
+     ⚠️ AI Grade Overridden
+     AI: 1.0/1.0 (95% confidence)
+     Researcher: 0.8/1.0
+     Feedback: "Good attempt but missing..."
+
+  ---
+  6. ROLE-BASED PERMISSIONS
+
+  RESEARCHER:
+
+  - ✅ Create quizzes with multiple question types
+  - ✅ Edit/delete own quizzes
+  - ✅ Add quizzes to studies
+  - ✅ View quiz attempts and results
+  - ✅ Trigger AI grading for open-ended questions 🤖
+  - ✅ Approve/reject/override AI grades
+  - ✅ Set passing thresholds
+  - ✅ Generate quizzes with AI
+  - ❌ View other researchers' quizzes
+  - ❌ Take quizzes (for study participation)
+
+  PARTICIPANT:
+
+  - ✅ View assigned quizzes
+  - ✅ Take quizzes with timer
+  - ✅ Auto-save answers
+  - ✅ View own quiz results
+  - ✅ Retake quizzes (if allowed)
+  - ❌ Create or edit quizzes
+  - ❌ View other participants' results
+  - ❌ See AI grading details (only final score)
+
+  ADMIN:
+
+  - ✅ View all quizzes (system-wide)
+  - ✅ View all attempts
+  - ✅ Delete any quiz
+  - ✅ System-wide quiz analytics
+
+  ---
+  7. CODE LOCATION SUMMARY
+
+  DATABASE:
+
+  database/init.d/
+  ├── 05_quizzes.sql                  Lines 1-51   (Quiz tables)
+  ├── 06a_participants.sql            Lines 24-58  (Attempts & responses)
+  ├── 06b_update_question_responses.sql Lines 1-25 (AI grading migration)
+  └── 01_enums.sql                    (Enums: quiz_type, question_type)
+
+  BACKEND:
+
+  backend/app.py
+  ├── POST   /api/quizzes/                     Lines 8808-8953  (Create quiz)
+  ├── GET    /api/quizzes/                     Lines 8956-9066  (List)
+  ├── GET    /api/quizzes/<id>/                Lines 5361-5401  (Details)
+  ├── PUT    /api/quizzes/<id>/                Lines 9122-9192  (Update)
+  ├── DELETE /api/quizzes/<id>/                Lines 9067-9121  (Delete)
+  ├── GET    /api/quizzes/<id>/questions/      Lines 9193-9266  (Questions)
+  ├── POST   /api/quizzes/<id>/attempts/       Lines 5658-5862  (Submit)
+  ├── GET    /api/quizzes/<id>/attempts/       Lines 5441-5537  (List attempts)
+  ├── GET    /api/quizzes/<id>/attempts/<attempt_id>/details/ Lines 5538-5657 (Details)
+  ├── POST   /api/quizzes/<id>/grade-open-ended/ Lines 11267-11401 (AI grade) 🤖
+  ├── POST   /api/question-responses/<id>/approve-grade/ Lines 11403-11507 (Approve)
+  ├── GET    /api/participant/quizzes/         Lines 8726-8807  (Participant quizzes)
+  ├── POST   /api/ai/generate-quiz/            Lines 5092-5360  (AI generate) 🤖
+  ├── AI Functions:
+  │   ├── evaluate_open_ended_question_with_explanation() Lines 4779-4899 (Auto-grading)
+  │   ├── grade_open_ended_response()          Lines 11207-11265 (Manual grading)
+  │   └── ai_generate()                        Lines 4918+       (Gemini API)
+
+  FRONTEND:
+
+  frontend/components/
+  ├── QuizBuilderPanel.tsx            Lines 1-200+  (Quiz builder)
+  ├── QuizTakingPanel.tsx             Lines 1-300+  (Take quiz)
+  ├── CreateQuizPanel.tsx             (Quiz creation form)
+  ├── QuizResultsPanel.tsx            (View results & AI grading)
+  ├── QuizResultsPage.tsx             (Results page)
+  ├── QuizAttemptDetailsModal.tsx     (Attempt details & AI approval)
+  ├── QuizViewPanel.tsx               (View quiz)
+  ├── AddQuizModal.tsx                (Add to study)
+  ├── EditQuizModal.tsx               (Edit quiz)
+  ├── QuizSelectionModal.tsx          (Select quiz)
+  ├── ViewQuizModal.tsx               (View modal)
+  ├── QuizViewer.tsx                  (Viewer)
+  └── QuizQuestions/
+      ├── MultipleChoiceQuestion.tsx  (MCQ component)
+      ├── OpenEndedQuestion.tsx       (Open-ended component)
+      └── TrueFalseQuestion.tsx       (True/false component)
+
+  ---
+  SUMMARY
+
+  Quiz Management in Evalify provides:
+
+  1. Comprehensive quiz creation with multiple question types (MCQ, true/false, open-ended)
+  2. AI-powered grading for open-ended responses using Google Gemini 🤖
+  3. Researcher review workflow to approve/reject/override AI grades
+  4. Participant screening with passing thresholds and time limits
+  5. Study integration to gate study access based on quiz performance
+
+  Key Components:
+  - Database: 6 tables (quizzes, questions, quiz_questions, study_quizzes, quiz_attempts, question_responses)
+  - Backend: 16+ API endpoints, AI grading functions (Google Gemini integration)
+  - Frontend: 15+ components for creation, taking, grading, and results
+  - AI Integration: Automatic grading with confidence scores and researcher approval workflow
+  - Grading Statuses: pending → ai_graded → researcher_approved/researcher_rejected
+
+  AI Grading Workflow 🤖:
+  1. Participant submits open-ended response
+  2. AI auto-grades during submission (optional) OR
+  3. Researcher manually triggers AI grading
+  4. AI returns score, confidence, and feedback
+  5. Researcher approves, rejects, or overrides
+  6. Final grade recorded with full audit trail
