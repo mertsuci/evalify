@@ -1,7 +1,11 @@
 import React, { useState, useMemo } from 'react';
 
-// Types
-export type StudyStatus = 'draft' | 'active' | 'in_progress' | 'paused' | 'completed' | 'archived';
+// Import centralized types and utilities
+import { StudyStatus, TaskType } from '../types/study';
+import { getStudyStatusConfig, isStudyEditable } from '../utils/studyStatusUtils';
+
+// Re-export for backward compatibility
+export type { StudyStatus };
 
 export interface TaskArtifact {
   id: number;
@@ -19,12 +23,13 @@ export interface EvaluationTask {
   study_status?: StudyStatus;
   title: string;
   description: string;
-  task_type: 'side_by_side' | 'three_way' | 'single_artifact' | 'sequential' | 'comparative';
+  task_type: TaskType;
   evaluation_method?: string;
   comparison_mode?: string;
   time_limit?: number;
   instructions?: string;
   artifacts?: TaskArtifact[];
+  artifacts_count?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -42,19 +47,18 @@ interface TaskStudyGroupsProps {
   onEditTask: (task: EvaluationTask) => void;
   searchTerm: string;
   taskTypeFilter: string;
+  readOnly?: boolean;
 }
 
-// Helper function to get status badge styling
+// Helper function to get status badge styling using centralized config
 const getStatusBadge = (status: StudyStatus) => {
-  const statusConfig: Record<StudyStatus, { bg: string; color: string; text: string; icon: string }> = {
-    draft: { bg: '#f3f4f6', color: '#4b5563', text: 'Draft', icon: '📝' },
-    active: { bg: '#dcfce7', color: '#166534', text: 'Active', icon: '🟢' },
-    in_progress: { bg: '#dbeafe', color: '#1e40af', text: 'In Progress', icon: '🔄' },
-    paused: { bg: '#fef3c7', color: '#92400e', text: 'Paused', icon: '⏸️' },
-    completed: { bg: '#e0e7ff', color: '#4338ca', text: 'Completed', icon: '✅' },
-    archived: { bg: '#f3f4f6', color: '#6b7280', text: 'Archived', icon: '📦' },
+  const config = getStudyStatusConfig(status);
+  return {
+    bg: config.bg,
+    color: config.color,
+    text: config.label,
+    icon: config.icon,
   };
-  return statusConfig[status] || statusConfig.draft;
 };
 
 // Helper function to get task type badge styling
@@ -69,10 +73,9 @@ const getTaskTypeBadge = (taskType: string) => {
   return typeConfig[taskType] || { bg: '#f3f4f6', color: '#4b5563', text: taskType, icon: '📋' };
 };
 
-// Check if task can be edited (study not in progress/completed and task belongs only to that study)
+// Check if task can be edited using centralized utility
 const canEditTask = (task: EvaluationTask): boolean => {
-  const editableStatuses: StudyStatus[] = ['draft', 'active', 'paused'];
-  return editableStatuses.includes(task.study_status || 'draft');
+  return isStudyEditable(task.study_status);
 };
 
 const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
@@ -81,6 +84,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
   onEditTask,
   searchTerm,
   taskTypeFilter,
+  readOnly = false,
 }) => {
   const [expandedStudies, setExpandedStudies] = useState<Set<number>>(new Set());
   const [expandAll, setExpandAll] = useState(true);
@@ -272,7 +276,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {group.tasks.map(task => {
                       const typeBadge = getTaskTypeBadge(task.task_type);
-                      const editable = canEditTask(task);
+                      const editable = !readOnly && canEditTask(task);
 
                       return (
                         <div
@@ -328,7 +332,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                                 alignItems: 'center',
                                 gap: 4,
                               }}>
-                                📎 {task.artifacts?.length || 0} artifacts
+                                📎 {task.artifacts_count !== undefined ? task.artifacts_count : (task.artifacts?.length || 0)} artifacts
                               </span>
                               {task.time_limit && task.time_limit > 0 && (
                                 <span style={{ 
@@ -378,6 +382,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                             >
                               👁️ Preview
                             </button>
+                            {!readOnly && (
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                               <button
                                 onClick={(e) => {
@@ -428,6 +433,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                                 </span>
                               )}
                             </div>
+                            )}
                           </div>
                         </div>
                       );

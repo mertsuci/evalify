@@ -364,8 +364,8 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                     </div>
                   )}
 
-                  {/* Approval Section */}
-                  {p.enrollment_status === 'pending' && (
+                  {/* Approval Section - show for pending and quiz_completed */}
+                  {(p.enrollment_status === 'pending' || p.enrollment_status === 'quiz_completed') && (
                     <div style={{
                       padding: 12,
                       background: '#fffbeb',

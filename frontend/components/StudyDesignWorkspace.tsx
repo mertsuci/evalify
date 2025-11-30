@@ -1,8 +1,30 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import StudyHierarchyNav, { NavItem } from './StudyHierarchyNav';
 import ParticipantInvitePanel from './ParticipantInvitePanel';
-import StudyStatusBanner from './StudyStatusBanner';
 import StartStudyConfirmModal from './StartStudyConfirmModal';
+import TaskStudyGroups, { EvaluationTask } from './TaskStudyGroups';
+
+// Import centralized types and utilities
+import {
+  StudyStatus,
+  EnrollmentStatus,
+  Artifact,
+  Task,
+  Quiz,
+  Participant,
+  StudyData,
+  StudyDesignWorkspaceProps,
+} from '../types/study';
+import {
+  getStudyStatusConfig,
+  getStudyStatusFlags,
+  getStudyActions,
+  countParticipantsByStatus,
+  filterParticipantsByStatus,
+} from '../utils/studyStatusUtils';
+
+// Re-export types for backward compatibility
+export type { StudyStatus, Artifact, Task, Quiz, Participant, StudyData, StudyDesignWorkspaceProps };
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -10,88 +32,36 @@ const getAuthToken = () => {
   try { return localStorage.getItem('authToken') || ''; } catch { return ''; }
 };
 
-// Study status type
-export type StudyStatus = 'draft' | 'active' | 'in_progress' | 'paused' | 'completed' | 'archived';
-
-// Types
-export interface Artifact {
-  id: number | string;
-  name?: string;
-  title?: string;
-  filename?: string;
-  type?: string;
-  url?: string;
+// CSS Keyframes for spinner animation (injected once)
+if (typeof document !== 'undefined') {
+  const styleId = 'evalify-keyframes';
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.textContent = `
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes slideIn {
+        from { 
+          opacity: 0; 
+          transform: translateX(100%); 
+        }
+        to { 
+          opacity: 1; 
+          transform: translateX(0); 
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
 }
 
-export interface Task {
-  id: number | string;
-  title: string;
-  description?: string;
-  task_type?: string;
-  evaluation_method?: string;
-  artifacts_count?: number;
-}
-
-export interface Quiz {
-  id: number;
-  title: string;
-  description: string;
-  type: string;
-  question_count: number;
-  passing_threshold?: number;
-  time_limit_minutes?: number;
-  instructions?: string;
-  is_active: boolean;
-  created_at: string;
-}
-
-export interface Participant {
-  id: number | string;
-  participant_id: number;
-  name?: string;
-  full_name?: string;
-  email?: string;
-  enrollment_status?: string;
-  quiz_score?: number;
-}
-
-export interface StudyData {
-  id: number | string;
-  title: string;
-  description?: string;
-  status?: StudyStatus;
-  tasks?: Task[];
-  participants?: Participant[];
-  hasQuiz?: boolean;
-  activeQuiz?: Quiz;
-  task_count?: number;
-  created_at?: string;
-  end_date?: string;
-  paused_from_status?: string;
-}
-
-export interface StudyDesignWorkspaceProps {
-  study: StudyData;
-  onClose: () => void;
-  onInviteParticipant?: () => void;
-  onCreateQuiz?: () => void;
-  onAddQuiz?: () => void;
-  onAddTask?: () => void;
-  onEditTask?: (taskId: number | string) => void;
-  onPreviewTask?: (taskId: number | string) => void;
-  onDeleteArtifact?: (artifactId: number | string) => void;
-  onPreviewArtifact?: (artifact: Artifact) => void;
-  onDownloadArtifact?: (artifact: Artifact) => void;
-  onViewQuiz?: () => void;
-  onActivateStudy?: () => void;
-  onStartStudy?: () => void;
-  onPauseStudy?: () => void;
-  onResumeStudy?: () => void;
-  onCompleteStudy?: () => void;
-  onArchiveStudy?: () => void;
-  onReopenStudy?: () => void;
-  onSwitchToMonitor?: () => void;
-  onStudyStatusChanged?: (newStatus: StudyStatus) => void;
+// Toast notification type
+interface ToastNotification {
+  id: string;
+  message: string;
+  type: 'success' | 'error' | 'info';
 }
 
 /**
@@ -101,6 +71,7 @@ export interface StudyDesignWorkspaceProps {
  */
 const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   study,
+  viewMode = false,
   onClose,
   onInviteParticipant,
   onCreateQuiz,
@@ -119,7 +90,6 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   onCompleteStudy,
   onArchiveStudy,
   onReopenStudy,
-  onSwitchToMonitor,
   onStudyStatusChanged,
 }) => {
   const [activeSection, setActiveSection] = useState('overview');
@@ -129,29 +99,99 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const [loadingArtifacts, setLoadingArtifacts] = useState(false);
   const [showStartConfirmModal, setShowStartConfirmModal] = useState(false);
   const [startingStudy, setStartingStudy] = useState(false);
-
-  // Determine study status booleans
-  const isDraft = !study.status || study.status === 'draft';
-  const isActive = study.status === 'active';
-  const isInProgress = study.status === 'in_progress';
-  const isPaused = study.status === 'paused';
-  const isCompleted = study.status === 'completed';
-  const isArchived = study.status === 'archived';
   
-  // Can edit = draft only (used for hiding edit buttons)
-  const canEdit = isDraft;
-  // Is running = active or in_progress
-  const isRunning = isActive || isInProgress;
-  // Legacy alias for compatibility
-  const isDesignMode = isDraft;
+  // Local participants state - fetched from API for latest data
+  const [localParticipants, setLocalParticipants] = useState<Participant[]>(study.participants || []);
+  const [loadingParticipants, setLoadingParticipants] = useState(false);
+  
+  // Monitor progress state
+  const [monitorData, setMonitorData] = useState<{
+    participants: Array<{
+      user_id: number;
+      email: string;
+      name: string;
+      status: string;
+      enrolled_at?: string;
+      tasks_completed: number;
+      tasks_total: number;
+      completion_pct: number;
+    }>;
+    completionPercentage: number;
+  } | null>(null);
+  const [loadingMonitor, setLoadingMonitor] = useState(false);
+  
+  // Participant action states
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectingParticipantId, setRejectingParticipantId] = useState<number | string | null>(null);
+  const [rejectingParticipantName, setRejectingParticipantName] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [actionLoading, setActionLoading] = useState<number | string | null>(null);
+  const [batchApprovalProgress, setBatchApprovalProgress] = useState<{ current: number; total: number } | null>(null);
+  
+  // Toast notifications for better UX feedback
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  
+  // Toast helper functions
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    const id = Date.now().toString();
+    setToasts(prev => [...prev, { id, message, type }]);
+    // Auto-dismiss after 4 seconds
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 4000);
+  }, []);
 
-  // Count approved participants for "Start Study" button
-  const approvedParticipants = study.participants?.filter(p => p.enrollment_status === 'approved') || [];
-  const quizCompletedParticipants = study.participants?.filter(p => p.enrollment_status === 'quiz_completed') || [];
-  const activeParticipants = study.participants?.filter(p => p.enrollment_status === 'active') || [];
-  const completedParticipants = study.participants?.filter(p => p.enrollment_status === 'completed') || [];
+  // Use centralized status flags
+  const statusFlags = getStudyStatusFlags(study.status);
+  const { isDraft, isActive, isInProgress, isPaused, isCompleted, isArchived, isRunning, canEdit: statusCanEdit } = statusFlags;
+  
+  // Can edit = draft only AND not in viewMode (used for hiding edit buttons)
+  const canEdit = statusCanEdit && !viewMode;
+  // Can take action = not in viewMode (for status-specific actions)
+  const canTakeAction = !viewMode;
+  // Legacy alias for compatibility
+  const isDesignMode = isDraft && !viewMode;
+
+  // Use centralized participant filtering - use localParticipants for fresh data
+  const participants = localParticipants;
+  const participantCounts = countParticipantsByStatus(participants);
+  const approvedParticipants = filterParticipantsByStatus(participants, 'approved');
+  const quizCompletedParticipants = filterParticipantsByStatus(participants, 'quiz_completed');
+  const activeParticipants = filterParticipantsByStatus(participants, 'active');
+  const completedParticipants = filterParticipantsByStatus(participants, 'completed');
+  const invitedParticipants = filterParticipantsByStatus(participants, 'invited');
+  const rejectedParticipants = filterParticipantsByStatus(participants, 'rejected');
   const hasApprovedParticipants = approvedParticipants.length > 0;
-  const totalParticipants = study.participants?.length || 0;
+  const totalParticipants = participants.length;
+  
+  // Check min_participants requirement for Start Study
+  const minParticipants = study.min_participants || 1;
+  const meetsMinParticipants = approvedParticipants.length >= minParticipants;
+  const canStartStudy = hasApprovedParticipants && meetsMinParticipants;
+
+  // Fetch participants for the study
+  const fetchStudyParticipants = useCallback(async () => {
+    setLoadingParticipants(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/participants/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // Map enrollment_status to match our Participant type
+        const mappedParticipants = (Array.isArray(data) ? data : []).map((p: any) => ({
+          ...p,
+          enrollment_status: p.enrollment_status || 'invited',
+        }));
+        setLocalParticipants(mappedParticipants);
+      }
+    } catch (e) {
+      console.error('Failed to fetch study participants:', e);
+    } finally {
+      setLoadingParticipants(false);
+    }
+  }, [study.id]);
 
   // Fetch artifacts for the study
   const fetchStudyArtifacts = useCallback(async () => {
@@ -172,9 +212,199 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     }
   }, [study.id]);
 
+  // Fetch monitor progress data for active/in_progress/paused studies
+  const fetchMonitorProgress = useCallback(async () => {
+    if (!isRunning && !isPaused && !isCompleted) return;
+    
+    setLoadingMonitor(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/progress/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMonitorData({
+          participants: data.participants || [],
+          completionPercentage: data.summary?.completion_percentage || 0,
+        });
+      }
+    } catch (e) {
+      console.error('Failed to fetch monitor progress:', e);
+    } finally {
+      setLoadingMonitor(false);
+    }
+  }, [study.id, isRunning, isPaused, isCompleted]);
+
+  // Fetch participants on mount
+  useEffect(() => {
+    fetchStudyParticipants();
+  }, [fetchStudyParticipants]);
+
   useEffect(() => {
     fetchStudyArtifacts();
   }, [fetchStudyArtifacts]);
+
+  useEffect(() => {
+    fetchMonitorProgress();
+  }, [fetchMonitorProgress]);
+
+  // ============================================================================
+  // Participant Action Handlers
+  // ============================================================================
+
+  /**
+   * Approve a participant - immediate action, no confirmation needed
+   */
+  const handleApproveParticipant = async (participantId: number | string) => {
+    setActionLoading(participantId);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/participants/${participantId}/approve`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      
+      if (res.ok) {
+        showToast('Participant approved successfully', 'success');
+        // Refresh participants list
+        await fetchStudyParticipants();
+        // Trigger study refresh to update participant list
+        if (onStudyStatusChanged) {
+          onStudyStatusChanged(study.status || 'active');
+        }
+      } else {
+        const error = await res.json();
+        console.error('Failed to approve participant:', error.detail || error.message);
+        showToast(`Failed to approve: ${error.detail || 'Unknown error'}`, 'error');
+      }
+    } catch (e) {
+      console.error('Error approving participant:', e);
+      showToast('Failed to approve participant. Please try again.', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  /**
+   * Open rejection confirmation modal
+   */
+  const handleRejectParticipant = (participantId: number | string, participantName: string) => {
+    setRejectingParticipantId(participantId);
+    setRejectingParticipantName(participantName);
+    setRejectionReason('');
+    setRejectModalOpen(true);
+  };
+
+  /**
+   * Confirm rejection with optional reason
+   */
+  const confirmRejectParticipant = async () => {
+    if (!rejectingParticipantId) return;
+    
+    setActionLoading(rejectingParticipantId);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/participants/${rejectingParticipantId}/reject`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ reason: rejectionReason || undefined }),
+      });
+      
+      if (res.ok) {
+        setRejectModalOpen(false);
+        setRejectingParticipantId(null);
+        setRejectionReason('');
+        showToast('Participant rejected', 'info');
+        // Refresh participants list
+        await fetchStudyParticipants();
+        // Trigger study refresh to update participant list
+        if (onStudyStatusChanged) {
+          onStudyStatusChanged(study.status || 'active');
+        }
+      } else {
+        const error = await res.json();
+        console.error('Failed to reject participant:', error.detail || error.message);
+        showToast(`Failed to reject: ${error.detail || 'Unknown error'}`, 'error');
+      }
+    } catch (e) {
+      console.error('Error rejecting participant:', e);
+      showToast('Failed to reject participant. Please try again.', 'error');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  /**
+   * Batch approve all participants who passed the quiz threshold
+   */
+  const handleApproveAllPassing = async () => {
+    const passingThreshold = study.activeQuiz?.passing_threshold || 70;
+    const passingParticipants = quizCompletedParticipants.filter(
+      p => (p.quiz_score || 0) >= passingThreshold
+    );
+    
+    if (passingParticipants.length === 0) {
+      showToast('No participants meet the passing threshold for approval.', 'info');
+      return;
+    }
+    
+    if (!confirm(`Approve ${passingParticipants.length} participant(s) who scored ≥${passingThreshold}%?`)) {
+      return;
+    }
+    
+    setBatchApprovalProgress({ current: 0, total: passingParticipants.length });
+    
+    let successCount = 0;
+    let failCount = 0;
+    
+    for (let i = 0; i < passingParticipants.length; i++) {
+      const participant = passingParticipants[i];
+      setBatchApprovalProgress({ current: i + 1, total: passingParticipants.length });
+      
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API}/api/studies/${study.id}/participants/${participant.id}/approve`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        
+        if (res.ok) {
+          successCount++;
+        } else {
+          failCount++;
+        }
+      } catch (e) {
+        failCount++;
+      }
+    }
+    
+    setBatchApprovalProgress(null);
+    
+    // Show summary with toast
+    if (failCount > 0) {
+      showToast(`Approved ${successCount} participant(s). ${failCount} failed.`, 'error');
+    } else {
+      showToast(`Successfully approved ${successCount} participant(s)!`, 'success');
+    }
+    
+    // Refresh participants list
+    await fetchStudyParticipants();
+    
+    // Trigger study refresh
+    if (onStudyStatusChanged) {
+      onStudyStatusChanged(study.status || 'active');
+    }
+  };
 
   // Check readiness for activation
   const readinessChecks = {
@@ -199,14 +429,57 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       label: 'Overview',
       icon: '📋',
       type: 'item',
-      badge: isDraft && !isReadyToActivate 
-        ? { text: 'Setup', color: '#f59e0b' } 
-        : isActive 
-          ? { text: 'Recruiting', color: '#22c55e' }
-          : isInProgress
-            ? { text: `${completionPercentage}%`, color: '#3b82f6' }
-            : undefined,
+      badge: viewMode 
+        ? { text: 'View Only', color: '#6b7280' }
+        : isDraft && !isReadyToActivate 
+          ? { text: 'Setup', color: '#f59e0b' } 
+          : isActive 
+            ? { text: 'Recruiting', color: '#22c55e' }
+            : isInProgress
+              ? { text: `${completionPercentage}%`, color: '#3b82f6' }
+              : undefined,
     });
+
+    // In viewMode, show all main sections regardless of status (read-only view)
+    if (viewMode) {
+      items.push(
+        {
+          id: 'tasks',
+          label: 'Evaluation Tasks',
+          icon: '📝',
+          type: 'item',
+          count: study.tasks?.length || study.task_count || 0,
+        },
+        {
+          id: 'artifacts',
+          label: 'Artifacts',
+          icon: '📁',
+          type: 'item',
+          count: studyArtifacts.length,
+        },
+        {
+          id: 'quiz',
+          label: 'Screening Quiz',
+          icon: '❓',
+          type: 'item',
+          badge: study.hasQuiz ? { text: 'Set', color: '#10b981' } : { text: 'Not Set', color: '#6b7280' },
+        },
+        {
+          id: 'participants',
+          label: 'Participants',
+          icon: '👥',
+          type: 'item',
+          count: study.participants?.length || 0,
+        },
+        {
+          id: 'settings',
+          label: 'Study Settings',
+          icon: '⚙️',
+          type: 'item',
+        }
+      );
+      return items;
+    }
 
     // Draft: Show all editable sections
     if (isDraft) {
@@ -253,26 +526,40 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     if (isActive) {
       items.push(
         {
+          id: 'overview',
+          label: 'Recruitment Dashboard',
+          icon: '📊',
+          type: 'item',
+        },
+        {
           id: 'invitations',
           label: 'Invitations',
           icon: '✉️',
           type: 'item',
-          count: study.participants?.filter(p => p.enrollment_status === 'invited').length || 0,
+          count: invitedParticipants.length,
         },
         {
           id: 'quiz-results',
           label: 'Quiz Results',
-          icon: '📊',
+          icon: '📝',
           type: 'item',
           count: quizCompletedParticipants.length,
+          badge: quizCompletedParticipants.length > 0 ? { text: 'Review', color: '#f59e0b' } : undefined,
         },
         {
           id: 'approvals',
-          label: 'Approvals',
+          label: 'Approved',
           icon: '✅',
           type: 'item',
           count: approvedParticipants.length,
-          badge: quizCompletedParticipants.length > 0 ? { text: 'Pending', color: '#f59e0b' } : undefined,
+          badge: canStartStudy ? { text: 'Ready', color: '#10b981' } : undefined,
+        },
+        {
+          id: 'monitor',
+          label: 'Monitor Progress',
+          icon: '📈',
+          type: 'item',
+          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: monitorData.completionPercentage >= 75 ? '#10b981' : monitorData.completionPercentage >= 50 ? '#f59e0b' : '#3b82f6' } : undefined,
         },
         {
           id: 'participants',
@@ -288,11 +575,17 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     if (isInProgress) {
       items.push(
         {
-          id: 'progress',
-          label: 'Progress',
+          id: 'overview',
+          label: 'Overview',
+          icon: '📋',
+          type: 'item',
+        },
+        {
+          id: 'monitor',
+          label: 'Monitor Progress',
           icon: '📈',
           type: 'item',
-          badge: { text: `${completionPercentage}%`, color: completionPercentage >= 75 ? '#10b981' : completionPercentage >= 50 ? '#f59e0b' : '#ef4444' },
+          badge: { text: `${monitorData ? Math.round(monitorData.completionPercentage) : completionPercentage}%`, color: (monitorData?.completionPercentage || completionPercentage) >= 75 ? '#10b981' : (monitorData?.completionPercentage || completionPercentage) >= 50 ? '#f59e0b' : '#3b82f6' },
         },
         {
           id: 'participants',
@@ -302,16 +595,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           count: activeParticipants.length,
         },
         {
-          id: 'tasks',
-          label: 'Task Progress',
-          icon: '📝',
-          type: 'item',
-          count: study.tasks?.length || study.task_count || 0,
-        },
-        {
-          id: 'activity',
-          label: 'Activity',
-          icon: '🔔',
+          id: 'info',
+          label: 'Study Info',
+          icon: 'ℹ️',
           type: 'item',
         }
       );
@@ -321,10 +607,17 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     if (isPaused) {
       items.push(
         {
-          id: 'status',
+          id: 'overview',
           label: 'Pause Status',
           icon: '⏸️',
           type: 'item',
+        },
+        {
+          id: 'monitor',
+          label: 'Monitor Progress',
+          icon: '📈',
+          type: 'item',
+          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: '#f59e0b' } : undefined,
         },
         {
           id: 'participants',
@@ -332,6 +625,12 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           icon: '👥',
           type: 'item',
           count: study.participants?.length || 0,
+        },
+        {
+          id: 'info',
+          label: 'Study Info',
+          icon: 'ℹ️',
+          type: 'item',
         }
       );
     }
@@ -340,10 +639,17 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     if (isCompleted) {
       items.push(
         {
-          id: 'results',
-          label: 'Results',
+          id: 'overview',
+          label: 'Results Summary',
           icon: '📊',
           type: 'item',
+        },
+        {
+          id: 'monitor',
+          label: 'Final Progress',
+          icon: '📈',
+          type: 'item',
+          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: '#10b981' } : undefined,
         },
         {
           id: 'participants',
@@ -353,16 +659,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           count: completedParticipants.length,
         },
         {
-          id: 'tasks',
-          label: 'Task Results',
-          icon: '📝',
-          type: 'item',
-          count: study.tasks?.length || study.task_count || 0,
-        },
-        {
-          id: 'export',
-          label: 'Export Data',
-          icon: '📥',
+          id: 'info',
+          label: 'Study Info',
+          icon: 'ℹ️',
           type: 'item',
         }
       );
@@ -376,18 +675,20 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           label: 'Summary',
           icon: '📋',
           type: 'item',
+        },
+        {
+          id: 'monitor',
+          label: 'Final Progress',
+          icon: '📈',
+          type: 'item',
+        },
+        {
+          id: 'info',
+          label: 'Study Info',
+          icon: 'ℹ️',
+          type: 'item',
         }
       );
-    }
-
-    // Add read-only info section for non-draft statuses
-    if (!isDraft) {
-      items.push({
-        id: 'info',
-        label: 'Study Info',
-        icon: 'ℹ️',
-        type: 'item',
-      });
     }
 
     return items;
@@ -395,27 +696,14 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
 
   const navItems = buildNavItems();
 
-  // Get status badge styling
-  const getStatusBadge = (status?: StudyStatus) => {
-    switch (status) {
-      case 'active':
-        return { bg: '#dcfce7', color: '#166534', text: 'Active', icon: '🟢' };
-      case 'in_progress':
-        return { bg: '#dbeafe', color: '#1e40af', text: 'In Progress', icon: '🔄' };
-      case 'draft':
-        return { bg: '#fef3c7', color: '#92400e', text: 'Draft', icon: '📝' };
-      case 'paused':
-        return { bg: '#fef3c7', color: '#92400e', text: 'Paused', icon: '⏸️' };
-      case 'completed':
-        return { bg: '#d1fae5', color: '#065f46', text: 'Completed', icon: '✅' };
-      case 'archived':
-        return { bg: '#f3f4f6', color: '#6b7280', text: 'Archived', icon: '📦' };
-      default:
-        return { bg: '#fef3c7', color: '#92400e', text: 'Draft', icon: '📝' };
-    }
+  // Get status badge styling using centralized utility
+  const statusConfig = getStudyStatusConfig(study.status);
+  const statusBadge = {
+    bg: statusConfig.bg,
+    color: statusConfig.color,
+    text: statusConfig.label,
+    icon: statusConfig.icon,
   };
-
-  const statusBadge = getStatusBadge(study.status);
 
   // Handle navigation
   const handleNavSelect = (itemId: string) => {
@@ -464,9 +752,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             {study.description || 'No description provided.'}
           </p>
         </div>
-        {isActive && onSwitchToMonitor && (
+        {(isActive || isInProgress) && (
           <button
-            onClick={onSwitchToMonitor}
+            onClick={() => setActiveSection('monitor')}
             style={{
               padding: '10px 20px',
               background: '#8b5cf6',
@@ -623,33 +911,35 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
 
-          {/* Activate Button */}
-          <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
-            <button
-              onClick={onActivateStudy}
-              disabled={!isReadyToActivate}
-              style={{
-                padding: '12px 24px',
-                background: isReadyToActivate ? '#10b981' : '#d1d5db',
-                color: isReadyToActivate ? 'white' : '#6b7280',
-                border: 'none',
-                borderRadius: 8,
-                cursor: isReadyToActivate ? 'pointer' : 'not-allowed',
-                fontWeight: 700,
-                fontSize: 14,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8
-              }}
-            >
-              🚀 Activate Study
-            </button>
-            {!isReadyToActivate && (
-              <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--muted)' }}>
-                Complete all required items above to activate your study
-              </p>
-            )}
-          </div>
+          {/* Activate Button - only show when can take action */}
+          {canTakeAction && (
+            <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
+              <button
+                onClick={onActivateStudy}
+                disabled={!isReadyToActivate}
+                style={{
+                  padding: '12px 24px',
+                  background: isReadyToActivate ? '#10b981' : '#d1d5db',
+                  color: isReadyToActivate ? 'white' : '#6b7280',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: isReadyToActivate ? 'pointer' : 'not-allowed',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
+                🚀 Open for Recruitment
+              </button>
+              {!isReadyToActivate && (
+                <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+                  Complete all required items above to activate your study
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -693,32 +983,41 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {/* Start Study Button - Only show when there are approved participants */}
-            {onStartStudy && (
-              <button
-                onClick={() => setShowStartConfirmModal(true)}
-                disabled={!hasApprovedParticipants}
-                style={{
-                  padding: '10px 20px',
-                  background: hasApprovedParticipants ? '#059669' : '#9ca3af',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: hasApprovedParticipants ? 'pointer' : 'not-allowed',
-                  fontWeight: 700,
-                  fontSize: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-                title={!hasApprovedParticipants ? 'Approve at least one participant to start the study' : 'Begin the evaluation phase'}
-              >
-                🚀 Start Study
-              </button>
+            {/* Start Study Button - Only show when there are enough approved participants and can take action */}
+            {canTakeAction && onStartStudy && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <button
+                  onClick={() => setShowStartConfirmModal(true)}
+                  disabled={!canStartStudy}
+                  style={{
+                    padding: '10px 20px',
+                    background: canStartStudy ? '#059669' : '#9ca3af',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 6,
+                    cursor: canStartStudy ? 'pointer' : 'not-allowed',
+                    fontWeight: 700,
+                    fontSize: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                  title={!canStartStudy 
+                    ? `Need at least ${minParticipants} approved participants (have ${approvedParticipants.length})` 
+                    : 'Begin the evaluation phase'}
+                >
+                  🚀 Start Study
+                </button>
+                {!canStartStudy && (
+                  <span style={{ fontSize: 11, color: '#dc2626' }}>
+                    {approvedParticipants.length}/{minParticipants} minimum participants
+                  </span>
+                )}
+              </div>
             )}
-            {onSwitchToMonitor && (
+            {canTakeAction && (
               <button
-                onClick={onSwitchToMonitor}
+                onClick={() => setActiveSection('monitor')}
                 style={{
                   padding: '8px 16px',
                   background: '#8b5cf6',
@@ -733,10 +1032,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                   gap: 6
                 }}
               >
-                📊 View Monitoring Dashboard
+                📊 View Progress
               </button>
             )}
-            {onPauseStudy && (
+            {canTakeAction && onPauseStudy && (
               <button
                 onClick={onPauseStudy}
                 style={{
@@ -778,27 +1077,25 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {onSwitchToMonitor && (
-              <button
-                onClick={onSwitchToMonitor}
-                style={{
-                  padding: '8px 16px',
-                  background: '#8b5cf6',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                📊 View Monitoring Dashboard
-              </button>
-            )}
-            {onPauseStudy && (
+            <button
+              onClick={() => setActiveSection('monitor')}
+              style={{
+                padding: '8px 16px',
+                background: '#8b5cf6',
+                color: 'white',
+                border: 'none',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              📊 View Progress
+            </button>
+            {canTakeAction && onPauseStudy && (
               <button
                 onClick={onPauseStudy}
                 style={{
@@ -818,7 +1115,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 ⏸️ Pause Study
               </button>
             )}
-            {onCompleteStudy && (
+            {canTakeAction && onCompleteStudy && (
               <button
                 onClick={onCompleteStudy}
                 style={{
@@ -860,7 +1157,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {onResumeStudy && (
+            {canTakeAction && onResumeStudy && (
               <button
                 onClick={onResumeStudy}
                 style={{
@@ -880,7 +1177,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 ▶️ Resume Study
               </button>
             )}
-            {onCompleteStudy && (
+            {canTakeAction && onCompleteStudy && (
               <button
                 onClick={onCompleteStudy}
                 style={{
@@ -922,27 +1219,25 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {onSwitchToMonitor && (
-              <button
-                onClick={onSwitchToMonitor}
-                style={{
-                  padding: '8px 16px',
-                  background: '#8b5cf6',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                📊 View Results
-              </button>
-            )}
-            {onArchiveStudy && (
+            <button
+              onClick={() => setActiveSection('monitor')}
+              style={{
+                padding: '8px 16px',
+                background: '#8b5cf6',
+                color: 'white',
+                border: 'none',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              📊 View Results
+            </button>
+            {canTakeAction && onArchiveStudy && (
               <button
                 onClick={onArchiveStudy}
                 style={{
@@ -962,7 +1257,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 📦 Archive Study
               </button>
             )}
-            {onReopenStudy && (
+            {canTakeAction && onReopenStudy && (
               <button
                 onClick={onReopenStudy}
                 style={{
@@ -1003,28 +1298,30 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {onReopenStudy && (
-              <button
-                onClick={onReopenStudy}
-                style={{
-                  padding: '8px 16px',
-                  background: 'var(--accent)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                🔄 Reopen as Draft
-              </button>
-            )}
-          </div>
+          {canTakeAction && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {onReopenStudy && (
+                <button
+                  onClick={onReopenStudy}
+                  style={{
+                    padding: '8px 16px',
+                    background: 'var(--accent)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    fontSize: 13,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  🔄 Reopen as Draft
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1561,6 +1858,1273 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     );
   };
 
+  // Render Progress Dashboard - Main dashboard for In Progress status
+  const renderProgressDashboard = () => {
+    const activeCount = activeParticipants.length;
+    const completedCount = completedParticipants.length;
+    const totalActive = activeCount + completedCount;
+    
+    const progressPercentage = totalActive > 0 ? Math.round((completedCount / totalActive) * 100) : 0;
+
+    return (
+      <div>
+        {/* Progress Header */}
+        <div style={{ 
+          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
+          borderRadius: 16, 
+          padding: 28, 
+          marginBottom: 24,
+          color: 'white'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>📈 Progress Dashboard</h2>
+              <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
+                Monitor participant progress and study completion
+              </p>
+            </div>
+            <div style={{ 
+              background: 'rgba(255,255,255,0.2)', 
+              borderRadius: 12, 
+              padding: '12px 20px',
+              textAlign: 'center'
+            }}>
+              <div style={{ fontSize: 28, fontWeight: 700 }}>{progressPercentage}%</div>
+              <div style={{ fontSize: 12, opacity: 0.9 }}>Completion Rate</div>
+            </div>
+          </div>
+          
+          {/* Progress Bar */}
+          <div style={{ marginTop: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13, opacity: 0.9 }}>
+              <span>Overall Completion</span>
+              <span>{completedCount} / {totalActive} Participants</span>
+            </div>
+            <div style={{ 
+              height: 8, 
+              background: 'rgba(255,255,255,0.3)', 
+              borderRadius: 4, 
+              overflow: 'hidden' 
+            }}>
+              <div style={{ 
+                height: '100%', 
+                background: 'white',
+                width: `${progressPercentage}%`,
+                borderRadius: 4,
+                transition: 'width 0.3s ease'
+              }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Participant Status Breakdown */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(3, 1fr)', 
+          gap: 16, 
+          marginBottom: 24 
+        }}>
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#dbeafe', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>👥</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: '#1e40af' }}>{activeCount}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Active Participants</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: '#1e40af', fontWeight: 600 }}>Currently working</div>
+          </div>
+
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#dcfce7', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>✅</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: '#166534' }}>{completedCount}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Completed</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: '#166534', fontWeight: 600 }}>Finished all tasks</div>
+          </div>
+
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#f3f4f6', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>📊</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700 }}>{study.tasks?.length || 0}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Total Tasks</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Per participant</div>
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div style={{ 
+          background: 'var(--panel-bg)', 
+          borderRadius: 12, 
+          padding: 24, 
+          border: '1px solid var(--border)'
+        }}>
+          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>⚡ Quick Actions</h3>
+          <div style={{ display: 'flex', gap: 12 }}>
+             <button
+                onClick={() => setActiveSection('participants')}
+                style={{
+                  padding: '12px 20px',
+                  background: 'var(--accent)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
+                👥 View Participants
+              </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ================================
+  // MONITOR PROGRESS SECTION
+  // ================================
+
+  /**
+   * Render participant progress monitoring view
+   * Focused on showing each participant's progress through tasks
+   */
+  const renderMonitor = () => {
+    const overallCompletion = monitorData?.completionPercentage || 0;
+    const monitorParticipants = monitorData?.participants || [];
+
+    return (
+      <div>
+        {/* Header with refresh */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>📈 Participant Progress</h2>
+            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              Track how participants are progressing through evaluation tasks
+            </p>
+          </div>
+          <button
+            onClick={fetchMonitorProgress}
+            disabled={loadingMonitor}
+            aria-label="Refresh progress data"
+            style={{
+              padding: '8px 16px',
+              background: loadingMonitor ? '#e5e7eb' : 'var(--bg)',
+              color: loadingMonitor ? '#9ca3af' : 'var(--text)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              cursor: loadingMonitor ? 'not-allowed' : 'pointer',
+              fontWeight: 600,
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+          >
+            {loadingMonitor ? (
+              <>
+                <span style={{ 
+                  display: 'inline-block', 
+                  width: 14, 
+                  height: 14, 
+                  border: '2px solid #9ca3af', 
+                  borderTopColor: 'transparent', 
+                  borderRadius: '50%', 
+                  animation: 'spin 1s linear infinite' 
+                }} />
+                Refreshing...
+              </>
+            ) : (
+              <>🔄 Refresh</>
+            )}
+          </button>
+        </div>
+
+        {/* Overall Progress Card */}
+        <div style={{ 
+          background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', 
+          borderRadius: 16, 
+          padding: 24, 
+          marginBottom: 24,
+          color: 'white'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: 14, opacity: 0.9, marginBottom: 4 }}>Overall Completion</div>
+              <div style={{ fontSize: 36, fontWeight: 700 }}>{Math.round(overallCompletion)}%</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 14, opacity: 0.9, marginBottom: 4 }}>Participants</div>
+              <div style={{ fontSize: 24, fontWeight: 700 }}>{monitorParticipants.length}</div>
+            </div>
+          </div>
+          {/* Progress bar */}
+          <div style={{ marginTop: 16 }}>
+            <div style={{ 
+              height: 8, 
+              background: 'rgba(255,255,255,0.3)', 
+              borderRadius: 4, 
+              overflow: 'hidden' 
+            }}>
+              <div style={{ 
+                height: '100%', 
+                background: 'white',
+                width: `${overallCompletion}%`,
+                borderRadius: 4,
+                transition: 'width 0.3s ease'
+              }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Participant Progress Table */}
+        {loadingMonitor && !monitorData ? (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)' 
+          }}>
+            <div style={{ 
+              display: 'inline-block', 
+              width: 32, 
+              height: 32, 
+              border: '3px solid var(--border)', 
+              borderTopColor: 'var(--accent)', 
+              borderRadius: '50%', 
+              animation: 'spin 1s linear infinite',
+              marginBottom: 16
+            }} />
+            <div style={{ color: 'var(--muted)' }}>Loading progress data...</div>
+          </div>
+        ) : monitorParticipants.length > 0 ? (
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            overflow: 'hidden'
+          }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--bg)' }}>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Participant</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Status</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', width: '30%' }}>Progress</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Tasks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monitorParticipants.map((p, idx) => {
+                  const statusColor = p.status === 'active' ? { bg: '#dbeafe', color: '#1e40af' }
+                    : p.status === 'completed' ? { bg: '#dcfce7', color: '#166534' }
+                    : p.status === 'approved' ? { bg: '#dcfce7', color: '#166534' }
+                    : { bg: '#f3f4f6', color: '#6b7280' };
+                  
+                  const completionPct = p.completion_pct || 0;
+                  const progressColor = completionPct >= 100 ? '#10b981' 
+                    : completionPct >= 50 ? '#3b82f6' 
+                    : '#f59e0b';
+
+                  return (
+                    <tr 
+                      key={p.user_id} 
+                      style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}
+                    >
+                      <td style={{ padding: '14px 16px' }}>
+                        <div style={{ fontWeight: 500 }}>{p.name || 'Unknown'}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email}</div>
+                      </td>
+                      <td style={{ padding: '14px 16px' }}>
+                        <span style={{
+                          padding: '4px 10px',
+                          borderRadius: 12,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: statusColor.bg,
+                          color: statusColor.color,
+                          textTransform: 'capitalize'
+                        }}>
+                          {p.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: '14px 16px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {/* Inline progress bar */}
+                          <div style={{ 
+                            flex: 1,
+                            height: 8, 
+                            background: '#e5e7eb', 
+                            borderRadius: 4, 
+                            overflow: 'hidden' 
+                          }}>
+                            <div style={{ 
+                              height: '100%', 
+                              width: `${completionPct}%`,
+                              background: progressColor,
+                              borderRadius: 4,
+                              transition: 'width 0.3s ease'
+                            }} />
+                          </div>
+                          <span style={{ 
+                            fontSize: 12, 
+                            fontWeight: 600, 
+                            color: progressColor,
+                            minWidth: 40,
+                            textAlign: 'right'
+                          }}>
+                            {Math.round(completionPct)}%
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '14px 16px' }}>
+                        <span style={{ fontWeight: 600 }}>{p.tasks_completed || 0}</span>
+                        <span style={{ color: 'var(--muted)' }}> / {p.tasks_total || 0}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '2px dashed var(--border)' 
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>📊</div>
+            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>No Progress Data Yet</div>
+            <div style={{ color: 'var(--muted)', fontSize: 14 }}>
+              {isActive ? 'Start the study to begin tracking participant progress' 
+                : 'Participants will appear here once they begin evaluation tasks'}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ================================
+  // RECRUITMENT PAGE SECTIONS (Active Status)
+  // ================================
+
+  // Render Recruitment Overview - Main dashboard for Active status
+  const renderRecruitmentOverview = () => {
+    const totalInvited = invitedParticipants.length + quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length;
+    const conversionRate = totalInvited > 0 ? ((approvedParticipants.length / totalInvited) * 100).toFixed(1) : '0';
+    const quizTakenRate = totalInvited > 0 ? (((quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length) / totalInvited) * 100).toFixed(1) : '0';
+    
+    return (
+      <div>
+        {/* Recruitment Progress Header */}
+        <div style={{ 
+          background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+          borderRadius: 16, 
+          padding: 28, 
+          marginBottom: 24,
+          color: 'white'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>👥 Recruitment Dashboard</h2>
+              <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
+                Manage invitations, review quiz results, and approve participants
+              </p>
+            </div>
+            <div style={{ 
+              background: 'rgba(255,255,255,0.2)', 
+              borderRadius: 12, 
+              padding: '12px 20px',
+              textAlign: 'center'
+            }}>
+              <div style={{ fontSize: 28, fontWeight: 700 }}>{approvedParticipants.length}/{minParticipants}</div>
+              <div style={{ fontSize: 12, opacity: 0.9 }}>Approved / Minimum</div>
+            </div>
+          </div>
+          
+          {/* Progress Bar */}
+          <div style={{ marginTop: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13, opacity: 0.9 }}>
+              <span>Progress to Start Study</span>
+              <span>{Math.min(100, Math.round((approvedParticipants.length / minParticipants) * 100))}%</span>
+            </div>
+            <div style={{ 
+              height: 8, 
+              background: 'rgba(255,255,255,0.3)', 
+              borderRadius: 4, 
+              overflow: 'hidden' 
+            }}>
+              <div style={{ 
+                height: '100%', 
+                background: 'white',
+                width: `${Math.min(100, (approvedParticipants.length / minParticipants) * 100)}%`,
+                borderRadius: 4,
+                transition: 'width 0.3s ease'
+              }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Stats Cards */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(4, 1fr)', 
+          gap: 16, 
+          marginBottom: 24 
+        }}>
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }} onClick={() => setActiveSection('invitations')}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#fef3c7', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>✉️</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700 }}>{invitedParticipants.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Pending Response</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600 }}>Awaiting quiz completion →</div>
+          </div>
+
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: quizCompletedParticipants.length > 0 ? '2px solid #f59e0b' : '1px solid var(--border)',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }} onClick={() => setActiveSection('quiz-results')}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#fef3c7', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>📝</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: quizCompletedParticipants.length > 0 ? '#f59e0b' : 'inherit' }}>{quizCompletedParticipants.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Quiz Completed</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600 }}>
+              {quizCompletedParticipants.length > 0 ? '⚡ Action Required →' : 'No pending reviews'}
+            </div>
+          </div>
+
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }} onClick={() => setActiveSection('approvals')}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#dcfce7', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>✅</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{approvedParticipants.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Approved</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: '#10b981', fontWeight: 600 }}>Ready to participate →</div>
+          </div>
+
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ 
+                width: 44, height: 44, borderRadius: 10, 
+                background: '#fee2e2', 
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20
+              }}>❌</div>
+              <div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>{rejectedParticipants.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Rejected</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Did not qualify</div>
+          </div>
+        </div>
+
+        {/* Recruitment Funnel */}
+        <div style={{ 
+          background: 'var(--panel-bg)', 
+          borderRadius: 12, 
+          padding: 24, 
+          border: '1px solid var(--border)',
+          marginBottom: 24
+        }}>
+          <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700 }}>📊 Recruitment Funnel</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* Invited Step */}
+            <div style={{ flex: 1, textAlign: 'center' }}>
+              <div style={{ 
+                height: 60, 
+                background: 'linear-gradient(180deg, #fef3c7 0%, #fcd34d 100%)', 
+                borderRadius: 8,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20, fontWeight: 700, color: '#92400e'
+              }}>
+                {totalInvited}
+              </div>
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Invited</div>
+            </div>
+            <div style={{ color: 'var(--muted)', fontSize: 20 }}>→</div>
+            {/* Quiz Taken Step */}
+            <div style={{ flex: 1, textAlign: 'center' }}>
+              <div style={{ 
+                height: 60, 
+                background: 'linear-gradient(180deg, #dbeafe 0%, #93c5fd 100%)', 
+                borderRadius: 8,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20, fontWeight: 700, color: '#1e40af'
+              }}>
+                {quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length}
+              </div>
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Quiz Taken ({quizTakenRate}%)</div>
+            </div>
+            <div style={{ color: 'var(--muted)', fontSize: 20 }}>→</div>
+            {/* Approved Step */}
+            <div style={{ flex: 1, textAlign: 'center' }}>
+              <div style={{ 
+                height: 60, 
+                background: 'linear-gradient(180deg, #dcfce7 0%, #86efac 100%)', 
+                borderRadius: 8,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20, fontWeight: 700, color: '#166534'
+              }}>
+                {approvedParticipants.length}
+              </div>
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Approved ({conversionRate}%)</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Actions & Screening Quiz Info */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+          {/* Quick Actions */}
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 24, 
+            border: '1px solid var(--border)'
+          }}>
+            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>⚡ Quick Actions</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button
+                onClick={() => setActiveSection('participants')}
+                style={{
+                  padding: '14px 20px',
+                  background: 'var(--accent)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  justifyContent: 'center'
+                }}
+              >
+                <span style={{ fontSize: 18 }}>👥</span>
+                Manage Participants
+              </button>
+              {quizCompletedParticipants.length > 0 && (
+                <button
+                  onClick={() => setActiveSection('quiz-results')}
+                  style={{
+                    padding: '14px 20px',
+                    background: '#f59e0b',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    fontSize: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    justifyContent: 'center'
+                  }}
+                >
+                  <span style={{ fontSize: 18 }}>📝</span>
+                  Review {quizCompletedParticipants.length} Quiz Result{quizCompletedParticipants.length !== 1 ? 's' : ''}
+                </button>
+              )}
+              {canTakeAction && onStartStudy && (
+                <button
+                  onClick={() => canStartStudy && setShowStartConfirmModal(true)}
+                  disabled={!canStartStudy}
+                  title={!canStartStudy ? `Need at least ${minParticipants} approved participants (currently ${approvedParticipants.length})` : ''}
+                  style={{
+                    padding: '14px 20px',
+                    background: canStartStudy ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#d1d5db',
+                    color: canStartStudy ? 'white' : '#6b7280',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: canStartStudy ? 'pointer' : 'not-allowed',
+                    fontWeight: 600,
+                    fontSize: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    justifyContent: 'center'
+                  }}
+                >
+                  <span style={{ fontSize: 18 }}>🚀</span>
+                  Start Study Now
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Screening Quiz Info */}
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 24, 
+            border: '1px solid var(--border)'
+          }}>
+            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>❓ Screening Quiz</h3>
+            {study.activeQuiz ? (
+              <div>
+                <div style={{ 
+                  padding: 16, 
+                  background: '#f0fdf4', 
+                  borderRadius: 8, 
+                  border: '1px solid #86efac',
+                  marginBottom: 12
+                }}>
+                  <div style={{ fontWeight: 600, color: '#166534', marginBottom: 4 }}>
+                    {study.activeQuiz.title || 'Screening Quiz'}
+                  </div>
+                  <div style={{ fontSize: 13, color: '#15803d' }}>
+                    {study.activeQuiz.question_count || 0} questions • Active
+                  </div>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                  All invited participants must complete this quiz before they can be approved.
+                </div>
+              </div>
+            ) : (
+              <div style={{ 
+                padding: 20, 
+                background: '#fef3c7', 
+                borderRadius: 8, 
+                textAlign: 'center',
+                color: '#92400e'
+              }}>
+                <div style={{ fontSize: 24, marginBottom: 8 }}>⚠️</div>
+                <div style={{ fontWeight: 600 }}>No Quiz Set</div>
+                <div style={{ fontSize: 13, marginTop: 4 }}>Configure a screening quiz in study settings</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Render Invitations Section
+  const renderInvitations = () => {
+    const awaitingResponse = invitedParticipants;
+    
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>✉️ Invitations</h2>
+            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              Track invited participants awaiting quiz completion
+            </p>
+          </div>
+          <button
+            onClick={() => setActiveSection('participants')}
+            style={{
+              padding: '10px 20px',
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              cursor: 'pointer',
+              fontWeight: 600,
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8
+            }}
+          >
+            👥 Go to All Participants
+          </button>
+        </div>
+
+        {/* Invitation Stats */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(3, 1fr)', 
+          gap: 16, 
+          marginBottom: 24 
+        }}>
+          <div style={{ 
+            background: '#fef3c7', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center' 
+          }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#92400e' }}>{awaitingResponse.length}</div>
+            <div style={{ fontSize: 13, color: '#a16207', marginTop: 4 }}>Awaiting Response</div>
+          </div>
+          <div style={{ 
+            background: '#dbeafe', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center' 
+          }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#1e40af' }}>{quizCompletedParticipants.length}</div>
+            <div style={{ fontSize: 13, color: '#1d4ed8', marginTop: 4 }}>Quiz Completed</div>
+          </div>
+          <div style={{ 
+            background: '#dcfce7', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center' 
+          }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#166534' }}>
+              {totalParticipants > 0 ? Math.round(((quizCompletedParticipants.length + approvedParticipants.length) / totalParticipants) * 100) : 0}%
+            </div>
+            <div style={{ fontSize: 13, color: '#15803d', marginTop: 4 }}>Response Rate</div>
+          </div>
+        </div>
+
+        {/* Pending Invitations List */}
+        {awaitingResponse.length > 0 ? (
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)', 
+            overflow: 'hidden' 
+          }}>
+            <div style={{ 
+              padding: '16px 20px', 
+              background: 'var(--bg)', 
+              borderBottom: '1px solid var(--border)',
+              fontWeight: 600
+            }}>
+              Pending Responses ({awaitingResponse.length})
+            </div>
+            <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+              {awaitingResponse.map((p, idx) => (
+                <div 
+                  key={p.id || idx}
+                  style={{ 
+                    padding: '16px 20px', 
+                    borderBottom: idx < awaitingResponse.length - 1 ? '1px solid var(--border)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ 
+                      width: 40, height: 40, borderRadius: '50%', 
+                      background: '#fef3c7', 
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 16, color: '#92400e', fontWeight: 600
+                    }}>
+                      {(p.name || p.email || '?')[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{p.name || 'Unnamed Participant'}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
+                    </div>
+                  </div>
+                  <span style={{ 
+                    padding: '4px 12px', 
+                    background: '#fef3c7', 
+                    color: '#92400e', 
+                    borderRadius: 6, 
+                    fontSize: 12, 
+                    fontWeight: 600 
+                  }}>
+                    {p.enrollment_status === 'invited' ? '📬 Invited' : '⏳ Pending'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '2px dashed var(--border)' 
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>✉️</div>
+            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>No Pending Invitations</div>
+            <div style={{ color: 'var(--muted)', marginBottom: 20 }}>All invited participants have responded or completed the quiz</div>
+            <button
+              onClick={() => setActiveSection('participants')}
+              style={{
+                padding: '12px 24px',
+                background: 'var(--accent)',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              👥 Manage All Participants
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Render Quiz Results Section
+  const renderQuizResults = () => {
+    const allQuizTakers = [...quizCompletedParticipants, ...approvedParticipants, ...rejectedParticipants];
+    const passingThreshold = study.activeQuiz?.passing_threshold || 70;
+    const passingCount = quizCompletedParticipants.filter(p => (p.quiz_score || 0) >= passingThreshold).length;
+    
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>📝 Quiz Results</h2>
+            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              Review screening quiz scores and approve qualified participants (passing threshold: {passingThreshold}%)
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            {batchApprovalProgress && (
+              <span style={{ 
+                padding: '8px 16px', 
+                background: '#dbeafe', 
+                color: '#1e40af', 
+                borderRadius: 8, 
+                fontWeight: 600,
+                fontSize: 14,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8
+              }}
+              role="status"
+              aria-live="polite"
+              >
+                <span style={{ 
+                  display: 'inline-block', 
+                  width: 16, 
+                  height: 16, 
+                  border: '2px solid #1e40af', 
+                  borderTopColor: 'transparent', 
+                  borderRadius: '50%', 
+                  animation: 'spin 1s linear infinite' 
+                }} />
+                Approving {batchApprovalProgress.current}/{batchApprovalProgress.total}...
+              </span>
+            )}
+            {quizCompletedParticipants.length > 0 && passingCount > 0 && !batchApprovalProgress && (
+              <button
+                onClick={handleApproveAllPassing}
+                aria-label={`Approve all ${passingCount} participants who passed the quiz`}
+                style={{
+                  padding: '8px 16px',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                ✓ Approve All Passing ({passingCount})
+              </button>
+            )}
+            {quizCompletedParticipants.length > 0 && (
+              <span style={{ 
+                padding: '8px 16px', 
+                background: '#fef3c7', 
+                color: '#92400e', 
+                borderRadius: 8, 
+                fontWeight: 600,
+                fontSize: 14
+              }}>
+                ⚡ {quizCompletedParticipants.length} Awaiting Review
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Quiz Stats */}
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(4, 1fr)', 
+          gap: 16, 
+          marginBottom: 24 
+        }}>
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            padding: 20, 
+            border: '1px solid var(--border)',
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700 }}>{allQuizTakers.length}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Total Responses</div>
+          </div>
+          <div style={{ 
+            background: '#fef3c7', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#92400e' }}>{quizCompletedParticipants.length}</div>
+            <div style={{ fontSize: 12, color: '#a16207', marginTop: 4 }}>Pending Review</div>
+          </div>
+          <div style={{ 
+            background: '#dcfce7', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#166534' }}>{approvedParticipants.length}</div>
+            <div style={{ fontSize: 12, color: '#15803d', marginTop: 4 }}>Approved</div>
+          </div>
+          <div style={{ 
+            background: '#fee2e2', 
+            borderRadius: 12, 
+            padding: 20, 
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#991b1b' }}>{rejectedParticipants.length}</div>
+            <div style={{ fontSize: 12, color: '#7f1d1d', marginTop: 4 }}>Rejected</div>
+          </div>
+        </div>
+
+        {/* Quiz Results List */}
+        {quizCompletedParticipants.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {quizCompletedParticipants.map(p => (
+              <div 
+                key={p.id}
+                style={{ 
+                  padding: 20, 
+                  background: 'var(--panel-bg)', 
+                  borderRadius: 12, 
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                  <div style={{ 
+                    width: 48, height: 48, borderRadius: '50%', 
+                    background: '#fef3c7', 
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 20, color: '#92400e', fontWeight: 600
+                  }}>
+                    {(p.name || p.email || '?')[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 16 }}>{p.name || 'Unnamed Participant'}</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
+                    <div style={{ marginTop: 4, display: 'flex', gap: 8 }}>
+                      <span style={{ 
+                        fontSize: 12, fontWeight: 600, 
+                        color: (p.quiz_score || 0) >= 50 ? '#166534' : '#991b1b' 
+                      }}>
+                        Score: {p.quiz_score?.toFixed(1)}%
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        • Completed {new Date().toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    onClick={() => handleRejectParticipant(p.id, p.name || p.email || 'Participant')}
+                    disabled={actionLoading === p.id}
+                    aria-label={`Reject participant ${p.name || p.email}`}
+                    aria-busy={actionLoading === p.id}
+                    style={{
+                      padding: '8px 16px',
+                      background: actionLoading === p.id ? '#f3f4f6' : '#fee2e2',
+                      color: actionLoading === p.id ? '#9ca3af' : '#991b1b',
+                      border: 'none',
+                      borderRadius: 6,
+                      cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
+                      fontWeight: 600,
+                      fontSize: 13
+                    }}
+                  >
+                    {actionLoading === p.id ? '...' : '✗ Reject'}
+                  </button>
+                  <button
+                    onClick={() => handleApproveParticipant(p.id)}
+                    disabled={actionLoading === p.id}
+                    aria-label={`Approve participant ${p.name || p.email}`}
+                    aria-busy={actionLoading === p.id}
+                    style={{
+                      padding: '8px 16px',
+                      background: actionLoading === p.id ? '#f3f4f6' : '#dcfce7',
+                      color: actionLoading === p.id ? '#9ca3af' : '#166534',
+                      border: 'none',
+                      borderRadius: 6,
+                      cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
+                      fontWeight: 600,
+                      fontSize: 13
+                    }}
+                  >
+                    {actionLoading === p.id ? '...' : '✓ Approve'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '2px dashed var(--border)' 
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
+            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>All Caught Up</div>
+            <div style={{ color: 'var(--muted)' }}>No pending quiz results to review</div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Render Approvals Section
+  const renderApprovals = () => {
+    const participantsNeeded = minParticipants - approvedParticipants.length;
+    
+    return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>✅ Approved Participants</h2>
+          <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+            Participants ready to start the study
+          </p>
+        </div>
+        {canTakeAction && onStartStudy && (
+          <div style={{ position: 'relative' }} className="start-study-btn-wrapper">
+            <button
+              onClick={() => canStartStudy && setShowStartConfirmModal(true)}
+              disabled={!canStartStudy}
+              title={!canStartStudy ? `Need ${participantsNeeded} more approved participant${participantsNeeded !== 1 ? 's' : ''} (minimum: ${minParticipants})` : 'Start the study'}
+              style={{
+                padding: '10px 20px',
+                background: canStartStudy 
+                  ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' 
+                  : '#e5e7eb',
+                color: canStartStudy ? 'white' : '#9ca3af',
+                border: 'none',
+                borderRadius: 8,
+                cursor: canStartStudy ? 'pointer' : 'not-allowed',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                opacity: canStartStudy ? 1 : 0.7
+              }}
+            >
+              🚀 Start Study
+              {!canStartStudy && participantsNeeded > 0 && (
+                <span style={{ 
+                  fontSize: 11, 
+                  background: 'rgba(0,0,0,0.1)', 
+                  padding: '2px 6px', 
+                  borderRadius: 4 
+                }}>
+                  +{participantsNeeded} needed
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {approvedParticipants.length > 0 ? (
+        <div style={{ 
+          background: 'var(--panel-bg)', 
+          borderRadius: 12, 
+          border: '1px solid var(--border)',
+          overflow: 'hidden'
+        }}>
+          <div style={{ 
+            padding: '16px 20px', 
+            background: 'var(--bg)', 
+            borderBottom: '1px solid var(--border)',
+            fontWeight: 600,
+            display: 'flex',
+            justifyContent: 'space-between'
+          }}>
+            <span>Approved List ({approvedParticipants.length})</span>
+            <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 400 }}>
+              {minParticipants - approvedParticipants.length > 0 
+                ? `${minParticipants - approvedParticipants.length} more needed to start` 
+                : 'Minimum requirement met'}
+            </span>
+          </div>
+          <div style={{ maxHeight: 500, overflowY: 'auto' }}>
+            {approvedParticipants.map((p, idx) => (
+              <div 
+                key={p.id || idx}
+                style={{ 
+                  padding: '16px 20px', 
+                  borderBottom: idx < approvedParticipants.length - 1 ? '1px solid var(--border)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ 
+                    width: 40, height: 40, borderRadius: '50%', 
+                    background: p.enrollment_status === 'active' ? '#dbeafe' : '#dcfce7', 
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 16, color: p.enrollment_status === 'active' ? '#1e40af' : '#166534', fontWeight: 600
+                  }}>
+                    {(p.name || p.full_name || p.email || '?')[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{p.name || p.full_name || 'Unnamed Participant'}</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {p.quiz_score !== undefined && (
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      Score: {p.quiz_score?.toFixed(0)}%
+                    </span>
+                  )}
+                  <span style={{ 
+                    padding: '4px 12px', 
+                    background: p.enrollment_status === 'active' ? '#dbeafe' : '#dcfce7', 
+                    color: p.enrollment_status === 'active' ? '#1e40af' : '#166534', 
+                    borderRadius: 6, 
+                    fontSize: 12, 
+                    fontWeight: 600 
+                  }}>
+                    {p.enrollment_status === 'active' ? '⚡ Active' : '✓ Approved'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div style={{ 
+          textAlign: 'center', 
+          padding: 60, 
+          background: 'var(--panel-bg)', 
+          borderRadius: 12, 
+          border: '2px dashed var(--border)' 
+        }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
+          <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>No Approved Participants</div>
+          <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
+            Review quiz results and approve qualified participants
+          </div>
+          {quizCompletedParticipants.length > 0 && (
+            <button
+              onClick={() => setActiveSection('quiz-results')}
+              style={{
+                padding: '12px 24px',
+                background: '#f59e0b',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              Review {quizCompletedParticipants.length} Pending Result{quizCompletedParticipants.length !== 1 ? 's' : ''}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  };
+
   // Render Settings section
   const renderSettings = () => (
     <div>
@@ -1613,10 +3177,59 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     </div>
   );
 
+  // Render Study Info section (Read-only view of Tasks, Artifacts, Quiz)
+  const renderStudyInfo = () => {
+    const evaluationTasks: EvaluationTask[] = (study.tasks || []).map(t => ({
+      id: Number(t.id),
+      study_id: Number(study.id),
+      study_title: study.title,
+      study_status: study.status || 'draft',
+      title: t.title,
+      description: t.description || '',
+      task_type: (t.task_type as any) || 'single_artifact',
+      evaluation_method: t.evaluation_method,
+      artifacts: [],
+      artifacts_count: t.artifacts_count
+    }));
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+        <div>
+          <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Study Information</h2>
+          <p style={{ color: 'var(--muted)' }}>
+            Reference information for this study. These settings cannot be changed while the study is {study.status?.replace('_', ' ')}.
+          </p>
+        </div>
+
+        <section>
+          <h3 style={{ fontSize: 18, fontWeight: 600, marginBottom: 16 }}>Evaluation Tasks</h3>
+          <TaskStudyGroups 
+            tasks={evaluationTasks}
+            onPreviewTask={(t) => onPreviewTask && onPreviewTask(t.id)}
+            onEditTask={() => {}}
+            searchTerm=""
+            taskTypeFilter=""
+            readOnly={true}
+          />
+        </section>
+
+        <section>
+           {renderArtifacts()}
+        </section>
+
+        <section>
+           {renderQuiz()}
+        </section>
+      </div>
+    );
+  };
+
   // Render content based on active section
   const renderContent = () => {
     switch (activeSection) {
       case 'overview':
+        // For Active status, show recruitment dashboard
+        if (isActive) return renderRecruitmentOverview();
         return renderOverview();
       case 'tasks':
         return renderTasks();
@@ -1628,7 +3241,22 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         return renderParticipants();
       case 'settings':
         return renderSettings();
+      // Recruitment-specific sections (Active status)
+      case 'invitations':
+        return renderInvitations();
+      case 'quiz-results':
+        return renderQuizResults();
+      case 'approvals':
+        return renderApprovals();
+      case 'progress':
+        return renderProgressDashboard();
+      case 'monitor':
+        return renderMonitor();
+      case 'info':
+        return renderStudyInfo();
       default:
+        // Default to recruitment overview for Active status
+        if (isActive) return renderRecruitmentOverview();
         return renderOverview();
     }
   };
@@ -1640,8 +3268,55 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       background: 'var(--bg)', 
       borderRadius: 12, 
       overflow: 'hidden', 
-      boxShadow: 'var(--card-shadow)' 
+      boxShadow: 'var(--card-shadow)',
+      position: 'relative'
     }}>
+      {/* Toast Notifications Container */}
+      {toasts.length > 0 && (
+        <div 
+          role="alert" 
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8
+          }}
+        >
+          {toasts.map(toast => (
+            <div
+              key={toast.id}
+              style={{
+                padding: '12px 20px',
+                borderRadius: 8,
+                background: toast.type === 'success' ? '#dcfce7' 
+                  : toast.type === 'error' ? '#fee2e2' 
+                  : '#dbeafe',
+                color: toast.type === 'success' ? '#166534' 
+                  : toast.type === 'error' ? '#991b1b' 
+                  : '#1e40af',
+                border: `1px solid ${toast.type === 'success' ? '#86efac' 
+                  : toast.type === 'error' ? '#fca5a5' 
+                  : '#93c5fd'}`,
+                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                fontWeight: 500,
+                fontSize: 14,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                animation: 'slideIn 0.2s ease-out'
+              }}
+            >
+              <span>{toast.type === 'success' ? '✓' : toast.type === 'error' ? '✗' : 'ℹ'}</span>
+              {toast.message}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Left Navigation */}
       <StudyHierarchyNav
         studyTitle={study.title}
@@ -1674,40 +3349,20 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               alignItems: 'center',
               gap: 8
             }}>
-              {isDesignMode ? '🛠️ Study Design' : '📊 Study Overview'}
+              {viewMode ? '👁️ View Mode' : isDesignMode ? '🛠️ Study Design' : '📊 Study Overview'}
               <span style={{ 
                 padding: '2px 8px', 
                 borderRadius: 4, 
-                background: statusBadge.bg, 
-                color: statusBadge.color,
+                background: viewMode ? '#6b7280' : statusBadge.bg, 
+                color: viewMode ? 'white' : statusBadge.color,
                 fontSize: 10
               }}>
-                {statusBadge.text}
+                {viewMode ? 'Read Only' : statusBadge.text}
               </span>
             </div>
             <div style={{ fontSize: 20, fontWeight: 700 }}>{study.title}</div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            {isActive && onSwitchToMonitor && (
-              <button
-                onClick={onSwitchToMonitor}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: '#8b5cf6',
-                  color: 'white',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                📊 Monitor Progress
-              </button>
-            )}
             <button
               onClick={onClose}
               style={{
@@ -1725,13 +3380,6 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Status Banner - shows prominent status info */}
-        <StudyStatusBanner
-          status={study.status}
-          endDate={study.end_date}
-          pausedFromStatus={study.paused_from_status}
-        />
 
         {/* Content Area */}
         <div style={{ flex: 1, padding: 24, overflowY: 'auto', background: 'var(--bg)' }}>
@@ -1819,6 +3467,137 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         taskCount={study.tasks?.length || study.task_count || 0}
         isLoading={startingStudy}
       />
+
+      {/* Rejection Confirmation Modal */}
+      {rejectModalOpen && (
+        <div 
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-modal-title"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000
+          }}
+        >
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 16,
+            maxWidth: 480,
+            width: '90%',
+            overflow: 'hidden',
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '20px 24px',
+              borderBottom: '1px solid var(--border)',
+              background: '#fef2f2'
+            }}>
+              <h2 id="reject-modal-title" style={{ margin: 0, fontSize: 20, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span aria-hidden="true" style={{ fontSize: 24 }}>⚠️</span>
+                Reject Participant
+              </h2>
+            </div>
+            
+            {/* Modal Body */}
+            <div style={{ padding: 24 }}>
+              <p style={{ margin: '0 0 16px', color: 'var(--text)' }}>
+                Are you sure you want to reject <strong>{rejectingParticipantName}</strong> from this study?
+              </p>
+              
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ 
+                  display: 'block', 
+                  marginBottom: 8, 
+                  fontWeight: 600, 
+                  fontSize: 14,
+                  color: 'var(--text)'
+                }}>
+                  Rejection Reason (optional)
+                </label>
+                <textarea
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  placeholder="Provide a reason for rejection (will be sent to participant via email)..."
+                  style={{
+                    width: '100%',
+                    minHeight: 100,
+                    padding: 12,
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    fontSize: 14,
+                    resize: 'vertical',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </div>
+              
+              <div style={{ 
+                background: '#fef3c7', 
+                borderRadius: 8, 
+                padding: 12, 
+                fontSize: 13,
+                color: '#92400e'
+              }}>
+                <strong>Note:</strong> The participant will receive an email notification about this decision.
+              </div>
+            </div>
+            
+            {/* Modal Footer */}
+            <div style={{
+              padding: '16px 24px',
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 12
+            }}>
+              <button
+                onClick={() => {
+                  setRejectModalOpen(false);
+                  setRejectingParticipantId(null);
+                  setRejectionReason('');
+                }}
+                style={{
+                  padding: '10px 20px',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmRejectParticipant}
+                disabled={actionLoading === rejectingParticipantId}
+                style={{
+                  padding: '10px 20px',
+                  background: actionLoading === rejectingParticipantId ? '#f3f4f6' : '#dc2626',
+                  color: actionLoading === rejectingParticipantId ? '#9ca3af' : 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: actionLoading === rejectingParticipantId ? 'not-allowed' : 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14
+                }}
+              >
+                {actionLoading === rejectingParticipantId ? 'Rejecting...' : 'Confirm Rejection'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

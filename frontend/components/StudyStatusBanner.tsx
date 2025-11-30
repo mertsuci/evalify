@@ -1,6 +1,11 @@
 import React from 'react';
 
-export type StudyStatus = 'draft' | 'active' | 'in_progress' | 'paused' | 'completed' | 'archived';
+// Import centralized types and utilities
+import { StudyStatus } from '../types/study';
+import { getStudyStatusConfig, getStudyStatusMessage } from '../utils/studyStatusUtils';
+
+// Re-export for backward compatibility
+export type { StudyStatus };
 
 interface StudyStatusBannerProps {
   status: StudyStatus;
@@ -9,6 +14,7 @@ interface StudyStatusBannerProps {
   approvedCount?: number;
   totalParticipants?: number;
   completionPercentage?: number;
+  minParticipants?: number;
 }
 
 // Calculate days remaining from end date
@@ -30,66 +36,45 @@ const getDaysRemainingColor = (days: number | null): { bg: string; color: string
   return { bg: '#f0fdf4', color: '#16a34a' }; // Good - green
 };
 
-// Get status configuration
-const getStatusConfig = (status: StudyStatus) => {
-  const configs: Record<StudyStatus, { 
-    bg: string; 
-    borderColor: string;
-    iconBg: string;
-    color: string; 
-    icon: string; 
-    title: string;
-  }> = {
+// Extended status config for banner (adds gradient and icon background)
+const getBannerStatusConfig = (status: StudyStatus) => {
+  const baseConfig = getStudyStatusConfig(status);
+  
+  const gradientMap: Record<StudyStatus, { bg: string; iconBg: string }> = {
     draft: {
       bg: 'linear-gradient(135deg, #fef9c3 0%, #fef3c7 100%)',
-      borderColor: '#fbbf24',
       iconBg: '#fef3c7',
-      color: '#92400e',
-      icon: '📝',
-      title: 'Draft',
     },
     active: {
       bg: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)',
-      borderColor: '#22c55e',
       iconBg: '#dcfce7',
-      color: '#166534',
-      icon: '🟢',
-      title: 'Active',
     },
     in_progress: {
       bg: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)',
-      borderColor: '#3b82f6',
       iconBg: '#dbeafe',
-      color: '#1e40af',
-      icon: '🔄',
-      title: 'In Progress',
     },
     paused: {
       bg: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
-      borderColor: '#f59e0b',
       iconBg: '#fef3c7',
-      color: '#92400e',
-      icon: '⏸️',
-      title: 'Paused',
     },
     completed: {
       bg: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)',
-      borderColor: '#10b981',
       iconBg: '#d1fae5',
-      color: '#065f46',
-      icon: '✅',
-      title: 'Completed',
     },
     archived: {
       bg: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)',
-      borderColor: '#9ca3af',
       iconBg: '#f3f4f6',
-      color: '#4b5563',
-      icon: '📦',
-      title: 'Archived',
     },
   };
-  return configs[status] || configs.draft;
+  
+  const gradientConfig = gradientMap[status] || gradientMap.draft;
+  
+  return {
+    ...baseConfig,
+    bg: gradientConfig.bg,
+    iconBg: gradientConfig.iconBg,
+    title: baseConfig.label,
+  };
 };
 
 // Get contextual message based on status
@@ -143,8 +128,9 @@ const StudyStatusBanner: React.FC<StudyStatusBannerProps> = ({
   approvedCount,
   totalParticipants,
   completionPercentage,
+  minParticipants,
 }) => {
-  const config = getStatusConfig(status);
+  const config = getBannerStatusConfig(status);
   const daysRemaining = status === 'in_progress' ? calculateDaysRemaining(endDate) : null;
   const daysColor = getDaysRemainingColor(daysRemaining);
   const message = getContextualMessage(status, daysRemaining, pausedFromStatus, approvedCount, completionPercentage);

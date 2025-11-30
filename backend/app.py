@@ -1719,6 +1719,218 @@ def delete_project(study_id):
         put_conn(conn)
 
 
+@app.route("/api/studies/<int:study_id>/details/", methods=["GET"])
+def get_study_details(study_id):
+    """
+    Get comprehensive study details including all related data.
+    Returns study, tasks, quiz, artifacts, participants, and enrollment counts in a single call.
+    
+    This endpoint consolidates multiple API calls into one for better performance.
+    
+    Returns (200): {
+        "study": { study object with min/max_participants },
+        "tasks": [ list of tasks with their artifacts ],
+        "quiz": { quiz object with passing_threshold } or null,
+        "artifacts": [ list of artifacts linked to study tasks ],
+        "participants": [ list of participants with enrollment details ],
+        "enrollment_counts": {
+            "invited": int,
+            "quiz_completed": int,
+            "approved": int,
+            "rejected": int,
+            "active": int,
+            "completed": int,
+            "dropped": int,
+            "total": int
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study not found
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Get study with all fields
+                cursor.execute("""
+                    SELECT id, title, description, status, created_by, created_at, updated_at,
+                           start_date, end_date, min_participants, max_participants, paused_from_status
+                    FROM evalify_schema.studies 
+                    WHERE id = %s
+                """, (study_id,))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Check ownership (owner or admin can access)
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get tasks with artifact counts
+                cursor.execute("""
+                    SELECT et.id, et.title, et.description, et.task_type, et.evaluation_method,
+                           et.comparison_mode, et.time_limit_minutes, et.instructions, et.order_index,
+                           et.created_at, et.updated_at,
+                           COUNT(eta.artifact_id) as artifacts_count
+                    FROM evalify_schema.evaluation_tasks et
+                    LEFT JOIN evalify_schema.evaluation_task_artifacts eta ON et.id = eta.task_id
+                    WHERE et.study_id = %s
+                    GROUP BY et.id
+                    ORDER BY et.order_index, et.created_at
+                """, (study_id,))
+                tasks = cursor.fetchall()
+
+                # Get quiz linked to this study
+                cursor.execute("""
+                    SELECT q.id, q.title, q.description, q.type, q.passing_threshold,
+                           q.time_limit_minutes, q.instructions, q.is_active, q.created_at,
+                           COUNT(qq.id) as question_count
+                    FROM evalify_schema.quizzes q
+                    LEFT JOIN evalify_schema.quiz_questions qq ON q.id = qq.quiz_id
+                    WHERE q.study_id = %s AND q.is_active = true
+                    GROUP BY q.id
+                    ORDER BY q.created_at DESC
+                    LIMIT 1
+                """, (study_id,))
+                quiz = cursor.fetchone()
+
+                # Get artifacts linked to study tasks
+                cursor.execute("""
+                    SELECT DISTINCT a.id, a.title, a.filename, a.artifact_type, a.description,
+                           a.file_size, a.created_at
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.evaluation_task_artifacts eta ON a.id = eta.artifact_id
+                    JOIN evalify_schema.evaluation_tasks et ON eta.task_id = et.id
+                    WHERE et.study_id = %s
+                    ORDER BY a.created_at DESC
+                """, (study_id,))
+                artifacts = cursor.fetchall()
+
+                # Get participants with enrollment details
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score,
+                           sp.invited_at, sp.approved_at, sp.enrolled_at, sp.completed_at, sp.notes,
+                           u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.invited_at DESC
+                """, (study_id,))
+                participants = cursor.fetchall()
+
+                # Calculate enrollment counts
+                enrollment_counts = {
+                    "invited": 0,
+                    "quiz_completed": 0,
+                    "approved": 0,
+                    "rejected": 0,
+                    "active": 0,
+                    "completed": 0,
+                    "dropped": 0,
+                    "total": len(participants)
+                }
+                for p in participants:
+                    status = p.get("enrollment_status")
+                    if status in enrollment_counts:
+                        enrollment_counts[status] += 1
+
+                # Format response
+                return jsonify({
+                    "study": {
+                        "id": study["id"],
+                        "title": study["title"],
+                        "description": study["description"],
+                        "status": study["status"],
+                        "created_by": study["created_by"],
+                        "created_at": study["created_at"].isoformat() if study["created_at"] else None,
+                        "updated_at": study["updated_at"].isoformat() if study["updated_at"] else None,
+                        "start_date": study["start_date"].isoformat() if study["start_date"] else None,
+                        "end_date": study["end_date"].isoformat() if study["end_date"] else None,
+                        "min_participants": study["min_participants"],
+                        "max_participants": study["max_participants"],
+                        "paused_from_status": study["paused_from_status"],
+                    },
+                    "tasks": [{
+                        "id": t["id"],
+                        "title": t["title"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "evaluation_method": t["evaluation_method"],
+                        "comparison_mode": t["comparison_mode"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "instructions": t["instructions"],
+                        "order_index": t["order_index"],
+                        "artifacts_count": t["artifacts_count"],
+                        "created_at": t["created_at"].isoformat() if t["created_at"] else None,
+                    } for t in tasks],
+                    "quiz": {
+                        "id": quiz["id"],
+                        "title": quiz["title"],
+                        "description": quiz["description"],
+                        "type": quiz["type"],
+                        "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else 70.0,
+                        "time_limit_minutes": quiz["time_limit_minutes"],
+                        "instructions": quiz["instructions"],
+                        "is_active": quiz["is_active"],
+                        "question_count": quiz["question_count"],
+                        "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
+                    } if quiz else None,
+                    "artifacts": [{
+                        "id": a["id"],
+                        "title": a["title"],
+                        "filename": a["filename"],
+                        "type": a["artifact_type"],
+                        "description": a["description"],
+                        "file_size": a["file_size"],
+                        "created_at": a["created_at"].isoformat() if a["created_at"] else None,
+                    } for a in artifacts],
+                    "participants": [{
+                        "id": p["id"],
+                        "user_id": p["user_id"],
+                        "email": p["email"],
+                        "name": f"{p['first_name'] or ''} {p['last_name'] or ''}".strip() or p["email"],
+                        "first_name": p["first_name"],
+                        "last_name": p["last_name"],
+                        "enrollment_status": p["enrollment_status"],
+                        "quiz_score": float(p["quiz_score"]) if p["quiz_score"] else None,
+                        "invited_at": p["invited_at"].isoformat() if p["invited_at"] else None,
+                        "approved_at": p["approved_at"].isoformat() if p["approved_at"] else None,
+                        "enrolled_at": p["enrolled_at"].isoformat() if p["enrolled_at"] else None,
+                        "completed_at": p["completed_at"].isoformat() if p["completed_at"] else None,
+                    } for p in participants],
+                    "enrollment_counts": enrollment_counts
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error getting study details: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting study details: %s", str(e))
+        return jsonify({"detail": "Failed to get study details"}), 500
+
+
 @app.route("/api/studies/<int:study_id>/artifacts/", methods=["GET"])
 def get_study_artifacts(study_id):
     """
@@ -5969,19 +6181,18 @@ def submit_quiz_attempt(quiz_id: int):
                     
                     # Update quiz score and enrollment status based on pass/fail
                     if passed_quiz:
-                        # Passed: auto-approve and activate
+                        # Passed: set to quiz_completed for researcher review
+                        # (Researcher must manually approve before participant becomes active)
                         cur.execute(
                             """UPDATE evalify_schema.study_participants
                                SET quiz_score = %s,
-                                   enrollment_status = 'active'::evalify_schema.enrollment_status,
-                                   approved_at = CURRENT_TIMESTAMP,
-                                   enrolled_at = CURRENT_TIMESTAMP,
+                                   enrollment_status = 'quiz_completed'::evalify_schema.enrollment_status,
                                    updated_at = CURRENT_TIMESTAMP
-                               WHERE user_id = %s AND study_id = %s AND enrollment_status IN ('invited', 'quiz_completed')
+                               WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'
                                RETURNING id, enrollment_status""",
                             (percentage, user_id, study_id)
                         )
-                        logging.info(f"Participant {user_id} auto-approved in study {study_id} - quiz score {percentage}% passed threshold {quiz_passing_threshold}%")
+                        logging.info(f"Participant {user_id} completed quiz for study {study_id} - quiz score {percentage}% passed threshold {quiz_passing_threshold}% - awaiting researcher approval")
                     else:
                         # Failed: auto-reject
                         cur.execute(
@@ -7258,7 +7469,7 @@ def start_study(study_id):
                 current_user_id = user_row["user_id"]
 
                 cursor.execute("""
-                    SELECT id, title, status FROM evalify_schema.studies 
+                    SELECT id, title, status, min_participants FROM evalify_schema.studies 
                     WHERE id = %s AND created_by = %s
                 """, (study_id, current_user_id))
                 
@@ -7271,7 +7482,8 @@ def start_study(study_id):
                         "detail": f"Only active studies can be started. Current status: '{study['status']}'"
                     }), 400
 
-                # Check that there's at least one approved participant
+                # Check that there are enough approved participants (min_participants or at least 1)
+                min_required = study.get("min_participants") or 1
                 cursor.execute("""
                     SELECT COUNT(*) as approved_count 
                     FROM evalify_schema.study_participants 
@@ -7279,9 +7491,9 @@ def start_study(study_id):
                 """, (study_id,))
                 approved_count = cursor.fetchone()["approved_count"]
                 
-                if approved_count == 0:
+                if approved_count < min_required:
                     return jsonify({
-                        "detail": "Study cannot be started - at least one approved participant is required"
+                        "detail": f"Study cannot be started - requires at least {min_required} approved participants (currently have {approved_count})"
                     }), 400
 
                 # Transition approved participants to active status

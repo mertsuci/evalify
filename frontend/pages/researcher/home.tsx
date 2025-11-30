@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'monitor' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -47,7 +47,8 @@ import QuizResultsPage from '../../components/QuizResultsPage'
 import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
-import StudyMonitoringDashboard from '../../components/StudyMonitoringDashboard'
+import { StudyStatus } from '../../types/study';
+import { getStudyStatusConfig, getStudyStatusFlags, getStudyStatusDisplay } from '../../utils/studyStatusUtils';
 import StudyDesignWorkspace from '../../components/StudyDesignWorkspace'
 import TaskStudyGroups from '../../components/TaskStudyGroups'
 import { getCollectionArtifacts } from '../../utils/collectionApi'
@@ -164,6 +165,7 @@ export default function ResearcherHome() {
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
   const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
+  const [studyViewMode, setStudyViewMode] = useState(false) // true = read-only view, false = action mode
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
@@ -173,7 +175,6 @@ export default function ResearcherHome() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
-  const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
   const [manageStatusFilter, setManageStatusFilter] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
@@ -1836,21 +1837,8 @@ const clearAuth = () => {
                   <option value="completed">✅ Completed</option>
                   <option value="archived">📦 Archived</option>
                 </select>
-                <select
-                  aria-label="Study filter (artifact type)"
-                  value={manageTypeFilter}
-                  onChange={(e) => setManageTypeFilter(e.target.value)}
-                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}
-                >
-                  <option value="">All artifact types</option>
-                  <option value="image">Has image</option>
-                  <option value="text">Has text</option>
-                  <option value="audio">Has audio</option>
-                  <option value="video">Has video</option>
-                  <option value="code">Has code</option>
-                </select>
                 <button 
-                  onClick={() => { setManageSearch(''); setManageTypeFilter(''); setManageStatusFilter(''); }}
+                  onClick={() => { setManageSearch(''); setManageStatusFilter(''); }}
                   style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', cursor: 'pointer' }}
                 >
                   Clear
@@ -2006,46 +1994,24 @@ const clearAuth = () => {
                             const studyStatus = p.status || 'draft';
                             if (studyStatus !== manageStatusFilter) return false;
                           }
-                          // filter by artifact type if set (check project.artifacts types if available, or artifacts_count fallback)
-                          if (manageTypeFilter) {
-                            if (Array.isArray(p.artifacts) && p.artifacts.length > 0) {
-                              return p.artifacts.some((a: any) => (a.type || '').toLowerCase().includes(manageTypeFilter))
-                            }
-                            return true
-                          }
                           return true
                         })
                         .map((p: any) => {
-                          // Determine study status and appropriate actions
-                          const studyStatus = p.status || 'draft';
-                          const isActive = studyStatus === 'active';
-                          const isInProgress = studyStatus === 'in_progress';
-                          const isDraft = studyStatus === 'draft' || !p.status;
-                          const isPaused = studyStatus === 'paused';
-                          const isCompleted = studyStatus === 'completed';
-                          const isArchived = studyStatus === 'archived';
+                          // Use centralized status utilities
+                          const studyStatus = (p.status || 'draft') as StudyStatus;
+                          const statusFlags = getStudyStatusFlags(studyStatus);
+                          const { isDraft, isActive, isInProgress, isPaused, isCompleted, isArchived } = statusFlags;
                           
-                          // Status badge styling
-                          const getStatusStyle = () => {
-                            switch (studyStatus) {
-                              case 'active':
-                                return { bg: '#dcfce7', color: '#166534', text: '🟢 Active' };
-                              case 'in_progress':
-                                return { bg: '#dbeafe', color: '#1e40af', text: '🔄 In Progress' };
-                              case 'completed':
-                                return { bg: '#d1fae5', color: '#065f46', text: '✅ Completed' };
-                              case 'paused':
-                                return { bg: '#fef3c7', color: '#92400e', text: '⏸️ Paused' };
-                              case 'archived':
-                                return { bg: '#f3f4f6', color: '#6b7280', text: '📦 Archived' };
-                              default:
-                                return { bg: '#fef3c7', color: '#92400e', text: '📝 Draft' };
-                            }
+                          // Status badge styling using centralized config
+                          const statusConfig = getStudyStatusConfig(studyStatus);
+                          const statusStyle = {
+                            bg: statusConfig.bg,
+                            color: statusConfig.color,
+                            text: `${statusConfig.icon} ${statusConfig.label}`
                           };
-                          const statusStyle = getStatusStyle();
 
                           // Helper to open study with full data
-                          const openStudyWithData = async (panel: PanelType) => {
+                          const openStudyWithData = async (panel: PanelType, viewMode: boolean = false) => {
                             const tasks = await loadTasksForStudy(p.id);
                             try {
                               const token = getAuthToken();
@@ -2056,10 +2022,12 @@ const clearAuth = () => {
                               if (res.ok) participants = await res.json();
                               const activeQuiz = await fetchStudyQuiz(p.id);
                               setOpenedStudy({ ...p, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
+                              setStudyViewMode(viewMode);
                               setSelectedPanel(panel);
                             } catch (e) {
                               console.error('Failed to fetch participants for study:', e);
                               setOpenedStudy({ ...p, tasks });
+                              setStudyViewMode(viewMode);
                               setSelectedPanel(panel);
                             }
                           };
@@ -2089,40 +2057,57 @@ const clearAuth = () => {
                                 {p.total_participants > 0 && <span>👥 {p.total_participants}</span>}
                               </div>
                               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                                {/* Primary action based on status */}
+                                {/* View button - always shown (read-only view) */}
+                                <button 
+                                  style={{ ...contentStyles.secondaryBtn, background: '#6b7280', color: 'white' }} 
+                                  onClick={() => openStudyWithData('study', true)}
+                                  title="View study details (read-only)"
+                                >👁️ View</button>
+                                
+                                {/* Action button based on status */}
                                 {isDraft ? (
-                                  // Draft: Design button
+                                  // Draft: Design button (edit mode)
                                   <button 
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
-                                    onClick={() => openStudyWithData('study')}
+                                    onClick={() => openStudyWithData('study', false)}
                                     title="Design and configure study"
                                   >🛠️ Design</button>
-                                ) : (isActive || isInProgress || isPaused) ? (
-                                  // Active/In Progress/Paused: Open button
+                                ) : isActive ? (
+                                  // Active: Recruit button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: isActive ? '#22c55e' : isInProgress ? '#3b82f6' : '#f59e0b', color: 'white', flex: 1 }} 
-                                    onClick={() => openStudyWithData('study')}
-                                    title={isActive ? "View recruitment & monitoring" : isInProgress ? "View progress monitoring" : "View paused study"}
-                                  >📂 Open</button>
+                                    style={{ ...contentStyles.secondaryBtn, background: '#22c55e', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study', false)}
+                                    title="Manage participant recruitment"
+                                  >👥 Recruit</button>
+                                ) : isInProgress ? (
+                                  // In Progress: Monitor button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: '#3b82f6', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study', false)}
+                                    title="Monitor study progress"
+                                  >📊 Monitor</button>
+                                ) : isPaused ? (
+                                  // Paused: Manage button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: '#f59e0b', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study', false)}
+                                    title="Manage paused study"
+                                  >▶️ Manage</button>
                                 ) : isCompleted ? (
                                   // Completed: Results button
                                   <button 
                                     style={{ ...contentStyles.secondaryBtn, background: '#10b981', color: 'white', flex: 1 }} 
-                                    onClick={() => openStudyWithData('study')}
+                                    onClick={() => openStudyWithData('study', false)}
                                     title="View study results"
-                                  >📊 Results</button>
+                                  >📈 Results</button>
                                 ) : isArchived ? (
-                                  // Archived: View button
-                                  <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#6b7280', color: 'white', flex: 1 }} 
-                                    onClick={() => openStudyWithData('study')}
-                                    title="View archived study"
-                                  >📦 View</button>
+                                  // Archived: No action button, only View
+                                  null
                                 ) : (
                                   // Fallback
                                   <button 
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
-                                    onClick={() => openStudyWithData('study')}
+                                    onClick={() => openStudyWithData('study', false)}
                                     title="Open study"
                                   >📂 Open</button>
                                 )}
@@ -2343,7 +2328,8 @@ const clearAuth = () => {
             {selectedPanel === 'study' && openedStudy && (
               <StudyDesignWorkspace
                 study={openedStudy}
-                onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
+                viewMode={studyViewMode}
+                onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); setStudyViewMode(false); }}
                 onInviteParticipant={handleInviteParticipant}
                 onCreateQuiz={handleCreateQuiz}
                 onAddQuiz={() => setShowAddQuizModal(true)}
@@ -2423,10 +2409,8 @@ const clearAuth = () => {
                         }
                       }
                       addNotification('Study activated successfully! You can now invite participants.', 'success');
-                      // Optionally switch to monitor view
-                      if (confirm('Study activated! Would you like to view the monitoring dashboard?')) {
-                        setSelectedPanel('monitor');
-                      }
+                      // Monitor is now integrated in the study workspace navigation
+                      addNotification('Use the Monitor tab in the study workspace to track participant progress.', 'info');
                     } else {
                       const err = await res.json().catch(() => ({}));
                       alert('Failed to activate study: ' + (err.detail || res.status));
@@ -2457,10 +2441,8 @@ const clearAuth = () => {
                       // Refresh study list
                       await refreshStudies();
                       addNotification(`Study started! ${data.study?.active_participants || 0} participants can now begin evaluation tasks.`, 'success');
-                      // Switch to monitor view
-                      if (confirm('Study started! Would you like to view the monitoring dashboard?')) {
-                        setSelectedPanel('monitor');
-                      }
+                      // Monitor is now integrated in the study workspace navigation
+                      addNotification('Use the Monitor tab in the study workspace to track participant progress.', 'info');
                     } else {
                       const err = await res.json().catch(() => ({}));
                       alert('Failed to start study: ' + (err.detail || res.status));
@@ -2577,39 +2559,6 @@ const clearAuth = () => {
                   } catch (e: any) {
                     alert('Failed to reopen study: ' + e.message);
                   }
-                }}
-                onSwitchToMonitor={() => {
-                  setSelectedPanel('monitor');
-                }}
-              />
-            )}
-
-            {/* Study Monitoring Dashboard */}
-            {selectedPanel === 'monitor' && openedStudy && (
-              <StudyMonitoringDashboard
-                studyId={openedStudy.id}
-                study={openedStudy}
-                role="researcher"
-                onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
-                onPreviewTask={(taskId) => {
-                  // Find the task and open preview
-                  const task = evaluationTasks.find((t: any) => t.id === taskId);
-                  if (task) {
-                    setPreviewTask(task);
-                    setShowPreviewPanel(true);
-                  }
-                }}
-                onEditTask={(taskId) => {
-                  setConfiguringStudyId(openedStudy.id);
-                  setEditingTask(evaluationTasks.find((t: any) => t.id === taskId) || null);
-                  setSelectedPanel('configure');
-                }}
-                onInviteParticipants={() => {
-                  setStudyToInvite(openedStudy);
-                  setShowInviteModal(true);
-                }}
-                onManageQuizzes={() => {
-                  setSelectedPanel('study');
                 }}
               />
             )}
