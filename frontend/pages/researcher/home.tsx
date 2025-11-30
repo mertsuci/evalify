@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'monitor' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -47,6 +47,9 @@ import QuizResultsPage from '../../components/QuizResultsPage'
 import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
+import StudyMonitoringDashboard from '../../components/StudyMonitoringDashboard'
+import StudyDesignWorkspace from '../../components/StudyDesignWorkspace'
+import TaskStudyGroups from '../../components/TaskStudyGroups'
 import { getCollectionArtifacts } from '../../utils/collectionApi'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -171,6 +174,7 @@ export default function ResearcherHome() {
   const [error, setError] = useState<string | null>(null)
   const [manageSearch, setManageSearch] = useState<string>('')
   const [manageTypeFilter, setManageTypeFilter] = useState<string>('')
+  const [manageStatusFilter, setManageStatusFilter] = useState<string>('')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
 
   // Artifact management state
@@ -208,6 +212,7 @@ export default function ResearcherHome() {
   const [tasksLoading, setTasksLoading] = useState(false)
   const [taskSearch, setTaskSearch] = useState<string>('')
   const [taskTypeFilter, setTaskTypeFilter] = useState<string>('')
+  const [taskViewMode, setTaskViewMode] = useState<'list' | 'grouped'>('grouped')
   const [taskForm, setTaskForm] = useState({
     title: '',
     description: '',
@@ -1074,6 +1079,24 @@ const clearAuth = () => {
     }
   };
 
+  // Refresh studies list
+  const refreshStudies = async () => {
+    try {
+      const token = getAuthToken();
+      const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resProjects.ok) {
+        const projectData = await resProjects.json();
+        if (projectData && Array.isArray(projectData.studies)) {
+          setProjectArtifacts(projectData.studies);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to refresh studies:', e);
+    }
+  };
+
   const handleArtifactUploaded = async (artifact: any) => {
     await refreshAllArtifacts();
     addNotification('Artifact uploaded successfully!', 'success');
@@ -1792,14 +1815,27 @@ const clearAuth = () => {
           {/* Center-top filters for Manage panel */}
           {selectedPanel === 'manage' && (
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
-              <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ maxWidth: 920, width: '100%', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   aria-label="Search for study"
                   placeholder="Search for study..."
                   value={manageSearch}
                   onChange={(e) => setManageSearch(e.target.value)}
-                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', flex: 1 }}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', flex: 1, minWidth: 180 }}
                 />
+                <select
+                  aria-label="Filter by status"
+                  value={manageStatusFilter}
+                  onChange={(e) => setManageStatusFilter(e.target.value)}
+                  style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)', fontWeight: 500 }}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="draft">📝 Draft</option>
+                  <option value="active">🟢 Active</option>
+                  <option value="paused">⏸️ Paused</option>
+                  <option value="completed">✅ Completed</option>
+                  <option value="archived">📦 Archived</option>
+                </select>
                 <select
                   aria-label="Study filter (artifact type)"
                   value={manageTypeFilter}
@@ -1813,7 +1849,12 @@ const clearAuth = () => {
                   <option value="video">Has video</option>
                   <option value="code">Has code</option>
                 </select>
-                <button onClick={() => { setManageSearch(''); setManageTypeFilter('') }}>Clear</button>
+                <button 
+                  onClick={() => { setManageSearch(''); setManageTypeFilter(''); setManageStatusFilter(''); }}
+                  style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', cursor: 'pointer' }}
+                >
+                  Clear
+                </button>
               </div>
             </div>
           )}
@@ -1960,6 +2001,11 @@ const clearAuth = () => {
                           // search by title
                           const q = manageSearch.trim().toLowerCase()
                           if (q && !(p.title || '').toLowerCase().includes(q)) return false
+                          // filter by status
+                          if (manageStatusFilter) {
+                            const studyStatus = p.status || 'draft';
+                            if (studyStatus !== manageStatusFilter) return false;
+                          }
                           // filter by artifact type if set (check project.artifacts types if available, or artifacts_count fallback)
                           if (manageTypeFilter) {
                             if (Array.isArray(p.artifacts) && p.artifacts.length > 0) {
@@ -1969,41 +2015,126 @@ const clearAuth = () => {
                           }
                           return true
                         })
-                        .map((p: any) => (
-                          <div key={p.id} style={contentStyles.studyCard}>
-                            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
-                            <div style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                              {p.description || 'No description available'}
+                        .map((p: any) => {
+                          // Determine study status and appropriate actions
+                          const studyStatus = p.status || 'draft';
+                          const isActive = studyStatus === 'active';
+                          const isInProgress = studyStatus === 'in_progress';
+                          const isDraft = studyStatus === 'draft' || !p.status;
+                          const isPaused = studyStatus === 'paused';
+                          const isCompleted = studyStatus === 'completed';
+                          const isArchived = studyStatus === 'archived';
+                          
+                          // Status badge styling
+                          const getStatusStyle = () => {
+                            switch (studyStatus) {
+                              case 'active':
+                                return { bg: '#dcfce7', color: '#166534', text: '🟢 Active' };
+                              case 'in_progress':
+                                return { bg: '#dbeafe', color: '#1e40af', text: '🔄 In Progress' };
+                              case 'completed':
+                                return { bg: '#d1fae5', color: '#065f46', text: '✅ Completed' };
+                              case 'paused':
+                                return { bg: '#fef3c7', color: '#92400e', text: '⏸️ Paused' };
+                              case 'archived':
+                                return { bg: '#f3f4f6', color: '#6b7280', text: '📦 Archived' };
+                              default:
+                                return { bg: '#fef3c7', color: '#92400e', text: '📝 Draft' };
+                            }
+                          };
+                          const statusStyle = getStatusStyle();
+
+                          // Helper to open study with full data
+                          const openStudyWithData = async (panel: PanelType) => {
+                            const tasks = await loadTasksForStudy(p.id);
+                            try {
+                              const token = getAuthToken();
+                              const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
+                                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                              });
+                              let participants: any[] = [];
+                              if (res.ok) participants = await res.json();
+                              const activeQuiz = await fetchStudyQuiz(p.id);
+                              setOpenedStudy({ ...p, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
+                              setSelectedPanel(panel);
+                            } catch (e) {
+                              console.error('Failed to fetch participants for study:', e);
+                              setOpenedStudy({ ...p, tasks });
+                              setSelectedPanel(panel);
+                            }
+                          };
+
+                          return (
+                            <div key={p.id} style={contentStyles.studyCard}>
+                              {/* Status Badge */}
+                              <div style={{ 
+                                display: 'inline-flex', 
+                                alignItems: 'center',
+                                padding: '4px 10px', 
+                                borderRadius: 12, 
+                                background: statusStyle.bg, 
+                                color: statusStyle.color,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                marginBottom: 8
+                              }}>
+                                {statusStyle.text}
+                              </div>
+                              <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
+                              <div style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                {p.description || 'No description available'}
+                              </div>
+                              <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 12 }}>
+                                <span>{(p.task_count || 0)} tasks</span>
+                                {p.total_participants > 0 && <span>👥 {p.total_participants}</span>}
+                              </div>
+                              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                                {/* Primary action based on status */}
+                                {isDraft ? (
+                                  // Draft: Design button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study')}
+                                    title="Design and configure study"
+                                  >🛠️ Design</button>
+                                ) : (isActive || isInProgress || isPaused) ? (
+                                  // Active/In Progress/Paused: Open button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: isActive ? '#22c55e' : isInProgress ? '#3b82f6' : '#f59e0b', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study')}
+                                    title={isActive ? "View recruitment & monitoring" : isInProgress ? "View progress monitoring" : "View paused study"}
+                                  >📂 Open</button>
+                                ) : isCompleted ? (
+                                  // Completed: Results button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: '#10b981', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study')}
+                                    title="View study results"
+                                  >📊 Results</button>
+                                ) : isArchived ? (
+                                  // Archived: View button
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: '#6b7280', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study')}
+                                    title="View archived study"
+                                  >📦 View</button>
+                                ) : (
+                                  // Fallback
+                                  <button 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
+                                    onClick={() => openStudyWithData('study')}
+                                    title="Open study"
+                                  >📂 Open</button>
+                                )}
+                                <button 
+                                  style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} 
+                                  onClick={() => handleDeleteStudy(p.id)}
+                                  title="Delete study"
+                                >🗑️</button>
+                              </div>
                             </div>
-                            <div style={{ marginTop: 'auto', paddingTop: 8, fontSize: 12, color: 'var(--muted)' }}>
-                              {(p.task_count || 0)} tasks
-                            </div>
-                            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                              <button style={contentStyles.secondaryBtn} onClick={async () => { 
-                                const tasks = await loadTasksForStudy(p.id);
-                                try {
-                                  const token = getAuthToken();
-                                  const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
-                                    headers: token ? { Authorization: `Bearer ${token}` } : {},
-                                  });
-                                  let participants: any[] = [];
-                                  if (res.ok) participants = await res.json();
-                                  
-                                  // Check if study has quizzes
-                                  const activeQuiz = await fetchStudyQuiz(p.id);
-                                  
-                                  setOpenedStudy({ ...p, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
-                                  setSelectedPanel('study');
-                                } catch (e) {
-                                  console.error('Failed to fetch participants for study:', e);
-                                  setOpenedStudy({ ...p, tasks });
-                                  setSelectedPanel('study');
-                                }
-                              }}>Open</button>
-                              <button style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} onClick={() => handleDeleteStudy(p.id)}>Delete</button>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                     </div>
                   </div>
                 )}
@@ -2210,46 +2341,277 @@ const clearAuth = () => {
             )}
 
             {selectedPanel === 'study' && openedStudy && (
-              <div style={contentStyles.panelCard}>
-                <StudyPanel
-                  study={openedStudy}
-                  onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
-                  onInviteParticipant={handleInviteParticipant}
-                  onCreateQuiz={handleCreateQuiz}
-                  onAddQuiz={() => setShowAddQuizModal(true)}
-                  onAddTask={() => { 
-                    setConfiguringStudyId(openedStudy.id);
-                    setSelectedPanel('configure');
-                  }}
-                  onDeleteArtifact={handleDeleteArtifact}
-                  onPreviewArtifact={handlePreviewArtifact}
-                  onDownloadArtifact={handleDownloadArtifact}
-                  onViewQuiz={async () => {
-                    try {
-                      if (!openedStudy) return
-                      const token = localStorage.getItem('authToken')
-                      const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
-                        headers: {
-                          ...(token ? { Authorization: `Bearer ${token}` } : {})
-                        }
-                      })
-                      if (!res.ok) {
-                        const err = await res.json().catch(() => ({}))
-                        alert('Failed to load quizzes: ' + (err.detail || res.status))
-                        return
+              <StudyDesignWorkspace
+                study={openedStudy}
+                onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
+                onInviteParticipant={handleInviteParticipant}
+                onCreateQuiz={handleCreateQuiz}
+                onAddQuiz={() => setShowAddQuizModal(true)}
+                onAddTask={() => { 
+                  setConfiguringStudyId(openedStudy.id);
+                  setSelectedPanel('configure');
+                }}
+                onEditTask={(taskId) => {
+                  setConfiguringStudyId(openedStudy.id);
+                  const task = evaluationTasks.find((t: any) => t.id === taskId);
+                  if (task) setEditingTask(task);
+                  setSelectedPanel('configure');
+                }}
+                onPreviewTask={(taskId) => {
+                  const task = evaluationTasks.find((t: any) => t.id === taskId) || 
+                               openedStudy.tasks?.find((t: any) => t.id === taskId);
+                  if (task) {
+                    setPreviewTask(task);
+                    setShowPreviewPanel(true);
+                  }
+                }}
+                onDeleteArtifact={handleDeleteArtifact}
+                onPreviewArtifact={handlePreviewArtifact}
+                onDownloadArtifact={handleDownloadArtifact}
+                onViewQuiz={async () => {
+                  try {
+                    if (!openedStudy) return
+                    const token = localStorage.getItem('authToken')
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
+                      headers: {
+                        ...(token ? { Authorization: `Bearer ${token}` } : {})
                       }
-                      const data = await res.json()
-                      const qlist = data?.quizzes || []
-                      if (qlist.length === 0) {
-                        alert('No quizzes have been created for this study yet.')
-                        return
-                      }
-                    } catch (e:any) {
-                      alert('Failed to load quizzes')
+                    })
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}))
+                      alert('Failed to load quizzes: ' + (err.detail || res.status))
+                      return
                     }
-                  }}
-                />
-              </div>
+                    const data = await res.json()
+                    const qlist = data?.quizzes || []
+                    if (qlist.length === 0) {
+                      alert('No quizzes have been created for this study yet.')
+                      return
+                    }
+                    // Show quiz view modal
+                    setShowViewQuizModal(true);
+                  } catch (e:any) {
+                    alert('Failed to load quizzes')
+                  }
+                }}
+                onActivateStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to activate this study? Once active, some configuration options will be locked.')) return;
+                  
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/activate/`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                      }
+                    });
+                    
+                    if (res.ok) {
+                      const data = await res.json();
+                      // Update opened study with new status
+                      setOpenedStudy({ ...openedStudy, status: 'active' });
+                      // Refresh study list
+                      const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (resProjects.ok) {
+                        const projectData = await resProjects.json();
+                        if (projectData && Array.isArray(projectData.studies)) {
+                          setProjectArtifacts(projectData.studies);
+                        }
+                      }
+                      addNotification('Study activated successfully! You can now invite participants.', 'success');
+                      // Optionally switch to monitor view
+                      if (confirm('Study activated! Would you like to view the monitoring dashboard?')) {
+                        setSelectedPanel('monitor');
+                      }
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to activate study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    console.error('Failed to activate study:', e);
+                    alert('Failed to activate study: ' + e.message);
+                  }
+                }}
+                onStartStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to start this study? Approved participants will be able to begin their evaluation tasks.')) return;
+                  
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/start/`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                      }
+                    });
+                    
+                    if (res.ok) {
+                      const data = await res.json();
+                      // Update opened study with new status
+                      setOpenedStudy({ ...openedStudy, status: 'in_progress' });
+                      // Refresh study list
+                      await refreshStudies();
+                      addNotification(`Study started! ${data.study?.active_participants || 0} participants can now begin evaluation tasks.`, 'success');
+                      // Switch to monitor view
+                      if (confirm('Study started! Would you like to view the monitoring dashboard?')) {
+                        setSelectedPanel('monitor');
+                      }
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to start study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    console.error('Failed to start study:', e);
+                    alert('Failed to start study: ' + e.message);
+                  }
+                }}
+                onPauseStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to pause this study? Participants will not be able to access it.')) return;
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const previousStatus = openedStudy.status; // Save current status before pause
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/pause/`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                    });
+                    if (res.ok) {
+                      setOpenedStudy({ ...openedStudy, status: 'paused', paused_from_status: previousStatus });
+                      await refreshStudies();
+                      addNotification('Study paused successfully', 'success');
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to pause study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    alert('Failed to pause study: ' + e.message);
+                  }
+                }}
+                onResumeStudy={async () => {
+                  if (!openedStudy) return;
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/resume/`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                    });
+                    if (res.ok) {
+                      const data = await res.json();
+                      // Use the returned status (could be 'active' or 'in_progress')
+                      const newStatus = data.study?.status || 'active';
+                      setOpenedStudy({ ...openedStudy, status: newStatus, paused_from_status: null });
+                      await refreshStudies();
+                      addNotification('Study resumed successfully', 'success');
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to resume study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    alert('Failed to resume study: ' + e.message);
+                  }
+                }}
+                onCompleteStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to mark this study as completed? This will end data collection.')) return;
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/complete/`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                    });
+                    if (res.ok) {
+                      setOpenedStudy({ ...openedStudy, status: 'completed' });
+                      await refreshStudies();
+                      addNotification('Study completed successfully', 'success');
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to complete study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    alert('Failed to complete study: ' + e.message);
+                  }
+                }}
+                onArchiveStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to archive this study?')) return;
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/archive/`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                    });
+                    if (res.ok) {
+                      setOpenedStudy({ ...openedStudy, status: 'archived' });
+                      await refreshStudies();
+                      addNotification('Study archived successfully', 'success');
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to archive study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    alert('Failed to archive study: ' + e.message);
+                  }
+                }}
+                onReopenStudy={async () => {
+                  if (!openedStudy) return;
+                  if (!confirm('Are you sure you want to reopen this study as a draft? You will be able to edit it again.')) return;
+                  try {
+                    const token = localStorage.getItem('authToken');
+                    const res = await fetch(`${API}/api/studies/${openedStudy.id}/reopen/`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                    });
+                    if (res.ok) {
+                      setOpenedStudy({ ...openedStudy, status: 'draft' });
+                      await refreshStudies();
+                      addNotification('Study reopened as draft', 'success');
+                    } else {
+                      const err = await res.json().catch(() => ({}));
+                      alert('Failed to reopen study: ' + (err.detail || res.status));
+                    }
+                  } catch (e: any) {
+                    alert('Failed to reopen study: ' + e.message);
+                  }
+                }}
+                onSwitchToMonitor={() => {
+                  setSelectedPanel('monitor');
+                }}
+              />
+            )}
+
+            {/* Study Monitoring Dashboard */}
+            {selectedPanel === 'monitor' && openedStudy && (
+              <StudyMonitoringDashboard
+                studyId={openedStudy.id}
+                study={openedStudy}
+                role="researcher"
+                onClose={() => { setSelectedPanel('manage'); setOpenedStudy(null); }}
+                onPreviewTask={(taskId) => {
+                  // Find the task and open preview
+                  const task = evaluationTasks.find((t: any) => t.id === taskId);
+                  if (task) {
+                    setPreviewTask(task);
+                    setShowPreviewPanel(true);
+                  }
+                }}
+                onEditTask={(taskId) => {
+                  setConfiguringStudyId(openedStudy.id);
+                  setEditingTask(evaluationTasks.find((t: any) => t.id === taskId) || null);
+                  setSelectedPanel('configure');
+                }}
+                onInviteParticipants={() => {
+                  setStudyToInvite(openedStudy);
+                  setShowInviteModal(true);
+                }}
+                onManageQuizzes={() => {
+                  setSelectedPanel('study');
+                }}
+              />
             )}
 
             {selectedPanel === 'createQuiz' && (
@@ -3129,27 +3491,72 @@ const clearAuth = () => {
                   </div>
                 ) : (
                   <div>
-                    {/* Header */}
+                    {/* Header with View Toggle */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
                       <h3 style={{ margin: 0 }}>My Evaluation Tasks ({myTasks.length})</h3>
-                      <button
-                        onClick={() => setSelectedPanel('configure')}
-                        style={{
-                          padding: '10px 20px',
-                          borderRadius: 8,
-                          background: 'var(--accent)',
-                          color: 'white',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: 14,
-                          fontWeight: 600
-                        }}
-                      >
-                        + Create New Task
-                      </button>
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        {/* View Mode Toggle */}
+                        <div style={{ 
+                          display: 'flex', 
+                          borderRadius: 8, 
+                          overflow: 'hidden',
+                          border: '1px solid var(--border)'
+                        }}>
+                          <button
+                            onClick={() => setTaskViewMode('list')}
+                            style={{
+                              padding: '8px 16px',
+                              background: taskViewMode === 'list' ? 'var(--accent)' : 'var(--panel-bg)',
+                              color: taskViewMode === 'list' ? 'white' : 'var(--text)',
+                              border: 'none',
+                              cursor: 'pointer',
+                              fontSize: 13,
+                              fontWeight: 500,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6
+                            }}
+                          >
+                            📋 List
+                          </button>
+                          <button
+                            onClick={() => setTaskViewMode('grouped')}
+                            style={{
+                              padding: '8px 16px',
+                              background: taskViewMode === 'grouped' ? 'var(--accent)' : 'var(--panel-bg)',
+                              color: taskViewMode === 'grouped' ? 'white' : 'var(--text)',
+                              border: 'none',
+                              borderLeft: '1px solid var(--border)',
+                              cursor: 'pointer',
+                              fontSize: 13,
+                              fontWeight: 500,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6
+                            }}
+                          >
+                            📁 By Study
+                          </button>
+                        </div>
+                        <button
+                          onClick={() => setSelectedPanel('configure')}
+                          style={{
+                            padding: '10px 20px',
+                            borderRadius: 8,
+                            background: 'var(--accent)',
+                            color: 'white',
+                            border: 'none',
+                            cursor: 'pointer',
+                            fontSize: 14,
+                            fontWeight: 600
+                          }}
+                        >
+                          + Create New Task
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Filters */}
+                    {/* Filters (shared by both views) */}
                     <div style={{ display: 'flex', gap: 12, marginBottom: 24 }}>
                       <input
                         type="text"
@@ -3184,122 +3591,168 @@ const clearAuth = () => {
                         <option value="three_way">Three Way</option>
                         <option value="single_artifact">Single Artifact</option>
                         <option value="sequential">Sequential</option>
+                        <option value="comparative">Comparative</option>
                       </select>
                     </div>
 
-                    {/* Tasks List */}
-                    <div style={{ display: 'grid', gap: 16 }}>
-                      {myTasks
-                        .filter(task => {
-                          const matchesSearch = !taskSearch ||
-                            task.title?.toLowerCase().includes(taskSearch.toLowerCase()) ||
-                            task.study_title?.toLowerCase().includes(taskSearch.toLowerCase()) ||
-                            task.description?.toLowerCase().includes(taskSearch.toLowerCase());
-                          const matchesType = !taskTypeFilter || task.task_type === taskTypeFilter;
-                          return matchesSearch && matchesType;
-                        })
-                        .map(task => (
-                          <div
-                            key={task.id}
-                            style={{
-                              background: 'var(--panel-bg)',
-                              borderRadius: 12,
-                              padding: 20,
-                              boxShadow: 'var(--card-shadow)',
-                              border: '1px solid var(--border)',
-                              cursor: 'pointer',
-                              transition: 'all 0.2s ease'
-                            }}
-                            onClick={() => {
-                              setPreviewTask(task);
-                              setShowPreviewPanel(true);
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.transform = 'translateY(-2px)';
-                              e.currentTarget.style.boxShadow = '0 8px 16px rgba(0, 0, 0, 0.15)';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.transform = 'translateY(0)';
-                              e.currentTarget.style.boxShadow = 'var(--card-shadow)';
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                              <div style={{ flex: 1 }}>
-                                <h4 style={{ margin: 0, marginBottom: 8, fontSize: 16, fontWeight: 600 }}>
-                                  {task.title}
-                                </h4>
-                                <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8 }}>
-                                  Study: <span style={{ fontWeight: 500, color: 'var(--accent)' }}>{task.study_title}</span>
+                    {/* Grouped View */}
+                    {taskViewMode === 'grouped' ? (
+                      <TaskStudyGroups
+                        tasks={myTasks}
+                        onPreviewTask={(task) => {
+                          setPreviewTask(task);
+                          setShowPreviewPanel(true);
+                        }}
+                        onEditTask={(task) => {
+                          setEditingTask(task);
+                          setConfiguringStudyId(task.study_id);
+                          setSelectedPanel('configure');
+                        }}
+                        searchTerm={taskSearch}
+                        taskTypeFilter={taskTypeFilter}
+                      />
+                    ) : (
+                      <>
+                        {/* Tasks List */}
+                        <div style={{ display: 'grid', gap: 16 }}>
+                          {myTasks
+                            .filter(task => {
+                              const matchesSearch = !taskSearch ||
+                                task.title?.toLowerCase().includes(taskSearch.toLowerCase()) ||
+                                task.study_title?.toLowerCase().includes(taskSearch.toLowerCase()) ||
+                                task.description?.toLowerCase().includes(taskSearch.toLowerCase());
+                              const matchesType = !taskTypeFilter || task.task_type === taskTypeFilter;
+                              return matchesSearch && matchesType;
+                            })
+                            .map(task => (
+                              <div
+                                key={task.id}
+                                style={{
+                                  background: 'var(--panel-bg)',
+                                  borderRadius: 12,
+                                  padding: 20,
+                                  boxShadow: 'var(--card-shadow)',
+                                  border: '1px solid var(--border)',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.2s ease'
+                                }}
+                                onClick={() => {
+                                  setPreviewTask(task);
+                                  setShowPreviewPanel(true);
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.transform = 'translateY(-2px)';
+                                  e.currentTarget.style.boxShadow = '0 8px 16px rgba(0, 0, 0, 0.15)';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.transform = 'translateY(0)';
+                                  e.currentTarget.style.boxShadow = 'var(--card-shadow)';
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                                  <div style={{ flex: 1 }}>
+                                    <h4 style={{ margin: 0, marginBottom: 8, fontSize: 16, fontWeight: 600 }}>
+                                      {task.title}
+                                    </h4>
+                                    <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8 }}>
+                                      Study: <span style={{ fontWeight: 500, color: 'var(--accent)' }}>{task.study_title}</span>
+                                      {task.study_status && (
+                                        <span style={{
+                                          marginLeft: 8,
+                                          padding: '2px 8px',
+                                          borderRadius: 4,
+                                          fontSize: 11,
+                                          fontWeight: 600,
+                                          background: task.study_status === 'draft' ? '#f3f4f6' :
+                                                      task.study_status === 'active' ? '#dcfce7' :
+                                                      task.study_status === 'in_progress' ? '#dbeafe' :
+                                                      task.study_status === 'paused' ? '#fef3c7' :
+                                                      task.study_status === 'completed' ? '#d1fae5' : '#f3e8ff',
+                                          color: task.study_status === 'draft' ? '#374151' :
+                                                 task.study_status === 'active' ? '#166534' :
+                                                 task.study_status === 'in_progress' ? '#1e40af' :
+                                                 task.study_status === 'paused' ? '#92400e' :
+                                                 task.study_status === 'completed' ? '#065f46' : '#7c3aed'
+                                        }}>
+                                          {task.study_status === 'in_progress' ? 'In Progress' : 
+                                           task.study_status.charAt(0).toUpperCase() + task.study_status.slice(1)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {task.description && (
+                                      <p style={{ margin: 0, fontSize: 14, color: 'var(--text)', lineHeight: 1.5 }}>
+                                        {task.description}
+                                      </p>
+                                    )}
+                                  </div>
                                 </div>
-                                {task.description && (
-                                  <p style={{ margin: 0, fontSize: 14, color: 'var(--text)', lineHeight: 1.5 }}>
-                                    {task.description}
-                                  </p>
+
+                                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                                  <div
+                                    style={{
+                                      display: 'inline-block',
+                                      padding: '4px 12px',
+                                      borderRadius: 6,
+                                      background: task.task_type === 'side_by_side' ? '#dbeafe' :
+                                                 task.task_type === 'three_way' ? '#fef3c7' :
+                                                 task.task_type === 'single_artifact' ? '#d1fae5' :
+                                                 task.task_type === 'comparative' ? '#f3e8ff' : '#e0e7ff',
+                                      color: task.task_type === 'side_by_side' ? '#1e40af' :
+                                             task.task_type === 'three_way' ? '#92400e' :
+                                             task.task_type === 'single_artifact' ? '#065f46' :
+                                             task.task_type === 'comparative' ? '#7c3aed' : '#4338ca',
+                                      fontSize: 12,
+                                      fontWeight: 600
+                                    }}
+                                  >
+                                    {task.task_type === 'side_by_side' ? 'Side by Side' :
+                                     task.task_type === 'three_way' ? 'Three Way' :
+                                     task.task_type === 'single_artifact' ? 'Single Artifact' :
+                                     task.task_type === 'sequential' ? 'Sequential' :
+                                     task.task_type === 'comparative' ? 'Comparative' : task.task_type}
+                                  </div>
+
+                                  <div
+                                    style={{
+                                      display: 'inline-block',
+                                      padding: '4px 12px',
+                                      borderRadius: 6,
+                                      background: '#f3f4f6',
+                                      color: '#374151',
+                                      fontSize: 12,
+                                      fontWeight: 500
+                                    }}
+                                  >
+                                    {task.artifacts?.length || 0} artifact{task.artifacts?.length !== 1 ? 's' : ''}
+                                  </div>
+
+                                  {task.time_limit > 0 && (
+                                    <div
+                                      style={{
+                                        display: 'inline-block',
+                                        padding: '4px 12px',
+                                        borderRadius: 6,
+                                        background: '#fee2e2',
+                                        color: '#991b1b',
+                                        fontSize: 12,
+                                        fontWeight: 500
+                                      }}
+                                    >
+                                      ⏱️ {task.time_limit} min
+                                    </div>
+                                  )}
+                                </div>
+
+                                {task.created_at && (
+                                  <div style={{ marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
+                                    Created: {new Date(task.created_at).toLocaleDateString()}
+                                  </div>
                                 )}
                               </div>
-                            </div>
-
-                            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                              <div
-                                style={{
-                                  display: 'inline-block',
-                                  padding: '4px 12px',
-                                  borderRadius: 6,
-                                  background: task.task_type === 'side_by_side' ? '#dbeafe' :
-                                             task.task_type === 'three_way' ? '#fef3c7' :
-                                             task.task_type === 'single_artifact' ? '#d1fae5' : '#e0e7ff',
-                                  color: task.task_type === 'side_by_side' ? '#1e40af' :
-                                         task.task_type === 'three_way' ? '#92400e' :
-                                         task.task_type === 'single_artifact' ? '#065f46' : '#4338ca',
-                                  fontSize: 12,
-                                  fontWeight: 600
-                                }}
-                              >
-                                {task.task_type === 'side_by_side' ? 'Side by Side' :
-                                 task.task_type === 'three_way' ? 'Three Way' :
-                                 task.task_type === 'single_artifact' ? 'Single Artifact' :
-                                 task.task_type === 'sequential' ? 'Sequential' : task.task_type}
-                              </div>
-
-                              <div
-                                style={{
-                                  display: 'inline-block',
-                                  padding: '4px 12px',
-                                  borderRadius: 6,
-                                  background: '#f3f4f6',
-                                  color: '#374151',
-                                  fontSize: 12,
-                                  fontWeight: 500
-                                }}
-                              >
-                                {task.artifacts?.length || 0} artifact{task.artifacts?.length !== 1 ? 's' : ''}
-                              </div>
-
-                              {task.time_limit > 0 && (
-                                <div
-                                  style={{
-                                    display: 'inline-block',
-                                    padding: '4px 12px',
-                                    borderRadius: 6,
-                                    background: '#fee2e2',
-                                    color: '#991b1b',
-                                    fontSize: 12,
-                                    fontWeight: 500
-                                  }}
-                                >
-                                  ⏱️ {task.time_limit} min
-                                </div>
-                              )}
-                            </div>
-
-                            {task.created_at && (
-                              <div style={{ marginTop: 12, fontSize: 12, color: 'var(--muted)' }}>
-                                Created: {new Date(task.created_at).toLocaleDateString()}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                    </div>
+                            ))}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

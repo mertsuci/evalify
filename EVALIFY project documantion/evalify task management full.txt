@@ -1,0 +1,1013 @@
+Schema Files:
+
+  07_evaluation_tasks.sql (Lines 1-44)
+
+  Table: evaluation_tasks (Lines 3-19)
+  CREATE TABLE evaluation_tasks (
+      id SERIAL PRIMARY KEY,                          -- Line 4: Unique task ID
+      study_id INTEGER NOT NULL REFERENCES studies(id), -- Line 5: Parent study
+      title VARCHAR(255) NOT NULL,                    -- Line 6: Task title
+      description TEXT,                               -- Line 7: Description
+      task_type task_type NOT NULL,                   -- Line 8: Type enum (side_by_side, three_way, etc.)
+      evaluation_method evaluation_method NOT NULL,   -- Line 9: Method enum (rating, ranking, etc.)
+      display_order INTEGER,                          -- Line 10: Order in study
+      time_limit_minutes INTEGER,                     -- Line 11: Time limit (optional)
+      instructions TEXT,                              -- Line 12: Instructions for participants
+      rating_criteria JSONB,                          -- Line 13: Legacy criteria (JSONB)
+      is_required BOOLEAN DEFAULT true,               -- Line 14: Required or optional
+      randomize_artifacts BOOLEAN DEFAULT false,      -- Line 15: Randomize artifact order
+      allow_skip BOOLEAN DEFAULT false,               -- Line 16: Allow skipping
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 17: Creation timestamp
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- Line 18: Update timestamp
+  );
+
+  Table: task_artifacts (Lines 21-30)
+  CREATE TABLE task_artifacts (
+      id SERIAL PRIMARY KEY,                          -- Line 22: Link ID
+      task_id INTEGER NOT NULL REFERENCES evaluation_tasks(id), -- Line 23: Task FK
+      artifact_id INTEGER NOT NULL REFERENCES artifacts(id),    -- Line 24: Artifact FK
+      display_position INTEGER,                       -- Line 25: Order (1, 2, 3)
+      group_id INTEGER DEFAULT 1,                     -- Line 26: Grouping for 3-way comparisons
+      is_control BOOLEAN DEFAULT false,               -- Line 27: Control artifact flag
+      metadata JSONB,                                 -- Line 28: Additional metadata
+      UNIQUE(task_id, artifact_id, group_id)          -- Line 29: Prevent duplicates
+  );
+
+  Table: rating_criteria (Lines 32-44)
+  CREATE TABLE rating_criteria (
+      id SERIAL PRIMARY KEY,                          -- Line 33: Criterion ID
+      task_id INTEGER NOT NULL REFERENCES evaluation_tasks(id), -- Line 34: Task FK
+      criterion_name VARCHAR(100) NOT NULL,           -- Line 35: Name (e.g., "Readability")
+      description TEXT,                               -- Line 36: Description
+      scale_type VARCHAR(50),                         -- Line 37: Type (1-5, 1-10, etc.)
+      scale_min INTEGER,                              -- Line 38: Minimum value
+      scale_max INTEGER,                              -- Line 39: Maximum value
+      scale_labels JSONB,                             -- Line 40: Labels for scale points
+      weight DECIMAL(5,2) DEFAULT 1.0,                -- Line 41: Weight for scoring
+      is_required BOOLEAN DEFAULT true,               -- Line 42: Required rating
+      display_order INTEGER                           -- Line 43: Display order
+  );
+
+  ---
+  18_task_templates.sql (Lines 1-159)
+
+  Table: task_templates (Lines 16-43)
+  CREATE TABLE task_templates (
+      id SERIAL PRIMARY KEY,                          -- Line 17: Template ID
+      created_by INTEGER NOT NULL REFERENCES users(id), -- Line 18: Creator
+      name VARCHAR(255) NOT NULL,                     -- Line 19: Template name
+      description TEXT,                               -- Line 20: Description
+
+      -- Task Configuration (matches evaluation_tasks)
+      task_type task_type NOT NULL,                   -- Line 23: Type
+      evaluation_method evaluation_method NOT NULL,   -- Line 24: Method
+
+      -- Instructions with placeholders like {artifact1}, {artifact2}
+      instructions_template TEXT NOT NULL,            -- Line 27: Instructions template
+
+      -- Task Settings
+      time_limit_minutes INTEGER,                     -- Line 30: Time limit
+      is_required BOOLEAN DEFAULT true,               -- Line 31: Required
+      randomize_artifacts BOOLEAN DEFAULT false,      -- Line 32: Randomize
+      allow_skip BOOLEAN DEFAULT false,               -- Line 33: Allow skip
+
+      -- Rating Criteria (JSONB array)
+      rating_criteria JSONB DEFAULT '[]'::jsonb,      -- Line 36: Criteria array
+
+      -- Metadata
+      is_public BOOLEAN DEFAULT false,                -- Line 39: Public/private
+      usage_count INTEGER DEFAULT 0,                  -- Line 40: Usage counter
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 41: Created
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- Line 42: Updated
+  );
+
+  Table: bulk_task_creations (Lines 55-81)
+  CREATE TABLE bulk_task_creations (
+      id SERIAL PRIMARY KEY,                          -- Line 56: Bulk creation ID
+      study_id INTEGER NOT NULL REFERENCES studies(id), -- Line 57: Study
+      user_id INTEGER NOT NULL REFERENCES users(id),  -- Line 58: User
+      template_id INTEGER REFERENCES task_templates(id), -- Line 59: Template used
+      collection_id INTEGER REFERENCES artifact_collections(id), -- Line 60: Collection created
+
+      -- Upload Files
+      zip_filename VARCHAR(255) NOT NULL,             -- Line 63: Original ZIP name
+      csv_filename VARCHAR(255) NOT NULL,             -- Line 64: Original CSV name
+
+      -- Processing Stats
+      total_csv_rows INTEGER NOT NULL DEFAULT 0,      -- Line 67: Rows in CSV
+      total_artifacts_uploaded INTEGER DEFAULT 0,     -- Line 68: Artifacts uploaded
+      successful_tasks INTEGER DEFAULT 0,             -- Line 69: Tasks created
+      failed_tasks INTEGER DEFAULT 0,                 -- Line 70: Failed tasks
+
+      -- Status and Errors
+      status VARCHAR(50) DEFAULT 'processing',        -- Line 73: Status
+      error_log JSONB DEFAULT '[]'::jsonb,            -- Line 74: Error log
+
+      -- Timestamps
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Line 77: Started
+      completed_at TIMESTAMP                          -- Line 78: Completed
+  );
+
+  Extensions to evaluation_tasks (Lines 93-118)
+  - Adds template_id column (Line 102) - Links task to template
+  - Adds bulk_creation_id column (Line 114) - Links task to bulk creation session
+
+  ---
+  5. BACKEND LAYER - API & BUSINESS LOGIC
+
+  Location:
+
+  C:\Users\ahmet\Desktop\319 project\S1-T7-IGroup-Evalify\backend\
+
+  TASK API ENDPOINTS:
+
+  | Endpoint                                          | Line      | Method    | Purpose                        | Who Can Use        |
+  |---------------------------------------------------|-----------|-----------|--------------------------------|--------------------|
+  | /api/evaluation-tasks/                            | 5985-6079 | GET       | List researcher's tasks        | Researcher         |
+  | /api/evaluation-tasks/                            | 6080-6209 | POST      | Create single task             | Researcher         |
+  | /api/evaluation-tasks/<id>/                       | 6214-6407 | PUT/PATCH | Update task                    | Researcher (owner) |
+  | /api/evaluation-tasks/<id>/                       | 6408-6450 | DELETE    | Delete task                    | Researcher (owner) |
+  | /api/evaluation-tasks/<id>/artifacts/             | 6678-6747 | GET       | Get task artifacts (edit mode) | Researcher         |
+  | /api/evaluation-tasks/<id>/artifacts/             | 6748-6859 | POST      | Update task artifacts          | Researcher         |
+  | /api/evaluation-tasks/<id>/criteria/              | 6860-6933 | GET       | Get rating criteria            | Researcher         |
+  | /api/evaluation-tasks/<id>/criteria/              | 6934-7025 | POST      | Create rating criterion        | Researcher         |
+  | /api/rating-criteria/<id>/                        | 7027-7089 | PATCH     | Update criterion               | Researcher         |
+  | /api/rating-criteria/<id>/                        | 7091-7173 | DELETE    | Delete criterion               | Researcher         |
+  | /api/participant/evaluation-tasks/                | 7175-7245 | GET       | List participant's tasks       | Participant        |
+  | /api/participant/evaluation-tasks/<id>/artifacts/ | 7246-7405 | GET       | Get artifacts for evaluation   | Participant        |
+  | /api/studies/<id>/add-task/                       | 6452-6676 | POST      | Add existing task to study     | Researcher         |
+  | /api/projects/<id>/tasks/                         | 1984-2074 | GET       | Get study tasks                | Researcher         |
+
+  TASK TEMPLATE ENDPOINTS:
+
+  | Endpoint                  | Line        | Method | Purpose              | Who Can Use        |
+  |---------------------------|-------------|--------|----------------------|--------------------|
+  | /api/task-templates/      | 10563-10635 | GET    | List templates       | Researcher         |
+  | /api/task-templates/      | 10636-10726 | POST   | Create template      | Researcher         |
+  | /api/task-templates/<id>/ | 10727-10796 | GET    | Get template details | Researcher         |
+  | /api/task-templates/<id>/ | 10797-10887 | PATCH  | Update template      | Researcher (owner) |
+  | /api/task-templates/<id>/ | 10888-10949 | DELETE | Delete template      | Researcher (owner) |
+
+  BULK TASK CREATION ENDPOINTS:
+
+  | Endpoint                      | Line        | Method | Purpose                   | Who Can Use |
+  |-------------------------------|-------------|--------|---------------------------|-------------|
+  | /api/studies/<id>/bulk-tasks/ | 10950-11072 | POST   | Create tasks from ZIP+CSV | Researcher  |
+  | /api/bulk-tasks/<id>/         | 10478-10562 | GET    | Get bulk creation status  | Researcher  |
+
+  ---
+  KEY ENDPOINT DETAILS:
+
+  1. Create Single Task (POST /api/evaluation-tasks/ - Lines 6080-6209)
+
+  WHO: Researchers only
+
+  INPUT (JSON):
+  {
+    study_id: number (optional, creates new study if not provided),
+    title: string (required),
+    description: string (required),
+    taskType: string (required), // "side-by-side", "three-way", etc.
+    comparisonMode: string (required), // "rating", "multiple-choice", etc.
+    artifacts: number[] (optional), // Array of artifact IDs
+    timeLimit: number (optional), // Minutes
+    instructions: string (optional),
+    ratingScale: string (optional), // "1-5", "1-10", etc.
+    ratingQuestions: any[] (optional),
+    blinded: boolean (optional),
+    maxArtifacts: number (optional)
+  }
+
+  PROCESS:
+  - Line 6084-6086: Authenticate user via JWT
+  - Line 6094-6098: Get user ID from database
+  - Line 6100-6108: Validate required fields
+  - Line 6111-6124: Map frontend names to database enums
+  - Line 6127-6145: Get or create study
+  - Line 6148-6163: Insert task into evaluation_tasks table
+  - Line 6169-6185: Link artifacts to task
+  - Line 6187: Commit transaction
+  - Line 6189-6204: Return task JSON
+
+  FLOW:
+  Researcher submits task → Backend validates → Creates/verifies study →
+  Inserts evaluation_tasks record → Links artifacts → Returns task ID
+
+  ---
+  2. Bulk Task Creation (POST /api/studies/<id>/bulk-tasks/ - Lines 10950-11072)
+
+  WHO: Researchers only
+
+  INPUT (multipart/form-data):
+  {
+    zip_file: File (required), // ZIP containing artifacts
+    csv_file: File (required), // CSV with task mappings
+    template_id: number (required), // Task template ID
+    collection_name: string (optional) // Name for artifact collection
+  }
+
+  PROCESS:
+  - Line 10962-10964: Authenticate user
+  - Line 10969-10999: Validate files (ZIP, CSV, template_id)
+  - Line 11005-11009: Get user ID and verify role (researcher/admin only)
+  - Line 11015-11023: Verify study exists and user owns it
+  - Line 11026-11033: Save files temporarily, read CSV content
+  - Line 11036-11043: Initialize BulkTaskCreationService
+  - Line 11045-11052: Call process_bulk_task_creation()
+  - Line 11054-11066: Return result with task count
+
+  ---
+  Bulk Task Service: services/bulk_task_service.py (591 lines)
+
+  CLASS: BulkTaskCreationService (Lines 83-591)
+
+  | Method                         | Lines   | Purpose                                          |
+  |--------------------------------|---------|--------------------------------------------------|
+  | __init__()                     | 86-93   | Initialize service with study, user, upload path |
+  | process_bulk_task_creation()   | 95-237  | Main processing function                         |
+  | _load_template()               | 239-253 | Load template from database                      |
+  | _extract_zip()                 | 255-291 | Extract ZIP safely                               |
+  | _create_bulk_creation_record() | 293-317 | Create tracking record                           |
+  | _create_collection()           | 319-346 | Create artifact collection                       |
+  | _create_artifacts_from_zip()   | 348-397 | Create artifact records                          |
+  | _save_artifact_file()          | 399-411 | Save to permanent storage                        |
+  | _create_artifact_record()      | 413-449 | Insert artifact into DB                          |
+  | _add_artifact_to_collection()  | 451-460 | Link artifact to collection                      |
+  | _create_tasks_from_csv()       | 462-511 | Create tasks from CSV rows                       |
+  | _create_task()                 | 513-560 | Create single task                               |
+  | _update_bulk_creation_record() | 562-580 | Update status                                    |
+  | _increment_template_usage()    | 582-590 | Increment template counter                       |
+
+  PROCESS FLOW (process_bulk_task_creation() - Lines 95-237):
+
+  1. Load Template (Lines 122-128)
+    - Fetch template from database
+    - Verify user owns or template is public
+  2. Parse CSV (Lines 131-142)
+    - Call parse_csv_file() utility
+    - Validate CSV structure
+    - Check artifact counts match task type
+  3. Extract ZIP (Lines 145-152)
+    - Extract to temp directory
+    - Security checks (path traversal)
+    - Get list of filenames
+  4. Validate CSV against ZIP (Lines 155-166)
+    - Ensure all CSV-referenced artifacts exist in ZIP
+    - Return missing files if validation fails
+  5. Create Tracking Record (Lines 169-175)
+    - Insert into bulk_task_creations table
+    - Status: 'processing'
+  6. Create Collection (Lines 178-181)
+    - Auto-generate name if not provided
+    - Create artifact_collections record
+  7. Create Artifacts (Lines 184-185)
+    - Loop through ZIP files
+    - Create artifact records
+    - Add to collection
+    - Build filename → artifact_id map
+  8. Create Tasks (Lines 188-193)
+    - Loop through CSV rows
+    - Get artifact IDs from map
+    - Use template + CSV to create tasks
+    - Track success/failure
+  9. Update Status (Lines 196-201)
+    - Update bulk_task_creations record
+    - Status: 'completed' or 'failed'
+    - Error log
+  10. Cleanup (Lines 231-237)
+    - Remove temp directory
+
+  ---
+  CSV Parser: utils/csv_parser.py (253 lines)
+
+  CLASS: CSVParser (Lines 25-234)
+
+  PURPOSE: Parse and validate CSV files for bulk task creation
+
+  CSV FORMAT (Simplified):
+  artifact1.java,artifact2.java
+  test1.py,test2.py
+  code_a.cpp,code_b.cpp,code_c.cpp
+
+  NO HEADERS - Just filenames separated by commas
+
+  | Method                      | Lines   | Purpose                               |
+  |-----------------------------|---------|---------------------------------------|
+  | __init__()                  | 40-52   | Initialize parser                     |
+  | parse()                     | 54-82   | Parse and validate CSV                |
+  | _parse_csv()                | 84-122  | Parse CSV rows                        |
+  | _validate_structure()       | 124-134 | Validate row structure                |
+  | _validate_artifact_counts() | 136-174 | Check artifact counts match task type |
+  | _check_duplicates()         | 176-190 | Check for duplicate artifacts in row  |
+  | get_unique_artifacts()      | 192-202 | Get all unique artifact filenames     |
+  | validate_against_zip()      | 204-223 | Validate CSV artifacts exist in ZIP   |
+  | get_summary()               | 225-234 | Get parsing summary                   |
+
+  TASK TYPE REQUIREMENTS (Lines 32-38):
+  TASK_TYPE_ARTIFACT_REQUIREMENTS = {
+      'side_by_side': {'min': 2, 'max': 2},     # Exactly 2 artifacts
+      'three_way': {'min': 3, 'max': 3},        # Exactly 3 artifacts
+      'single_artifact': {'min': 1, 'max': 1},  # Exactly 1 artifact
+      'sequential': {'min': 1, 'max': 3},       # 1-3 artifacts
+      'comparative': {'min': 2, 'max': 3}       # 2-3 artifacts
+  }
+
+  VALIDATION:
+  - Row must have required artifact count (Lines 157-174)
+  - No duplicate artifacts in same row (Lines 176-190)
+  - All CSV artifacts must exist in ZIP (Lines 204-223)
+  - Maximum 1000 rows (Line 116)
+
+  ---
+  6. FRONTEND LAYER - USER INTERFACE
+
+  Location:
+
+  C:\Users\ahmet\Desktop\319 project\S1-T7-IGroup-Evalify\frontend\
+
+  TASK COMPONENTS:
+
+  1. ConfigureEvaluationTasksPanel.tsx (Lines 1-150+)
+
+  WHO USES: Researchers
+
+  PURPOSE: Main task configuration interface with 3 tabs
+
+  TABS:
+  1. Templates - Manage task templates
+  2. Bulk - Bulk task creation wizard
+  3. Individual - Single task creation
+
+  STATE:
+  - activeTab: Current tab ('templates' | 'bulk' | 'individual')
+  - templates: Array of task templates
+  - selectedStudyId: Selected study ID
+  - showTemplateBuilder: Template builder modal
+  - showBulkWizard: Bulk wizard modal
+  - showIndividualTaskPanel: Individual task panel
+
+  API CONNECTIONS:
+  // Load templates (Line 80)
+  GET /api/task-templates/
+  Authorization: Bearer token
+
+  // Delete template (Line 104)
+  DELETE /api/task-templates/{id}/
+
+  FEATURES:
+  - Template library with public/private templates
+  - Usage count tracking
+  - Edit/delete template actions
+  - Create new template button
+  - Switch between creation modes
+
+  ---
+  2. TaskTemplateBuilder.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: Create/edit reusable task templates
+
+  FIELDS:
+  - Name: Template name
+  - Description: Template description
+  - Task Type: side_by_side, three_way, etc.
+  - Evaluation Method: rating, ranking, etc.
+  - Instructions Template: With placeholders {artifact1}, {artifact2}
+  - Rating Criteria: Array of criteria objects
+    - Criterion name (e.g., "Readability")
+    - Scale type (1-5, 1-10)
+    - Weight
+    - Required/optional
+  - Time Limit: Minutes
+  - Settings: Required, randomize, allow skip
+  - Public/Private: Share template
+
+  API CONNECTION:
+  // Create template
+  POST /api/task-templates/
+  body: { name, description, task_type, evaluation_method, ... }
+
+  // Update template
+  PATCH /api/task-templates/{id}/
+  body: { ...updated fields }
+
+  FLOW:
+  1. Researcher fills form
+  2. Adds rating criteria (weighted)
+  3. Writes instructions with placeholders
+  4. Sets permissions (public/private)
+  5. Saves template
+  6. Template available for bulk creation
+
+  ---
+  3. BulkTaskCreationWizard.tsx (Lines 1-150+)
+
+  WHO USES: Researchers
+
+  PURPOSE: Multi-step wizard for bulk task creation
+
+  WIZARD STEPS:
+
+  Step 1: Template Selection
+  - Load templates (Line 84)
+  - Display template cards with:
+    - Name, description
+    - Task type, evaluation method
+    - Usage count
+    - Creator name
+  - Select template
+  - Select study
+
+  Step 2: File Upload
+  - Upload ZIP file (artifacts)
+  - Upload CSV file (mappings)
+  - Optional: Collection name
+
+  Step 3: Processing & Results
+  - Show upload progress
+  - Display results:
+    - Total artifacts uploaded
+    - Total tasks created
+    - Success/failure counts
+    - Error log
+
+  API CONNECTION:
+  // Submit bulk creation (Line 142-160)
+  const formData = new FormData()
+  formData.append('zip_file', zipFile)
+  formData.append('csv_file', csvFile)
+  formData.append('template_id', selectedTemplateId)
+  formData.append('collection_name', collectionName)
+
+  POST /api/studies/{studyId}/bulk-tasks/
+  Authorization: Bearer token
+  Content-Type: multipart/form-data
+  body: formData
+
+  RESULT DISPLAY:
+  {
+    bulk_creation_id: number,
+    collection_id: number,
+    collection_name: string,
+    total_artifacts: number,
+    total_csv_rows: number,
+    successful_tasks: number,
+    failed_tasks: number,
+    errors: Array<{ row: number, error: string }>,
+    csv_summary: {
+      total_rows: number,
+      unique_artifacts: number,
+      task_type: string
+    }
+  }
+
+  ---
+  4. TaskConfigurationPanel.tsx
+
+  WHO USES: Researchers
+
+  PURPOSE: Create/edit individual evaluation tasks
+
+  FORM FIELDS:
+  - Study: Select study (required)
+  - Title: Task title
+  - Description: Task description
+  - Task Type: Dropdown (side_by_side, three_way, etc.)
+  - Evaluation Method: Dropdown (rating, ranking, etc.)
+  - Artifacts: Select 1-3 artifacts from library
+    - Side-by-side: Exactly 2
+    - Three-way: Exactly 3
+    - Single: Exactly 1
+  - Instructions: Rich text editor
+  - Rating Criteria: Add multiple criteria
+    - Name, description, weight, scale
+  - Time Limit: Optional (minutes)
+  - Settings:
+    - Required/optional
+    - Randomize artifact order
+    - Allow skip
+
+  API CONNECTION:
+  // Create task
+  POST /api/evaluation-tasks/
+  body: {
+    study_id, title, description,
+    taskType, comparisonMode,
+    artifacts: [id1, id2],
+    timeLimit, instructions,
+    ratingScale, ratingQuestions
+  }
+
+  // Update task
+  PUT /api/evaluation-tasks/{id}/
+  body: { ...updated fields }
+
+  ARTIFACT SELECTION:
+  - Browse artifact library
+  - Filter by type, language, collection
+  - Preview artifacts
+  - Select required count based on task type
+  - Drag to reorder
+
+  ---
+  5. EvaluationTaskPreview.tsx
+
+  WHO USES: Participants
+
+  PURPOSE: Preview and start evaluation tasks
+
+  DISPLAY:
+  - Task title and description
+  - Instructions
+  - Artifact count
+  - Estimated time
+  - "Start Evaluation" button
+
+  API CONNECTION:
+  // Get task details
+  GET /api/participant/evaluation-tasks/{taskId}/artifacts/
+
+  // Start evaluation (creates evaluation record)
+  POST /api/evaluations/
+  body: { task_id, participant_id }
+
+  ---
+  PARTICIPANT PAGES:
+
+  participant/home.tsx
+
+  SECTIONS:
+  1. Pending Tasks - Tasks to complete
+  2. In-Progress Tasks - Started but not finished
+  3. Completed Tasks - Finished evaluations
+
+  FLOW:
+  1. View pending tasks
+  2. Click "Start" → Opens ArtifactComparisonPanel
+  3. Complete evaluation
+  4. Submit ratings and annotations
+  5. Task moves to "Completed"
+
+  ---
+  7. DATA FLOW - END-TO-END
+
+  SCENARIO 1: Researcher Creates Single Task
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────┬───────┘
+         │
+         │ 1. Opens TaskConfigurationPanel
+         │ 2. Selects study
+         │ 3. Fills task details
+         │ 4. Sets task type: "side_by_side"
+         │ 5. Selects 2 artifacts
+         │ 6. Adds rating criteria (Readability, Correctness)
+         │ 7. Clicks "Create Task"
+         ▼
+  ┌─────────────────────┐
+  │  Frontend API Call  │
+  │  POST /api/         │
+  │  evaluation-tasks/  │
+  └──────┬──────────────┘
+         │
+         │ Body: {
+         │   study_id: 5,
+         │   title: "Compare Java Implementations",
+         │   description: "Compare human vs AI code",
+         │   taskType: "side-by-side",
+         │   comparisonMode: "rating",
+         │   artifacts: [101, 102],
+         │   instructions: "Evaluate both implementations..."
+         │ }
+         ▼
+  ┌─────────────────────┐
+  │  Flask Backend      │
+  │  app.py:6080-6209   │
+  └──────┬──────────────┘
+         │
+         │ Authenticate (6084-6086)
+         │ Get user ID (6094-6098)
+         │ Validate fields (6100-6108)
+         │ Verify/create study (6127-6145)
+         ▼
+  ┌─────────────────────┐
+  │  PostgreSQL         │
+  │  INSERT INTO        │
+  │  evaluation_tasks   │
+  │  (Lines 6148-6163)  │
+  └──────┬──────────────┘
+         │
+         │ Returns task_id = 42
+         ▼
+  ┌─────────────────────┐
+  │  Link Artifacts     │
+  │  INSERT INTO        │
+  │  task_artifacts     │
+  │  (Lines 6173-6185)  │
+  └──────┬──────────────┘
+         │
+         │ Row 1: task_id=42, artifact_id=101, display_position=0
+         │ Row 2: task_id=42, artifact_id=102, display_position=1
+         ▼
+  ┌─────────────────────┐
+  │  Response           │
+  │  201 Created        │
+  │  { id: 42, ... }    │
+  └──────┬──────────────┘
+         │
+         ▼
+  ┌─────────────────────┐
+  │  Frontend Update    │
+  │  Task added to study│
+  │  Panel refreshes    │
+  └─────────────────────┘
+
+  ---
+  SCENARIO 2: Researcher Creates Bulk Tasks via ZIP+CSV
+
+  ┌──────────────┐
+  │  RESEARCHER  │
+  └──────┬───────┘
+         │
+         │ 1. Opens BulkTaskCreationWizard
+         │ 2. Step 1: Selects template "Code Comparison"
+         │    - Template has task_type: "side_by_side"
+         │    - Template has instructions: "Compare {artifact1} and {artifact2}"
+         │    - Template has criteria: Readability (weight 0.4), Correctness (weight 0.6)
+         │ 3. Step 2: Uploads files
+         │    - ZIP file: artifacts.zip (20 Java files)
+         │    - CSV file: mappings.csv (10 rows)
+         │ 4. Step 3: Clicks "Create Tasks"
+         ▼
+  ┌────────────────────────┐
+  │  CSV Content:          │
+  │  code_a1.java,code_b1.java │
+  │  code_a2.java,code_b2.java │
+  │  code_a3.java,code_b3.java │
+  │  ... (10 rows total)   │
+  └──────┬─────────────────┘
+         │
+         │ FormData: zip_file, csv_file, template_id=5
+         ▼
+  ┌────────────────────────┐
+  │  POST /api/studies/7/  │
+  │  bulk-tasks/           │
+  │  (Lines 10950-11072)   │
+  └──────┬─────────────────┘
+         │
+         │ Authenticate
+         │ Validate files
+         │ Verify study ownership
+         │ Save files to temp
+         ▼
+  ┌────────────────────────┐
+  │  BulkTaskCreationService│
+  │  process_bulk_task_    │
+  │  creation()            │
+  │  (Lines 95-237)        │
+  └──────┬─────────────────┘
+         │
+         │ ┌─ Step 1: Load Template (122-128)
+         │ │  Query: SELECT * FROM task_templates WHERE id=5
+         │ │  Result: { name: "Code Comparison", task_type: "side_by_side", ... }
+         │ │
+         │ ┌─ Step 2: Parse CSV (131-142)
+         │ │  Call: parse_csv_file(csv_content, "side_by_side")
+         │ │  Validates: Each row has exactly 2 artifacts
+         │ │  Result: 10 valid rows
+         │ │
+         │ ┌─ Step 3: Extract ZIP (145-152)
+         │ │  tempfile.mkdtemp() → /tmp/bulk_task_xyz/
+         │ │  zipfile.extractall()
+         │ │  Result: 20 files extracted
+         │ │
+         │ ┌─ Step 4: Validate CSV vs ZIP (155-166)
+         │ │  CSV references: [code_a1.java, code_b1.java, code_a2.java, ...]
+         │ │  ZIP contains: [code_a1.java, code_b1.java, code_a2.java, ...]
+         │ │  Result: All files found ✓
+         │ │
+         │ ┌─ Step 5: Create Tracking Record (169-175)
+         │ │  INSERT INTO bulk_task_creations (...) RETURNING id
+         │ │  Result: bulk_creation_id = 8
+         │ │
+         │ ┌─ Step 6: Create Collection (178-181)
+         │ │  INSERT INTO artifact_collections (name=...)
+         │ │  Result: collection_id = 15
+         │ │
+         │ ▼
+         ├─ Step 7: Create Artifacts (184-185)
+         │  FOR EACH file in ZIP (20 files):
+         │    ├─ Calculate hash, detect type/language
+         │    ├─ Save to /app/uploads/artifacts/2025/11/29/142530_code_a1.java
+         │    ├─ INSERT INTO artifacts (...)
+         │    │  Result: artifact_id = 201
+         │    ├─ INSERT INTO collection_artifacts (collection_id=15, artifact_id=201)
+         │    └─ artifact_map["code_a1.java"] = 201
+         │
+         │  After loop:
+         │  artifact_map = {
+         │    "code_a1.java": 201,
+         │    "code_b1.java": 202,
+         │    "code_a2.java": 203,
+         │    ... (20 entries)
+         │  }
+         │
+         ▼
+         ├─ Step 8: Create Tasks from CSV (188-193)
+         │  FOR EACH CSV row (10 rows):
+         │
+         │    Row 1: code_a1.java, code_b1.java
+         │    ├─ Get artifact IDs: [201, 202]
+         │    ├─ INSERT INTO evaluation_tasks (
+         │    │    study_id=7,
+         │    │    template_id=5,
+         │    │    bulk_creation_id=8,
+         │    │    title="Code Comparison",
+         │    │    task_type="side_by_side",
+         │    │    evaluation_method="rating",
+         │    │    instructions="Compare artifact1 and artifact2",
+         │    │    rating_criteria=[{...Readability...}, {...Correctness...}]
+         │    │  )
+         │    │  RETURNING id → task_id = 50
+         │    │
+         │    ├─ INSERT INTO task_artifacts (task_id=50, artifact_id=201, position=1)
+         │    ├─ INSERT INTO task_artifacts (task_id=50, artifact_id=202, position=2)
+         │    └─ Success! successful_tasks = 1
+         │
+         │    Row 2: code_a2.java, code_b2.java
+         │    ├─ [Same process]
+         │    └─ task_id = 51, successful_tasks = 2
+         │
+         │    ... (10 tasks total)
+         │
+         ▼
+         ├─ Step 9: Update Status (196-201)
+         │  UPDATE bulk_task_creations
+         │  SET status='completed',
+         │      successful_tasks=10,
+         │      failed_tasks=0,
+         │      error_log='[]',
+         │      completed_at=NOW()
+         │  WHERE id=8
+         │
+         ▼
+         └─ Step 10: Cleanup (231-237)
+            shutil.rmtree(/tmp/bulk_task_xyz/)
+
+         ▼
+  ┌────────────────────────┐
+  │  Response              │
+  │  201 Created           │
+  │  {                     │
+  │    success: true,      │
+  │    bulk_creation_id: 8,│
+  │    collection_id: 15,  │
+  │    total_artifacts: 20,│
+  │    total_csv_rows: 10, │
+  │    successful_tasks: 10│
+  │    failed_tasks: 0,    │
+  │    errors: []          │
+  │  }                     │
+  └──────┬─────────────────┘
+         │
+         ▼
+  ┌────────────────────────┐
+  │  Frontend Wizard       │
+  │  Step 3: Results       │
+  │                        │
+  │  ✓ 20 artifacts uploaded│
+  │  ✓ 10 tasks created    │
+  │  ✓ 0 failures          │
+  │                        │
+  │  [View Study] button   │
+  └────────────────────────┘
+
+  ---
+  SCENARIO 3: Participant Completes Evaluation Task
+
+  ┌─────────────┐
+  │ PARTICIPANT │
+  └──────┬──────┘
+         │
+         │ 1. Logs in
+         │ 2. Opens participant dashboard
+         │ 3. Sees "Pending Tasks" section
+         ▼
+  ┌────────────────────────┐
+  │  GET /api/participant/ │
+  │  evaluation-tasks/     │
+  │  (Lines 7175-7245)     │
+  └──────┬─────────────────┘
+         │
+         │ Query: SELECT et.* FROM evaluation_tasks et
+         │        JOIN study_participants sp ON et.study_id = sp.study_id
+         │        WHERE sp.user_id = 456 AND sp.status = 'active'
+         │
+         │ Result: [
+         │   {
+         │     id: 50,
+         │     title: "Code Comparison",
+         │     task_type: "side_by_side",
+         │     instructions: "Compare artifact1 and artifact2",
+         │     time_limit_minutes: 30
+         │   }
+         │ ]
+         ▼
+  ┌────────────────────────┐
+  │  Frontend Display      │
+  │  Task Card:            │
+  │  ┌──────────────────┐  │
+  │  │ Code Comparison  │  │
+  │  │ Side-by-side     │  │
+  │  │ 2 artifacts      │  │
+  │  │ 30 min limit     │  │
+  │  │ [Start] button   │  │
+  │  └──────────────────┘  │
+  └──────┬─────────────────┘
+         │
+         │ 4. Participant clicks "Start"
+         ▼
+  ┌────────────────────────┐
+  │  GET /api/participant/ │
+  │  evaluation-tasks/50/  │
+  │  artifacts/            │
+  │  (Lines 7246-7405)     │
+  └──────┬─────────────────┘
+         │
+         │ Query: SELECT a.* FROM artifacts a
+         │        JOIN task_artifacts ta ON a.id = ta.artifact_id
+         │        WHERE ta.task_id = 50
+         │        ORDER BY ta.display_position
+         │
+         │ Result: [
+         │   { id: 201, title: "code_a1.java", file_path: "...", type: "source_code" },
+         │   { id: 202, title: "code_b1.java", file_path: "...", type: "source_code" }
+         │ ]
+         ▼
+  ┌────────────────────────┐
+  │  ArtifactComparison    │
+  │  Panel                 │
+  │  ┌──────────┬─────────┐│
+  │  │Artifact 1│Artifact2││
+  │  │          │         ││
+  │  │ public   │ public  ││
+  │  │ class    │ class   ││
+  │  │ Foo {    │ Foo {   ││
+  │  │   ...    │   ...   ││
+  │  │          │         ││
+  │  └──────────┴─────────┘│
+  │                        │
+  │  Rating Criteria:      │
+  │  Readability: ⭐⭐⭐⭐⭐  │
+  │  Correctness: ⭐⭐⭐⭐⭐  │
+  │                        │
+  │  [Submit] button       │
+  └──────┬─────────────────┘
+         │
+         │ 5. Participant rates artifacts
+         │ 6. Clicks "Submit"
+         ▼
+  ┌────────────────────────┐
+  │  POST /api/evaluations/│
+  │  {                     │
+  │    task_id: 50,        │
+  │    artifact_ratings: [ │
+  │      {                 │
+  │        artifact_id: 201│
+  │        criterion: "Readability",│
+  │        rating: 4       │
+  │      },                │
+  │      ...               │
+  │    ]                   │
+  │  }                     │
+  └──────┬─────────────────┘
+         │
+         │ INSERT INTO evaluations (...)
+         │ INSERT INTO artifact_ratings (...)
+         ▼
+  ┌────────────────────────┐
+  │  Response: 201 Created │
+  │  Evaluation saved      │
+  └──────┬─────────────────┘
+         │
+         ▼
+  ┌────────────────────────┐
+  │  Frontend Update       │
+  │  Task marked complete  │
+  │  Redirect to dashboard │
+  └────────────────────────┘
+
+  ---
+  8. ROLE-BASED PERMISSIONS
+
+  RESEARCHER:
+
+  - ✅ Create individual tasks
+  - ✅ Create task templates (public/private)
+  - ✅ Create bulk tasks from ZIP+CSV
+  - ✅ Edit/delete own tasks
+  - ✅ View task results and analytics
+  - ✅ Update rating criteria
+  - ✅ Assign tasks to participants (via studies)
+  - ❌ View other researchers' private templates
+  - ❌ Delete tasks with existing evaluations (protected by cascade)
+
+  PARTICIPANT:
+
+  - ✅ View assigned evaluation tasks
+  - ✅ Complete evaluations
+  - ✅ Rate artifacts based on criteria
+  - ✅ Add annotations during evaluation
+  - ❌ Create or edit tasks
+  - ❌ View tasks from other studies
+  - ❌ Delete evaluations
+
+  ADMIN:
+
+  - ✅ View all tasks (system-wide)
+  - ✅ View all templates
+  - ✅ Delete any task
+  - ✅ System-wide task analytics
+
+  ---
+  9. CODE LOCATION SUMMARY
+
+  DATABASE:
+
+  database/init.d/
+  ├── 07_evaluation_tasks.sql        Lines 1-44   (Core tables)
+  ├── 18_task_templates.sql          Lines 1-159  (Templates & bulk)
+  └── 12_indexes.sql                 (Performance indexes)
+
+  BACKEND:
+
+  backend/
+  ├── app.py
+  │   ├── GET  /api/evaluation-tasks/           Lines 5985-6079  (List)
+  │   ├── POST /api/evaluation-tasks/           Lines 6080-6209  (Create)
+  │   ├── PUT/PATCH /api/evaluation-tasks/<id>/ Lines 6214-6407  (Update)
+  │   ├── DELETE /api/evaluation-tasks/<id>/    Lines 6408-6450  (Delete)
+  │   ├── GET  /api/evaluation-tasks/<id>/artifacts/ Lines 6678-6747 (Get artifacts)
+  │   ├── POST /api/evaluation-tasks/<id>/artifacts/ Lines 6748-6859 (Update artifacts)
+  │   ├── GET  /api/evaluation-tasks/<id>/criteria/  Lines 6860-6933 (Get criteria)
+  │   ├── POST /api/evaluation-tasks/<id>/criteria/  Lines 6934-7025 (Create criterion)
+  │   ├── GET  /api/task-templates/              Lines 10563-10635 (List templates)
+  │   ├── POST /api/task-templates/              Lines 10636-10726 (Create template)
+  │   ├── GET  /api/task-templates/<id>/         Lines 10727-10796 (Get template)
+  │   ├── PATCH /api/task-templates/<id>/        Lines 10797-10887 (Update template)
+  │   ├── DELETE /api/task-templates/<id>/       Lines 10888-10949 (Delete template)
+  │   ├── POST /api/studies/<id>/bulk-tasks/     Lines 10950-11072 (Bulk creation)
+  │   └── GET  /api/participant/evaluation-tasks/ Lines 7175-7245  (Participant tasks)
+  │
+  ├── services/
+  │   └── bulk_task_service.py
+  │       ├── BulkTaskCreationService            Lines 83-591   (Service class)
+  │       ├── process_bulk_task_creation()       Lines 95-237   (Main process)
+  │       ├── _load_template()                   Lines 239-253  (Load template)
+  │       ├── _extract_zip()                     Lines 255-291  (Extract ZIP)
+  │       ├── _create_bulk_creation_record()     Lines 293-317  (Tracking)
+  │       ├── _create_collection()               Lines 319-346  (Collection)
+  │       ├── _create_artifacts_from_zip()       Lines 348-397  (Artifacts)
+  │       ├── _create_tasks_from_csv()           Lines 462-511  (Tasks)
+  │       └── _create_task()                     Lines 513-560  (Single task)
+  │
+  └── utils/
+      └── csv_parser.py
+          ├── CSVParser                          Lines 25-234   (Parser class)
+          ├── parse()                            Lines 54-82    (Parse & validate)
+          ├── _validate_artifact_counts()        Lines 136-174  (Count validation)
+          ├── validate_against_zip()             Lines 204-223  (ZIP validation)
+          └── parse_csv_file()                   Lines 237-252  (Convenience function)
+
+  FRONTEND:
+
+  frontend/
+  ├── components/
+  │   ├── ConfigureEvaluationTasksPanel.tsx Lines 1-600+  (Main panel - 3 tabs)
+  │   ├── TaskTemplateBuilder.tsx          (Template creation)
+  │   ├── BulkTaskCreationWizard.tsx       Lines 1-500+  (Bulk wizard - 3 steps)
+  │   ├── TaskConfigurationPanel.tsx       (Individual task creation)
+  │   └── EvaluationTaskPreview.tsx        (Participant task preview)
+  │
+  └── pages/
+      ├── researcher/home.tsx              (Researcher dashboard)
+      └── participant/home.tsx             (Participant dashboard)
+
+  ---
+  SUMMARY
+
+  Task Management in Evalify enables:
+
+  1. Researchers to define structured evaluation tasks with specific comparison modes, rating criteria, and instructions
+  2. Templates for reusability and consistency across multiple tasks
+  3. Bulk Creation from ZIP+CSV for efficient large-scale study setup
+  4. Participants to complete well-defined evaluations with clear criteria
+
+  Key Components:
+  - Database: 5 tables (evaluation_tasks, task_artifacts, rating_criteria, task_templates, bulk_task_creations)
+  - Backend: 20+ API endpoints, bulk task service, CSV parser
+  - Frontend: 5+ components for creation, templates, bulk wizard, and participant interface
+  - CSV Format: Simplified (just filenames, no headers)
+  - Validation: Task type requirements, artifact counts, CSV vs ZIP matching

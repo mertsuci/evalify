@@ -20,7 +20,7 @@ END$$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'study_status') THEN
-    CREATE TYPE study_status AS ENUM ('draft','active','paused','completed','archived');
+    CREATE TYPE study_status AS ENUM ('draft','active','in_progress','paused','completed','archived');
   END IF;
 END$$;
 
