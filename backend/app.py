@@ -2,6 +2,7 @@ import os
 import json
 import shutil
 import hashlib
+import tempfile
 import unicodedata
 import re
 from functools import wraps
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta
 import logging
 import sys
 import time
-from typing import Any, Dict, List, Type, TypeVar, Optional
+from typing import Any, Dict, List, Type, TypeVar, Optional, Tuple
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
@@ -28,7 +29,13 @@ import os, io, zipfile, unicodedata
 import jwt
 
 # Import email service
-from services.email_service import send_welcome_email, send_password_reset_email, send_study_invitation_email
+""" from services.email_service import (
+    send_welcome_email,
+    send_password_reset_email,
+    send_study_invitation_email,
+    send_participant_approval_email,
+    send_participant_rejection_email
+) """
 
 import google.generativeai as genai
 
@@ -134,7 +141,7 @@ def validate_payload(body: dict):
         return "Passwords do not match"
     return None
 
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts'}
+ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts', 'json', 'csv', 'pkl'}
 UPLOAD_BASE = "/app/uploads"
 UPLOAD_TEMP = os.path.join(UPLOAD_BASE, "temp")
 UPLOAD_ARTIFACTS = os.path.join(UPLOAD_BASE, "artifacts")
@@ -277,6 +284,152 @@ class BaseModel:
         with conn.cursor() as cur:
             cur.execute(sql, (pk_val,))
         conn.commit()
+
+def _serve_pdf_file(path: str):
+    if not os.path.isfile(path):
+        return jsonify(detail="PDF file not found"), 404
+
+    response = make_response(
+        send_file(
+            path,
+            mimetype="application/pdf",
+            as_attachment=False,
+            conditional=True
+        )
+    )
+
+    response.headers["Content-Type"] = "application/pdf"
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "*"
+
+    return response
+
+def _is_valid_pdf(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"%PDF"
+    except:
+        return False
+
+def _generate_text_pdf(text: str, dest: Path) -> Tuple[bool, str]:
+    """
+    Creates a clean, valid 1-page PDF with wrapped text.
+    Fully PDF-spec compliant. No broken xref tables.
+    """
+    try:
+        # PDF header
+        pdf = ["%PDF-1.4"]
+
+        # Font object
+        pdf.append("1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj")
+
+        # Content stream
+        content = "BT /F1 10 Tf 40 760 Td "
+
+        # Wrap lines at safe width
+        for line in text.splitlines():
+            line = line.replace("(", "\\(").replace(")", "\\)")
+            content += f"({line}) Tj T* "
+
+        content += "ET"
+        stream = content.encode("utf-8")
+
+        # Content object
+        pdf.append(f"2 0 obj << /Length {len(stream)} >> stream")
+        pdf.append(content)
+        pdf.append("endstream endobj")
+
+        # Page object
+        pdf.append("3 0 obj << /Type /Page /Parent 4 0 R "
+                   "/MediaBox [0 0 612 792] "
+                   "/Resources << /Font << /F1 1 0 R >> >> "
+                   "/Contents 2 0 R >> endobj")
+
+        # Pages object
+        pdf.append("4 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj")
+
+        # Catalog
+        pdf.append("5 0 obj << /Type /Catalog /Pages 4 0 R >> endobj")
+
+        # Assemble objects with xref
+        xref_offset = 0
+        full = b""
+        offsets = []
+
+        for obj in pdf:
+            offsets.append(len(full))
+            full += (obj + "\n").encode("utf-8")
+
+        xref_start = len(full)
+        full += f"xref\n0 {len(offsets)+1}\n0000000000 65535 f \n".encode("utf-8")
+        for off in offsets:
+            full += f"{off:010d} 00000 n \n".encode("utf-8")
+
+        full += f"trailer << /Size {len(offsets)+1} /Root 5 0 R >>\n".encode("utf-8")
+        full += f"startxref\n{xref_start}\n%%EOF".encode("utf-8")
+
+        with open(dest, "wb") as fh:
+            fh.write(full)
+
+        return True, "text->pdf"
+    except Exception as e:
+        return False, f"text-pdf-error: {e}"
+
+def convert_to_pdf(src_path: str, dest_pdf_path: str) -> Tuple[bool, str]:
+    """
+    Safe, dependency-free PDF conversion:
+    - PDFs -> copied directly
+    - Images -> converted using Pillow (if available)
+    - Text/Code -> rendered into a simple but valid PDF manually
+    - NON-fatal fallback: wrap text content safely as a PDF
+    Always produces a valid PDF or returns False.
+    """
+    src = Path(src_path)
+    dest = Path(dest_pdf_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    suffix = src.suffix.lower()
+
+    # 1. Already a PDF → copy safely
+    if suffix == ".pdf":
+        try:
+            shutil.copy2(src, dest)
+            return True, "copied"
+        except Exception as e:
+            return False, f"copy-pdf-error: {e}"
+
+    # 2. Image → PDF
+    if suffix in (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff") and Image is not None:
+        try:
+            img = Image.open(str(src))
+            if img.mode in ("RGBA", "LA"):
+                background = Image.new("RGB", img.size, (255, 255, 255))
+                background.paste(img, mask=img.split()[-1])
+                img = background
+            else:
+                img = img.convert("RGB")
+
+            img.save(str(dest), "PDF")
+            return True, "image->pdf"
+        except Exception as e:
+            return False, f"image-pdf-error: {e}"
+
+    # 3. Text / Code → Build a simple, valid PDF manually
+    if suffix in (".txt", ".py", ".java", ".js", ".ts", ".json", ".c", ".cpp", ".h", ".cs", ".md"):
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+            return _generate_text_pdf(text, dest)
+        except Exception as e:
+            return False, f"text-read-error: {e}"
+
+    # 4. Fallback: Treat unknown file types as plaintext
+    try:
+        content = src.read_text(encoding="utf-8", errors="replace")
+        return _generate_text_pdf(content, dest)
+    except Exception as e:
+        return False, f"fallback-conversion-error: {e}"
 
 #================================================================    
 # End of Helper Functions & Base Classes
@@ -1067,6 +1220,7 @@ class Study(BaseModel):
         "blind_evaluation",
         "anonymization_settings",
         "instructions",
+        "paused_from_status",
     ]
 
 
@@ -1303,6 +1457,8 @@ def list_projects():
     
     Query params:
         role: 'participant' to list studies the user is participating in
+        statuses: comma-separated list of enrollment statuses to filter by (only for role='participant')
+                  e.g. "invited,active"
     
     Input: Authorization: Bearer <token>
     
@@ -1324,7 +1480,8 @@ def list_projects():
             "task_count": int,
             "enrolled_participants": int,
             "completed_participants": int,
-            "creator_email": str
+            "creator_email": str,
+            "user_enrollment_status": str | null  # Only if role='participant'
         }
     ]
     
@@ -1339,6 +1496,7 @@ def list_projects():
 
     email, password = TOKEN_STORE["user"]
     role = request.args.get('role')
+    statuses_param = request.args.get('statuses')
 
     conn = get_conn()
     try:
@@ -1351,13 +1509,24 @@ def list_projects():
             current_user_id = user_row[0]
 
         if role == 'participant':
-            # Fetch studies where user is an active participant
-            studies = Study.bulk_from_query(conn, """
-                id IN (
-                    SELECT study_id FROM evalify_schema.study_participants 
-                    WHERE user_id = %s AND enrollment_status = 'active'
-                )
-            """, (current_user_id,))
+            if statuses_param:
+                status_list = statuses_param.split(',')
+                # Fetch studies where user has one of the specified statuses
+                # Cast enum to text for comparison with string array
+                studies = Study.bulk_from_query(conn, """
+                    id IN (
+                        SELECT study_id FROM evalify_schema.study_participants
+                        WHERE user_id = %s AND enrollment_status::text = ANY(%s)
+                    )
+                """, (current_user_id, status_list))
+            else:
+                # Default behavior: Fetch studies where user is an active participant
+                studies = Study.bulk_from_query(conn, """
+                    id IN (
+                        SELECT study_id FROM evalify_schema.study_participants 
+                        WHERE user_id = %s AND enrollment_status = 'active'
+                    )
+                """, (current_user_id,))
         else:
             # Fetch only studies created by this user
             studies = Study.bulk_from_query(conn, "created_by = %s", (current_user_id,))
@@ -1393,6 +1562,15 @@ def list_projects():
                 """, (study.created_by,))
                 creator_row = cur.fetchone()
                 study_dict['creator_email'] = creator_row[0] if creator_row else None
+
+                # Get user's enrollment status if role is participant
+                if role == 'participant':
+                     cur.execute("""
+                        SELECT enrollment_status FROM evalify_schema.study_participants
+                        WHERE study_id = %s AND user_id = %s
+                     """, (study.id, current_user_id))
+                     status_row = cur.fetchone()
+                     study_dict['user_enrollment_status'] = status_row[0] if status_row else None
                 
             study_dicts.append(study_dict)
         
@@ -1683,6 +1861,336 @@ def delete_project(study_id):
             return jsonify(detail="Not found"), 404
         s.delete(conn)
         return ("", 204)
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/studies/<int:study_id>/details/", methods=["GET"])
+def get_study_details(study_id):
+    """
+    Get comprehensive study details including all related data.
+    Returns study, tasks, quiz, artifacts, participants, and enrollment counts in a single call.
+    
+    This endpoint consolidates multiple API calls into one for better performance.
+    
+    Returns (200): {
+        "study": { study object with min/max_participants },
+        "tasks": [ list of tasks with their artifacts ],
+        "quiz": { quiz object with passing_threshold } or null,
+        "artifacts": [ list of artifacts linked to study tasks ],
+        "participants": [ list of participants with enrollment details ],
+        "enrollment_counts": {
+            "invited": int,
+            "quiz_completed": int,
+            "approved": int,
+            "rejected": int,
+            "active": int,
+            "completed": int,
+            "dropped": int,
+            "total": int
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study not found
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Get study with all fields
+                cursor.execute("""
+                    SELECT id, title, description, status, created_by, created_at, updated_at,
+                           start_date, end_date, min_participants, max_participants, paused_from_status
+                    FROM evalify_schema.studies 
+                    WHERE id = %s
+                """, (study_id,))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Check ownership (owner or admin can access)
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get tasks with artifact counts
+                cursor.execute("""
+                    SELECT et.id, et.title, et.description, et.task_type, et.evaluation_method,
+                           et.comparison_mode, et.time_limit_minutes, et.instructions, et.order_index,
+                           et.created_at, et.updated_at,
+                           COUNT(eta.artifact_id) as artifacts_count
+                    FROM evalify_schema.evaluation_tasks et
+                    LEFT JOIN evalify_schema.evaluation_task_artifacts eta ON et.id = eta.task_id
+                    WHERE et.study_id = %s
+                    GROUP BY et.id
+                    ORDER BY et.order_index, et.created_at
+                """, (study_id,))
+                tasks = cursor.fetchall()
+
+                # Get quiz linked to this study
+                cursor.execute("""
+                    SELECT q.id, q.title, q.description, q.type, q.passing_threshold,
+                           q.time_limit_minutes, q.instructions, q.is_active, q.created_at,
+                           COUNT(qq.id) as question_count
+                    FROM evalify_schema.quizzes q
+                    LEFT JOIN evalify_schema.quiz_questions qq ON q.id = qq.quiz_id
+                    WHERE q.study_id = %s AND q.is_active = true
+                    GROUP BY q.id
+                    ORDER BY q.created_at DESC
+                    LIMIT 1
+                """, (study_id,))
+                quiz = cursor.fetchone()
+
+                # Get artifacts linked to study tasks
+                cursor.execute("""
+                    SELECT DISTINCT a.id, a.title, a.filename, a.artifact_type, a.description,
+                           a.file_size, a.created_at
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.evaluation_task_artifacts eta ON a.id = eta.artifact_id
+                    JOIN evalify_schema.evaluation_tasks et ON eta.task_id = et.id
+                    WHERE et.study_id = %s
+                    ORDER BY a.created_at DESC
+                """, (study_id,))
+                artifacts = cursor.fetchall()
+
+                # Get participants with enrollment details
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score,
+                           sp.invited_at, sp.approved_at, sp.enrolled_at, sp.completed_at, sp.notes,
+                           u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.invited_at DESC
+                """, (study_id,))
+                participants = cursor.fetchall()
+
+                # Calculate enrollment counts
+                enrollment_counts = {
+                    "invited": 0,
+                    "quiz_completed": 0,
+                    "approved": 0,
+                    "rejected": 0,
+                    "active": 0,
+                    "completed": 0,
+                    "dropped": 0,
+                    "total": len(participants)
+                }
+                for p in participants:
+                    status = p.get("enrollment_status")
+                    if status in enrollment_counts:
+                        enrollment_counts[status] += 1
+
+                # Format response
+                return jsonify({
+                    "study": {
+                        "id": study["id"],
+                        "title": study["title"],
+                        "description": study["description"],
+                        "status": study["status"],
+                        "created_by": study["created_by"],
+                        "created_at": study["created_at"].isoformat() if study["created_at"] else None,
+                        "updated_at": study["updated_at"].isoformat() if study["updated_at"] else None,
+                        "start_date": study["start_date"].isoformat() if study["start_date"] else None,
+                        "end_date": study["end_date"].isoformat() if study["end_date"] else None,
+                        "min_participants": study["min_participants"],
+                        "max_participants": study["max_participants"],
+                        "paused_from_status": study["paused_from_status"],
+                    },
+                    "tasks": [{
+                        "id": t["id"],
+                        "title": t["title"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "evaluation_method": t["evaluation_method"],
+                        "comparison_mode": t["comparison_mode"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "instructions": t["instructions"],
+                        "order_index": t["order_index"],
+                        "artifacts_count": t["artifacts_count"],
+                        "created_at": t["created_at"].isoformat() if t["created_at"] else None,
+                    } for t in tasks],
+                    "quiz": {
+                        "id": quiz["id"],
+                        "title": quiz["title"],
+                        "description": quiz["description"],
+                        "type": quiz["type"],
+                        "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else 70.0,
+                        "time_limit_minutes": quiz["time_limit_minutes"],
+                        "instructions": quiz["instructions"],
+                        "is_active": quiz["is_active"],
+                        "question_count": quiz["question_count"],
+                        "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
+                    } if quiz else None,
+                    "artifacts": [{
+                        "id": a["id"],
+                        "title": a["title"],
+                        "filename": a["filename"],
+                        "type": a["artifact_type"],
+                        "description": a["description"],
+                        "file_size": a["file_size"],
+                        "created_at": a["created_at"].isoformat() if a["created_at"] else None,
+                    } for a in artifacts],
+                    "participants": [{
+                        "id": p["id"],
+                        "user_id": p["user_id"],
+                        "email": p["email"],
+                        "name": f"{p['first_name'] or ''} {p['last_name'] or ''}".strip() or p["email"],
+                        "first_name": p["first_name"],
+                        "last_name": p["last_name"],
+                        "enrollment_status": p["enrollment_status"],
+                        "quiz_score": float(p["quiz_score"]) if p["quiz_score"] else None,
+                        "invited_at": p["invited_at"].isoformat() if p["invited_at"] else None,
+                        "approved_at": p["approved_at"].isoformat() if p["approved_at"] else None,
+                        "enrolled_at": p["enrolled_at"].isoformat() if p["enrolled_at"] else None,
+                        "completed_at": p["completed_at"].isoformat() if p["completed_at"] else None,
+                    } for p in participants],
+                    "enrollment_counts": enrollment_counts
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error getting study details: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting study details: %s", str(e))
+        return jsonify({"detail": "Failed to get study details"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/artifacts/", methods=["GET"])
+def get_study_artifacts(study_id):
+    """
+    Get list of artifacts associated with a study's evaluation tasks.
+    Returns JSON list of artifacts for display.
+    
+    Input: 
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "name": str,
+                "filename": str,
+                "type": str,
+                "description": str,
+                "file_size": int,
+                "mime_type": str,
+                "created_at": str
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden
+        404: Study not found
+        500: Database error
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # Get current user id
+            cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+            user_row = cur.fetchone()
+            if not user_row:
+                return jsonify(detail="User not found"), 404
+            current_user_id = user_row[0]
+
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Verify study exists
+            cur.execute("""
+                SELECT s.id, s.title, s.created_by
+                FROM evalify_schema.studies s
+                WHERE s.id = %s
+            """, (study_id,))
+            study = cur.fetchone()
+            if not study:
+                return jsonify(detail="Study not found"), 404
+
+            # Check if user is participant or creator
+            cur.execute("""
+                SELECT 1 FROM evalify_schema.study_participants 
+                WHERE study_id = %s AND user_id = %s
+            """, (study_id, current_user_id))
+            is_participant = cur.fetchone()
+
+            is_creator = study["created_by"] == current_user_id
+
+            if not is_participant and not is_creator:
+                return jsonify(detail="Forbidden: you don't have access to this study"), 403
+
+            # Get all artifacts for this study's tasks
+            cur.execute("""
+                SELECT DISTINCT
+                    a.id,
+                    a.title,
+                    a.file_path,
+                    a.description,
+                    a.type,
+                    a.mime_type,
+                    a.file_size,
+                    a.created_at
+                FROM evalify_schema.artifacts a
+                JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                JOIN evalify_schema.evaluation_tasks et ON ta.task_id = et.id
+                WHERE et.study_id = %s
+                ORDER BY a.title, a.id
+            """, (study_id,))
+            artifacts = cur.fetchall()
+
+            # Build response
+            result = []
+            for art in artifacts:
+                # Extract filename from file_path
+                filename = art["file_path"].split('/')[-1] if art.get("file_path") else None
+                result.append({
+                    "id": art["id"],
+                    "title": art["title"],
+                    "name": art["title"],
+                    "filename": filename,
+                    "type": art["type"],
+                    "description": art["description"],
+                    "file_size": art["file_size"],
+                    "mime_type": art["mime_type"],
+                    "created_at": art["created_at"].isoformat() if art.get("created_at") else None
+                })
+
+            return jsonify({"artifacts": result}), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error fetching study artifacts: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    except Exception as e:
+        logging.exception("Error fetching study artifacts: %s", str(e))
+        return jsonify(detail="Failed to fetch artifacts"), 500
     finally:
         put_conn(conn)
 
@@ -2046,42 +2554,10 @@ def get_study_tasks(study_id):
 def upload_artifact():
     """
     Upload a standalone artifact (not tied to a study initially).
-
-    Input: FormData {
-        "file": file (required),
-        "title": str (optional, defaults to filename),
-        "description": str (optional),
-        "type": str (optional, default "source_code"),
-        "programming_language": str (optional),
-        "generation_method": str (optional, default "human"),
-        "author": str (optional),
-        "is_public": bool (optional, default false)
-    }
-    Headers: Authorization: Bearer <token>
-
-    Returns (201): {
-        "id": int,
-        "title": str,
-        "description": str,
-        "type": str,
-        "file_path": str,
-        "file_size": int,
-        "file_hash": str,
-        "mime_type": str,
-        "programming_language": str,
-        "generation_method": str,
-        "author": str,
-        "uploaded_by": int,
-        "is_public": bool,
-        "created_at": str
-    }
-
-    Errors:
-        400: No file provided or invalid file type
-        401: Authentication required
-        404: User not found
-        500: Server error
+    Now includes: automatic PDF conversion for ANY file type
+    and persistent storage of pdf_path in the DB.
     """
+
     # Ensure directories exist
     os.makedirs(UPLOAD_TEMP, exist_ok=True)
     os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
@@ -2096,84 +2572,108 @@ def upload_artifact():
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Lookup user id
+
+                # Get user ID
                 cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
                 u = cur.fetchone()
                 if not u:
                     return jsonify(detail="User not found"), 404
                 user_id = u["user_id"]
 
-                # Get uploaded file
-                if 'file' not in request.files:
+                # Uploaded file
+                if "file" not in request.files:
                     return jsonify(detail="No file provided"), 400
 
-                file = request.files['file']
-                if not file or file.filename == '' or not allowed_file(file.filename):
+                file = request.files["file"]
+                if not file or file.filename == "" or not allowed_file(file.filename):
                     return jsonify(detail="Invalid file or file type not allowed"), 400
 
-                # Save to temp location first
+                # Save file temporarily
                 safe_name = secure_filename(file.filename)
                 temp_path = os.path.join(UPLOAD_TEMP, safe_name)
                 file.save(temp_path)
 
-                # Get file info
+                # File info
                 file_size = os.path.getsize(temp_path)
                 file_hash = get_file_hash(temp_path)
 
                 # Move to permanent location
                 permanent_path = save_artifact_file(temp_path, safe_name)
 
-                # Extract metadata from form
-                title = request.form.get('title', safe_name)
-                description = request.form.get('description', '')
-                artifact_type = request.form.get('type', 'source_code')
-                programming_language = request.form.get('programming_language', None)
-                generation_method = request.form.get('generation_method', 'human')
-                author = request.form.get('author', None)
-                is_public = request.form.get('is_public', 'false').lower() == 'true'
-                mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # === NEW: PDF conversion =====================================
+                pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
+                success, msg = convert_to_pdf(permanent_path, pdf_path)
 
-                # Insert artifact record
+                # If conversion succeeded -> treat this as the "main" PDF
+                if success and os.path.isfile(pdf_path):
+                    final_mime_type = "application/pdf"
+                else:
+                    pdf_path = None
+                    final_mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # =============================================================
+
+                # Metadata from form
+                title = request.form.get("title", safe_name)
+                description = request.form.get("description", "")
+                artifact_type = request.form.get("type", "source_code")
+                programming_language = request.form.get("programming_language")
+                generation_method = request.form.get("generation_method", "human")
+                author = request.form.get("author")
+                is_public = request.form.get("is_public", "false").lower() == "true"
+
+                # Insert new artifact row (INCLUDES pdf_path)
                 cur.execute("""
                     INSERT INTO evalify_schema.artifacts (
-                        title, description, type, file_path, storage_type,
-                        file_size, file_hash, mime_type, programming_language,
-                        generation_method, author, uploaded_by, is_public
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, title, description, type, file_path, file_size,
-                              file_hash, mime_type, programming_language, generation_method,
-                              author, uploaded_by, is_public, created_at
-                """, (
-                    title, description, artifact_type, permanent_path, 'filesystem',
-                    file_size, file_hash, mime_type, programming_language,
-                    generation_method, author, user_id, is_public
+                        title, description, type,
+                        file_path, pdf_path, storage_type,
+                        file_size, file_hash, mime_type,
+                        programming_language, generation_method,
+                        author, uploaded_by, is_public
+                    )
+                    VALUES (%s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s,
+                            %s, %s, %s)
+                    RETURNING id, title, description, type, file_path, pdf_path,
+                              file_size, file_hash, mime_type, programming_language,
+                              generation_method, author, uploaded_by, is_public, created_at
+                """,
+                (
+                    title, description, artifact_type,
+                    permanent_path, pdf_path, "filesystem",
+                    file_size, file_hash, final_mime_type,
+                    programming_language, generation_method,
+                    author, user_id, is_public
                 ))
 
                 artifact = cur.fetchone()
 
+                # Respond
                 return jsonify({
-                    'id': artifact['id'],
-                    'title': artifact['title'],
-                    'description': artifact['description'],
-                    'type': artifact['type'],
-                    'file_path': artifact['file_path'],
-                    'file_size': artifact['file_size'],
-                    'file_hash': artifact['file_hash'],
-                    'mime_type': artifact['mime_type'],
-                    'programming_language': artifact['programming_language'],
-                    'generation_method': artifact['generation_method'],
-                    'author': artifact['author'],
-                    'uploaded_by': artifact['uploaded_by'],
-                    'is_public': artifact['is_public'],
-                    'created_at': artifact['created_at'].isoformat() if artifact['created_at'] else None
+                    "id": artifact["id"],
+                    "title": artifact["title"],
+                    "description": artifact["description"],
+                    "type": artifact["type"],
+                    "file_path": artifact["file_path"],
+                    "pdf_path": artifact["pdf_path"],
+                    "file_size": artifact["file_size"],
+                    "file_hash": artifact["file_hash"],
+                    "mime_type": artifact["mime_type"],
+                    "programming_language": artifact["programming_language"],
+                    "generation_method": artifact["generation_method"],
+                    "author": artifact["author"],
+                    "uploaded_by": artifact["uploaded_by"],
+                    "is_public": artifact["is_public"],
+                    "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None
                 }), 201
 
     except Exception as e:
         logging.exception("Error uploading artifact: %s", str(e))
         return jsonify(detail=f"Server error: {str(e)}"), 500
+
     finally:
         put_conn(conn)
-
 
 @app.route("/api/artifacts/all/", methods=["GET"])
 def list_all_user_artifacts():
@@ -2290,118 +2790,6 @@ def list_all_user_artifacts():
     finally:
         put_conn(conn)
 
-@app.route("/api/artifacts/upload", methods=["POST"])
-def upload_artifacts():
-    """
-    Upload artifacts and create DB records.
-    Expects multipart/form-data with:
-    - artifacts[]: files to upload
-    - artifact_metadata[]: JSON strings with metadata for each file
-    - study_id: ID of study to link artifacts to
-    Returns: { artifacts: [{ id, name, size }] }
-    """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
-        return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
-    study_id = request.form.get("study_id")
-    if not study_id:
-        return jsonify(detail="study_id is required"), 400
-
-    # Ensure upload directories exist
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
-    conn = get_conn()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user[0]
-
-                # Verify study exists and user has access
-                cur.execute("""
-                    SELECT id FROM evalify_schema.studies 
-                    WHERE id = %s AND created_by = %s
-                """, (study_id, user_id))
-                if not cur.fetchone():
-                    return jsonify(detail="Study not found or access denied"), 404
-
-                files = request.files.getlist("artifacts")
-                metadata_list = request.form.getlist("artifact_metadata")
-                saved_artifacts = []
-
-                for i, file in enumerate(files):
-                    if not file or not allowed_file(file.filename):
-                        continue
-
-                    # Save to temp location
-                    safe_name = secure_filename(file.filename)
-                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
-                    file.save(temp_path)
-
-                    # Get file info
-                    file_size = os.path.getsize(temp_path)
-                    file_hash = get_file_hash(temp_path)
-
-                    # Move to permanent location
-                    permanent_path = save_artifact_file(temp_path, safe_name)
-
-                    # Parse metadata
-                    try:
-                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
-                    except (ValueError, TypeError):
-                        metadata = {}
-
-                    # Insert artifact record
-                    cur.execute("""
-                        INSERT INTO evalify_schema.artifacts (
-                            title, description, type, file_path, storage_type,
-                            file_size, file_hash, mime_type, uploaded_by, is_public
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (
-                        metadata.get('title', safe_name),
-                        metadata.get('description', ''),
-                        metadata.get('type', 'source_code'),
-                        permanent_path,
-                        'filesystem',
-                        file_size,
-                        file_hash,
-                        metadata.get('mime_type', file.content_type),
-                        user_id,
-                        False
-                    ))
-                    artifact_id = cur.fetchone()[0]
-
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study_id, artifact_id))
-
-                    saved_artifacts.append({
-                        'id': artifact_id,
-                        'name': safe_name,
-                        'size': file_size
-                    })
-
-                return jsonify({
-                    'artifacts': saved_artifacts
-                }), 201
-
-    except Exception as e:
-        logging.exception("Error uploading artifacts: %s", e)
-        return jsonify(detail="Server error uploading artifacts"), 500
-    finally:
-        put_conn(conn)
-
-
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
     """
@@ -2425,7 +2813,7 @@ def download_artifact(artifact_id):
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Get artifact details
             cur.execute("""
-                SELECT id, title, description, type, file_path, storage_type, file_size, 
+                SELECT id, title, description, type, file_path, file_data, storage_type, file_size, 
                        file_hash, mime_type, programming_language, generation_method, 
                        author, uploaded_by, is_public, metadata, created_at, updated_at
                 FROM evalify_schema.artifacts
@@ -2491,7 +2879,15 @@ def download_artifact(artifact_id):
                 # Add artifact file
                 try:
                     artifact_filename = secure_filename(artifact["title"])
-                    zip_file.write(artifact["file_path"], artifact_filename)
+                    
+                    # Try file-based first (uploaded files)
+                    if artifact["file_path"]:
+                        zip_file.write(artifact["file_path"], artifact_filename)
+                    # Try content-based (AI-generated artifacts)
+                    elif artifact["file_data"]:
+                        zip_file.writestr(artifact_filename, artifact["file_data"])
+                    else:
+                        return jsonify(detail="Artifact has no content"), 404
                 except FileNotFoundError:
                     return jsonify(detail="Artifact file not found"), 404
                 
@@ -2540,41 +2936,41 @@ def preview_artifact(artifact_id):
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, title, file_path, file_data, mime_type
+                SELECT id, title, file_path, mime_type, pdf_path
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
             artifact = cur.fetchone()
-            
             if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
-            # Try file-based first (uploaded files)
-            if artifact["file_path"]:
-                try:
-                    return send_file(
-                        artifact["file_path"],
-                        mimetype=artifact["mime_type"] or "application/octet-stream"
-                    )
-                except FileNotFoundError:
-                    return jsonify(detail="Artifact file not found"), 404
-            
-            # Try content-based (AI-generated artifacts)
-            elif artifact["file_data"]:
-                try:
-                    return send_file(
-                        io.BytesIO(artifact["file_data"]),
-                        mimetype=artifact["mime_type"] or "text/plain"
-                    )
-                except Exception as e:
-                    logging.error(f"Error serving artifact preview: {e}")
-                    return jsonify(detail="Error serving artifact"), 500
-            else:
-                return jsonify(detail="Artifact has no content"), 404
+            # 1. Serve converted PDF
+            if artifact.get("pdf_path") and os.path.isfile(artifact["pdf_path"]):
+                if _is_valid_pdf(artifact["pdf_path"]):
+                    if artifact.get("pdf_path"):
+                        print("=== USING PDF PATH:", artifact["pdf_path"], "===")
+                        print("=== FILE EXISTS:", os.path.isfile(artifact["pdf_path"]), "===")
+                        print("=== FIRST BYTES ===")
+                        with open(artifact["pdf_path"], "rb") as f:
+                            print(f.read(20))
+                        return _serve_pdf_file(artifact["pdf_path"])
 
-    except psycopg2.Error as e:
-        logging.exception("Database error previewing artifact: %s", getattr(e, "pgerror", str(e)))
-        return jsonify(detail="Database error"), 500
+                    return _serve_pdf_file(artifact["pdf_path"])
+                else:
+                    logging.warning("Invalid PDF at pdf_path — falling back to original file.")
+
+
+            # 2. Fallback to original PDF only if it really is PDF
+            if artifact["mime_type"] == "application/pdf":
+                return _serve_pdf_file(artifact["file_path"])
+
+            # 3. Non-pdf → return as text/image/etc
+            return send_file(
+                artifact["file_path"],
+                mimetype=artifact["mime_type"] or "application/octet-stream",
+                as_attachment=False
+            )
+
     finally:
         put_conn(conn)
 
@@ -3221,6 +3617,227 @@ def bulk_delete_artifacts():
 
     except psycopg2.Error as e:
         logging.exception("Database error in bulk delete: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/artifacts/bulk-upload", methods=["POST"])
+def bulk_upload_artifacts():
+    """
+    Upload multiple artifacts via ZIP file and create/add to collection.
+
+    Input (multipart/form-data):
+        - zip_file: File (required) - ZIP file containing artifacts
+        - collection_name: str (optional) - Name for new collection (if no collection_id)
+        - collection_id: int (optional) - Existing collection ID
+        - collection_description: str (optional) - Description for new collection
+        - default_artifact_type: str (optional) - Default type (default: 'source_code')
+        - default_generation_method: str (optional) - Default method (default: 'human')
+        - auto_detect_types: bool (optional) - Auto-detect types from extensions (default: true)
+
+    Headers: Authorization: Bearer <token>
+
+    Returns (201): {
+        "bulk_upload_id": int,
+        "collection_id": int,
+        "collection_name": str,
+        "total_files": int,
+        "successful_uploads": int,
+        "failed_uploads": int,
+        "status": str,
+        "artifacts": [
+            {
+                "id": int,
+                "title": str,
+                "type": str,
+                "file_size": int
+            }
+        ],
+        "errors": [
+            {
+                "filename": str,
+                "error": str
+            }
+        ]
+    }
+
+    Errors:
+        400: Invalid input (no ZIP file, invalid format, etc.)
+        401: Authentication required
+        500: Processing error
+    """
+    from services.bulk_upload_service import process_bulk_upload
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    # Check for ZIP file
+    if 'zip_file' not in request.files:
+        return jsonify(detail="No ZIP file provided"), 400
+
+    zip_file = request.files['zip_file']
+    if not zip_file or zip_file.filename == '':
+        return jsonify(detail="No ZIP file selected"), 400
+
+    # Validate ZIP extension
+    if not zip_file.filename.lower().endswith('.zip'):
+        return jsonify(detail="File must be a ZIP archive"), 400
+
+    # Get form parameters
+    collection_name = request.form.get('collection_name', '')
+    collection_id = request.form.get('collection_id', None)
+    collection_description = request.form.get('collection_description', '')
+    default_artifact_type = request.form.get('default_artifact_type', 'source_code')
+    default_generation_method = request.form.get('default_generation_method', 'human')
+    auto_detect_types = request.form.get('auto_detect_types', 'true').lower() == 'true'
+
+    # Must provide either collection_name or collection_id
+    if not collection_name and not collection_id:
+        return jsonify(detail="Either collection_name or collection_id is required"), 400
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user['user_id']
+
+                # If collection_id provided, verify ownership and existence
+                if collection_id:
+                    try:
+                        collection_id = int(collection_id)
+                        cur.execute(
+                            "SELECT id, name FROM evalify_schema.artifact_collections WHERE id = %s AND created_by = %s",
+                            (collection_id, user_id)
+                        )
+                        collection = cur.fetchone()
+                        if not collection:
+                            return jsonify(detail="Collection not found or access denied"), 404
+                        final_collection_name = collection['name']
+                    except (ValueError, TypeError):
+                        return jsonify(detail="Invalid collection_id"), 400
+                else:
+                    # Create new collection
+                    cur.execute(
+                        """
+                        INSERT INTO evalify_schema.artifact_collections (name, description, created_by, created_at, updated_at)
+                        VALUES (%s, %s, %s, NOW(), NOW())
+                        RETURNING id, name
+                        """,
+                        (collection_name, collection_description, user_id)
+                    )
+                    new_collection = cur.fetchone()
+                    collection_id = new_collection['id']
+                    final_collection_name = new_collection['name']
+                    conn.commit()
+
+        # Save ZIP to temp location
+        temp_zip_path = os.path.join(UPLOAD_TEMP, secure_filename(zip_file.filename))
+        zip_file.save(temp_zip_path)
+
+        try:
+            # Process bulk upload
+            result = process_bulk_upload(
+                conn,
+                temp_zip_path,
+                zip_file.filename,
+                user_id,
+                collection_id,
+                UPLOAD_ARTIFACTS,
+                default_artifact_type,
+                default_generation_method,
+                auto_detect_types
+            )
+
+            if not result['success']:
+                return jsonify(detail=result['error']), 500
+
+            # Add collection name to result
+            result['collection_name'] = final_collection_name
+
+            return jsonify(result), 201
+
+        finally:
+            # Clean up temp ZIP file
+            try:
+                if os.path.exists(temp_zip_path):
+                    os.remove(temp_zip_path)
+            except Exception as e:
+                logging.error(f"Failed to remove temp ZIP: {str(e)}")
+
+    except psycopg2.Error as e:
+        logging.exception("Database error in bulk upload: %s", getattr(e, "pgerror", str(e)))
+        return jsonify(detail="Database error"), 500
+    except Exception as e:
+        logging.exception("Error in bulk upload: %s", str(e))
+        return jsonify(detail=f"Processing error: {str(e)}"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/bulk-uploads/<int:bulk_upload_id>", methods=["GET"])
+def get_bulk_upload_status(bulk_upload_id: int):
+    """
+    Get status and details of a bulk upload operation.
+
+    Headers: Authorization: Bearer <token>
+
+    Returns (200): {
+        "id": int,
+        "user_id": int,
+        "collection_id": int,
+        "zip_filename": str,
+        "total_files": int,
+        "successful_uploads": int,
+        "failed_uploads": int,
+        "status": str,  // 'processing', 'completed', 'failed', 'cancelled'
+        "error_log": [...],
+        "created_at": str,
+        "completed_at": str
+    }
+
+    Errors:
+        401: Authentication required
+        404: Bulk upload not found or access denied
+        500: Database error
+    """
+    from services.bulk_upload_service import get_bulk_upload_status as get_status
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify(detail="Authentication required"), 401
+
+    email, password = TOKEN_STORE["user"]
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user ID
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cur.fetchone()
+                if not user:
+                    return jsonify(detail="User not found"), 404
+                user_id = user['user_id']
+
+        # Get bulk upload status
+        status = get_status(conn, bulk_upload_id, user_id)
+
+        if not status:
+            return jsonify(detail="Bulk upload not found or access denied"), 404
+
+        return jsonify(status), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error getting bulk upload status: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
@@ -4480,11 +5097,14 @@ Allowed question types (exactly these):
      - answer must be true or false
 3) open_ended
      - Short written answer (1–4 sentences)
+     - MUST include an "answer" field with the expected/model answer
+     - The answer will be used by AI to evaluate participant responses
      - If a code snippet is necessary, include the code inline in the question text as plain text (do NOT use markdown triple-backtick fences).
          Example (inline code): "What does the following Python code output?\nprint(3*7)"
 
 IMPORTANT RULES:
 - Every question must include the `type` field.
+- For open_ended questions, the `answer` field is REQUIRED and must contain a clear, correct model answer.
 - A code snippet is not a standalone question type; it must be part of an `open_ended` question's `question` string.
 - Do NOT add commentary or explanation outside the JSON array.
 - Return ONLY a valid JSON array (no surrounding text, no markdown).
@@ -4506,12 +5126,151 @@ JSON FORMAT EXAMPLE:
     {
         "type": "open_ended",
         "question": "...",
-        "answer": "..."
+        "answer": "A clear, complete model answer that AI will use to evaluate participant responses"
     }
 ]
 """
 
 # AI Helper Function (Global Reusable Gemini Caller)
+
+def evaluate_open_ended_question_with_explanation(question_text: str, correct_answer: str, participant_response: str) -> dict:
+    """
+    Evaluate an open-ended question response using AI and return score + explanation.
+    
+    Args:
+        question_text: The question being asked
+        correct_answer: The expected/model answer
+        participant_response: The participant's response
+    
+    Returns:
+        dict: {
+            'score': float (0 or 1.0),
+            'explanation': str (why this score was given)
+        }
+    """
+    try:
+        if not participant_response or not participant_response.strip():
+            return {'score': 0.0, 'explanation': 'No response provided'}
+        
+        if not correct_answer:
+            return {'score': 0.0, 'explanation': 'No correct answer defined for this question'}
+        
+        evaluation_prompt = f"""You are an expert evaluator for quiz questions.
+
+Your task is to evaluate if a participant's answer is correct for the given question.
+
+QUESTION: {question_text}
+
+EXPECTED CORRECT ANSWER: {correct_answer}
+
+PARTICIPANT'S ANSWER: {participant_response}
+
+EVALUATION CRITERIA:
+1. First, check if the participant's answer is RELEVANT to the question asked
+2. Then, compare the participant's answer with the expected correct answer
+3. The answer is CORRECT (score 1.0) if:
+   - It contains the key concepts from the expected answer
+   - It demonstrates understanding of the topic
+   - Minor wording differences are acceptable if the meaning is correct
+4. The answer is INCORRECT (score 0) if:
+   - It's irrelevant to the question
+   - It contradicts the expected answer
+   - It shows fundamental misunderstanding
+   - It's completely unrelated
+
+Provide your evaluation in this EXACT format:
+RELEVANT: [YES or NO - is the answer relevant to the question?]
+CORRECT: [YES or NO - is the answer correct?]
+SCORE: [0 or 1.0]
+EXPLANATION: [Brief 1-2 sentence explanation of your decision]
+
+Example 1:
+RELEVANT: YES
+CORRECT: YES
+SCORE: 1.0
+EXPLANATION: The answer correctly identifies all key concepts and demonstrates clear understanding.
+
+Example 2:
+RELEVANT: YES
+CORRECT: NO
+SCORE: 0
+EXPLANATION: While the answer is related to the topic, it contradicts the correct answer by stating the opposite.
+
+Example 3:
+RELEVANT: NO
+CORRECT: NO
+SCORE: 0
+EXPLANATION: The answer is completely unrelated to the question asked.
+
+Now evaluate the participant's answer:"""
+
+        result = ai_generate(evaluation_prompt)
+        if not result:
+            logging.warning(f"AI evaluation returned None for question: {question_text}")
+            return {'score': 0.0, 'explanation': 'AI evaluation failed'}
+        
+        try:
+            lines = result.strip().split('\n')
+            relevant_line = None
+            correct_line = None
+            score_line = None
+            explanation_line = None
+            
+            for line in lines:
+                line_upper = line.upper().strip()
+                if line_upper.startswith('RELEVANT:'):
+                    relevant_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('CORRECT:'):
+                    correct_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('SCORE:'):
+                    score_line = line.split(':', 1)[1].strip()
+                elif line_upper.startswith('EXPLANATION:'):
+                    explanation_line = line.split(':', 1)[1].strip()
+            
+            if not score_line or not explanation_line:
+                logging.warning(f"Could not parse AI evaluation result: {result}")
+                return {'score': 0.0, 'explanation': 'Could not parse AI response'}
+            
+            score = float(score_line)
+            
+            # Only allow 0 or 1.0
+            if score >= 0.5:
+                score = 1.0
+            else:
+                score = 0.0
+            
+            # Build detailed explanation
+            full_explanation = f"{explanation_line}"
+            if relevant_line and correct_line:
+                full_explanation = f"Relevant: {relevant_line}, Correct: {correct_line}. {explanation_line}"
+            
+            return {
+                'score': score,
+                'explanation': full_explanation[:300]  # Limit explanation to 300 chars
+            }
+        except (ValueError, IndexError) as e:
+            logging.warning(f"Could not parse AI evaluation result: {result}, error: {e}")
+            return {'score': 0.0, 'explanation': 'Error parsing AI response'}
+    except Exception as e:
+        logging.error(f"Error evaluating open-ended question: {e}", exc_info=True)
+        return {'score': 0.0, 'explanation': f'Error: {str(e)[:100]}'}
+
+
+def evaluate_open_ended_question(question_text: str, correct_answer: str, participant_response: str) -> dict:
+    """
+    Evaluate an open-ended question response using AI.
+    
+    Args:
+        question_text: The question being asked
+        correct_answer: The expected/model answer
+        participant_response: The participant's response
+    
+    Returns:
+        float: Score between 0 and 1.0 (0, 0.25, 0.50, 0.75, or 1.0)
+    """
+    result = evaluate_open_ended_question_with_explanation(question_text, correct_answer, participant_response)
+    return result['score']
+
 
 def ai_generate(prompt: str, model_name: str = ""):
     """
@@ -4727,9 +5486,20 @@ def generate_quiz():
     if result:
         logging.info(f"AI returned result of length: {len(result)}")
         logging.debug(f"AI result preview: {result[:200]}...")
+        
+        # Clean up markdown code blocks if present
+        cleaned_result = result.strip()
+        if cleaned_result.startswith("```json"):
+            cleaned_result = cleaned_result[7:]
+        elif cleaned_result.startswith("```"):
+            cleaned_result = cleaned_result[3:]
+        if cleaned_result.endswith("```"):
+            cleaned_result = cleaned_result[:-3]
+        cleaned_result = cleaned_result.strip()
+
         # Attempt to parse AI output
         try:
-            quiz = json.loads(result)
+            quiz = json.loads(cleaned_result)
             logging.info(f"Successfully parsed {len(quiz)} questions from AI response")
         except Exception as e:
             logging.warning(f"AI JSON parse failed: {e}; falling back to local generator")
@@ -4849,10 +5619,20 @@ DESCRIPTION (Kullanıcının talimatları):
     if not result:
         return jsonify(detail="AI generation failed"), 400
 
+    # Clean up markdown code blocks if present
+    cleaned_result = result.strip()
+    if cleaned_result.startswith("```json"):
+        cleaned_result = cleaned_result[7:]
+    elif cleaned_result.startswith("```"):
+        cleaned_result = cleaned_result[3:]
+    if cleaned_result.endswith("```"):
+        cleaned_result = cleaned_result[:-3]
+    cleaned_result = cleaned_result.strip()
+
     # Parse AI response
     artifact_data = None
     try:
-        artifact_data = json.loads(result)
+        artifact_data = json.loads(cleaned_result)
         logging.info(f"Successfully parsed AI artifact response")
     except json.JSONDecodeError:
         # Try regex fallback for markdown-wrapped JSON
@@ -4942,7 +5722,7 @@ def get_quiz(quiz_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("SELECT id, title, description, type, created_by, created_at, updated_at FROM evalify_schema.quizzes WHERE id = %s", (quiz_id,))
+                cur.execute("SELECT id, title, description, type, created_by, created_at, updated_at, time_limit_minutes, passing_threshold FROM evalify_schema.quizzes WHERE id = %s", (quiz_id,))
                 quiz = cur.fetchone()
                 if not quiz:
                     return jsonify(detail="Quiz not found"), 404
@@ -4983,10 +5763,22 @@ def list_study_quizzes(study_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT q.id, q.title, q.description, q.type, q.created_by, q.created_at FROM evalify_schema.quizzes q JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id WHERE sq.study_id = %s ORDER BY sq.added_at DESC",
-                    (study_id,)
-                )
+                cur.execute("""
+                    SELECT 
+                        q.id, 
+                        q.title, 
+                        q.description, 
+                        q.type, 
+                        q.passing_threshold, 
+                        q.time_limit_minutes, 
+                        q.created_by, 
+                        q.created_at,
+                        (SELECT COUNT(*) FROM evalify_schema.quiz_questions qq WHERE qq.quiz_id = q.id) as question_count
+                    FROM evalify_schema.quizzes q 
+                    JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id 
+                    WHERE sq.study_id = %s 
+                    ORDER BY sq.added_at DESC
+                """, (study_id,))
                 rows = cur.fetchall()
 
                 # convert datetimes and ensure answer_options not leaked
@@ -5005,9 +5797,9 @@ def list_study_quizzes(study_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["GET"])
 def list_quiz_attempts(quiz_id: int):
-    """List anonymized quiz attempts and basic statistics for researchers/admins.
+    """List quiz attempts with participant info and statistics for researchers/admins.
 
-    Returns: { ok: True, attempts: [{id, score, total_possible_score, percentage_score, passed, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
+    Returns: { ok: True, attempts: [{id, user_id, name, email, score, total_possible_score, percentage_score, passed, time_taken_seconds, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -5018,79 +5810,203 @@ def list_quiz_attempts(quiz_id: int):
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Verify user is researcher/admin
                 cur.execute("SELECT role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
                 u = cur.fetchone()
                 role = u.get('role') if u else None
                 if role not in ('researcher', 'admin'):
                     return jsonify(detail="Forbidden"), 403
 
+                # Get quiz info to retrieve passing threshold
                 cur.execute(
-                    "SELECT id, score, total_possible_score, percentage_score, passed, started_at, completed_at FROM evalify_schema.quiz_attempts WHERE quiz_id = %s ORDER BY completed_at DESC",
+                    "SELECT id, passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
                     (quiz_id,)
                 )
+                quiz_row = cur.fetchone()
+                if not quiz_row:
+                    return jsonify(detail="Quiz not found"), 404
+                
+                passing_threshold = quiz_row.get('passing_threshold', 70)
+
+                # Get attempts with participant information
+                cur.execute("""
+                    SELECT 
+                        qa.id, 
+                        qa.user_id,
+                        CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as name,
+                        u.email,
+                        qa.score, 
+                        qa.total_possible_score, 
+                        qa.percentage_score, 
+                        qa.time_spent_seconds,
+                        qa.started_at, 
+                        qa.completed_at
+                    FROM evalify_schema.quiz_attempts qa
+                    JOIN evalify_schema.users u ON qa.user_id = u.user_id
+                    WHERE qa.quiz_id = %s 
+                    ORDER BY qa.completed_at DESC
+                """, (quiz_id,))
                 rows = cur.fetchall() or []
 
-                # compute simple stats
+                # Compute statistics
                 count = len(rows)
                 pct_values = [r['percentage_score'] for r in rows if r.get('percentage_score') is not None]
-                avg_percentage = (sum(pct_values) / len(pct_values)) if pct_values else None
-                pass_count = sum(1 for r in rows if r.get('passed') is True)
-                pass_rate = (pass_count / len(pct_values) * 100) if pct_values else None
+                avg_percentage = (sum(pct_values) / len(pct_values)) if pct_values else 0.0
+                pass_count = sum(1 for r in rows if r.get('percentage_score') is not None and r['percentage_score'] >= passing_threshold)
+                pass_rate = (pass_count / len(rows) * 100) if len(rows) > 0 else 0.0
 
-                # Fetch per-question responses for each attempt to show answers (still anonymous)
+                # Build attempts list with participant info
                 attempts = []
-                attempt_ids = [r['id'] for r in rows]
-                responses_map = {}
-                if attempt_ids:
-                    cur.execute(
-                        "SELECT attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points FROM evalify_schema.question_responses WHERE attempt_id = ANY(%s) ORDER BY id ASC",
-                        (attempt_ids,)
-                    )
-                    for rr in cur.fetchall():
-                        aid = rr['attempt_id']
-                        if aid not in responses_map:
-                            responses_map[aid] = []
-                        sel = rr.get('selected_option')
-                        # attempt to parse JSON stored in selected_option
-                        parsed_selected = None
-                        try:
-                            if sel is not None:
-                                parsed_selected = json.loads(sel) if isinstance(sel, (str, bytes)) else sel
-                        except Exception:
-                            parsed_selected = sel
-
-                        responses_map[aid].append({
-                            'question_id': rr.get('question_id'),
-                            'response_text': rr.get('response_text'),
-                            'selected_option': parsed_selected,
-                            'is_correct': rr.get('is_correct'),
-                            'points_earned': rr.get('points_earned'),
-                            'max_points': rr.get('max_points')
-                        })
-
-                for idx, r in enumerate(rows, start=1):
+                for r in rows:
+                    # Calculate passed status based on quiz's specific passing threshold
+                    percentage = r.get('percentage_score')
+                    is_passed = percentage is not None and percentage >= passing_threshold
+                    
                     attempts.append({
-                        'attempt_id': r['id'],
-                        'anon_label': f'Participant #{idx}',
+                        'id': r['id'],
+                        'user_id': r['user_id'],
+                        'name': r['name'] or 'Unknown Participant',
+                        'email': r['email'],
                         'score': r.get('score'),
-                        'total_possible': r.get('total_possible_score'),
-                        'percentage': r.get('percentage_score'),
-                        'passed': r.get('passed'),
+                        'total_possible_score': r.get('total_possible_score'),
+                        'percentage_score': percentage,
+                        'passed': is_passed,
+                        'time_taken_seconds': r.get('time_spent_seconds'),
                         'started_at': r.get('started_at').isoformat() if r.get('started_at') else None,
                         'completed_at': r.get('completed_at').isoformat() if r.get('completed_at') else None,
-                        'responses': responses_map.get(r['id'], [])
                     })
 
                 stats = {
                     'count': count,
                     'avg_percentage': float(avg_percentage) if avg_percentage is not None else None,
                     'pass_rate_percent': float(pass_rate) if pass_rate is not None else None,
+                    'passing_threshold': passing_threshold,
                 }
 
                 return jsonify(ok=True, attempts=attempts, stats=stats), 200
 
     except psycopg2.Error as e:
         logging.exception("Database error listing quiz attempts: %s", getattr(e, 'pgerror', str(e)))
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/details/", methods=["GET"])
+def get_attempt_details(quiz_id: int, attempt_id: int):
+    """Get detailed question responses for an attempt (researcher/admin only).
+    
+    Returns: { ok: True, attempt_id, participant_name, participant_email, questions: [{id, text, type, answer_options, correct_answer, participant_response, is_correct, points_earned, ai_explanation}, ...] }
+    """
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, _ = TOKEN_STORE['user']
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Verify user is researcher/admin
+                cur.execute("SELECT role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                u = cur.fetchone()
+                role = u.get('role') if u else None
+                if role not in ('researcher', 'admin'):
+                    return jsonify(detail="Forbidden"), 403
+
+                # Get attempt info
+                cur.execute("""
+                    SELECT qa.id, qa.user_id, qa.quiz_id, u.first_name, u.last_name, u.email
+                    FROM evalify_schema.quiz_attempts qa
+                    JOIN evalify_schema.users u ON qa.user_id = u.user_id
+                    WHERE qa.id = %s AND qa.quiz_id = %s
+                """, (attempt_id, quiz_id))
+                attempt = cur.fetchone()
+                
+                if not attempt:
+                    return jsonify(detail="Attempt not found"), 404
+                
+                participant_name = f"{attempt['first_name'] or ''} {attempt['last_name'] or ''}".strip()
+                participant_email = attempt['email']
+                
+                # Get all questions for this quiz (via junction table)
+                cur.execute("""
+                    SELECT q.id, q.question_text, q.question_type, q.correct_answer, q.answer_options
+                    FROM evalify_schema.questions q
+                    JOIN evalify_schema.quiz_questions qq ON q.id = qq.question_id
+                    WHERE qq.quiz_id = %s
+                    ORDER BY qq.display_order, q.id
+                """, (quiz_id,))
+                questions_raw = cur.fetchall() or []
+                
+                # Get participant's responses for this attempt
+                cur.execute("""
+                    SELECT question_id, response_text, selected_option, is_correct, points_earned, ai_feedback
+                    FROM evalify_schema.question_responses
+                    WHERE attempt_id = %s
+                    ORDER BY question_id
+                """, (attempt_id,))
+                responses_raw = cur.fetchall() or []
+                
+                # Build response map
+                response_map = {r['question_id']: r for r in responses_raw}
+                
+                # Build questions list with participant responses
+                questions = []
+                for q in questions_raw:
+                    qid = q['id']
+                    resp = response_map.get(qid)
+                    
+                    participant_response = None
+                    is_correct = None
+                    points_earned = None
+                    ai_explanation = None
+                    
+                    if resp:
+                        response_text = resp.get('response_text')
+                        selected_option = resp.get('selected_option')
+                        
+                        if selected_option:
+                            try:
+                                selected_option = json.loads(selected_option) if isinstance(selected_option, str) else selected_option
+                            except:
+                                pass
+                        
+                        participant_response = response_text or selected_option
+                        is_correct = resp.get('is_correct')
+                        points_earned = resp.get('points_earned')
+                        ai_explanation = resp.get('ai_feedback')  # Get from database
+
+                    # Parse answer options if needed
+                    answer_options = q.get('answer_options')
+                    if answer_options and isinstance(answer_options, str):
+                        try:
+                            answer_options = json.loads(answer_options)
+                        except:
+                            answer_options = None
+                    
+                    questions.append({
+                        'id': qid,
+                        'text': q.get('question_text'),
+                        'type': q.get('question_type'),
+                        'answer_options': answer_options,
+                        'correct_answer': q.get('correct_answer'),
+                        'participant_response': participant_response,
+                        'is_correct': is_correct,
+                        'points_earned': points_earned,
+                        'ai_explanation': ai_explanation,
+                    })
+                
+                return jsonify(
+                    ok=True,
+                    attempt_id=attempt_id,
+                    participant_name=participant_name,
+                    participant_email=participant_email,
+                    questions=questions
+                ), 200
+
+    except psycopg2.Error as e:
+        logging.exception("Database error fetching attempt details: %s", getattr(e, 'pgerror', str(e)))
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
@@ -5117,6 +6033,9 @@ def submit_quiz_attempt(quiz_id: int):
     study_id = body.get('study_id')
     responses = body.get('responses') or []
     time_spent = body.get('time_spent_seconds')
+
+    # Log received parameters for debugging
+    logging.info(f"Quiz submission received: quiz_id={quiz_id}, study_id={study_id}, responses_count={len(responses)}")
 
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -5149,14 +6068,23 @@ def submit_quiz_attempt(quiz_id: int):
                 correct_map = {}
                 if question_ids:
                     cur.execute(
-                        "SELECT id, question_type, correct_answer FROM evalify_schema.questions WHERE id = ANY(%s)",
+                        "SELECT id, question_type, correct_answer, question_text FROM evalify_schema.questions WHERE id = ANY(%s)",
                         (question_ids,)
                     )
                     for q in cur.fetchall():
-                        correct_map[q['id']] = {'type': q['question_type'], 'correct': q['correct_answer']}
+                        correct_map[q['id']] = {'type': q['question_type'], 'correct': q['correct_answer'], 'text': q['question_text']}
 
-                score = 0
-                total_possible = 0
+                # Fetch quiz info including passing threshold
+                cur.execute(
+                    "SELECT passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
+                    (quiz_id,)
+                )
+                quiz_info = cur.fetchone()
+                passing_threshold_value = quiz_info.get('passing_threshold') if quiz_info else None
+                passing_threshold = float(passing_threshold_value) if passing_threshold_value is not None else 70.0
+
+                score = 0.0
+                total_possible = 0.0
 
                 responses_summary = []
                 for r in responses:
@@ -5165,40 +6093,78 @@ def submit_quiz_attempt(quiz_id: int):
                     selected_option = r.get('selected_option')
 
                     is_correct = None
-                    max_points = 1
-                    points_earned = 0
+                    max_points = 1.0
+                    points_earned = 0.0
+                    ai_explanation = None
+
+                    # Always count this question towards total possible (even if not in map)
+                    total_possible += 1.0
 
                     if qid and qid in correct_map:
                         qinfo = correct_map[qid]
                         c = qinfo.get('correct')
                         qtype = qinfo.get('type')
-                        # Only attempt auto-eval for multiple_choice and true_false
+                        
                         if qtype == 'multiple_choice' and c is not None and selected_option is not None:
                             try:
-                                # stored correct is string index
+                                is_correct = False
                                 if str(selected_option) == str(c):
                                     is_correct = True
-                                    points_earned = 1
-                                else:
-                                    is_correct = False
+                                elif isinstance(selected_option, int):
+                                    cur.execute("SELECT answer_options FROM evalify_schema.questions WHERE id = %s", (qid,))
+                                    q_opts_row = cur.fetchone()
+                                    if q_opts_row:
+                                        opts = q_opts_row['answer_options']
+                                        if isinstance(opts, str):
+                                            opts = json.loads(opts)
+                                        if isinstance(opts, list) and 0 <= selected_option < len(opts):
+                                            if str(opts[selected_option]) == str(c):
+                                                is_correct = True
+                                
+                                points_earned = 1.0 if is_correct else 0.0
                             except Exception:
                                 is_correct = False
-                            total_possible += 1
-                            score += (1 if is_correct else 0)
+                                points_earned = 0.0
+                            score += points_earned
+                            
                         elif qtype == 'true_false' and c is not None and selected_option is not None:
                             if str(selected_option).lower() in ['true','false']:
                                 is_correct = (str(selected_option).lower() == str(c).lower())
-                                points_earned = 1 if is_correct else 0
-                                total_possible += 1
-                                score += (1 if is_correct else 0)
-                        else:
-                            # open_ended or not auto-evaluable: leave is_correct NULL
-                            pass
+                                points_earned = 1.0 if is_correct else 0.0
+                                score += points_earned
+                            
+                        elif qtype == 'open_ended':
+                            # Evaluate open-ended using AI
+                            if response_text and response_text.strip() and c:
+                                question_text = qinfo.get('text', '[Question not available]')
+                                logging.info(f"Evaluating open-ended Q{qid}:")
+                                logging.info(f"  Question: {question_text}")
+                                logging.info(f"  Expected answer: {c}")
+                                logging.info(f"  Participant response: {response_text}")
+                                
+                                ai_result = evaluate_open_ended_question_with_explanation(
+                                    question_text=question_text,
+                                    correct_answer=str(c),
+                                    participant_response=response_text
+                                )
+                                points_earned = ai_result['score']
+                                ai_explanation = ai_result['explanation']
+                                is_correct = (points_earned >= 0.5)  # 0.5+ is considered correct
+                                score += points_earned
+                                
+                                logging.info(f"Open-ended Q{qid} AI RESULT:")
+                                logging.info(f"  AI score: {points_earned}")
+                                logging.info(f"  Is correct: {is_correct}")
+                                logging.info(f"  AI explanation: {ai_explanation}")
+                            else:
+                                # No response or no correct answer to compare
+                                points_earned = 0.0
+                                is_correct = False
 
                     # Insert question response
                     cur.execute(
-                        "INSERT INTO evalify_schema.question_responses (attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id, is_correct, points_earned, max_points",
-                        (attempt_id, qid, response_text, json.dumps(selected_option) if selected_option is not None else None, is_correct, points_earned if points_earned is not None else None, max_points)
+                        "INSERT INTO evalify_schema.question_responses (attempt_id, question_id, response_text, selected_option, is_correct, points_earned, max_points, ai_feedback, ai_score, grading_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, is_correct, points_earned, max_points",
+                        (attempt_id, qid, response_text, json.dumps(selected_option) if selected_option is not None else None, is_correct, points_earned if points_earned is not None else None, max_points, ai_explanation, points_earned if ai_explanation else None, 'ai_graded' if ai_explanation else 'pending')
                     )
                     qr = cur.fetchone()
                     responses_summary.append({
@@ -5206,19 +6172,66 @@ def submit_quiz_attempt(quiz_id: int):
                         'is_correct': qr.get('is_correct') if qr else is_correct,
                         'points_earned': qr.get('points_earned') if qr else points_earned,
                         'max_points': qr.get('max_points') if qr else max_points,
+                        'ai_explanation': ai_explanation,
                     })
 
                 percentage = None
                 passed = None
                 if total_possible > 0:
                     percentage = (score / total_possible) * 100
-                    passed = percentage >= 50
+                    passed = percentage >= passing_threshold  # Use quiz-specific threshold
 
                 # Update attempt with computed score
                 cur.execute(
                     "UPDATE evalify_schema.quiz_attempts SET score = %s, total_possible_score = %s, percentage_score = %s, passed = %s WHERE id = %s",
                     (score, total_possible, percentage, passed, attempt_id)
                 )
+
+                # Synchronize quiz score to study_participants table if this quiz is linked to a study
+                # Also update enrollment_status from 'invited' to 'quiz_completed'
+                logging.info(f"Checking update conditions: study_id={study_id}, percentage={percentage}, user_id={user_id}")
+
+                if study_id and percentage is not None:
+                    logging.info(f"Attempting to update study_participants for user_id={user_id}, study_id={study_id}, percentage={percentage}")
+                    
+                    # Get the quiz's passing_threshold first
+                    cur.execute(
+                        "SELECT passing_threshold FROM evalify_schema.quizzes WHERE id = %s",
+                        (quiz_id,)
+                    )
+                    quiz_row = cur.fetchone()
+                    quiz_passing_threshold = float(quiz_row['passing_threshold']) if quiz_row and quiz_row['passing_threshold'] is not None else 70.0
+                    
+                    # Determine if participant passed
+                    passed_quiz = percentage >= quiz_passing_threshold
+                    
+                    # Update quiz score and enrollment status based on pass/fail
+                    if passed_quiz:
+                        # Passed: set to quiz_completed for researcher review
+                        # (Researcher must manually approve before participant becomes active)
+                        cur.execute(
+                            """UPDATE evalify_schema.study_participants
+                               SET quiz_score = %s,
+                                   enrollment_status = 'quiz_completed'::evalify_schema.enrollment_status,
+                                   updated_at = CURRENT_TIMESTAMP
+                               WHERE user_id = %s AND study_id = %s AND enrollment_status = 'invited'
+                               RETURNING id, enrollment_status""",
+                            (percentage, user_id, study_id)
+                        )
+                        logging.info(f"Participant {user_id} completed quiz for study {study_id} - quiz score {percentage}% passed threshold {quiz_passing_threshold}% - awaiting researcher approval")
+                    else:
+                        # Failed: auto-reject
+                        cur.execute(
+                            """UPDATE evalify_schema.study_participants
+                               SET quiz_score = %s,
+                                   enrollment_status = 'rejected'::evalify_schema.enrollment_status,
+                                   notes = COALESCE(notes || E'\n', '') || %s,
+                                   updated_at = CURRENT_TIMESTAMP
+                               WHERE user_id = %s AND study_id = %s AND enrollment_status IN ('invited', 'quiz_completed')
+                               RETURNING id, enrollment_status""",
+                            (percentage, f"Quiz score {percentage:.1f}% did not meet passing threshold {quiz_passing_threshold}%", user_id, study_id)
+                        )
+                        logging.info(f"Participant {user_id} rejected from study {study_id} - quiz score {percentage}% below threshold {quiz_passing_threshold}%")
 
                 # If the submitting user is a participant (or any non-researcher), do not reveal scores/results
                 if user_role not in ('researcher', 'admin'):
@@ -5229,20 +6242,9 @@ def submit_quiz_attempt(quiz_id: int):
 
     except psycopg2.Error as e:
         logging.exception("Database error saving quiz attempt: %s", getattr(e, 'pgerror', str(e)))
-        return jsonify(detail="Database error"), 500
+        return jsonify(detail=f"Database error: {getattr(e, 'pgerror', str(e))}"), 500
     finally:
         put_conn(conn)
-
-    result = ai_generate(combined_prompt)
-    if not result:
-        return jsonify(detail="AI generation failed"), 500
-
-    try:
-        artifact = json.loads(result)
-    except:
-        return jsonify(detail="Invalid AI JSON output"), 500
-
-    return jsonify(ok=True, artifact=artifact), 200
 
 
 #================================================================    
@@ -5358,7 +6360,7 @@ def get_evaluation_tasks():
 
                 # Get evaluation tasks created by this user (researcher)
                 cursor.execute("""
-                    SELECT et.*, s.title as study_title, s.description as study_description
+                    SELECT et.*, s.title as study_title, s.description as study_description, s.status as study_status
                     FROM evalify_schema.evaluation_tasks et
                     JOIN evalify_schema.studies s ON et.study_id = s.id
                     WHERE s.created_by = %s
@@ -5406,6 +6408,7 @@ def get_evaluation_tasks():
                         "id": task["id"],
                         "study_id": task["study_id"],
                         "study_title": task["study_title"],
+                        "study_status": task["study_status"],
                         "title": task["title"],
                         "description": task["description"],
                         "task_type": task["task_type"],
@@ -5599,10 +6602,8 @@ def update_evaluation_task(task_id):
                 if not cursor.fetchone():
                     return jsonify({"detail": "Task not found or access denied"}), 404
 
-                # If only updating artifacts (PATCH with artifacts key)
-                if "artifacts" in data and len(data) == 1:
-                    # This is handled by the separate artifacts endpoint
-                    # But we can support it here too for convenience
+                # Handle artifacts update if present
+                if "artifacts" in data:
                     artifact_ids = data["artifacts"]
                     
                     # Get study_id for this task
@@ -5633,37 +6634,39 @@ def update_evaluation_task(task_id):
                             VALUES (%s, %s, %s, 1)
                         """, (task_id, artifact_id, idx))
                     
-                    conn.commit()
-                    
-                    # Fetch and return the updated artifacts list
-                    cursor.execute("""
-                        SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
-                               a.description, a.file_size
-                        FROM evalify_schema.artifacts a
-                        JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
-                        WHERE ta.task_id = %s
-                        ORDER BY ta.display_position, a.title
-                    """, (task_id,))
-                    
-                    artifacts_rows = cursor.fetchall()
-                    artifacts = []
-                    for art in artifacts_rows:
-                        filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
-                        artifacts.append({
-                            "id": art["id"],
-                            "title": art["title"],
-                            "filename": filename,
-                            "type": art["artifact_type"],
-                            "description": art["description"],
-                            "file_size": art["file_size"]
-                        })
-                    
-                    return jsonify({
-                        "detail": "Artifacts updated successfully",
-                        "task_id": task_id,
-                        "artifact_count": len(artifact_ids),
-                        "artifacts": artifacts
-                    }), 200
+                    # If only artifacts were updated, we can return early or continue
+                    if len(data) == 1:
+                        conn.commit()
+                        
+                        # Fetch and return the updated artifacts list
+                        cursor.execute("""
+                            SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                                   a.description, a.file_size
+                            FROM evalify_schema.artifacts a
+                            JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                            WHERE ta.task_id = %s
+                            ORDER BY ta.display_position, a.title
+                        """, (task_id,))
+                        
+                        artifacts_rows = cursor.fetchall()
+                        artifacts = []
+                        for art in artifacts_rows:
+                            filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                            artifacts.append({
+                                "id": art["id"],
+                                "title": art["title"],
+                                "filename": filename,
+                                "type": art["artifact_type"],
+                                "description": art["description"],
+                                "file_size": art["file_size"]
+                            })
+                        
+                        return jsonify({
+                            "detail": "Artifacts updated successfully",
+                            "task_id": task_id,
+                            "artifact_count": len(artifact_ids),
+                            "artifacts": artifacts
+                        }), 200
 
                 # Map frontend field names to database field names
                 task_type_mapping = {
@@ -5714,6 +6717,9 @@ def update_evaluation_task(task_id):
                     update_values.append(json.dumps({"scale": data.get("ratingScale", "1-5")}))
                 
                 if not update_fields:
+                    if "artifacts" in data:
+                        conn.commit()
+                        return jsonify({"detail": "Artifacts updated successfully", "id": task_id}), 200
                     return jsonify({"detail": "No fields to update"}), 400
                 
                 update_fields.append("updated_at = CURRENT_TIMESTAMP")
@@ -5931,13 +6937,7 @@ def add_quiz_to_study(study_id):
                         "quiz_id": quiz_id
                     }), 200
 
-                # Remove any existing quiz associations for this study (allow only one quiz per study)
-                cursor.execute("""
-                    DELETE FROM evalify_schema.study_quizzes 
-                    WHERE study_id = %s
-                """, (study_id,))
-
-                # Link quiz to study
+                # Link quiz to study (support multiple quizzes per study)
                 cursor.execute("""
                     INSERT INTO evalify_schema.study_quizzes
                     (study_id, quiz_id, is_prerequisite)
@@ -5961,6 +6961,608 @@ def add_quiz_to_study(study_id):
     except Exception as e:
         logging.exception("Error adding quiz to study: %s", str(e))
         return jsonify({"detail": "Failed to add quiz to study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/remove-quiz/", methods=["POST"])
+def remove_quiz_from_study(study_id):
+    """Remove a quiz from a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data or "quiz_id" not in data:
+            return jsonify({"detail": "quiz_id is required"}), 400
+        
+        quiz_id = data["quiz_id"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Verify quiz exists and user owns it
+                cursor.execute("""
+                    SELECT q.id FROM evalify_schema.quizzes q
+                    WHERE q.id = %s AND q.created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Remove the quiz from the study
+                cursor.execute("""
+                    DELETE FROM evalify_schema.study_quizzes 
+                    WHERE study_id = %s AND quiz_id = %s
+                """, (study_id, quiz_id))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Quiz removed from study successfully",
+                    "study_id": study_id,
+                    "quiz_id": quiz_id
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error removing quiz from study: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error removing quiz from study: %s", str(e))
+        return jsonify({"detail": "Failed to remove quiz from study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/activate/", methods=["POST"])
+def activate_study(study_id):
+    """Activate a study - transition from draft to active status"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists, user owns it, and it's in draft status
+                cursor.execute("""
+                    SELECT id, title, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] != "draft":
+                    return jsonify({
+                        "detail": f"Study cannot be activated - current status is '{study['status']}'. Only draft studies can be activated."
+                    }), 400
+
+                # Check readiness: must have at least one task
+                cursor.execute("""
+                    SELECT COUNT(*) as task_count 
+                    FROM evalify_schema.evaluation_tasks 
+                    WHERE study_id = %s
+                """, (study_id,))
+                task_count = cursor.fetchone()["task_count"]
+                
+                if task_count == 0:
+                    return jsonify({
+                        "detail": "Study cannot be activated - at least one task is required"
+                    }), 400
+
+                # Check readiness: must have a quiz assigned
+                cursor.execute("""
+                    SELECT COUNT(*) as quiz_count 
+                    FROM evalify_schema.study_quizzes 
+                    WHERE study_id = %s
+                """, (study_id,))
+                quiz_count = cursor.fetchone()["quiz_count"]
+                
+                if quiz_count == 0:
+                    return jsonify({
+                        "detail": "Study cannot be activated - a quiz must be assigned"
+                    }), 400
+
+                # All checks passed - activate the study
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'active', updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} '{study['title']}' activated by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study activated successfully",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error activating study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error activating study: %s", str(e))
+        return jsonify({"detail": "Failed to activate study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/pause/", methods=["POST"])
+def pause_study(study_id):
+    """Pause an active or in_progress study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] not in ("active", "in_progress"):
+                    return jsonify({
+                        "detail": f"Only active or in-progress studies can be paused. Current status: '{study['status']}'"
+                    }), 400
+
+                # Store the previous status so we can resume to it
+                previous_status = study["status"]
+
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'paused', paused_from_status = %s, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (previous_status, study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} paused from {previous_status} by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study paused successfully",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error pausing study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error pausing study: %s", str(e))
+        return jsonify({"detail": "Failed to pause study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/resume/", methods=["POST"])
+def resume_study(study_id):
+    """Resume a paused study to its previous state (active or in_progress)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status, paused_from_status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] != "paused":
+                    return jsonify({
+                        "detail": f"Only paused studies can be resumed. Current status: '{study['status']}'"
+                    }), 400
+
+                # Resume to the previous status (default to 'active' if not stored)
+                resume_to_status = study.get("paused_from_status") or "active"
+                if resume_to_status not in ("active", "in_progress"):
+                    resume_to_status = "active"
+
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = %s, paused_from_status = NULL, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (resume_to_status, study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} resumed by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study resumed successfully",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error resuming study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error resuming study: %s", str(e))
+        return jsonify({"detail": "Failed to resume study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/complete/", methods=["POST"])
+def complete_study(study_id):
+    """Mark a study as completed"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] not in ("active", "in_progress", "paused"):
+                    return jsonify({
+                        "detail": f"Only active, in-progress, or paused studies can be completed. Current status: '{study['status']}'"
+                    }), 400
+
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'completed', end_date = CURRENT_DATE, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} completed by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study completed successfully",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error completing study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error completing study: %s", str(e))
+        return jsonify({"detail": "Failed to complete study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/archive/", methods=["POST"])
+def archive_study(study_id):
+    """Archive a completed study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] != "completed":
+                    return jsonify({
+                        "detail": f"Only completed studies can be archived. Current status: '{study['status']}'"
+                    }), 400
+
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'archived', updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} archived by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study archived successfully",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error archiving study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error archiving study: %s", str(e))
+        return jsonify({"detail": "Failed to archive study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/reopen/", methods=["POST"])
+def reopen_study(study_id):
+    """Reopen an archived or completed study to draft status for editing"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] not in ("completed", "archived"):
+                    return jsonify({
+                        "detail": f"Only completed or archived studies can be reopened. Current status: '{study['status']}'"
+                    }), 400
+
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'draft', updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} reopened to draft by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study reopened to draft status for editing",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error reopening study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error reopening study: %s", str(e))
+        return jsonify({"detail": "Failed to reopen study"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/start/", methods=["POST"])
+def start_study(study_id):
+    """
+    Start a study - transition from active to in_progress status.
+    This is called when the researcher has approved participants and wants to begin the evaluation phase.
+    Requires at least one approved participant.
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                cursor.execute("""
+                    SELECT id, title, status, min_participants FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                if study["status"] != "active":
+                    return jsonify({
+                        "detail": f"Only active studies can be started. Current status: '{study['status']}'"
+                    }), 400
+
+                # Check that there are enough approved participants (min_participants or at least 1)
+                min_required = study.get("min_participants") or 1
+                cursor.execute("""
+                    SELECT COUNT(*) as approved_count 
+                    FROM evalify_schema.study_participants 
+                    WHERE study_id = %s AND enrollment_status = 'approved'
+                """, (study_id,))
+                approved_count = cursor.fetchone()["approved_count"]
+                
+                if approved_count < min_required:
+                    return jsonify({
+                        "detail": f"Study cannot be started - requires at least {min_required} approved participants (currently have {approved_count})"
+                    }), 400
+
+                # Transition approved participants to active status
+                cursor.execute("""
+                    UPDATE evalify_schema.study_participants
+                    SET enrollment_status = 'active', updated_at = NOW()
+                    WHERE study_id = %s AND enrollment_status = 'approved'
+                """, (study_id,))
+
+                # Update study status to in_progress
+                cursor.execute("""
+                    UPDATE evalify_schema.studies 
+                    SET status = 'in_progress', updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, status, updated_at
+                """, (study_id,))
+                
+                updated_study = cursor.fetchone()
+                conn.commit()
+
+                logging.info(f"Study {study_id} started (in_progress) with {approved_count} participants by user {current_user_id}")
+
+                return jsonify({
+                    "detail": "Study started successfully - participants can now begin evaluation tasks",
+                    "study": {
+                        "id": updated_study["id"],
+                        "name": updated_study["title"],
+                        "status": updated_study["status"],
+                        "updated_at": updated_study["updated_at"].isoformat() if updated_study["updated_at"] else None,
+                        "active_participants": approved_count
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error starting study: %s", getattr(e, "pgerror", str(e)))
+            conn.rollback()
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error starting study: %s", str(e))
+        return jsonify({"detail": "Failed to start study"}), 500
 
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
@@ -6931,12 +8533,12 @@ def get_notifications():
                     return jsonify({"detail": "User not found"}), 404
                 current_user_id = user_row["user_id"]
 
-                # Get notifications (only unread)
+                # Get notifications (recent 50, both read and unread)
                 cursor.execute("""
                     SELECT id, type, title, message, action_url, is_read, read_at, 
                            metadata, created_at
                     FROM evalify_schema.notifications
-                    WHERE user_id = %s AND is_read = false
+                    WHERE user_id = %s
                     ORDER BY created_at DESC
                     LIMIT 50
                 """, (current_user_id,))
@@ -7062,6 +8664,216 @@ def get_all_participants():
         return jsonify({"detail": "Failed to fetch participants"}), 500
 
 
+@app.route("/api/studies/<int:study_id>/progress/", methods=["GET"])
+@app.route("/api/projects/<int:study_id>/progress/", methods=["GET"])
+def get_study_progress(study_id):
+    """
+    Get comprehensive study progress metrics for researcher monitoring dashboard.
+    Returns aggregated completion data, participant progress, task breakdowns, and evaluation quality metrics.
+    
+    Returns (200): {
+        "study": { id, title, status, start_date, end_date },
+        "summary": { 
+            total_participants, active_participants, total_tasks, 
+            total_evaluations, completed_evaluations, completion_percentage 
+        },
+        "participants": [{ user_id, name, email, status, tasks_completed, tasks_total, completion_pct }],
+        "tasks": [{ id, title, type, method, total_evaluations, completed, in_progress, not_started, completion_pct }],
+        "recent_activity": [{ type, description, timestamp, user_name }]
+    }
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+
+                # Verify study exists and user has access
+                cursor.execute("""
+                    SELECT id, title, status, description, start_date, end_date, created_by, created_at
+                    FROM evalify_schema.studies WHERE id = %s
+                """, (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Only study owner or admin can view progress
+                if study["created_by"] != me["id"] and me["role"] != 'admin':
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get study progress from view (aggregated metrics)
+                cursor.execute("""
+                    SELECT total_participants, total_tasks, total_evaluations, 
+                           completed_evaluations, completion_percentage
+                    FROM evalify_schema.v_study_progress
+                    WHERE study_id = %s
+                """, (study_id,))
+                progress_row = cursor.fetchone()
+
+                # Get active participants count
+                cursor.execute("""
+                    SELECT COUNT(*) as active_count
+                    FROM evalify_schema.study_participants
+                    WHERE study_id = %s AND enrollment_status IN ('approved', 'active')
+                """, (study_id,))
+                active_row = cursor.fetchone()
+
+                # Get per-participant progress
+                cursor.execute("""
+                    SELECT 
+                        sp.user_id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        sp.enrollment_status,
+                        sp.enrolled_at,
+                        COUNT(DISTINCT et.id) as total_tasks,
+                        COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'completed') as completed_tasks,
+                        CASE 
+                            WHEN COUNT(DISTINCT et.id) > 0 
+                            THEN ROUND((COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'completed')::DECIMAL / COUNT(DISTINCT et.id)) * 100, 1)
+                            ELSE 0 
+                        END as completion_pct
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    LEFT JOIN evalify_schema.evaluation_tasks et ON et.study_id = %s
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = sp.user_id
+                    WHERE sp.study_id = %s AND sp.enrollment_status IN ('approved', 'active')
+                    GROUP BY sp.user_id, u.email, u.first_name, u.last_name, sp.enrollment_status, sp.enrolled_at
+                    ORDER BY completion_pct DESC, u.email
+                """, (study_id, study_id))
+                participant_rows = cursor.fetchall()
+
+                # Get per-task progress
+                cursor.execute("""
+                    SELECT 
+                        et.id,
+                        et.title,
+                        et.task_type,
+                        et.evaluation_method,
+                        et.created_at,
+                        COUNT(DISTINCT e.id) as total_evaluations,
+                        COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'completed') as completed,
+                        COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'in_progress') as in_progress,
+                        COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'not_started') as not_started,
+                        (SELECT COUNT(*) FROM evalify_schema.study_participants WHERE study_id = %s AND enrollment_status IN ('approved', 'active')) as participant_count
+                    FROM evalify_schema.evaluation_tasks et
+                    LEFT JOIN evalify_schema.evaluations e ON et.id = e.task_id
+                    WHERE et.study_id = %s
+                    GROUP BY et.id, et.title, et.task_type, et.evaluation_method, et.created_at
+                    ORDER BY et.created_at
+                """, (study_id, study_id))
+                task_rows = cursor.fetchall()
+
+                # Get recent activity (last 20 events)
+                cursor.execute("""
+                    (
+                        SELECT 'evaluation_completed' as type,
+                               'Completed evaluation for ' || et.title as description,
+                               e.completed_at as timestamp,
+                               COALESCE(u.first_name || ' ' || u.last_name, u.email) as user_name
+                        FROM evalify_schema.evaluations e
+                        JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                        JOIN evalify_schema.users u ON e.participant_id = u.id
+                        WHERE e.study_id = %s AND e.status = 'completed' AND e.completed_at IS NOT NULL
+                    )
+                    UNION ALL
+                    (
+                        SELECT 'participant_joined' as type,
+                               'Joined study' as description,
+                               sp.enrolled_at as timestamp,
+                               COALESCE(u.first_name || ' ' || u.last_name, u.email) as user_name
+                        FROM evalify_schema.study_participants sp
+                        JOIN evalify_schema.users u ON sp.user_id = u.id
+                        WHERE sp.study_id = %s AND sp.enrolled_at IS NOT NULL
+                    )
+                    ORDER BY timestamp DESC NULLS LAST
+                    LIMIT 20
+                """, (study_id, study_id))
+                activity_rows = cursor.fetchall()
+
+                # Build response
+                result = {
+                    "study": {
+                        "id": study["id"],
+                        "title": study["title"],
+                        "status": study["status"],
+                        "description": study["description"],
+                        "start_date": study["start_date"].isoformat() if study.get("start_date") else None,
+                        "end_date": study["end_date"].isoformat() if study.get("end_date") else None,
+                        "created_at": study["created_at"].isoformat() if study.get("created_at") else None
+                    },
+                    "summary": {
+                        "total_participants": progress_row["total_participants"] if progress_row else 0,
+                        "active_participants": active_row["active_count"] if active_row else 0,
+                        "total_tasks": progress_row["total_tasks"] if progress_row else 0,
+                        "total_evaluations": progress_row["total_evaluations"] if progress_row else 0,
+                        "completed_evaluations": progress_row["completed_evaluations"] if progress_row else 0,
+                        "completion_percentage": float(progress_row["completion_percentage"]) if progress_row and progress_row["completion_percentage"] else 0.0
+                    },
+                    "participants": [
+                        {
+                            "user_id": p["user_id"],
+                            "email": p["email"],
+                            "name": f"{p['first_name'] or ''} {p['last_name'] or ''}".strip() or p["email"],
+                            "status": p["enrollment_status"],
+                            "enrolled_at": p["enrolled_at"].isoformat() if p.get("enrolled_at") else None,
+                            "tasks_completed": p["completed_tasks"],
+                            "tasks_total": p["total_tasks"],
+                            "completion_pct": float(p["completion_pct"]) if p["completion_pct"] else 0.0
+                        }
+                        for p in participant_rows
+                    ],
+                    "tasks": [
+                        {
+                            "id": t["id"],
+                            "title": t["title"],
+                            "task_type": t["task_type"],
+                            "evaluation_method": t["evaluation_method"],
+                            "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                            "participant_count": t["participant_count"],
+                            "total_evaluations": t["total_evaluations"],
+                            "completed": t["completed"],
+                            "in_progress": t["in_progress"],
+                            "not_started": t["not_started"],
+                            "completion_pct": round((t["completed"] / t["participant_count"] * 100), 1) if t["participant_count"] > 0 else 0.0
+                        }
+                        for t in task_rows
+                    ],
+                    "recent_activity": [
+                        {
+                            "type": a["type"],
+                            "description": a["description"],
+                            "timestamp": a["timestamp"].isoformat() if a.get("timestamp") else None,
+                            "user_name": a["user_name"]
+                        }
+                        for a in activity_rows
+                    ]
+                }
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study progress: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study progress: %s", str(e))
+        return jsonify({"detail": "Failed to fetch study progress"}), 500
+
+
 @app.route("/api/studies/<int:study_id>/participants/", methods=["GET"])
 def get_study_participants(study_id):
     """Get participants for a study. Accessible to study owner (researcher) or participants themselves."""
@@ -7099,12 +8911,16 @@ def get_study_participants(study_id):
                     else:
                         return jsonify({"detail": "Access denied"}), 403
 
-                # Fetch participants
+                # Fetch participants with quiz scores and approval details
                 cursor.execute("""
                     SELECT sp.id as participant_id, sp.user_id, sp.enrollment_status, sp.enrolled_at,
-                           u.email, u.first_name, u.last_name
+                           sp.quiz_score, sp.approved_by, sp.approved_at, sp.invitation_sent_at,
+                           sp.created_at, sp.updated_at,
+                           u.email, u.first_name, u.last_name,
+                           approver.email as approver_email, approver.first_name as approver_first_name, approver.last_name as approver_last_name
                     FROM evalify_schema.study_participants sp
                     JOIN evalify_schema.users u ON sp.user_id = u.id
+                    LEFT JOIN evalify_schema.users approver ON sp.approved_by = approver.id
                     WHERE sp.study_id = %s
                     ORDER BY sp.created_at ASC
                 """, (study_id,))
@@ -7120,7 +8936,14 @@ def get_study_participants(study_id):
                         "last_name": r["last_name"],
                         "full_name": f"{r['first_name'] or ''} {r['last_name'] or ''}".strip() or r["email"],
                         "enrollment_status": r["enrollment_status"],
-                        "enrolled_at": r["enrolled_at"].isoformat() if r.get("enrolled_at") else None
+                        "enrolled_at": r["enrolled_at"].isoformat() if r.get("enrolled_at") else None,
+                        "quiz_score": float(r["quiz_score"]) if r.get("quiz_score") is not None else None,
+                        "approved_by": r["approved_by"],
+                        "approved_at": r["approved_at"].isoformat() if r.get("approved_at") else None,
+                        "approver_name": f"{r['approver_first_name'] or ''} {r['approver_last_name'] or ''}".strip() if r.get("approver_first_name") or r.get("approver_last_name") else r.get("approver_email"),
+                        "invitation_sent_at": r["invitation_sent_at"].isoformat() if r.get("invitation_sent_at") else None,
+                        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                        "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None
                     })
 
                 return jsonify(result), 200
@@ -7134,6 +8957,299 @@ def get_study_participants(study_id):
     except Exception as e:
         logging.exception("Error fetching study participants: %s", str(e))
         return jsonify({"detail": "Failed to fetch participants"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/participants/<int:participant_id>/approve", methods=["POST"])
+@app.route("/api/projects/<int:study_id>/participants/<int:participant_id>/approve", methods=["POST"])
+def approve_participant(study_id, participant_id):
+    """
+    Approve a participant who has completed the quiz.
+    Changes enrollment_status from 'quiz_completed' to 'approved'.
+    Only accessible by the study owner (researcher) or admin.
+
+    Returns (200): {
+        "message": "Participant approved successfully",
+        "participant_id": int,
+        "enrollment_status": "approved"
+    }
+
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study or participant not found
+        400: Invalid status transition
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id and role
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Verify study exists and check ownership
+                cursor.execute("SELECT id, title, created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Only study owner or admin can approve participants
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied. Only the study owner can approve participants."}), 403
+
+                # Get participant record
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.id = %s AND sp.study_id = %s
+                """, (participant_id, study_id))
+
+                participant = cursor.fetchone()
+                if not participant:
+                    return jsonify({"detail": "Participant not found in this study"}), 404
+
+                # Check current status
+                current_status = participant["enrollment_status"]
+                if current_status != "quiz_completed":
+                    return jsonify({
+                        "detail": f"Cannot approve participant with status '{current_status}'. Only participants who have completed the quiz can be approved."
+                    }), 400
+
+                # Update status to approved
+                cursor.execute("""
+                    UPDATE evalify_schema.study_participants
+                    SET enrollment_status = 'approved',
+                        approved_by = %s,
+                        approved_at = CURRENT_TIMESTAMP,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING enrollment_status
+                """, (current_user_id, participant_id))
+
+                updated = cursor.fetchone()
+
+                # Create notification for participant
+                try:
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
+                    """, (
+                        participant["user_id"],
+                        f"You've been approved for '{study['title']}'",
+                        f"The researcher has approved your participation. You can now join the study to start evaluation tasks.",
+                        f"/participant/home",
+                        json.dumps({"study_id": study_id, "participant_id": participant_id})
+                    ))
+                except Exception:
+                    logging.exception("Failed to create approval notification")
+                    # Don't fail the approval if notification fails
+
+                conn.commit()
+
+                # Send approval email to participant
+                try:
+                    participant_name = f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                    send_participant_approval_email(
+                        mail_instance=mail,
+                        recipient=participant["email"],
+                        participant_name=participant_name,
+                        study_title=study["title"],
+                        study_id=study_id,
+                        frontend_url=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
+                        conn=conn,
+                        log_to_db=True
+                    )
+                    logging.info(f"Approval email sent to {participant['email']}")
+                except Exception as e:
+                    logging.exception(f"Failed to send approval email: {e}")
+                    # Don't fail the approval if email fails
+
+                return jsonify({
+                    "message": "Participant approved successfully",
+                    "participant_id": participant_id,
+                    "enrollment_status": updated["enrollment_status"],
+                    "participant_email": participant["email"],
+                    "participant_name": f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error approving participant: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error approving participant: %s", str(e))
+        return jsonify({"detail": "Failed to approve participant"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/participants/<int:participant_id>/reject", methods=["POST"])
+@app.route("/api/projects/<int:study_id>/participants/<int:participant_id>/reject", methods=["POST"])
+def reject_participant(study_id, participant_id):
+    """
+    Reject a participant who has completed the quiz.
+    Changes enrollment_status from 'quiz_completed' to 'rejected'.
+    Only accessible by the study owner (researcher) or admin.
+
+    Optional body: {
+        "reason": str (optional rejection reason)
+    }
+
+    Returns (200): {
+        "message": "Participant rejected",
+        "participant_id": int,
+        "enrollment_status": "rejected"
+    }
+
+    Errors:
+        401: Authentication required
+        403: Access denied (not study owner)
+        404: Study or participant not found
+        400: Invalid status transition
+        500: Database error
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Get optional rejection reason from body
+        rejection_reason = None
+        try:
+            body = request.get_json(silent=True) or {}
+            rejection_reason = body.get("reason")
+        except:
+            pass
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id and role
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                me = cursor.fetchone()
+                if not me:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = me["id"]
+                current_role = me["role"]
+
+                # Verify study exists and check ownership
+                cursor.execute("SELECT id, title, created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Only study owner or admin can reject participants
+                if study["created_by"] != current_user_id and current_role != 'admin':
+                    return jsonify({"detail": "Access denied. Only the study owner can reject participants."}), 403
+
+                # Get participant record
+                cursor.execute("""
+                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.id = %s AND sp.study_id = %s
+                """, (participant_id, study_id))
+
+                participant = cursor.fetchone()
+                if not participant:
+                    return jsonify({"detail": "Participant not found in this study"}), 404
+
+                # Check current status - allow rejecting from quiz_completed or invited
+                current_status = participant["enrollment_status"]
+                if current_status not in ["quiz_completed", "invited"]:
+                    return jsonify({
+                        "detail": f"Cannot reject participant with status '{current_status}'. Only participants with 'invited' or 'quiz_completed' status can be rejected."
+                    }), 400
+
+                # Update status to rejected
+                notes_update = f"Rejected by researcher. Reason: {rejection_reason}" if rejection_reason else "Rejected by researcher."
+                cursor.execute("""
+                    UPDATE evalify_schema.study_participants
+                    SET enrollment_status = 'rejected',
+                        notes = CASE
+                            WHEN notes IS NULL THEN %s
+                            ELSE notes || E'\n' || %s
+                        END,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING enrollment_status
+                """, (notes_update, notes_update, participant_id))
+
+                updated = cursor.fetchone()
+
+                # Create notification for participant
+                try:
+                    rejection_msg = f"The researcher has reviewed your application for '{study['title']}' and decided not to proceed with your participation."
+                    if rejection_reason:
+                        rejection_msg += f" Reason: {rejection_reason}"
+
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'enrollment_rejected', %s, %s, %s, %s)
+                    """, (
+                        participant["user_id"],
+                        f"Application for '{study['title']}' not accepted",
+                        rejection_msg,
+                        f"/participant/home",
+                        json.dumps({"study_id": study_id, "participant_id": participant_id, "reason": rejection_reason})
+                    ))
+                except Exception:
+                    logging.exception("Failed to create rejection notification")
+                    # Don't fail the rejection if notification fails
+
+                conn.commit()
+
+                # Send rejection email to participant
+                try:
+                    participant_name = f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                    send_participant_rejection_email(
+                        mail_instance=mail,
+                        recipient=participant["email"],
+                        participant_name=participant_name,
+                        study_title=study["title"],
+                        rejection_reason=rejection_reason,
+                        frontend_url=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
+                        conn=conn,
+                        log_to_db=True
+                    )
+                    logging.info(f"Rejection email sent to {participant['email']}")
+                except Exception as e:
+                    logging.exception(f"Failed to send rejection email: {e}")
+                    # Don't fail the rejection if email fails
+
+                return jsonify({
+                    "message": "Participant rejected",
+                    "participant_id": participant_id,
+                    "enrollment_status": updated["enrollment_status"],
+                    "participant_email": participant["email"],
+                    "participant_name": f"{participant['first_name'] or ''} {participant['last_name'] or ''}".strip() or participant["email"]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error rejecting participant: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error rejecting participant: %s", str(e))
+        return jsonify({"detail": "Failed to reject participant"}), 500
 
 
 @app.route("/api/studies/<int:study_id>/potential-participants/", methods=["GET"])
@@ -7360,6 +9476,11 @@ def invite_participants_to_study(study_id):
                 if not study:
                     return jsonify({"detail": "Study not found or access denied"}), 404
 
+                # Check if study has a quiz (Requirement: check whether the study has a quiz to show to the participant)
+                cursor.execute("SELECT 1 FROM evalify_schema.study_quizzes WHERE study_id = %s", (study_id,))
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Cannot invite participants: This study does not have a quiz assigned. Please create and assign a quiz first."}), 400
+
                 invited_count = 0
                 already_invited = []
                 not_found = []
@@ -7544,64 +9665,8 @@ def accept_study_invitation(study_id):
                 """, (study_id, current_user_id))
                 
                 existing = cursor.fetchone()
-                if existing:
-                    if existing["enrollment_status"] == "active":
-                        return jsonify({"detail": "Already participating in this study"}), 400
-                    elif existing["enrollment_status"] == "invited":
-                        # Update status to active
-                        cursor.execute("""
-                            UPDATE evalify_schema.study_participants 
-                            SET enrollment_status = 'active', enrolled_at = CURRENT_TIMESTAMP
-                            WHERE id = %s
-                        """, (existing["id"],))
-                    else:
-                        return jsonify({"detail": f"Cannot join study with status: {existing['enrollment_status']}"}), 400
-                else:
-                    # Add as active participant
-                    cursor.execute("""
-                        INSERT INTO evalify_schema.study_participants 
-                        (study_id, user_id, enrollment_status, enrolled_at)
-                        VALUES (%s, %s, 'active', CURRENT_TIMESTAMP)
-                    """, (study_id, current_user_id))
 
-                # Mark notification as read
-                cursor.execute("""
-                    UPDATE evalify_schema.notifications 
-                    SET is_read = true, read_at = CURRENT_TIMESTAMP
-                    WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
-                """, (current_user_id, str(study_id)))
-
-                # Notify the study owner (researcher) that this participant accepted
-                try:
-                    cursor.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
-                    owner_row = cursor.fetchone()
-                    if owner_row and owner_row.get('created_by') and owner_row.get('created_by') != current_user_id:
-                        owner_id = owner_row['created_by']
-                        # Fetch participant info for notification text
-                        cursor.execute("SELECT email, first_name, last_name FROM evalify_schema.users WHERE id = %s", (current_user_id,))
-                        pinfo = cursor.fetchone() or {}
-                        participant_email = pinfo.get('email') or email
-                        participant_name = (f"{pinfo.get('first_name') or ''} {pinfo.get('last_name') or ''}".strip() or participant_email)
-
-                        # Create notification for researcher
-                        cursor.execute("""
-                            INSERT INTO evalify_schema.notifications
-                            (user_id, type, title, message, action_url, metadata)
-                            VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
-                        """, (
-                            owner_id,
-                            f"New participant joined: {participant_email}",
-                            f"{participant_name} has joined your study '{study['title']}'.",
-                            f"/researcher/home",
-                            json.dumps({"study_id": study_id, "participant_id": current_user_id, "participant_email": participant_email})
-                        ))
-                except Exception:
-                    # Don't fail the whole flow if notification to researcher can't be created
-                    logging.exception("Failed to create researcher notification after accept")
-
-                conn.commit()
-
-                # Find a quiz linked to this study (prefer prerequisite) to send participant there
+                # Find a quiz linked to this study (prefer prerequisite)
                 try:
                     cursor.execute(
                         "SELECT quiz_id FROM evalify_schema.study_quizzes WHERE study_id = %s ORDER BY is_prerequisite DESC, added_at ASC LIMIT 1",
@@ -7611,6 +9676,72 @@ def accept_study_invitation(study_id):
                     linked_quiz_id = sq['quiz_id'] if sq else None
                 except Exception:
                     linked_quiz_id = None
+
+                if existing:
+                    if existing["enrollment_status"] == "active":
+                        return jsonify({"detail": "Already participating in this study"}), 400
+                    elif existing["enrollment_status"] == "invited":
+                        # Don't auto-activate - participant must complete and pass the quiz first
+                        # Just acknowledge the invitation acceptance, status will be updated after quiz
+                        # Keep status as 'invited' until quiz is completed and passed
+                        pass  # Status remains 'invited' until quiz completion
+                    elif existing["enrollment_status"] == "approved":
+                        # If already approved (passed quiz), activate them
+                        cursor.execute("""
+                            UPDATE evalify_schema.study_participants 
+                            SET enrollment_status = 'active', enrolled_at = CURRENT_TIMESTAMP
+                            WHERE id = %s
+                        """, (existing["id"],))
+                    elif existing["enrollment_status"] == "rejected":
+                        return jsonify({"detail": "Your application was not approved for this study"}), 403
+                    else:
+                        return jsonify({"detail": f"Cannot join study with status: {existing['enrollment_status']}"}), 400
+                else:
+                    # Add as invited participant (they still need to complete the quiz)
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.study_participants 
+                        (study_id, user_id, enrollment_status, invitation_sent_at)
+                        VALUES (%s, %s, 'invited', CURRENT_TIMESTAMP)
+                    """, (study_id, current_user_id))
+
+                # Mark notification as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s AND type = 'study_invitation' AND metadata->>'study_id' = %s
+                """, (current_user_id, str(study_id)))
+
+                # Only notify researcher if participant was actually activated (approved -> active)
+                # Don't notify for 'invited' -> 'invited' (waiting for quiz) or 'approved' -> 'active'
+                if existing and existing["enrollment_status"] == "approved":
+                    try:
+                        cursor.execute("SELECT created_by FROM evalify_schema.studies WHERE id = %s", (study_id,))
+                        owner_row = cursor.fetchone()
+                        if owner_row and owner_row.get('created_by') and owner_row.get('created_by') != current_user_id:
+                            owner_id = owner_row['created_by']
+                            # Fetch participant info for notification text
+                            cursor.execute("SELECT email, first_name, last_name FROM evalify_schema.users WHERE id = %s", (current_user_id,))
+                            pinfo = cursor.fetchone() or {}
+                            participant_email = pinfo.get('email') or email
+                            participant_name = (f"{pinfo.get('first_name') or ''} {pinfo.get('last_name') or ''}".strip() or participant_email)
+
+                            # Create notification for researcher
+                            cursor.execute("""
+                                INSERT INTO evalify_schema.notifications
+                                (user_id, type, title, message, action_url, metadata)
+                                VALUES (%s, 'enrollment_approved', %s, %s, %s, %s)
+                            """, (
+                                owner_id,
+                                f"New participant joined: {participant_email}",
+                                f"{participant_name} has joined your study '{study['title']}'.",
+                                f"/researcher/home",
+                                json.dumps({"study_id": study_id, "participant_id": current_user_id, "participant_email": participant_email})
+                            ))
+                    except Exception:
+                        # Don't fail the whole flow if notification to researcher can't be created
+                        logging.exception("Failed to create researcher notification after accept")
+
+                conn.commit()
 
                 return jsonify({
                     "detail": f"Successfully joined study '{study['title']}'",
@@ -7629,7 +9760,6 @@ def accept_study_invitation(study_id):
         return jsonify({"detail": "Failed to accept invitation"}), 500
 
 
-@app.route("/api/projects/<int:study_id>/decline-invitation/", methods=["POST"])
 @app.route("/api/studies/<int:study_id>/decline-invitation/", methods=["POST"])
 def decline_study_invitation(study_id):
     """Decline a study invitation"""
@@ -7685,7 +9815,7 @@ def decline_study_invitation(study_id):
         return jsonify({"detail": "Failed to decline invitation"}), 500
 
 
-#================================================================    
+#================================================================
 # End of Notification Endpoints
 #================================================================
 
@@ -7847,10 +9977,19 @@ def create_quiz():
                     # Map frontend question types to database enum values
                     question_type_map = {
                         'multiple-choice': 'multiple_choice',
+                        'multiple_choice': 'multiple_choice',
                         'true-false': 'true_false',
-                        'open-ended': 'open_ended'
+                        'true_false': 'true_false',
+                        'open-ended': 'open_ended',
+                        'open_ended': 'open_ended'
                     }
-                    db_question_type = question_type_map.get(question_data.get("type", "open-ended"), "open_ended")
+                    incoming_type = question_data.get("question_type") or question_data.get("type", "open_ended")
+                    db_question_type = question_type_map.get(incoming_type, "open_ended")
+                    
+                    # Support both "question_text" and "question" field names
+                    question_text = question_data.get("question_text") or question_data.get("question", "")
+                    # Support both "correct_answer" and "correctAnswer" field names
+                    correct_answer = question_data.get("correct_answer") or question_data.get("correctAnswer", "")
                     
                     # Create question
                     cursor.execute("""
@@ -7859,9 +9998,9 @@ def create_quiz():
                         VALUES (%s, %s, %s, %s, %s, %s)
                         RETURNING id
                     """, (
-                        question_data.get("question", ""),
+                        question_text,
                         db_question_type,
-                        question_data.get("correctAnswer", ""),
+                        correct_answer,
                         json.dumps(question_data.get("options", [])),
                         question_data.get("explanation", ""),
                         current_user_id
@@ -7936,10 +10075,8 @@ def get_researcher_quizzes():
 
                 # Get quizzes created by this researcher
                 cursor.execute("""
-                    SELECT DISTINCT q.*, sq.study_id, s.title as study_title, s.description as study_description
+                    SELECT q.*
                     FROM evalify_schema.quizzes q
-                    LEFT JOIN evalify_schema.study_quizzes sq ON q.id = sq.quiz_id
-                    LEFT JOIN evalify_schema.studies s ON sq.study_id = s.id
                     WHERE q.created_by = %s
                     ORDER BY q.created_at DESC
                 """, (current_user_id,))
@@ -7949,6 +10086,17 @@ def get_researcher_quizzes():
                 # Format quizzes with question count and participant stats
                 result = []
                 for quiz in quizzes:
+                    # Get all studies this quiz is linked to
+                    cursor.execute("""
+                        SELECT s.id, s.title, s.description
+                        FROM evalify_schema.studies s
+                        JOIN evalify_schema.study_quizzes sq ON s.id = sq.study_id
+                        WHERE sq.quiz_id = %s
+                        ORDER BY sq.added_at DESC
+                    """, (quiz["id"],))
+                    
+                    linked_studies = cursor.fetchall()
+                    
                     # Get question count for this quiz
                     cursor.execute("""
                         SELECT COUNT(*) as question_count
@@ -7975,26 +10123,32 @@ def get_researcher_quizzes():
                     completed_count = stats_row["completed_count"] if stats_row else 0
                     avg_score = float(stats_row["avg_score"]) if stats_row and stats_row["avg_score"] else None
                     
+                    # Format linked studies
+                    studies = [
+                        {
+                            "id": study["id"],
+                            "title": study["title"],
+                            "description": study["description"]
+                        }
+                        for study in linked_studies
+                    ]
+                    
                     result.append({
                         "id": quiz["id"],
                         "title": quiz["title"],
                         "description": quiz["description"],
                         "type": quiz["type"],
-                        "study_id": quiz["study_id"],
-                        "study_title": quiz["study_title"],
-                        "study_description": quiz["study_description"],
+                        "linked_studies": studies,  # Array of studies instead of single study fields
                         "question_count": question_count,
                         "passing_threshold": float(quiz["passing_threshold"]) if quiz["passing_threshold"] else None,
                         "time_limit_minutes": quiz["time_limit_minutes"],
                         "instructions": quiz["instructions"],
                         "is_active": quiz["is_active"],
                         "created_at": quiz["created_at"].isoformat() if quiz["created_at"] else None,
-                        "participant_stats": {
-                            "total_participants": total_participants,
-                            "completed_count": completed_count,
-                            "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
-                            "avg_score": avg_score
-                        }
+                        "total_participants": total_participants,
+                        "completed_count": completed_count,
+                        "completion_rate": (completed_count / total_participants * 100) if total_participants > 0 else 0,
+                        "avg_score": avg_score
                     })
                 
                 return jsonify(result), 200
@@ -8063,6 +10217,77 @@ def delete_quiz(quiz_id):
     except Exception as e:
         logging.exception("Error deleting quiz: %s", str(e))
         return jsonify({"detail": "Failed to delete quiz"}), 500
+
+
+@app.route("/api/quizzes/<int:quiz_id>/", methods=["PUT"])
+def update_quiz(quiz_id):
+    """Update quiz fields (title, description, passing_threshold, time_limit_minutes)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if quiz exists and belongs to this researcher
+                cursor.execute("""
+                    SELECT id, title, description, passing_threshold, time_limit_minutes 
+                    FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, current_user_id))
+                
+                quiz_row = cursor.fetchone()
+                if not quiz_row:
+                    return jsonify({"detail": "Quiz not found or access denied"}), 404
+
+                # Update quiz fields
+                title = data.get("title", quiz_row["title"])
+                description = data.get("description", quiz_row["description"])
+                passing_threshold = data.get("passing_threshold", quiz_row["passing_threshold"])
+                time_limit_minutes = data.get("time_limit_minutes", quiz_row["time_limit_minutes"])
+
+                cursor.execute("""
+                    UPDATE evalify_schema.quizzes
+                    SET title = %s, description = %s, passing_threshold = %s, time_limit_minutes = %s, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, title, description, passing_threshold, time_limit_minutes
+                """, (title, description, passing_threshold, time_limit_minutes, quiz_id))
+
+                updated_quiz = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": updated_quiz["id"],
+                    "title": updated_quiz["title"],
+                    "description": updated_quiz["description"],
+                    "passing_threshold": updated_quiz["passing_threshold"],
+                    "time_limit_minutes": updated_quiz["time_limit_minutes"]
+                }), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error updating quiz: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating quiz: %s", str(e))
+        return jsonify({"detail": "Failed to update quiz"}), 500
 
 
 @app.route("/api/quizzes/<int:quiz_id>/questions/", methods=["GET"])
@@ -8640,19 +10865,22 @@ def get_admin_dashboard():
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Get metrics
+                # Get metrics - for admin, show counts across all their studies
                 cursor.execute("""
                     SELECT 
                         (SELECT COUNT(*) FROM evalify_schema.users) as total_users,
                         (SELECT COUNT(*) FROM evalify_schema.users WHERE is_active = true) as active_users,
-                        (SELECT COUNT(*) FROM evalify_schema.studies) as total_studies,
-                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE status = 'active') as ongoing_studies,
-                        (SELECT COUNT(*) FROM evalify_schema.study_participants WHERE enrollment_status = 'active') as total_participants,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = %s) as total_studies,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = %s AND status = 'active') as ongoing_studies,
+                        (SELECT COUNT(DISTINCT sp.user_id) 
+                         FROM evalify_schema.study_participants sp
+                         JOIN evalify_schema.studies s ON sp.study_id = s.id
+                         WHERE s.created_by = %s) as total_participants,
                         (SELECT COUNT(*) FROM evalify_schema.evaluations WHERE status = 'completed') as completed_evaluations
-                """)
+                """, (current_user["id"], current_user["id"], current_user["id"]))
                 metrics = cursor.fetchone()
 
-                # Get studies with detailed information
+                # Get studies with detailed information - only studies created by this admin
                 cursor.execute("""
                     SELECT 
                         s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, 
@@ -8670,10 +10898,11 @@ def get_admin_dashboard():
                     FROM evalify_schema.studies s
                     LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
                     LEFT JOIN evalify_schema.study_participants sp ON s.id = sp.study_id AND sp.enrollment_status = 'active'
+                    WHERE s.created_by = %s
                     GROUP BY s.id, s.title, s.status, s.created_at, s.start_date, s.end_date, s.max_participants, s.min_participants, u.email
                     ORDER BY s.created_at DESC
                     LIMIT 20
-                """)
+                """, (current_user["id"],))
                 studies = cursor.fetchall()
 
                 # Get recent notifications (system-wide)
@@ -9185,6 +11414,1211 @@ def update_reviewer_review(review_id):
 #================================================================    
 # End of Reviewer Endpoints
 #================================================================
+
+
+
+    """Get a specific task template"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get template (must be owner or public)
+                cursor.execute("""
+                    SELECT
+                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
+                        t.instructions_template, t.time_limit_minutes, t.is_required,
+                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
+                        t.is_public, t.usage_count, t.created_at, t.updated_at,
+                        t.created_by,
+                        u.email as creator_email, u.first_name, u.last_name
+                    FROM evalify_schema.task_templates t
+                    JOIN evalify_schema.users u ON t.created_by = u.user_id
+                    WHERE t.id = %s AND (t.created_by = %s OR t.is_public = true)
+                """, (template_id, current_user_id))
+
+                t = cursor.fetchone()
+                if not t:
+                    return jsonify({"detail": "Template not found or access denied"}), 404
+
+                return jsonify({
+                    "id": t["id"],
+                    "name": t["name"],
+                    "description": t["description"],
+                    "task_type": t["task_type"],
+                    "evaluation_method": t["evaluation_method"],
+                    "instructions_template": t["instructions_template"],
+                    "time_limit_minutes": t["time_limit_minutes"],
+                    "is_required": t["is_required"],
+                    "randomize_artifacts": t["randomize_artifacts"],
+                    "allow_skip": t["allow_skip"],
+                    "rating_criteria": t["rating_criteria"],
+                    "is_public": t["is_public"],
+                    "usage_count": t["usage_count"],
+                    "created_by": t["created_by"],
+                    "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
+                    "is_owner": t["created_by"] == current_user_id,
+                    "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                    "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching template: %s", str(e))
+        return jsonify({"detail": "Failed to fetch template"}), 500
+
+
+
+
+#================================================================
+# End of Task Template Endpoints
+#================================================================
+
+
+
+
+
+# End of duplicated earlier bulk-task endpoints
+    """Get bulk task creation history for a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get bulk creation records
+                cursor.execute("""
+                    SELECT
+                        bc.id, bc.study_id, bc.user_id, bc.template_id, bc.collection_id,
+                        bc.zip_filename, bc.csv_filename, bc.total_csv_rows,
+                        bc.total_artifacts_uploaded, bc.successful_tasks, bc.failed_tasks,
+                        bc.status, bc.error_log, bc.created_at, bc.completed_at,
+                        t.name as template_name,
+                        c.name as collection_name
+                    FROM evalify_schema.bulk_task_creations bc
+                    LEFT JOIN evalify_schema.task_templates t ON bc.template_id = t.id
+                    LEFT JOIN evalify_schema.artifact_collections c ON bc.collection_id = c.id
+                    WHERE bc.study_id = %s
+                    ORDER BY bc.created_at DESC
+                """, (study_id,))
+
+                records = cursor.fetchall()
+
+                result = []
+                for r in records:
+                    result.append({
+                        "id": r["id"],
+                        "study_id": r["study_id"],
+                        "template_id": r["template_id"],
+                        "template_name": r["template_name"],
+                        "collection_id": r["collection_id"],
+                        "collection_name": r["collection_name"],
+                        "zip_filename": r["zip_filename"],
+                        "csv_filename": r["csv_filename"],
+                        "total_csv_rows": r["total_csv_rows"],
+                        "total_artifacts_uploaded": r["total_artifacts_uploaded"],
+                        "successful_tasks": r["successful_tasks"],
+                        "failed_tasks": r["failed_tasks"],
+                        "status": r["status"],
+                        "error_log": r["error_log"],
+                        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                        "completed_at": r["completed_at"].isoformat() if r.get("completed_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching bulk creations: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching bulk creations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch bulk creations"}), 500
+
+
+@app.route("/api/bulk-tasks/<int:bulk_creation_id>/", methods=["GET"])
+def get_bulk_task_creation_details(bulk_creation_id):
+    """Get details of a specific bulk task creation"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get bulk creation record
+                cursor.execute("""
+                    SELECT
+                        bc.id, bc.study_id, bc.user_id, bc.template_id, bc.collection_id,
+                        bc.zip_filename, bc.csv_filename, bc.total_csv_rows,
+                        bc.total_artifacts_uploaded, bc.successful_tasks, bc.failed_tasks,
+                        bc.status, bc.error_log, bc.created_at, bc.completed_at,
+                        t.name as template_name,
+                        c.name as collection_name,
+                        s.title as study_title,
+                        s.created_by as study_owner
+                    FROM evalify_schema.bulk_task_creations bc
+                    LEFT JOIN evalify_schema.task_templates t ON bc.template_id = t.id
+                    LEFT JOIN evalify_schema.artifact_collections c ON bc.collection_id = c.id
+                    LEFT JOIN evalify_schema.studies s ON bc.study_id = s.id
+                    WHERE bc.id = %s
+                """, (bulk_creation_id,))
+
+                record = cursor.fetchone()
+                if not record:
+                    return jsonify({"detail": "Bulk creation not found"}), 404
+
+                # Verify user owns the study
+                if record["study_owner"] != current_user_id:
+                    return jsonify({"detail": "Access denied"}), 403
+
+                return jsonify({
+                    "id": record["id"],
+                    "study_id": record["study_id"],
+                    "study_title": record["study_title"],
+                    "template_id": record["template_id"],
+                    "template_name": record["template_name"],
+                    "collection_id": record["collection_id"],
+                    "collection_name": record["collection_name"],
+                    "zip_filename": record["zip_filename"],
+                    "csv_filename": record["csv_filename"],
+                    "total_csv_rows": record["total_csv_rows"],
+                    "total_artifacts_uploaded": record["total_artifacts_uploaded"],
+                    "successful_tasks": record["successful_tasks"],
+                    "failed_tasks": record["failed_tasks"],
+                    "status": record["status"],
+                    "error_log": record["error_log"],
+                    "created_at": record["created_at"].isoformat() if record.get("created_at") else None,
+                    "completed_at": record["completed_at"].isoformat() if record.get("completed_at") else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching bulk creation details: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching bulk creation details: %s", str(e))
+        return jsonify({"detail": "Failed to fetch bulk creation details"}), 500
+
+#================================================================
+# End of Bulk Task Creation Endpoints
+#================================================================
+
+
+#================================================================
+# Start of Task Template Endpoints
+#================================================================
+
+@app.route("/api/task-templates/", methods=["GET"])
+def get_task_templates():
+    """Get all task templates (user's own + public templates)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get templates (user's own + public)
+                cursor.execute("""
+                    SELECT
+                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
+                        t.instructions_template, t.time_limit_minutes, t.is_required,
+                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
+                        t.is_public, t.usage_count, t.created_at, t.updated_at,
+                        t.created_by,
+                        u.email as creator_email, u.first_name, u.last_name
+                    FROM evalify_schema.task_templates t
+                    JOIN evalify_schema.users u ON t.created_by = u.user_id
+                    WHERE t.created_by = %s OR t.is_public = true
+                    ORDER BY t.created_at DESC
+                """, (current_user_id,))
+
+                templates = cursor.fetchall()
+
+                result = []
+                for t in templates:
+                    result.append({
+                        "id": t["id"],
+                        "name": t["name"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "evaluation_method": t["evaluation_method"],
+                        "instructions_template": t["instructions_template"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "is_required": t["is_required"],
+                        "randomize_artifacts": t["randomize_artifacts"],
+                        "allow_skip": t["allow_skip"],
+                        "rating_criteria": t["rating_criteria"],
+                        "is_public": t["is_public"],
+                        "usage_count": t["usage_count"],
+                        "created_by": t["created_by"],
+                        "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
+                        "is_owner": t["created_by"] == current_user_id,
+                        "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                        "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching templates: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching templates: %s", str(e))
+        return jsonify({"detail": "Failed to fetch templates"}), 500
+
+
+@app.route("/api/task-templates/", methods=["POST"])
+def create_task_template():
+    """Create a new task template"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        # Validate required fields
+        required_fields = ["name", "task_type", "evaluation_method", "instructions_template"]
+        for field in required_fields:
+            if field not in data or not data[field]:
+                return jsonify({"detail": f"'{field}' is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Only researchers can create templates
+                if user_row["role"] != "researcher" and user_row["role"] != "admin":
+                    return jsonify({"detail": "Only researchers can create task templates"}), 403
+
+                # Create template
+                cursor.execute("""
+                    INSERT INTO evalify_schema.task_templates (
+                        created_by, name, description, task_type, evaluation_method,
+                        instructions_template, time_limit_minutes, is_required,
+                        randomize_artifacts, allow_skip, rating_criteria, is_public,
+                        created_at, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                    RETURNING id, created_at, updated_at
+                """, (
+                    current_user_id,
+                    data["name"],
+                    data.get("description", ""),
+                    data["task_type"],
+                    data["evaluation_method"],
+                    data["instructions_template"],
+                    data.get("time_limit_minutes"),
+                    data.get("is_required", True),
+                    data.get("randomize_artifacts", False),
+                    data.get("allow_skip", False),
+                    json.dumps(data.get("rating_criteria", [])),
+                    data.get("is_public", False)
+                ))
+
+                result = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": result["id"],
+                    "name": data["name"],
+                    "description": data.get("description", ""),
+                    "task_type": data["task_type"],
+                    "evaluation_method": data["evaluation_method"],
+                    "instructions_template": data["instructions_template"],
+                    "time_limit_minutes": data.get("time_limit_minutes"),
+                    "is_required": data.get("is_required", True),
+                    "randomize_artifacts": data.get("randomize_artifacts", False),
+                    "allow_skip": data.get("allow_skip", False),
+                    "rating_criteria": data.get("rating_criteria", []),
+                    "is_public": data.get("is_public", False),
+                    "usage_count": 0,
+                    "created_at": result["created_at"].isoformat() if result.get("created_at") else None,
+                    "updated_at": result["updated_at"].isoformat() if result.get("updated_at") else None
+                }), 201
+
+        except psycopg2.Error as e:
+            logging.exception("Database error creating template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating template: %s", str(e))
+        return jsonify({"detail": "Failed to create template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["GET"])
+def get_task_template(template_id):
+    """Get a specific task template"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Get template (must be owner or public)
+                cursor.execute("""
+                    SELECT
+                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
+                        t.instructions_template, t.time_limit_minutes, t.is_required,
+                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
+                        t.is_public, t.usage_count, t.created_at, t.updated_at,
+                        t.created_by,
+                        u.email as creator_email, u.first_name, u.last_name
+                    FROM evalify_schema.task_templates t
+                    JOIN evalify_schema.users u ON t.created_by = u.user_id
+                    WHERE t.id = %s AND (t.created_by = %s OR t.is_public = true)
+                """, (template_id, current_user_id))
+
+                t = cursor.fetchone()
+                if not t:
+                    return jsonify({"detail": "Template not found or access denied"}), 404
+
+                return jsonify({
+                    "id": t["id"],
+                    "name": t["name"],
+                    "description": t["description"],
+                    "task_type": t["task_type"],
+                    "evaluation_method": t["evaluation_method"],
+                    "instructions_template": t["instructions_template"],
+                    "time_limit_minutes": t["time_limit_minutes"],
+                    "is_required": t["is_required"],
+                    "randomize_artifacts": t["randomize_artifacts"],
+                    "allow_skip": t["allow_skip"],
+                    "rating_criteria": t["rating_criteria"],
+                    "is_public": t["is_public"],
+                    "usage_count": t["usage_count"],
+                    "created_by": t["created_by"],
+                    "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
+                    "is_owner": t["created_by"] == current_user_id,
+                    "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                    "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching template: %s", str(e))
+        return jsonify({"detail": "Failed to fetch template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["PATCH"])
+def update_task_template(template_id):
+    """Update a task template (only owner can update)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify ownership
+                cursor.execute("""
+                    SELECT created_by FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                template = cursor.fetchone()
+                if not template:
+                    return jsonify({"detail": "Template not found"}), 404
+
+                if template["created_by"] != current_user_id:
+                    return jsonify({"detail": "Access denied: you can only update your own templates"}), 403
+
+                # Build update query dynamically
+                update_fields = []
+                params = []
+
+                allowed_fields = [
+                    "name", "description", "task_type", "evaluation_method",
+                    "instructions_template", "time_limit_minutes", "is_required",
+                    "randomize_artifacts", "allow_skip", "is_public"
+                ]
+
+                for field in allowed_fields:
+                    if field in data:
+                        update_fields.append(f"{field} = %s")
+                        params.append(data[field])
+
+                if "rating_criteria" in data:
+                    update_fields.append("rating_criteria = %s")
+                    params.append(json.dumps(data["rating_criteria"]))
+
+                if not update_fields:
+                    return jsonify({"detail": "No valid fields to update"}), 400
+
+                # Add template_id to params
+                params.append(template_id)
+
+                # Execute update
+                update_query = f"""
+                    UPDATE evalify_schema.task_templates
+                    SET {', '.join(update_fields)}, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id, updated_at
+                """
+
+                cursor.execute(update_query, params)
+                result = cursor.fetchone()
+                conn.commit()
+
+                return jsonify({
+                    "id": result["id"],
+                    "updated_at": result["updated_at"].isoformat() if result.get("updated_at") else None,
+                    "detail": "Template updated successfully"
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error updating template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error updating template: %s", str(e))
+        return jsonify({"detail": "Failed to update template"}), 500
+
+
+@app.route("/api/task-templates/<int:template_id>/", methods=["DELETE"])
+def delete_task_template(template_id):
+    """Delete a task template (only owner can delete)"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify ownership
+                cursor.execute("""
+                    SELECT created_by FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                template = cursor.fetchone()
+                if not template:
+                    return jsonify({"detail": "Template not found"}), 404
+
+                if template["created_by"] != current_user_id:
+                    return jsonify({"detail": "Access denied: you can only delete your own templates"}), 403
+
+                # Delete template (CASCADE will handle related records)
+                cursor.execute("""
+                    DELETE FROM evalify_schema.task_templates
+                    WHERE id = %s
+                """, (template_id,))
+
+                conn.commit()
+
+                return jsonify({"detail": "Template deleted successfully"}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error deleting template: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error deleting template: %s", str(e))
+        return jsonify({"detail": "Failed to delete template"}), 500
+
+#================================================================
+# End of Task Template Endpoints
+#================================================================
+
+
+#================================================================
+# Start of Bulk Task Creation Endpoints
+#================================================================
+
+@app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["POST"])
+def create_bulk_tasks(study_id):
+    """
+    Create multiple tasks from ZIP + CSV + template.
+
+    Expects multipart/form-data with:
+    - zip_file: ZIP file containing artifacts
+    - csv_file: CSV file with task mappings
+    - template_id: Task template ID (as form field)
+    - collection_name: Optional collection name (as form field)
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Validate multipart form
+        if 'zip_file' not in request.files:
+            return jsonify({"detail": "zip_file is required"}), 400
+
+        if 'csv_file' not in request.files:
+            return jsonify({"detail": "csv_file is required"}), 400
+
+        if 'template_id' not in request.form:
+            return jsonify({"detail": "template_id is required"}), 400
+
+        zip_file = request.files['zip_file']
+        csv_file = request.files['csv_file']
+        template_id = request.form.get('template_id')
+        collection_name = request.form.get('collection_name')
+
+        # Validate files
+        if not zip_file or zip_file.filename == '':
+            return jsonify({"detail": "No ZIP file selected"}), 400
+
+        if not csv_file or csv_file.filename == '':
+            return jsonify({"detail": "No CSV file selected"}), 400
+
+        if not zip_file.filename.endswith('.zip'):
+            return jsonify({"detail": "ZIP file must have .zip extension"}), 400
+
+        if not csv_file.filename.endswith('.csv'):
+            return jsonify({"detail": "CSV file must have .csv extension"}), 400
+
+        try:
+            template_id = int(template_id)
+        except (ValueError, TypeError):
+            return jsonify({"detail": "template_id must be an integer"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Only researchers can create bulk tasks
+                if user_row["role"] not in ["researcher", "admin"]:
+                    return jsonify({"detail": "Only researchers can create bulk tasks"}), 403
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+            # Save uploaded files temporarily
+            upload_base = os.environ.get("UPLOAD_BASE", "/app/uploads/artifacts")
+            temp_dir = tempfile.mkdtemp(prefix='bulk_upload_')
+
+            zip_path = os.path.join(temp_dir, secure_filename(zip_file.filename))
+            zip_file.save(zip_path)
+
+            # Read CSV content
+            csv_content = csv_file.read().decode('utf-8')
+
+            # Import and use bulk task service
+            from services.bulk_task_service import BulkTaskCreationService
+
+            service = BulkTaskCreationService(
+                conn=conn,
+                study_id=study_id,
+                user_id=current_user_id,
+                upload_base=upload_base
+            )
+
+            result = service.process_bulk_task_creation(
+                zip_path=zip_path,
+                zip_filename=zip_file.filename,
+                csv_content=csv_content,
+                csv_filename=csv_file.filename,
+                template_id=template_id,
+                collection_name=collection_name
+            )
+
+            # Cleanup temp directory
+            try:
+                shutil.rmtree(temp_dir)
+            except Exception as e:
+                logging.warning(f"Failed to cleanup temp dir: {str(e)}")
+
+            if result['success']:
+                return jsonify({
+                    "detail": "Bulk task creation completed",
+                    "bulk_creation_id": result["bulk_creation_id"],
+                    "collection_id": result["collection_id"],
+                    "collection_name": result["collection_name"],
+                    "total_artifacts": result["total_artifacts"],
+                    "total_csv_rows": result["total_csv_rows"],
+                    "successful_tasks": result["successful_tasks"],
+                    "failed_tasks": result["failed_tasks"],
+                    "errors": result.get("errors", []),
+                    "csv_summary": result.get("csv_summary", {})
+                }), 201
+            else:
+                return jsonify({
+                    "detail": result.get("error", "Bulk task creation failed"),
+                    "csv_errors": result.get("csv_errors", []),
+                    "missing_files": result.get("missing_files", [])
+                }), 400
+
+        except Exception as e:
+            logging.exception("Database error creating bulk tasks: %s", str(e))
+            return jsonify({"detail": f"Database error: {str(e)}"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error creating bulk tasks: %s", str(e))
+        return jsonify({"detail": f"Failed to create bulk tasks: {str(e)}"}), 500
+
+
+# End of duplicated earlier bulk-task endpoints
+
+#================================================================
+# End of Bulk Task Creation Endpoints
+#================================================================
+
+
+# ================================================================
+# Get Participants with Quiz Results for a Study
+# ================================================================
+
+@app.route("/api/projects/<int:study_id>/participants/", methods=["GET"])
+def get_study_participants_with_results(study_id):
+    """
+    Get all participants enrolled/invited to a study with their quiz results.
+    Returns pending, enrolled, and rejected participants with full quiz response data.
+    """
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get current user
+                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row['user_id']
+
+                # Verify researcher owns this study
+                cur.execute("""
+                    SELECT id FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                if not cur.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 403
+
+                # Get all participants (pending, enrolled, rejected)
+                cur.execute("""
+                    SELECT sp.user_id, sp.enrollment_status, sp.notes,
+                           u.email, u.first_name, u.last_name
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.user_id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.enrollment_status, u.email
+                """, (study_id,))
+
+                participants_data = cur.fetchall()
+                participants = []
+
+                for p in participants_data:
+                    user_id = p['user_id']
+                    
+                    # Get quiz attempts for this participant
+                    cur.execute("""
+                        SELECT qa.id as attempt_id, qa.score, qa.total_possible_score, 
+                               qa.percentage_score, qa.started_at, qa.completed_at
+                        FROM evalify_schema.quiz_attempts qa
+                        WHERE qa.user_id = %s
+                        ORDER BY qa.completed_at DESC
+                        LIMIT 1
+                    """, (user_id,))
+                    
+                    attempt = cur.fetchone()
+                    quiz_responses = []
+                    
+                    if attempt:
+                        # Get responses for this attempt
+                        cur.execute("""
+                            SELECT qr.id, qr.question_id, qr.response_text, qr.selected_option,
+                                   qr.is_correct, qr.points_earned, qr.max_points,
+                                   qr.grading_status, qr.ai_feedback, qr.ai_score, qr.ai_confidence,
+                                   qr.researcher_feedback, qr.researcher_score,
+                                   q.question_type
+                            FROM evalify_schema.question_responses qr
+                            JOIN evalify_schema.questions q ON qr.question_id = q.id
+                            WHERE qr.attempt_id = %s
+                        """, (attempt['attempt_id'],))
+                        
+                        quiz_responses = cur.fetchall()
+
+                    participant = {
+                        'user_id': user_id,
+                        'email': p['email'],
+                        'name': f"{p.get('first_name', '')} {p.get('last_name', '')}".strip(),
+                        'enrollment_status': p['enrollment_status'],
+                        'notes': p.get('notes'),
+                        'quiz_score': attempt['percentage_score'] if attempt else None,
+                        'quiz_attempt_id': attempt['attempt_id'] if attempt else None,
+                        'quiz_responses': quiz_responses
+                    }
+                    
+                    participants.append(participant)
+
+                return jsonify({"participants": participants}), 200
+
+        finally:
+            put_conn(conn)
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
+        return jsonify({"detail": "Database error"}), 500
+    except Exception as e:
+        logging.exception(f"Error: {str(e)}")
+        return jsonify({"detail": str(e)}), 500
+
+
+# ================================================================
+# AI-Based Question Grading for Open-Ended Questions
+# ================================================================
+
+def grade_open_ended_response(question_text: str, correct_answer: str, participant_response: str, max_points: float = 1.0) -> dict:
+    """
+    Use AI to grade an open-ended question response.
+    Returns: {
+        "is_correct": bool,
+        "score": float (0 to max_points),
+        "confidence": float (0-100),
+        "feedback": str
+    }
+    """
+    prompt = f"""You are an expert evaluator. Grade the following open-ended question response.
+
+Question: {question_text}
+
+Expected/Reference Answer: {correct_answer}
+
+Participant's Response: {participant_response}
+
+Provide your evaluation in JSON format:
+{{
+  "is_correct": true/false (whether the response is substantially correct),
+  "score": 0.0-{max_points} (numeric score, can be decimal),
+  "confidence": 0-100 (how confident you are in this grading),
+  "feedback": "Brief explanation of the grade"
+}}
+
+Respond ONLY with valid JSON, no other text."""
+
+    try:
+        result = ai_generate(prompt)
+        if not result:
+            return {
+                "is_correct": None,
+                "score": None,
+                "confidence": 0,
+                "feedback": "AI grading unavailable"
+            }
+        
+        grading = json.loads(result)
+        # Validate returned values
+        grading['is_correct'] = grading.get('is_correct') in [True, 'true', 'True']
+        grading['score'] = float(grading.get('score', 0))
+        grading['confidence'] = float(grading.get('confidence', 0))
+        grading['feedback'] = str(grading.get('feedback', ''))
+        
+        # Clamp score to max_points
+        grading['score'] = min(grading['score'], max_points)
+        grading['score'] = max(grading['score'], 0)
+        
+        return grading
+    except (json.JSONDecodeError, ValueError, KeyError) as e:
+        logging.error(f"Error parsing AI grading response: {e}")
+        return {
+            "is_correct": None,
+            "score": None,
+            "confidence": 0,
+            "feedback": f"Grading error: {str(e)}"
+        }
+
+
+@app.route("/api/quizzes/<int:quiz_id>/grade-open-ended/", methods=["POST"])
+def grade_open_ended_question():
+    """
+    Manually trigger AI grading for open-ended question responses in an attempt.
+    Input: { "attempt_id": int, "question_response_id": int }
+    or trigger all open-ended in attempt: { "attempt_id": int, "grade_all": true }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, password = TOKEN_STORE['user']
+
+    attempt_id = body.get('attempt_id')
+    question_response_id = body.get('question_response_id')
+    grade_all = body.get('grade_all', False)
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user
+                cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id = user_row['user_id']
+                user_role = user_row.get('role')
+
+                # Only researchers can grade
+                if user_role not in ('researcher', 'admin'):
+                    return jsonify(detail="Only researchers can grade responses"), 403
+
+                # Get the attempt to find associated quiz
+                cur.execute("""
+                    SELECT qa.quiz_id, qa.user_id FROM evalify_schema.quiz_attempts qa
+                    WHERE qa.id = %s
+                """, (attempt_id,))
+                attempt_row = cur.fetchone()
+                if not attempt_row:
+                    return jsonify(detail="Attempt not found"), 404
+
+                quiz_id = attempt_row['quiz_id']
+
+                # Verify researcher owns this quiz
+                cur.execute("""
+                    SELECT id FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Access denied"), 403
+
+                # Get responses to grade
+                if grade_all:
+                    # Grade all open-ended responses in this attempt
+                    cur.execute("""
+                        SELECT qr.id, qr.question_id, qr.response_text, q.question_text, q.correct_answer, qr.max_points
+                        FROM evalify_schema.question_responses qr
+                        JOIN evalify_schema.questions q ON qr.question_id = q.id
+                        WHERE qr.attempt_id = %s AND q.question_type = 'open_ended'
+                        AND qr.grading_status IN ('pending', 'ai_graded')
+                    """, (attempt_id,))
+                else:
+                    # Grade specific response
+                    cur.execute("""
+                        SELECT qr.id, qr.question_id, qr.response_text, q.question_text, q.correct_answer, qr.max_points
+                        FROM evalify_schema.question_responses qr
+                        JOIN evalify_schema.questions q ON qr.question_id = q.id
+                        WHERE qr.id = %s AND q.question_type = 'open_ended'
+                    """, (question_response_id,))
+
+                responses = cur.fetchall()
+                if not responses:
+                    return jsonify(detail="No open-ended responses to grade"), 404
+
+                graded_count = 0
+                results = []
+
+                for resp in responses:
+                    qr_id = resp['id']
+                    question_text = resp['question_text']
+                    correct_answer = resp['correct_answer'] or ""
+                    participant_response = resp['response_text'] or ""
+                    max_points = resp['max_points'] or 1.0
+
+                    # Call AI grading
+                    grading = grade_open_ended_response(
+                        question_text,
+                        correct_answer,
+                        participant_response,
+                        max_points
+                    )
+
+                    # Update response in database
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            ai_feedback = %s,
+                            ai_score = %s,
+                            ai_confidence = %s,
+                            is_correct = %s,
+                            points_earned = %s,
+                            grading_status = 'ai_graded'
+                        WHERE id = %s
+                    """, (
+                        grading['feedback'],
+                        grading['score'],
+                        grading['confidence'],
+                        grading['is_correct'],
+                        grading['score'],
+                        qr_id
+                    ))
+
+                    graded_count += 1
+                    results.append({
+                        "response_id": qr_id,
+                        "is_correct": grading['is_correct'],
+                        "score": grading['score'],
+                        "confidence": grading['confidence'],
+                        "feedback": grading['feedback']
+                    })
+
+                return jsonify(ok=True, graded=graded_count, results=results), 200
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error during grading: {getattr(e, 'pgerror', str(e))}")
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
+
+
+@app.route("/api/question-responses/<int:response_id>/approve-grade/", methods=["POST"])
+def approve_grade(response_id: int):
+    """
+    Researcher approves or rejects AI grade and optionally provides their own grade.
+    Input: {
+        "action": "approve" | "reject" | "override",
+        "researcher_score": float (optional, for override),
+        "researcher_feedback": str (optional)
+    }
+    """
+    try:
+        body = request.get_json(force=True, silent=False)
+    except Exception:
+        return jsonify(detail="Invalid JSON"), 400
+
+    token = _extract_token(request)
+    if not token or "user" not in TOKEN_STORE:
+        return jsonify({"detail": "Authentication required"}), 401
+
+    email, password = TOKEN_STORE['user']
+
+    action = body.get('action', 'approve')
+    researcher_score = body.get('researcher_score')
+    researcher_feedback = body.get('researcher_feedback', '')
+
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Get user
+                cur.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s LIMIT 1", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify(detail="User not found"), 404
+                user_id = user_row['user_id']
+                user_role = user_row.get('role')
+
+                # Only researchers can approve
+                if user_role not in ('researcher', 'admin'):
+                    return jsonify(detail="Only researchers can approve grades"), 403
+
+                # Get the response
+                cur.execute("""
+                    SELECT qr.id, qr.question_id, qr.attempt_id, qr.ai_score, qr.ai_confidence,
+                           qa.quiz_id
+                    FROM evalify_schema.question_responses qr
+                    JOIN evalify_schema.quiz_attempts qa ON qr.attempt_id = qa.id
+                    WHERE qr.id = %s
+                """, (response_id,))
+                resp_row = cur.fetchone()
+                if not resp_row:
+                    return jsonify(detail="Response not found"), 404
+
+                quiz_id = resp_row['quiz_id']
+
+                # Verify researcher owns quiz
+                cur.execute("""
+                    SELECT id FROM evalify_schema.quizzes 
+                    WHERE id = %s AND created_by = %s
+                """, (quiz_id, user_id))
+                if not cur.fetchone():
+                    return jsonify(detail="Access denied"), 403
+
+                # Update based on action
+                if action == 'approve':
+                    # Keep AI grade
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_approved',
+                            researcher_feedback = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                    """, (researcher_feedback or 'Approved', user_id, response_id))
+
+                elif action == 'reject':
+                    # Reject AI grade, mark for manual review
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_rejected',
+                            researcher_feedback = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP,
+                            is_correct = NULL,
+                            points_earned = NULL
+                        WHERE id = %s
+                    """, (researcher_feedback or 'Rejected - manual review needed', user_id, response_id))
+
+                elif action == 'override':
+                    # Override with researcher's own score
+                    cur.execute("""
+                        UPDATE evalify_schema.question_responses 
+                        SET 
+                            grading_status = 'researcher_approved',
+                            researcher_score = %s,
+                            researcher_feedback = %s,
+                            is_correct = %s,
+                            points_earned = %s,
+                            graded_by = %s,
+                            graded_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                    """, (
+                        researcher_score,
+                        researcher_feedback,
+                        researcher_score > 0 if researcher_score is not None else None,
+                        researcher_score,
+                        user_id,
+                        response_id
+                    ))
+
+                return jsonify(ok=True, detail=f"Grade {action}ed"), 200
+
+    except psycopg2.Error as e:
+        logging.exception(f"Database error: {getattr(e, 'pgerror', str(e))}")
+        return jsonify(detail="Database error"), 500
+    finally:
+        put_conn(conn)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import PdfAnnotationViewer from './PdfAnnotationViewer';
 
 interface Artifact {
   id: number;
@@ -74,42 +75,37 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       const token = getAuthToken();
       const filename = artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+      // Fetch once and decide based on Content-Type (some artifacts are converted to PDF server-side)
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
 
-      // For images, mark as loaded
-      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
+      if (!res.ok) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
         return;
       }
 
-      // For PDF files
-      if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
-        } else {
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
-        }
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+
+      if (contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
         return;
       }
 
-      // For text-based files
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
-      if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
-        } else {
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
-        }
-      } else {
-        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'UNSUPPORTED_FILE_TYPE' }));
+      if (contentType.startsWith('image/')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
+        return;
+      }
+
+      try {
+        const text = await res.text();
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+      } catch (e) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
       }
     } catch (err) {
       console.error('Error loading artifact content:', err);
@@ -494,19 +490,12 @@ const ArtifactContent: React.FC<{
     );
   }
 
-  if (isPDF && content && content.startsWith('blob:')) {
+  // If server returned a blob URL (likely a PDF), render using PdfAnnotationViewer.
+  if (content && typeof content === 'string' && content.startsWith('blob:')) {
     return (
-      <iframe
-        src={content}
-        style={{
-          width: '100%',
-          height: '100%',
-          minHeight: '500px',
-          border: 'none',
-          borderRadius: '4px'
-        }}
-        title={artifact.title || 'PDF Document'}
-      />
+      <div style={{ width: '100%', minHeight: 400 }}>
+        <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
+      </div>
     );
   }
 
