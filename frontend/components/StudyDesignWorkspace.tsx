@@ -128,6 +128,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const [actionLoading, setActionLoading] = useState<number | string | null>(null);
   const [batchApprovalProgress, setBatchApprovalProgress] = useState<{ current: number; total: number } | null>(null);
   
+  // Unified participants view state
+  const [participantStatusFilter, setParticipantStatusFilter] = useState<string>('all');
+  const [participantSearchQuery, setParticipantSearchQuery] = useState('');
+  const [viewingQuizParticipant, setViewingQuizParticipant] = useState<Participant | null>(null);
+  const [quizAttemptDetails, setQuizAttemptDetails] = useState<any>(null);
+  const [loadingQuizDetails, setLoadingQuizDetails] = useState(false);
+  
   // Toast notifications for better UX feedback
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   
@@ -522,51 +529,32 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       );
     }
 
-    // Active: Recruitment-focused navigation
+    // Active: Simplified unified participants navigation
     if (isActive) {
       items.push(
         {
-          id: 'overview',
-          label: 'Recruitment Dashboard',
-          icon: '📊',
+          id: 'participants',
+          label: 'Participants',
+          icon: '👥',
           type: 'item',
-        },
-        {
-          id: 'invitations',
-          label: 'Invitations',
-          icon: '✉️',
-          type: 'item',
-          count: invitedParticipants.length,
-        },
-        {
-          id: 'quiz-results',
-          label: 'Quiz Results',
-          icon: '📝',
-          type: 'item',
-          count: quizCompletedParticipants.length,
-          badge: quizCompletedParticipants.length > 0 ? { text: 'Review', color: '#f59e0b' } : undefined,
-        },
-        {
-          id: 'approvals',
-          label: 'Approved',
-          icon: '✅',
-          type: 'item',
-          count: approvedParticipants.length,
-          badge: canStartStudy ? { text: 'Ready', color: '#10b981' } : undefined,
+          count: localParticipants.length,
+          badge: quizCompletedParticipants.length > 0 
+            ? { text: `${quizCompletedParticipants.length} pending`, color: '#f59e0b' } 
+            : canStartStudy 
+              ? { text: 'Ready', color: '#10b981' } 
+              : undefined,
         },
         {
           id: 'monitor',
           label: 'Monitor Progress',
           icon: '📈',
           type: 'item',
-          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: monitorData.completionPercentage >= 75 ? '#10b981' : monitorData.completionPercentage >= 50 ? '#f59e0b' : '#3b82f6' } : undefined,
         },
         {
-          id: 'participants',
-          label: 'All Participants',
-          icon: '👥',
+          id: 'info',
+          label: 'Study Info',
+          icon: 'ℹ️',
           type: 'item',
-          count: study.participants?.length || 0,
         }
       );
     }
@@ -2247,711 +2235,495 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   };
 
   // ================================
-  // RECRUITMENT PAGE SECTIONS (Active Status)
+  // UNIFIED PARTICIPANTS VIEW (Active Status)
   // ================================
 
-  // Render Recruitment Overview - Main dashboard for Active status
-  const renderRecruitmentOverview = () => {
-    const totalInvited = invitedParticipants.length + quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length;
-    const conversionRate = totalInvited > 0 ? ((approvedParticipants.length / totalInvited) * 100).toFixed(1) : '0';
-    const quizTakenRate = totalInvited > 0 ? (((quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length) / totalInvited) * 100).toFixed(1) : '0';
-    
-    return (
-      <div>
-        {/* Recruitment Progress Header */}
-        <div style={{ 
-          background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
-          borderRadius: 16, 
-          padding: 28, 
-          marginBottom: 24,
-          color: 'white'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>👥 Recruitment Dashboard</h2>
-              <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
-                Manage invitations, review quiz results, and approve participants
-              </p>
-            </div>
-            <div style={{ 
-              background: 'rgba(255,255,255,0.2)', 
-              borderRadius: 12, 
-              padding: '12px 20px',
-              textAlign: 'center'
-            }}>
-              <div style={{ fontSize: 28, fontWeight: 700 }}>{approvedParticipants.length}/{minParticipants}</div>
-              <div style={{ fontSize: 12, opacity: 0.9 }}>Approved / Minimum</div>
-            </div>
-          </div>
-          
-          {/* Progress Bar */}
-          <div style={{ marginTop: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13, opacity: 0.9 }}>
-              <span>Progress to Start Study</span>
-              <span>{Math.min(100, Math.round((approvedParticipants.length / minParticipants) * 100))}%</span>
-            </div>
-            <div style={{ 
-              height: 8, 
-              background: 'rgba(255,255,255,0.3)', 
-              borderRadius: 4, 
-              overflow: 'hidden' 
-            }}>
-              <div style={{ 
-                height: '100%', 
-                background: 'white',
-                width: `${Math.min(100, (approvedParticipants.length / minParticipants) * 100)}%`,
-                borderRadius: 4,
-                transition: 'width 0.3s ease'
-              }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Stats Cards */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(4, 1fr)', 
-          gap: 16, 
-          marginBottom: 24 
-        }}>
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 20, 
-            border: '1px solid var(--border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }} onClick={() => setActiveSection('invitations')}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ 
-                width: 44, height: 44, borderRadius: 10, 
-                background: '#fef3c7', 
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20
-              }}>✉️</div>
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 700 }}>{invitedParticipants.length}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Pending Response</div>
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600 }}>Awaiting quiz completion →</div>
-          </div>
-
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 20, 
-            border: quizCompletedParticipants.length > 0 ? '2px solid #f59e0b' : '1px solid var(--border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }} onClick={() => setActiveSection('quiz-results')}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ 
-                width: 44, height: 44, borderRadius: 10, 
-                background: '#fef3c7', 
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20
-              }}>📝</div>
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: quizCompletedParticipants.length > 0 ? '#f59e0b' : 'inherit' }}>{quizCompletedParticipants.length}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Quiz Completed</div>
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 600 }}>
-              {quizCompletedParticipants.length > 0 ? '⚡ Action Required →' : 'No pending reviews'}
-            </div>
-          </div>
-
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 20, 
-            border: '1px solid var(--border)',
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }} onClick={() => setActiveSection('approvals')}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ 
-                width: 44, height: 44, borderRadius: 10, 
-                background: '#dcfce7', 
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20
-              }}>✅</div>
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{approvedParticipants.length}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Approved</div>
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: '#10b981', fontWeight: 600 }}>Ready to participate →</div>
-          </div>
-
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 20, 
-            border: '1px solid var(--border)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ 
-                width: 44, height: 44, borderRadius: 10, 
-                background: '#fee2e2', 
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20
-              }}>❌</div>
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>{rejectedParticipants.length}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Rejected</div>
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Did not qualify</div>
-          </div>
-        </div>
-
-        {/* Recruitment Funnel */}
-        <div style={{ 
-          background: 'var(--panel-bg)', 
-          borderRadius: 12, 
-          padding: 24, 
-          border: '1px solid var(--border)',
-          marginBottom: 24
-        }}>
-          <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700 }}>📊 Recruitment Funnel</h3>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {/* Invited Step */}
-            <div style={{ flex: 1, textAlign: 'center' }}>
-              <div style={{ 
-                height: 60, 
-                background: 'linear-gradient(180deg, #fef3c7 0%, #fcd34d 100%)', 
-                borderRadius: 8,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20, fontWeight: 700, color: '#92400e'
-              }}>
-                {totalInvited}
-              </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Invited</div>
-            </div>
-            <div style={{ color: 'var(--muted)', fontSize: 20 }}>→</div>
-            {/* Quiz Taken Step */}
-            <div style={{ flex: 1, textAlign: 'center' }}>
-              <div style={{ 
-                height: 60, 
-                background: 'linear-gradient(180deg, #dbeafe 0%, #93c5fd 100%)', 
-                borderRadius: 8,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20, fontWeight: 700, color: '#1e40af'
-              }}>
-                {quizCompletedParticipants.length + approvedParticipants.length + rejectedParticipants.length}
-              </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Quiz Taken ({quizTakenRate}%)</div>
-            </div>
-            <div style={{ color: 'var(--muted)', fontSize: 20 }}>→</div>
-            {/* Approved Step */}
-            <div style={{ flex: 1, textAlign: 'center' }}>
-              <div style={{ 
-                height: 60, 
-                background: 'linear-gradient(180deg, #dcfce7 0%, #86efac 100%)', 
-                borderRadius: 8,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 20, fontWeight: 700, color: '#166534'
-              }}>
-                {approvedParticipants.length}
-              </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>Approved ({conversionRate}%)</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Actions & Screening Quiz Info */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
-          {/* Quick Actions */}
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 24, 
-            border: '1px solid var(--border)'
-          }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>⚡ Quick Actions</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <button
-                onClick={() => setActiveSection('participants')}
-                style={{
-                  padding: '14px 20px',
-                  background: 'var(--accent)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  justifyContent: 'center'
-                }}
-              >
-                <span style={{ fontSize: 18 }}>👥</span>
-                Manage Participants
-              </button>
-              {quizCompletedParticipants.length > 0 && (
-                <button
-                  onClick={() => setActiveSection('quiz-results')}
-                  style={{
-                    padding: '14px 20px',
-                    background: '#f59e0b',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                    fontSize: 14,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    justifyContent: 'center'
-                  }}
-                >
-                  <span style={{ fontSize: 18 }}>📝</span>
-                  Review {quizCompletedParticipants.length} Quiz Result{quizCompletedParticipants.length !== 1 ? 's' : ''}
-                </button>
-              )}
-              {canTakeAction && onStartStudy && (
-                <button
-                  onClick={() => canStartStudy && setShowStartConfirmModal(true)}
-                  disabled={!canStartStudy}
-                  title={!canStartStudy ? `Need at least ${minParticipants} approved participants (currently ${approvedParticipants.length})` : ''}
-                  style={{
-                    padding: '14px 20px',
-                    background: canStartStudy ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#d1d5db',
-                    color: canStartStudy ? 'white' : '#6b7280',
-                    border: 'none',
-                    borderRadius: 8,
-                    cursor: canStartStudy ? 'pointer' : 'not-allowed',
-                    fontWeight: 600,
-                    fontSize: 14,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    justifyContent: 'center'
-                  }}
-                >
-                  <span style={{ fontSize: 18 }}>🚀</span>
-                  Start Study Now
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Screening Quiz Info */}
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            padding: 24, 
-            border: '1px solid var(--border)'
-          }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>❓ Screening Quiz</h3>
-            {study.activeQuiz ? (
-              <div>
-                <div style={{ 
-                  padding: 16, 
-                  background: '#f0fdf4', 
-                  borderRadius: 8, 
-                  border: '1px solid #86efac',
-                  marginBottom: 12
-                }}>
-                  <div style={{ fontWeight: 600, color: '#166534', marginBottom: 4 }}>
-                    {study.activeQuiz.title || 'Screening Quiz'}
-                  </div>
-                  <div style={{ fontSize: 13, color: '#15803d' }}>
-                    {study.activeQuiz.question_count || 0} questions • Active
-                  </div>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                  All invited participants must complete this quiz before they can be approved.
-                </div>
-              </div>
-            ) : (
-              <div style={{ 
-                padding: 20, 
-                background: '#fef3c7', 
-                borderRadius: 8, 
-                textAlign: 'center',
-                color: '#92400e'
-              }}>
-                <div style={{ fontSize: 24, marginBottom: 8 }}>⚠️</div>
-                <div style={{ fontWeight: 600 }}>No Quiz Set</div>
-                <div style={{ fontSize: 13, marginTop: 4 }}>Configure a screening quiz in study settings</div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
+  /**
+   * Fetch quiz attempt details for viewing participant's quiz responses
+   */
+  const fetchQuizAttemptDetails = async (quizId: number, attemptId: number) => {
+    setLoadingQuizDetails(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/quizzes/${quizId}/attempts/${attemptId}/details/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setQuizAttemptDetails(data);
+      } else {
+        showToast('Failed to load quiz details', 'error');
+      }
+    } catch (e) {
+      console.error('Failed to fetch quiz attempt details:', e);
+      showToast('Failed to load quiz details', 'error');
+    } finally {
+      setLoadingQuizDetails(false);
+    }
   };
 
-  // Render Invitations Section
-  const renderInvitations = () => {
-    const awaitingResponse = invitedParticipants;
+  /**
+   * Render unified participants management view for Active studies
+   * Replaces the fragmented Invitations/Quiz Results/Approvals tabs
+   */
+  const renderUnifiedParticipants = () => {
+    const passingThreshold = study.activeQuiz?.passing_threshold || 70;
     
+    // Filter participants based on search and status filter
+    const filteredParticipants = localParticipants.filter(p => {
+      // Search filter
+      const searchLower = participantSearchQuery.toLowerCase();
+      const matchesSearch = !participantSearchQuery || 
+        (p.email?.toLowerCase().includes(searchLower)) ||
+        (p.name?.toLowerCase().includes(searchLower)) ||
+        (p.full_name?.toLowerCase().includes(searchLower)) ||
+        (p.first_name?.toLowerCase().includes(searchLower)) ||
+        (p.last_name?.toLowerCase().includes(searchLower));
+      
+      // Status filter
+      const matchesStatus = participantStatusFilter === 'all' || p.enrollment_status === participantStatusFilter;
+      
+      return matchesSearch && matchesStatus;
+    });
+
+    // Count participants by status
+    const statusCounts = {
+      total: localParticipants.length,
+      invited: invitedParticipants.length,
+      quiz_pending: invitedParticipants.length,
+      quiz_completed: quizCompletedParticipants.length,
+      approved: approvedParticipants.length,
+      rejected: rejectedParticipants.length,
+    };
+
+    // Count passing participants for batch approval
+    const passingParticipants = quizCompletedParticipants.filter(
+      p => (p.quiz_score || 0) >= passingThreshold
+    );
+
+    const getStatusBadge = (status?: string) => {
+      switch (status) {
+        case 'invited': return { bg: '#fef3c7', color: '#92400e', text: 'Invited', icon: '✉️' };
+        case 'quiz_completed': return { bg: '#dbeafe', color: '#1e40af', text: 'Quiz Done', icon: '📝' };
+        case 'approved': return { bg: '#dcfce7', color: '#166534', text: 'Approved', icon: '✓' };
+        case 'rejected': return { bg: '#fee2e2', color: '#991b1b', text: 'Rejected', icon: '✗' };
+        case 'active': return { bg: '#dbeafe', color: '#1e40af', text: 'Active', icon: '⚡' };
+        case 'completed': return { bg: '#f3f4f6', color: '#374151', text: 'Completed', icon: '✓' };
+        default: return { bg: '#f3f4f6', color: '#6b7280', text: status || 'Unknown', icon: '?' };
+      }
+    };
+
+    const getQuizStatusDisplay = (p: Participant) => {
+      if (p.enrollment_status === 'invited') {
+        return { text: 'Pending', color: '#6b7280', bg: '#f3f4f6' };
+      }
+      if (p.quiz_score !== undefined && p.quiz_score !== null) {
+        const passed = p.quiz_score >= passingThreshold;
+        return { 
+          text: `${p.quiz_score.toFixed(0)}%`, 
+          color: passed ? '#166534' : '#991b1b',
+          bg: passed ? '#dcfce7' : '#fee2e2'
+        };
+      }
+      return { text: '-', color: '#6b7280', bg: '#f3f4f6' };
+    };
+
+    const getDecisionDisplay = (p: Participant) => {
+      switch (p.enrollment_status) {
+        case 'approved':
+        case 'active':
+          return { text: 'Approved', color: '#166534', bg: '#dcfce7' };
+        case 'rejected':
+          return { text: 'Rejected', color: '#991b1b', bg: '#fee2e2' };
+        case 'quiz_completed':
+          return { text: 'Pending', color: '#92400e', bg: '#fef3c7' };
+        default:
+          return { text: '-', color: '#6b7280', bg: 'transparent' };
+      }
+    };
+
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        {/* Header */}
+        <div style={{ 
+          display: 'flex', 
+          justifyContent: 'space-between', 
+          alignItems: 'center', 
+          marginBottom: 20 
+        }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>✉️ Invitations</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>👥 Participants</h2>
             <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
-              Track invited participants awaiting quiz completion
+              Manage invitations, review quiz results, and approve participants
             </p>
           </div>
           <button
-            onClick={() => setActiveSection('participants')}
+            onClick={() => setShowInvitePanel(true)}
             style={{
               padding: '10px 20px',
-              background: 'var(--bg)',
-              color: 'var(--text)',
-              border: '1px solid var(--border)',
+              background: 'var(--accent)',
+              color: 'white',
+              border: 'none',
               borderRadius: 8,
               cursor: 'pointer',
               fontWeight: 600,
-              fontSize: 13,
               display: 'flex',
               alignItems: 'center',
               gap: 8
             }}
           >
-            👥 Go to All Participants
+            ✉️ Invite Participants
           </button>
         </div>
 
-        {/* Invitation Stats */}
+        {/* Status Summary Bar - Clickable chips for filtering */}
         <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(3, 1fr)', 
-          gap: 16, 
-          marginBottom: 24 
+          display: 'flex', 
+          gap: 8, 
+          marginBottom: 16, 
+          flexWrap: 'wrap' 
         }}>
-          <div style={{ 
-            background: '#fef3c7', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center' 
-          }}>
-            <div style={{ fontSize: 32, fontWeight: 700, color: '#92400e' }}>{awaitingResponse.length}</div>
-            <div style={{ fontSize: 13, color: '#a16207', marginTop: 4 }}>Awaiting Response</div>
-          </div>
-          <div style={{ 
-            background: '#dbeafe', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center' 
-          }}>
-            <div style={{ fontSize: 32, fontWeight: 700, color: '#1e40af' }}>{quizCompletedParticipants.length}</div>
-            <div style={{ fontSize: 13, color: '#1d4ed8', marginTop: 4 }}>Quiz Completed</div>
-          </div>
-          <div style={{ 
-            background: '#dcfce7', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center' 
-          }}>
-            <div style={{ fontSize: 32, fontWeight: 700, color: '#166534' }}>
-              {totalParticipants > 0 ? Math.round(((quizCompletedParticipants.length + approvedParticipants.length) / totalParticipants) * 100) : 0}%
-            </div>
-            <div style={{ fontSize: 13, color: '#15803d', marginTop: 4 }}>Response Rate</div>
-          </div>
+          {[
+            { key: 'all', label: 'Total', count: statusCounts.total, color: '#6b7280', bg: '#f3f4f6' },
+            { key: 'invited', label: 'Invited', count: statusCounts.invited, color: '#92400e', bg: '#fef3c7' },
+            { key: 'quiz_completed', label: 'Quiz Completed', count: statusCounts.quiz_completed, color: '#1e40af', bg: '#dbeafe' },
+            { key: 'approved', label: 'Approved', count: statusCounts.approved, color: '#166534', bg: '#dcfce7' },
+            { key: 'rejected', label: 'Rejected', count: statusCounts.rejected, color: '#991b1b', bg: '#fee2e2' },
+          ].map(chip => (
+            <button
+              key={chip.key}
+              onClick={() => setParticipantStatusFilter(chip.key)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 20,
+                border: participantStatusFilter === chip.key ? `2px solid ${chip.color}` : '1px solid var(--border)',
+                background: participantStatusFilter === chip.key ? chip.bg : 'var(--panel-bg)',
+                color: participantStatusFilter === chip.key ? chip.color : 'var(--text)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                transition: 'all 0.2s'
+              }}
+            >
+              {chip.label}
+              <span style={{ 
+                background: participantStatusFilter === chip.key ? 'rgba(0,0,0,0.1)' : chip.bg,
+                color: chip.color,
+                padding: '2px 8px',
+                borderRadius: 10,
+                fontSize: 12,
+                fontWeight: 700
+              }}>
+                {chip.count}
+              </span>
+            </button>
+          ))}
         </div>
 
-        {/* Pending Invitations List */}
-        {awaitingResponse.length > 0 ? (
-          <div style={{ 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            border: '1px solid var(--border)', 
-            overflow: 'hidden' 
-          }}>
-            <div style={{ 
-              padding: '16px 20px', 
-              background: 'var(--bg)', 
-              borderBottom: '1px solid var(--border)',
-              fontWeight: 600
-            }}>
-              Pending Responses ({awaitingResponse.length})
-            </div>
-            <div style={{ maxHeight: 400, overflowY: 'auto' }}>
-              {awaitingResponse.map((p, idx) => (
-                <div 
-                  key={p.id || idx}
-                  style={{ 
-                    padding: '16px 20px', 
-                    borderBottom: idx < awaitingResponse.length - 1 ? '1px solid var(--border)' : 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ 
-                      width: 40, height: 40, borderRadius: '50%', 
-                      background: '#fef3c7', 
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 16, color: '#92400e', fontWeight: 600
-                    }}>
-                      {(p.name || p.email || '?')[0].toUpperCase()}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{p.name || 'Unnamed Participant'}</div>
-                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
-                    </div>
-                  </div>
-                  <span style={{ 
-                    padding: '4px 12px', 
-                    background: '#fef3c7', 
-                    color: '#92400e', 
-                    borderRadius: 6, 
-                    fontSize: 12, 
-                    fontWeight: 600 
-                  }}>
-                    {p.enrollment_status === 'invited' ? '📬 Invited' : '⏳ Pending'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div style={{ 
-            textAlign: 'center', 
-            padding: 60, 
-            background: 'var(--panel-bg)', 
-            borderRadius: 12, 
-            border: '2px dashed var(--border)' 
-          }}>
-            <div style={{ fontSize: 48, marginBottom: 16 }}>✉️</div>
-            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>No Pending Invitations</div>
-            <div style={{ color: 'var(--muted)', marginBottom: 20 }}>All invited participants have responded or completed the quiz</div>
-            <button
-              onClick={() => setActiveSection('participants')}
+        {/* Filter Row */}
+        <div style={{ 
+          display: 'flex', 
+          gap: 12, 
+          marginBottom: 16, 
+          alignItems: 'center',
+          flexWrap: 'wrap'
+        }}>
+          {/* Search Input */}
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <input
+              type="text"
+              placeholder="Search by name or email..."
+              value={participantSearchQuery}
+              onChange={(e) => setParticipantSearchQuery(e.target.value)}
               style={{
-                padding: '12px 24px',
-                background: 'var(--accent)',
+                width: '100%',
+                padding: '10px 14px',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                fontSize: 14,
+                background: 'var(--panel-bg)'
+              }}
+            />
+          </div>
+          
+          {/* Clear Filters */}
+          {(participantSearchQuery || participantStatusFilter !== 'all') && (
+            <button
+              onClick={() => {
+                setParticipantSearchQuery('');
+                setParticipantStatusFilter('all');
+              }}
+              style={{
+                padding: '10px 16px',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: 13
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
+
+          {/* Approve All Passing Button */}
+          {passingParticipants.length > 0 && !batchApprovalProgress && (
+            <button
+              onClick={handleApproveAllPassing}
+              style={{
+                padding: '10px 16px',
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 8,
                 cursor: 'pointer',
-                fontWeight: 600
-              }}
-            >
-              👥 Manage All Participants
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // Render Quiz Results Section
-  const renderQuizResults = () => {
-    const allQuizTakers = [...quizCompletedParticipants, ...approvedParticipants, ...rejectedParticipants];
-    const passingThreshold = study.activeQuiz?.passing_threshold || 70;
-    const passingCount = quizCompletedParticipants.filter(p => (p.quiz_score || 0) >= passingThreshold).length;
-    
-    return (
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>📝 Quiz Results</h2>
-            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
-              Review screening quiz scores and approve qualified participants (passing threshold: {passingThreshold}%)
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            {batchApprovalProgress && (
-              <span style={{ 
-                padding: '8px 16px', 
-                background: '#dbeafe', 
-                color: '#1e40af', 
-                borderRadius: 8, 
                 fontWeight: 600,
-                fontSize: 14,
+                fontSize: 13,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8
+                gap: 6
               }}
-              role="status"
-              aria-live="polite"
-              >
-                <span style={{ 
-                  display: 'inline-block', 
-                  width: 16, 
-                  height: 16, 
-                  border: '2px solid #1e40af', 
-                  borderTopColor: 'transparent', 
-                  borderRadius: '50%', 
-                  animation: 'spin 1s linear infinite' 
-                }} />
-                Approving {batchApprovalProgress.current}/{batchApprovalProgress.total}...
-              </span>
-            )}
-            {quizCompletedParticipants.length > 0 && passingCount > 0 && !batchApprovalProgress && (
-              <button
-                onClick={handleApproveAllPassing}
-                aria-label={`Approve all ${passingCount} participants who passed the quiz`}
-                style={{
-                  padding: '8px 16px',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                ✓ Approve All Passing ({passingCount})
-              </button>
-            )}
-            {quizCompletedParticipants.length > 0 && (
+            >
+              ✓ Approve All Passing ({passingParticipants.length})
+            </button>
+          )}
+          
+          {batchApprovalProgress && (
+            <span style={{ 
+              padding: '10px 16px', 
+              background: '#dbeafe', 
+              color: '#1e40af', 
+              borderRadius: 8, 
+              fontWeight: 600,
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8
+            }}>
               <span style={{ 
-                padding: '8px 16px', 
-                background: '#fef3c7', 
-                color: '#92400e', 
-                borderRadius: 8, 
-                fontWeight: 600,
-                fontSize: 14
-              }}>
-                ⚡ {quizCompletedParticipants.length} Awaiting Review
-              </span>
-            )}
-          </div>
+                display: 'inline-block', 
+                width: 14, 
+                height: 14, 
+                border: '2px solid #1e40af', 
+                borderTopColor: 'transparent', 
+                borderRadius: '50%', 
+                animation: 'spin 1s linear infinite' 
+              }} />
+              Approving {batchApprovalProgress.current}/{batchApprovalProgress.total}...
+            </span>
+          )}
         </div>
 
-        {/* Quiz Stats */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(4, 1fr)', 
-          gap: 16, 
-          marginBottom: 24 
-        }}>
+        {/* Main Table */}
+        {filteredParticipants.length > 0 ? (
           <div style={{ 
             background: 'var(--panel-bg)', 
             borderRadius: 12, 
-            padding: 20, 
             border: '1px solid var(--border)',
-            textAlign: 'center'
+            overflow: 'hidden'
           }}>
-            <div style={{ fontSize: 28, fontWeight: 700 }}>{allQuizTakers.length}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Total Responses</div>
-          </div>
-          <div style={{ 
-            background: '#fef3c7', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center'
-          }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: '#92400e' }}>{quizCompletedParticipants.length}</div>
-            <div style={{ fontSize: 12, color: '#a16207', marginTop: 4 }}>Pending Review</div>
-          </div>
-          <div style={{ 
-            background: '#dcfce7', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center'
-          }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: '#166534' }}>{approvedParticipants.length}</div>
-            <div style={{ fontSize: 12, color: '#15803d', marginTop: 4 }}>Approved</div>
-          </div>
-          <div style={{ 
-            background: '#fee2e2', 
-            borderRadius: 12, 
-            padding: 20, 
-            textAlign: 'center'
-          }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: '#991b1b' }}>{rejectedParticipants.length}</div>
-            <div style={{ fontSize: 12, color: '#7f1d1d', marginTop: 4 }}>Rejected</div>
-          </div>
-        </div>
-
-        {/* Quiz Results List */}
-        {quizCompletedParticipants.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {quizCompletedParticipants.map(p => (
-              <div 
-                key={p.id}
-                style={{ 
-                  padding: 20, 
-                  background: 'var(--panel-bg)', 
-                  borderRadius: 12, 
-                  border: '1px solid var(--border)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <div style={{ 
-                    width: 48, height: 48, borderRadius: '50%', 
-                    background: '#fef3c7', 
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 20, color: '#92400e', fontWeight: 600
-                  }}>
-                    {(p.name || p.email || '?')[0].toUpperCase()}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 16 }}>{p.name || 'Unnamed Participant'}</div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
-                    <div style={{ marginTop: 4, display: 'flex', gap: 8 }}>
-                      <span style={{ 
-                        fontSize: 12, fontWeight: 600, 
-                        color: (p.quiz_score || 0) >= 50 ? '#166534' : '#991b1b' 
-                      }}>
-                        Score: {p.quiz_score?.toFixed(1)}%
-                      </span>
-                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        • Completed {new Date().toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    onClick={() => handleRejectParticipant(p.id, p.name || p.email || 'Participant')}
-                    disabled={actionLoading === p.id}
-                    aria-label={`Reject participant ${p.name || p.email}`}
-                    aria-busy={actionLoading === p.id}
-                    style={{
-                      padding: '8px 16px',
-                      background: actionLoading === p.id ? '#f3f4f6' : '#fee2e2',
-                      color: actionLoading === p.id ? '#9ca3af' : '#991b1b',
-                      border: 'none',
-                      borderRadius: 6,
-                      cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
-                      fontWeight: 600,
-                      fontSize: 13
-                    }}
-                  >
-                    {actionLoading === p.id ? '...' : '✗ Reject'}
-                  </button>
-                  <button
-                    onClick={() => handleApproveParticipant(p.id)}
-                    disabled={actionLoading === p.id}
-                    aria-label={`Approve participant ${p.name || p.email}`}
-                    aria-busy={actionLoading === p.id}
-                    style={{
-                      padding: '8px 16px',
-                      background: actionLoading === p.id ? '#f3f4f6' : '#dcfce7',
-                      color: actionLoading === p.id ? '#9ca3af' : '#166534',
-                      border: 'none',
-                      borderRadius: 6,
-                      cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
-                      fontWeight: 600,
-                      fontSize: 13
-                    }}
-                  >
-                    {actionLoading === p.id ? '...' : '✓ Approve'}
-                  </button>
-                </div>
-              </div>
-            ))}
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 800 }}>
+                <thead>
+                  <tr style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Name & Email</th>
+                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Invitation</th>
+                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Quiz Status</th>
+                    <th style={{ padding: '14px 16px', textAlign: 'center', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Score</th>
+                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Decision</th>
+                    <th style={{ padding: '14px 16px', textAlign: 'right', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredParticipants.map((p, idx) => {
+                    const statusBadge = getStatusBadge(p.enrollment_status);
+                    const quizStatus = getQuizStatusDisplay(p);
+                    const decision = getDecisionDisplay(p);
+                    const canApproveReject = p.enrollment_status === 'quiz_completed';
+                    const hasQuizAttempt = p.quiz_attempt_id && p.quiz_id;
+                    
+                    return (
+                      <tr 
+                        key={p.id || idx} 
+                        style={{ 
+                          borderBottom: idx < filteredParticipants.length - 1 ? '1px solid var(--border)' : 'none',
+                          background: actionLoading === p.id ? '#f9fafb' : 'transparent'
+                        }}
+                      >
+                        {/* Name & Email */}
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <div style={{ 
+                              width: 36, 
+                              height: 36, 
+                              borderRadius: '50%', 
+                              background: statusBadge.bg, 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              justifyContent: 'center',
+                              fontSize: 14, 
+                              color: statusBadge.color, 
+                              fontWeight: 600,
+                              flexShrink: 0
+                            }}>
+                              {(p.name || p.full_name || p.email || '?')[0].toUpperCase()}
+                            </div>
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 14 }}>
+                                {p.full_name || p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Unnamed'}
+                              </div>
+                              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        
+                        {/* Invitation Status */}
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ 
+                            padding: '4px 10px', 
+                            borderRadius: 6, 
+                            background: statusBadge.bg, 
+                            color: statusBadge.color,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4
+                          }}>
+                            {statusBadge.icon} {statusBadge.text}
+                          </span>
+                        </td>
+                        
+                        {/* Quiz Status */}
+                        <td style={{ padding: '14px 16px' }}>
+                          {p.enrollment_status === 'invited' ? (
+                            <span style={{ color: '#6b7280', fontSize: 13 }}>Awaiting</span>
+                          ) : (
+                            <span style={{ 
+                              padding: '4px 10px', 
+                              borderRadius: 6, 
+                              background: quizStatus.bg, 
+                              color: quizStatus.color,
+                              fontSize: 12,
+                              fontWeight: 600
+                            }}>
+                              Completed
+                            </span>
+                          )}
+                        </td>
+                        
+                        {/* Score */}
+                        <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                          {p.quiz_score !== undefined && p.quiz_score !== null ? (
+                            <span style={{ 
+                              fontWeight: 700, 
+                              fontSize: 14,
+                              color: p.quiz_score >= passingThreshold ? '#166534' : '#991b1b'
+                            }}>
+                              {p.quiz_score.toFixed(0)}%
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--muted)' }}>-</span>
+                          )}
+                        </td>
+                        
+                        {/* Decision */}
+                        <td style={{ padding: '14px 16px' }}>
+                          {decision.text !== '-' ? (
+                            <span style={{ 
+                              padding: '4px 10px', 
+                              borderRadius: 6, 
+                              background: decision.bg, 
+                              color: decision.color,
+                              fontSize: 12,
+                              fontWeight: 600
+                            }}>
+                              {decision.text}
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--muted)' }}>-</span>
+                          )}
+                        </td>
+                        
+                        {/* Actions */}
+                        <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            {/* View Quiz Button */}
+                            {hasQuizAttempt && (
+                              <button
+                                onClick={() => {
+                                  setViewingQuizParticipant(p);
+                                  fetchQuizAttemptDetails(p.quiz_id!, p.quiz_attempt_id!);
+                                }}
+                                style={{
+                                  padding: '6px 12px',
+                                  background: 'var(--bg)',
+                                  color: 'var(--text)',
+                                  border: '1px solid var(--border)',
+                                  borderRadius: 6,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 4
+                                }}
+                                title="View quiz responses"
+                              >
+                                👁️ View Quiz
+                              </button>
+                            )}
+                            
+                            {/* Approve/Reject Buttons */}
+                            {canApproveReject && (
+                              <>
+                                <button
+                                  onClick={() => handleApproveParticipant(p.id)}
+                                  disabled={actionLoading === p.id}
+                                  style={{
+                                    padding: '6px 12px',
+                                    background: actionLoading === p.id ? '#f3f4f6' : '#dcfce7',
+                                    color: actionLoading === p.id ? '#9ca3af' : '#166534',
+                                    border: 'none',
+                                    borderRadius: 6,
+                                    cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
+                                    fontSize: 12,
+                                    fontWeight: 600
+                                  }}
+                                >
+                                  {actionLoading === p.id ? '...' : '✓ Approve'}
+                                </button>
+                                <button
+                                  onClick={() => handleRejectParticipant(p.id, p.full_name || p.name || p.email || 'Participant')}
+                                  disabled={actionLoading === p.id}
+                                  style={{
+                                    padding: '6px 12px',
+                                    background: actionLoading === p.id ? '#f3f4f6' : '#fee2e2',
+                                    color: actionLoading === p.id ? '#9ca3af' : '#991b1b',
+                                    border: 'none',
+                                    borderRadius: 6,
+                                    cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
+                                    fontSize: 12,
+                                    fontWeight: 600
+                                  }}
+                                >
+                                  {actionLoading === p.id ? '...' : '✗ Reject'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div style={{ 
@@ -2961,36 +2733,64 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             borderRadius: 12, 
             border: '2px dashed var(--border)' 
           }}>
-            <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
-            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>All Caught Up</div>
-            <div style={{ color: 'var(--muted)' }}>No pending quiz results to review</div>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>👥</div>
+            <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>
+              {participantSearchQuery || participantStatusFilter !== 'all' 
+                ? 'No participants match your filters' 
+                : 'No participants yet'}
+            </div>
+            <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
+              {participantSearchQuery || participantStatusFilter !== 'all' 
+                ? 'Try adjusting your search or filter criteria'
+                : 'Invite people to join your study'}
+            </div>
+            {(participantSearchQuery || participantStatusFilter !== 'all') && (
+              <button
+                onClick={() => {
+                  setParticipantSearchQuery('');
+                  setParticipantStatusFilter('all');
+                }}
+                style={{
+                  padding: '10px 20px',
+                  background: 'var(--accent)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600
+                }}
+              >
+                Clear Filters
+              </button>
+            )}
           </div>
         )}
-      </div>
-    );
-  };
 
-  // Render Approvals Section
-  const renderApprovals = () => {
-    const participantsNeeded = minParticipants - approvedParticipants.length;
-    
-    return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>✅ Approved Participants</h2>
-          <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
-            Participants ready to start the study
-          </p>
-        </div>
+        {/* Footer with Start Study button */}
         {canTakeAction && onStartStudy && (
-          <div style={{ position: 'relative' }} className="start-study-btn-wrapper">
+          <div style={{ 
+            marginTop: 24, 
+            padding: 20, 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>Ready to Start?</div>
+              <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                {canStartStudy 
+                  ? `You have ${approvedParticipants.length} approved participants (minimum: ${minParticipants})`
+                  : `Need ${minParticipants - approvedParticipants.length} more approved participant(s) (minimum: ${minParticipants})`}
+              </div>
+            </div>
             <button
               onClick={() => canStartStudy && setShowStartConfirmModal(true)}
               disabled={!canStartStudy}
-              title={!canStartStudy ? `Need ${participantsNeeded} more approved participant${participantsNeeded !== 1 ? 's' : ''} (minimum: ${minParticipants})` : 'Start the study'}
               style={{
-                padding: '10px 20px',
+                padding: '12px 24px',
                 background: canStartStudy 
                   ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' 
                   : '#e5e7eb',
@@ -2999,130 +2799,18 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 borderRadius: 8,
                 cursor: canStartStudy ? 'pointer' : 'not-allowed',
                 fontWeight: 600,
+                fontSize: 14,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
-                opacity: canStartStudy ? 1 : 0.7
+                gap: 8
               }}
             >
               🚀 Start Study
-              {!canStartStudy && participantsNeeded > 0 && (
-                <span style={{ 
-                  fontSize: 11, 
-                  background: 'rgba(0,0,0,0.1)', 
-                  padding: '2px 6px', 
-                  borderRadius: 4 
-                }}>
-                  +{participantsNeeded} needed
-                </span>
-              )}
             </button>
           </div>
         )}
       </div>
-
-      {approvedParticipants.length > 0 ? (
-        <div style={{ 
-          background: 'var(--panel-bg)', 
-          borderRadius: 12, 
-          border: '1px solid var(--border)',
-          overflow: 'hidden'
-        }}>
-          <div style={{ 
-            padding: '16px 20px', 
-            background: 'var(--bg)', 
-            borderBottom: '1px solid var(--border)',
-            fontWeight: 600,
-            display: 'flex',
-            justifyContent: 'space-between'
-          }}>
-            <span>Approved List ({approvedParticipants.length})</span>
-            <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 400 }}>
-              {minParticipants - approvedParticipants.length > 0 
-                ? `${minParticipants - approvedParticipants.length} more needed to start` 
-                : 'Minimum requirement met'}
-            </span>
-          </div>
-          <div style={{ maxHeight: 500, overflowY: 'auto' }}>
-            {approvedParticipants.map((p, idx) => (
-              <div 
-                key={p.id || idx}
-                style={{ 
-                  padding: '16px 20px', 
-                  borderBottom: idx < approvedParticipants.length - 1 ? '1px solid var(--border)' : 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ 
-                    width: 40, height: 40, borderRadius: '50%', 
-                    background: p.enrollment_status === 'active' ? '#dbeafe' : '#dcfce7', 
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 16, color: p.enrollment_status === 'active' ? '#1e40af' : '#166534', fontWeight: 600
-                  }}>
-                    {(p.name || p.full_name || p.email || '?')[0].toUpperCase()}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{p.name || p.full_name || 'Unnamed Participant'}</div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{p.email}</div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  {p.quiz_score !== undefined && (
-                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-                      Score: {p.quiz_score?.toFixed(0)}%
-                    </span>
-                  )}
-                  <span style={{ 
-                    padding: '4px 12px', 
-                    background: p.enrollment_status === 'active' ? '#dbeafe' : '#dcfce7', 
-                    color: p.enrollment_status === 'active' ? '#1e40af' : '#166534', 
-                    borderRadius: 6, 
-                    fontSize: 12, 
-                    fontWeight: 600 
-                  }}>
-                    {p.enrollment_status === 'active' ? '⚡ Active' : '✓ Approved'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div style={{ 
-          textAlign: 'center', 
-          padding: 60, 
-          background: 'var(--panel-bg)', 
-          borderRadius: 12, 
-          border: '2px dashed var(--border)' 
-        }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
-          <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>No Approved Participants</div>
-          <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
-            Review quiz results and approve qualified participants
-          </div>
-          {quizCompletedParticipants.length > 0 && (
-            <button
-              onClick={() => setActiveSection('quiz-results')}
-              style={{
-                padding: '12px 24px',
-                background: '#f59e0b',
-                color: 'white',
-                border: 'none',
-                borderRadius: 8,
-                cursor: 'pointer',
-                fontWeight: 600
-              }}
-            >
-              Review {quizCompletedParticipants.length} Pending Result{quizCompletedParticipants.length !== 1 ? 's' : ''}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+    );
   };
 
   // Render Settings section
@@ -3228,8 +2916,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const renderContent = () => {
     switch (activeSection) {
       case 'overview':
-        // For Active status, show recruitment dashboard
-        if (isActive) return renderRecruitmentOverview();
+        // For Active status, show unified participants view
+        if (isActive) return renderUnifiedParticipants();
         return renderOverview();
       case 'tasks':
         return renderTasks();
@@ -3238,16 +2926,11 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       case 'quiz':
         return renderQuiz();
       case 'participants':
+        // For Active status, use unified participants view
+        if (isActive) return renderUnifiedParticipants();
         return renderParticipants();
       case 'settings':
         return renderSettings();
-      // Recruitment-specific sections (Active status)
-      case 'invitations':
-        return renderInvitations();
-      case 'quiz-results':
-        return renderQuizResults();
-      case 'approvals':
-        return renderApprovals();
       case 'progress':
         return renderProgressDashboard();
       case 'monitor':
@@ -3255,8 +2938,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       case 'info':
         return renderStudyInfo();
       default:
-        // Default to recruitment overview for Active status
-        if (isActive) return renderRecruitmentOverview();
+        // Default to unified participants for Active status
+        if (isActive) return renderUnifiedParticipants();
         return renderOverview();
     }
   };
@@ -3467,6 +3150,233 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         taskCount={study.tasks?.length || study.task_count || 0}
         isLoading={startingStudy}
       />
+
+      {/* View Quiz Modal */}
+      {viewingQuizParticipant && (
+        <div 
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="view-quiz-modal-title"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setViewingQuizParticipant(null);
+              setQuizAttemptDetails(null);
+            }
+          }}
+        >
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 16,
+            maxWidth: 700,
+            width: '90%',
+            maxHeight: '85vh',
+            overflow: 'hidden',
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)',
+            display: 'flex',
+            flexDirection: 'column'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '20px 24px',
+              borderBottom: '1px solid var(--border)',
+              background: '#dbeafe',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div>
+                <h2 id="view-quiz-modal-title" style={{ margin: 0, fontSize: 18, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 10 }}>
+                  📝 Quiz Responses
+                </h2>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#1e40af', opacity: 0.8 }}>
+                  {viewingQuizParticipant.full_name || viewingQuizParticipant.name || viewingQuizParticipant.email}
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                {viewingQuizParticipant.quiz_score !== undefined && viewingQuizParticipant.quiz_score !== null && (
+                  <div style={{ 
+                    padding: '8px 16px', 
+                    background: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#dcfce7' : '#fee2e2',
+                    borderRadius: 8,
+                    fontWeight: 700,
+                    fontSize: 16,
+                    color: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#166534' : '#991b1b'
+                  }}>
+                    Score: {viewingQuizParticipant.quiz_score.toFixed(0)}%
+                  </div>
+                )}
+                <button
+                  onClick={() => {
+                    setViewingQuizParticipant(null);
+                    setQuizAttemptDetails(null);
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    fontSize: 24,
+                    cursor: 'pointer',
+                    color: '#1e40af',
+                    padding: '0 8px',
+                    lineHeight: 1
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            
+            {/* Modal Body */}
+            <div style={{ padding: 24, overflowY: 'auto', flex: 1 }}>
+              {loadingQuizDetails ? (
+                <div style={{ textAlign: 'center', padding: 40 }}>
+                  <div style={{ 
+                    display: 'inline-block', 
+                    width: 40, 
+                    height: 40, 
+                    border: '3px solid var(--border)', 
+                    borderTopColor: 'var(--accent)', 
+                    borderRadius: '50%', 
+                    animation: 'spin 1s linear infinite',
+                    marginBottom: 16
+                  }} />
+                  <div style={{ color: 'var(--muted)' }}>Loading quiz details...</div>
+                </div>
+              ) : quizAttemptDetails ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                  {/* Quiz Info */}
+                  <div style={{ 
+                    padding: 16, 
+                    background: 'var(--bg)', 
+                    borderRadius: 8,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 15 }}>{quizAttemptDetails.quiz_title || 'Screening Quiz'}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                        {quizAttemptDetails.responses?.length || 0} question(s) answered
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      Submitted: {quizAttemptDetails.submitted_at ? new Date(quizAttemptDetails.submitted_at).toLocaleString() : 'Unknown'}
+                    </div>
+                  </div>
+
+                  {/* Questions and Responses */}
+                  {quizAttemptDetails.responses && quizAttemptDetails.responses.length > 0 ? (
+                    quizAttemptDetails.responses.map((response: any, idx: number) => (
+                      <div 
+                        key={idx}
+                        style={{ 
+                          padding: 20, 
+                          background: 'var(--panel-bg)', 
+                          borderRadius: 12,
+                          border: `2px solid ${response.is_correct ? '#86efac' : response.is_correct === false ? '#fca5a5' : 'var(--border)'}`
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                          <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--muted)' }}>
+                            Question {idx + 1}
+                          </div>
+                          {response.is_correct !== undefined && (
+                            <span style={{ 
+                              padding: '4px 10px', 
+                              borderRadius: 6, 
+                              background: response.is_correct ? '#dcfce7' : '#fee2e2',
+                              color: response.is_correct ? '#166534' : '#991b1b',
+                              fontSize: 12,
+                              fontWeight: 600
+                            }}>
+                              {response.is_correct ? '✓ Correct' : '✗ Incorrect'}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 12 }}>
+                          {response.question_text || 'Question text not available'}
+                        </div>
+                        <div style={{ 
+                          padding: 12, 
+                          background: 'var(--bg)', 
+                          borderRadius: 8,
+                          borderLeft: `4px solid ${response.is_correct ? '#10b981' : response.is_correct === false ? '#ef4444' : '#6b7280'}`
+                        }}>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Response:</div>
+                          <div style={{ fontSize: 14 }}>
+                            {response.selected_option_text || response.response_text || response.answer || 'No response'}
+                          </div>
+                        </div>
+                        {response.correct_answer && !response.is_correct && (
+                          <div style={{ 
+                            marginTop: 12,
+                            padding: 12, 
+                            background: '#f0fdf4', 
+                            borderRadius: 8,
+                            borderLeft: '4px solid #10b981'
+                          }}>
+                            <div style={{ fontSize: 12, color: '#166534', marginBottom: 4 }}>Correct Answer:</div>
+                            <div style={{ fontSize: 14, color: '#166534' }}>
+                              {response.correct_answer}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                      No response details available
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                  Failed to load quiz details. Please try again.
+                </div>
+              )}
+            </div>
+            
+            {/* Modal Footer */}
+            <div style={{
+              padding: '16px 24px',
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 12
+            }}>
+              <button
+                onClick={() => {
+                  setViewingQuizParticipant(null);
+                  setQuizAttemptDetails(null);
+                }}
+                style={{
+                  padding: '10px 20px',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Rejection Confirmation Modal */}
       {rejectModalOpen && (

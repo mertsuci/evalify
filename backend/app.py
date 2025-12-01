@@ -8897,10 +8897,12 @@ def get_study_participants(study_id):
                            sp.quiz_score, sp.approved_by, sp.approved_at, sp.invitation_sent_at,
                            sp.created_at, sp.updated_at,
                            u.email, u.first_name, u.last_name,
-                           approver.email as approver_email, approver.first_name as approver_first_name, approver.last_name as approver_last_name
+                           approver.email as approver_email, approver.first_name as approver_first_name, approver.last_name as approver_last_name,
+                           qa.id as attempt_id, qa.quiz_id
                     FROM evalify_schema.study_participants sp
                     JOIN evalify_schema.users u ON sp.user_id = u.id
                     LEFT JOIN evalify_schema.users approver ON sp.approved_by = approver.id
+                    LEFT JOIN evalify_schema.quiz_attempts qa ON qa.user_id = sp.user_id AND qa.study_id = sp.study_id
                     WHERE sp.study_id = %s
                     ORDER BY sp.created_at ASC
                 """, (study_id,))
@@ -8923,7 +8925,9 @@ def get_study_participants(study_id):
                         "approver_name": f"{r['approver_first_name'] or ''} {r['approver_last_name'] or ''}".strip() if r.get("approver_first_name") or r.get("approver_last_name") else r.get("approver_email"),
                         "invitation_sent_at": r["invitation_sent_at"].isoformat() if r.get("invitation_sent_at") else None,
                         "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
-                        "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None
+                        "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None,
+                        "quiz_attempt_id": r.get("attempt_id"),
+                        "quiz_id": r.get("quiz_id")
                     })
 
                 return jsonify(result), 200

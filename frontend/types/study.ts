@@ -167,6 +167,8 @@ export interface Participant {
   email?: string;
   enrollment_status?: EnrollmentStatus;
   quiz_score?: number;
+  quiz_attempt_id?: number;
+  quiz_id?: number;
   invited_at?: string;
   approved_at?: string;
   enrolled_at?: string;
