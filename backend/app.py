@@ -1365,20 +1365,26 @@ def list_projects():
         if role == 'participant':
             if statuses_param:
                 status_list = statuses_param.split(',')
-                # Fetch studies where user has one of the specified statuses
-                # Cast enum to text for comparison with string array
+                # For invited/quiz_completed statuses, only show studies that are in_progress
+                # This ensures participants can't see studies before researcher approves and starts them
+                # For approved/active statuses, also require study to be in_progress
                 studies = Study.bulk_from_query(conn, """
                     id IN (
-                        SELECT study_id FROM evalify_schema.study_participants
-                        WHERE user_id = %s AND enrollment_status::text = ANY(%s)
+                        SELECT sp.study_id FROM evalify_schema.study_participants sp
+                        JOIN evalify_schema.studies s ON sp.study_id = s.id
+                        WHERE sp.user_id = %s 
+                        AND sp.enrollment_status::text = ANY(%s)
+                        AND s.status = 'in_progress'
                     )
                 """, (current_user_id, status_list))
             else:
-                # Default behavior: Fetch studies where user is an active participant
+                # Default behavior: Fetch studies where user is an active participant AND study is in_progress
                 studies = Study.bulk_from_query(conn, """
                     id IN (
-                        SELECT study_id FROM evalify_schema.study_participants 
-                        WHERE user_id = %s AND enrollment_status = 'active'
+                        SELECT sp.study_id FROM evalify_schema.study_participants sp
+                        JOIN evalify_schema.studies s ON sp.study_id = s.id
+                        WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                        AND s.status = 'in_progress'
                     )
                 """, (current_user_id,))
         else:
@@ -8982,12 +8988,12 @@ def approve_participant(study_id, participant_id):
                 if study["created_by"] != current_user_id and current_role != 'admin':
                     return jsonify({"detail": "Access denied. Only the study owner can approve participants."}), 403
 
-                # Get participant record
+                # Get participant record - use user_id since frontend sends user_id as participant_id
                 cursor.execute("""
-                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    SELECT sp.id as participant_record_id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
                     FROM evalify_schema.study_participants sp
                     JOIN evalify_schema.users u ON sp.user_id = u.id
-                    WHERE sp.id = %s AND sp.study_id = %s
+                    WHERE sp.user_id = %s AND sp.study_id = %s
                 """, (participant_id, study_id))
 
                 participant = cursor.fetchone()
@@ -9001,7 +9007,8 @@ def approve_participant(study_id, participant_id):
                         "detail": f"Cannot approve participant with status '{current_status}'. Only participants who have completed the quiz can be approved."
                     }), 400
 
-                # Update status to approved
+                # Update status to approved using the actual study_participants.id
+                actual_participant_id = participant["participant_record_id"]
                 cursor.execute("""
                     UPDATE evalify_schema.study_participants
                     SET enrollment_status = 'approved',
@@ -9010,7 +9017,7 @@ def approve_participant(study_id, participant_id):
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = %s
                     RETURNING enrollment_status
-                """, (current_user_id, participant_id))
+                """, (current_user_id, actual_participant_id))
 
                 updated = cursor.fetchone()
 
@@ -9131,12 +9138,12 @@ def reject_participant(study_id, participant_id):
                 if study["created_by"] != current_user_id and current_role != 'admin':
                     return jsonify({"detail": "Access denied. Only the study owner can reject participants."}), 403
 
-                # Get participant record
+                # Get participant record - use user_id since frontend sends user_id as participant_id
                 cursor.execute("""
-                    SELECT sp.id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
+                    SELECT sp.id as participant_record_id, sp.user_id, sp.enrollment_status, sp.quiz_score, u.email, u.first_name, u.last_name
                     FROM evalify_schema.study_participants sp
                     JOIN evalify_schema.users u ON sp.user_id = u.id
-                    WHERE sp.id = %s AND sp.study_id = %s
+                    WHERE sp.user_id = %s AND sp.study_id = %s
                 """, (participant_id, study_id))
 
                 participant = cursor.fetchone()
@@ -9150,7 +9157,8 @@ def reject_participant(study_id, participant_id):
                         "detail": f"Cannot reject participant with status '{current_status}'. Only participants with 'invited' or 'quiz_completed' status can be rejected."
                     }), 400
 
-                # Update status to rejected
+                # Update status to rejected using the actual study_participants.id
+                actual_participant_id = participant["participant_record_id"]
                 notes_update = f"Rejected by researcher. Reason: {rejection_reason}" if rejection_reason else "Rejected by researcher."
                 cursor.execute("""
                     UPDATE evalify_schema.study_participants
@@ -9162,7 +9170,7 @@ def reject_participant(study_id, participant_id):
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = %s
                     RETURNING enrollment_status
-                """, (notes_update, notes_update, participant_id))
+                """, (notes_update, notes_update, actual_participant_id))
 
                 updated = cursor.fetchone()
 
