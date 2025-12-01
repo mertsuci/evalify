@@ -314,68 +314,169 @@ def _is_valid_pdf(path: str) -> bool:
         return False
 
 def _generate_text_pdf(text: str, dest: Path) -> Tuple[bool, str]:
+
     """
-    Creates a clean, valid 1-page PDF with wrapped text.
-    Fully PDF-spec compliant. No broken xref tables.
+    Proper multi-page PDF generator.
+    Creates as many pages as needed and assigns each page its own content stream.
+    Compatible with pdf.js, Adobe Reader, Chrome, etc.
+    Produces a valid xref + trailer.
     """
+
     try:
-        # PDF header
-        pdf = ["%PDF-1.4"]
+        lines = text.splitlines()
+        font_size = 12
+        line_height = 14
 
-        # Font object
-        pdf.append("1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj")
+        # PDF page metrics
+        page_width = 612   # Letter width (8.5")
+        page_height = 792  # Letter height (11")
+        margin_left = 40
+        margin_top = 780
+        bottom_limit = 40
 
-        # Content stream
-        content = "BT /F1 10 Tf 40 760 Td "
+        current_y = margin_top
+        pages = []  
+        page_streams = []  # each entry is a string (content stream for that page)
 
-        # Wrap lines at safe width
-        for line in text.splitlines():
-            line = line.replace("(", "\\(").replace(")", "\\)")
-            content += f"({line}) Tj T* "
+        # Start first page
+        current_stream_ops = [
+            "BT",
+            f"/F1 {font_size} Tf",
+            f"{margin_left} {current_y} Td",
+            f"{line_height} TL",
+        ]
 
-        content += "ET"
-        stream = content.encode("utf-8")
+        for line in lines:
+            esc = (
+                line.replace("\\", "\\\\")
+                    .replace("(", "\\(")
+                    .replace(")", "\\)")
+            )
+            current_stream_ops.append(f"({esc}) Tj")
+            
+            # Will this move go below bottom limit?
+            if current_y - line_height < bottom_limit:
+                # Finish current page
+                current_stream_ops.append("ET")
+                page_streams.append("\n".join(current_stream_ops))
 
-        # Content object
-        pdf.append(f"2 0 obj << /Length {len(stream)} >> stream")
-        pdf.append(content)
-        pdf.append("endstream endobj")
+                # Start new page
+                current_y = margin_top
+                current_stream_ops = [
+                    "BT",
+                    f"/F1 {font_size} Tf",
+                    f"{margin_left} {current_y} Td",
+                    f"{line_height} TL",
+                ]
+            else:
+                current_stream_ops.append("T*")
+                current_y -= line_height
 
-        # Page object
-        pdf.append("3 0 obj << /Type /Page /Parent 4 0 R "
-                   "/MediaBox [0 0 612 792] "
-                   "/Resources << /Font << /F1 1 0 R >> >> "
-                   "/Contents 2 0 R >> endobj")
+        # Add final page
+        current_stream_ops.append("ET")
+        page_streams.append("\n".join(current_stream_ops))
 
-        # Pages object
-        pdf.append("4 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj")
+        # ===== Build PDF objects =====
 
-        # Catalog
-        pdf.append("5 0 obj << /Type /Catalog /Pages 4 0 R >> endobj")
+        pdf_header = "%PDF-1.4\n"
+        objects = []
 
-        # Assemble objects with xref
-        xref_offset = 0
-        full = b""
+        # Object IDs:
+        # 1: Font
+        # 2..(N): page content streams
+        # (N+1)..(N+P): page objects
+        # last-1: Pages
+        # last: Catalog
+
+        # 1. Font
+        objects.append("1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj")
+
+        # 2. Content streams
+        stream_ids = []
+        for i, stream in enumerate(page_streams, start=2):
+            stream_ids.append(i)
+            obj = (
+                f"{i} 0 obj\n"
+                f"<< /Length {len(stream.encode('utf-8'))} >>\n"
+                f"stream\n{stream}\nendstream\nendobj"
+            )
+            objects.append(obj)
+
+        # 3. Page objects
+        page_ids = []
+        next_page_obj_id = stream_ids[-1] + 1
+
+        for idx, stream_obj_id in enumerate(stream_ids):
+            page_obj_id = next_page_obj_id + idx
+            page_ids.append(page_obj_id)
+
+            obj = (
+                f"{page_obj_id} 0 obj\n"
+                f"<< /Type /Page "
+                f"/Parent {{PAGES_ID}} 0 R "
+                f"/MediaBox [0 0 {page_width} {page_height}] "
+                f"/Resources << /Font << /F1 1 0 R >> >> "
+                f"/Contents {stream_obj_id} 0 R "
+                f">> endobj"
+            )
+            objects.append(obj)
+
+        pages_obj_id = page_ids[-1] + 1
+        catalog_obj_id = pages_obj_id + 1
+
+        # 4. Pages
+        kids = " ".join([f"{pid} 0 R" for pid in page_ids])
+        pages_obj = (
+            f"{pages_obj_id} 0 obj\n"
+            f"<< /Type /Pages /Kids [ {kids} ] /Count {len(page_ids)} >> endobj"
+        )
+        objects.append(pages_obj)
+
+        # 5. Catalog
+        catalog_obj = (
+            f"{catalog_obj_id} 0 obj\n"
+            f"<< /Type /Catalog /Pages {pages_obj_id} 0 R >> endobj"
+        )
+        objects.append(catalog_obj)
+
+        # ===== Fix parent references in page objects =====
+        fixed_objs = []
+        for obj in objects:
+            fixed_objs.append(obj.replace("{PAGES_ID}", str(pages_obj_id)))
+        objects = fixed_objs
+
+        # ===== Build full PDF with xref =====
+        full = pdf_header.encode("utf-8")
         offsets = []
 
-        for obj in pdf:
+        for obj in objects:
             offsets.append(len(full))
             full += (obj + "\n").encode("utf-8")
 
+        # Build xref
         xref_start = len(full)
-        full += f"xref\n0 {len(offsets)+1}\n0000000000 65535 f \n".encode("utf-8")
+        total = len(objects) + 1
+
+        xref = f"xref\n0 {total}\n0000000000 65535 f \n"
         for off in offsets:
-            full += f"{off:010d} 00000 n \n".encode("utf-8")
+            xref += f"{off:010d} 00000 n \n"
 
-        full += f"trailer << /Size {len(offsets)+1} /Root 5 0 R >>\n".encode("utf-8")
-        full += f"startxref\n{xref_start}\n%%EOF".encode("utf-8")
+        full += xref.encode("utf-8")
 
+        # trailer
+        full += (
+            f"trailer << /Size {total} /Root {catalog_obj_id} 0 R >>\n"
+            f"startxref\n{xref_start}\n%%EOF\n"
+        ).encode("utf-8")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
         with open(dest, "wb") as fh:
             fh.write(full)
 
-        return True, "text->pdf"
+        return True, "ok"
+
     except Exception as e:
-        return False, f"text-pdf-error: {e}"
+        return False, f"error: {e}"
 
 def convert_to_pdf(src_path: str, dest_pdf_path: str) -> Tuple[bool, str]:
     """
@@ -419,8 +520,8 @@ def convert_to_pdf(src_path: str, dest_pdf_path: str) -> Tuple[bool, str]:
     # 3. Text / Code → Build a simple, valid PDF manually
     if suffix in (".txt", ".py", ".java", ".js", ".ts", ".json", ".c", ".cpp", ".h", ".cs", ".md"):
         try:
-            text = src.read_text(encoding="utf-8", errors="replace")
-            return _generate_text_pdf(text, dest)
+            ok, msg = _generate_text_pdf(src.read_text(encoding="utf-8", errors="replace"), dest)
+            return ok, msg
         except Exception as e:
             return False, f"text-read-error: {e}"
 
