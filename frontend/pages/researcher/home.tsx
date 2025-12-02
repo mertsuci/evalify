@@ -47,6 +47,7 @@ import QuizResultsPage from '../../components/QuizResultsPage'
 import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
+import ReviewerInvitePanel from '../../components/ReviewerInvitePanel'
 import { StudyStatus } from '../../types/study';
 import { getStudyStatusConfig, getStudyStatusFlags, getStudyStatusDisplay } from '../../utils/studyStatusUtils';
 import StudyDesignWorkspace from '../../components/StudyDesignWorkspace'
@@ -257,6 +258,10 @@ export default function ResearcherHome() {
   const [participantSearch, setParticipantSearch] = useState<string>('')
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
+
+  // Reviewer invitation modal states
+  const [showReviewerInviteModal, setShowReviewerInviteModal] = useState(false)
+  const [studyToInviteReviewers, setStudyToInviteReviewers] = useState<any | null>(null)
 
   // View Participants state
   const [viewingParticipants, setViewingParticipants] = useState<any | null>(null)
@@ -1650,110 +1655,270 @@ const clearAuth = () => {
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
           <nav style={sideStyles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 12 }}>Menu</div>
+            {/* Header with gradient */}
+            <div style={{ 
+              fontWeight: 700, 
+              marginBottom: 20,
+              fontSize: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              paddingBottom: 16,
+              borderBottom: '1px solid var(--border)',
+            }}>
+              <span style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 16,
+              }}>📋</span>
+              <span>Menu</span>
+            </div>
 
             {/* Welcome & Statistics as a top-level clickable section */}
             <div>
               <div
                 style={{
                   ...sideStyles.sectionTitle,
-                  ...(isActive('welcome') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                  ...(isActive('welcome') ? { 
+                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    color: 'white',
+                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  } : {}),
                 }}
                 onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
+                onMouseEnter={(e) => { if (!isActive('welcome')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { if (!isActive('welcome')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
-                <span>Welcome & Statistics</span>
-                <span>{expanded['welcome'] ? '▾' : '▸'}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>📊</span>
+                  <span>Welcome & Statistics</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['welcome'] ? '▼' : '▶'}</span>
               </div>
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* Artifacts section */}
             <div>
               <div
                 style={{
                   ...sideStyles.sectionTitle,
-                  ...(isActive('artifacts') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                  ...(isActive('artifacts') ? { 
+                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    color: 'white',
+                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  } : {}),
                 }}
                 onClick={() => { toggleSection('artifacts'); setSelectedPanel('artifacts') }}
+                onMouseEnter={(e) => { if (!isActive('artifacts')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { if (!isActive('artifacts')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
-                <span>Artifacts</span>
-                <span>{expanded['artifacts'] ? '▾' : '▸'}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>📁</span>
+                  <span>Artifacts</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['artifacts'] ? '▼' : '▶'}</span>
               </div>
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* My Quizzes section */}
             <div>
               <div
                 style={{
                   ...sideStyles.sectionTitle,
-                  ...(isActive('quizzes') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                  ...(isActive('quizzes') ? { 
+                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    color: 'white',
+                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  } : {}),
                 }}
                 onClick={() => { toggleSection('quizzes'); setSelectedPanel('quizzes') }}
+                onMouseEnter={(e) => { if (!isActive('quizzes')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { if (!isActive('quizzes')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
-                <span>My Quizzes</span>
-                <span>{expanded['quizzes'] ? '▾' : '▸'}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>📝</span>
+                  <span>My Quizzes</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['quizzes'] ? '▼' : '▶'}</span>
               </div>
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* My Tasks section */}
             <div>
               <div
                 style={{
                   ...sideStyles.sectionTitle,
-                  ...(isActive('tasks') ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                  ...(isActive('tasks') ? { 
+                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    color: 'white',
+                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  } : {}),
                 }}
                 onClick={() => { toggleSection('tasks'); setSelectedPanel('tasks') }}
+                onMouseEnter={(e) => { if (!isActive('tasks')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { if (!isActive('tasks')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
-                <span>My Tasks</span>
-                <span>{expanded['tasks'] ? '▾' : '▸'}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>✅</span>
+                  <span>My Tasks</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['tasks'] ? '▼' : '▶'}</span>
               </div>
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* Studies accordion */}
             <div>
-              <div style={sideStyles.sectionTitle} onClick={() => toggleSection('studies')}>
-                <span>Studies</span>
-                <span>{expanded['studies'] ? '▾' : '▸'}</span>
+              <div 
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(expanded['studies'] ? { 
+                    background: 'rgba(139, 92, 246, 0.08)',
+                    borderColor: 'rgba(139, 92, 246, 0.2)',
+                  } : {}),
+                }} 
+                onClick={() => toggleSection('studies')}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['studies'] ? 'rgba(139, 92, 246, 0.08)' : 'var(--bg)'; }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>📚</span>
+                  <span>Studies</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['studies'] ? '▼' : '▶'}</span>
               </div>
               {expanded['studies'] && (
-                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button onClick={() => setSelectedPanel('create')} style={subItemStyle('create')}>Create Study</button>
-                  <button onClick={() => setSelectedPanel('manage')} style={subItemStyle('manage')}>Manage Study</button>
-                  <button onClick={() => setSelectedPanel('configure')} style={subItemStyle('configure')}>Configure Artifact Evaluation Tasks</button>
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                  <button onClick={() => setSelectedPanel('create')} style={{...subItemStyle('create'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>➕</span> Create Study
+                  </button>
+                  <button onClick={() => setSelectedPanel('manage')} style={{...subItemStyle('manage'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>⚙️</span> Manage Study
+                  </button>
+                  <button onClick={() => setSelectedPanel('configure')} style={{...subItemStyle('configure'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>🔧</span> Configure Tasks
+                  </button>
                 </div>
               )}
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* Account accordion */}
             <div>
-              <div style={sideStyles.sectionTitle} onClick={() => toggleSection('account')}>
-                <span>Account</span>
-                <span>{expanded['account'] ? '▾' : '▸'}</span>
+              <div 
+                style={{
+                  ...sideStyles.sectionTitle,
+                  ...(expanded['account'] ? { 
+                    background: 'rgba(139, 92, 246, 0.08)',
+                    borderColor: 'rgba(139, 92, 246, 0.2)',
+                  } : {}),
+                }} 
+                onClick={() => toggleSection('account')}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(139, 92, 246, 0.08)' : 'var(--bg)'; }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>👤</span>
+                  <span>Account</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
               </div>
               {expanded['account'] && (
-                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => { clearAuth(); clearUser(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--text)' }}>Logout</button>
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                  <button onClick={() => setSelectedPanel('profile')} style={{...subItemStyle('profile'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>✏️</span> Update profile
+                  </button>
+                  <button onClick={() => { clearAuth(); clearUser(); router.push('/?logged_out=1') }} style={{ 
+                    ...sideStyles.subItem, 
+                    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                    color: 'white', 
+                    border: 'none',
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: 8,
+                    boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+                  }}>
+                    <span>🚪</span> Logout
+                  </button>
                 </div>
               )}
             </div>
 
-            <div style={{ height: 20 }} />
-
-            <div style={{ fontWeight: 700, marginTop: 6 }}>Your Projects</div>
-            <ul style={{ paddingLeft: 16, marginTop: 8 }}>
-              {projects.slice(0, 8).map((r: any) => <li key={r.id} style={{ marginBottom: 8 }}>{r.title}</li>)}
-              {projects.length === 0 && <li style={{ color: 'var(--muted)' }}>No projects yet</li>}
-            </ul>
+            {/* Your Projects Section */}
+            <div style={{ 
+              marginTop: 24, 
+              paddingTop: 20, 
+              borderTop: '1px solid var(--border)',
+            }}>
+              <div style={{ 
+                fontWeight: 600, 
+                fontSize: 14,
+                marginBottom: 12,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                color: 'var(--text)',
+              }}>
+                <span>🗂️</span>
+                <span>Your Projects</span>
+                <span style={{
+                  fontSize: 11,
+                  padding: '2px 8px',
+                  borderRadius: 10,
+                  background: 'rgba(139, 92, 246, 0.1)',
+                  color: '#8b5cf6',
+                  fontWeight: 500,
+                }}>{projects.length}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {projects.slice(0, 8).map((r: any) => (
+                  <div 
+                    key={r.id} 
+                    style={{ 
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'var(--bg)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <span style={{ fontSize: 10, color: '#8b5cf6' }}>●</span>
+                    {r.title}
+                  </div>
+                ))}
+                {projects.length === 0 && (
+                  <div style={{ 
+                    color: 'var(--muted)', 
+                    fontSize: 13,
+                    padding: '12px',
+                    textAlign: 'center',
+                    background: 'var(--bg)',
+                    borderRadius: 8,
+                  }}>
+                    No projects yet
+                  </div>
+                )}
+              </div>
+            </div>
           </nav>
         </aside>
 
@@ -2056,7 +2221,7 @@ const clearAuth = () => {
                                 <span>{(p.task_count || 0)} tasks</span>
                                 {p.total_participants > 0 && <span>👥 {p.total_participants}</span>}
                               </div>
-                              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                                 {/* View button - always shown (read-only view) */}
                                 <button 
                                   style={{ ...contentStyles.secondaryBtn, background: '#6b7280', color: 'white' }} 
@@ -4493,6 +4658,72 @@ const clearAuth = () => {
         />
       )}
 
+      {/* Reviewer Invite Modal */}
+      {showReviewerInviteModal && studyToInviteReviewers && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            maxWidth: 900,
+            width: '90%',
+            maxHeight: '90vh',
+            overflow: 'hidden',
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>👨‍🏫 Invite Reviewers to {studyToInviteReviewers.title}</h2>
+              <button
+                onClick={() => {
+                  setShowReviewerInviteModal(false);
+                  setStudyToInviteReviewers(null);
+                }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: 24,
+                  cursor: 'pointer',
+                  color: 'var(--text)',
+                  padding: '0 8px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ padding: 20, background: 'var(--panel-bg)' }}>
+              <ReviewerInvitePanel
+                studyId={Number(studyToInviteReviewers.id)}
+                onCancel={() => {
+                  setShowReviewerInviteModal(false);
+                  setStudyToInviteReviewers(null);
+                }}
+                onInvited={(count) => {
+                  setShowReviewerInviteModal(false);
+                  setStudyToInviteReviewers(null);
+                  addNotification(`Successfully invited ${count} reviewer(s)!`, 'success');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Quiz Selection Modal */}
       <QuizSelectionModal
         isOpen={showSelectQuizModal}
@@ -4530,15 +4761,50 @@ const headerStyles = {
 
 const mainStyles = {
   container: { display: 'flex', gap: 20, padding: 20 } as React.CSSProperties,
-  sidebar: { width: 260 } as React.CSSProperties,
-  content: { flex: 1 } as React.CSSProperties,
+  sidebar: { width: 260, minWidth: 260, flexShrink: 0 } as React.CSSProperties,
+  content: { flex: 1, minWidth: 0, overflow: 'hidden' } as React.CSSProperties,
 }
 
 const sideStyles = {
-  navCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, boxShadow: 'var(--card-shadow)' } as React.CSSProperties,
-  navBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel-bg)', cursor: 'pointer', textAlign: 'left' } as React.CSSProperties,
-  sectionTitle: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', cursor: 'pointer', borderRadius: 6, background: 'var(--bg)' } as React.CSSProperties,
-  subItem: { padding: '8px 10px', borderRadius: 6, background: 'var(--panel-bg)', border: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer' } as React.CSSProperties,
+  navCard: { 
+    background: 'var(--panel-bg)', 
+    padding: 20, 
+    borderRadius: 16, 
+    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)',
+    border: '1px solid var(--border)',
+  } as React.CSSProperties,
+  navBtn: { 
+    padding: '10px 14px', 
+    borderRadius: 10, 
+    border: '1px solid var(--border)', 
+    background: 'var(--panel-bg)', 
+    cursor: 'pointer', 
+    textAlign: 'left',
+    transition: 'all 0.2s ease',
+  } as React.CSSProperties,
+  sectionTitle: { 
+    display: 'flex', 
+    justifyContent: 'space-between', 
+    alignItems: 'center', 
+    padding: '12px 14px', 
+    cursor: 'pointer', 
+    borderRadius: 10, 
+    background: 'var(--bg)',
+    fontWeight: 500,
+    fontSize: 14,
+    transition: 'all 0.2s ease',
+    border: '1px solid transparent',
+  } as React.CSSProperties,
+  subItem: { 
+    padding: '10px 14px', 
+    borderRadius: 8, 
+    background: 'var(--panel-bg)', 
+    border: '1px solid var(--border)', 
+    textAlign: 'left', 
+    cursor: 'pointer',
+    fontSize: 13,
+    transition: 'all 0.2s ease',
+  } as React.CSSProperties,
 }
 
 const contentStyles = {

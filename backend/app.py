@@ -1365,18 +1365,29 @@ def list_projects():
         if role == 'participant':
             if statuses_param:
                 status_list = statuses_param.split(',')
-                # For invited/quiz_completed statuses, only show studies that are in_progress
-                # This ensures participants can't see studies before researcher approves and starts them
-                # For approved/active statuses, also require study to be in_progress
-                studies = Study.bulk_from_query(conn, """
-                    id IN (
-                        SELECT sp.study_id FROM evalify_schema.study_participants sp
-                        JOIN evalify_schema.studies s ON sp.study_id = s.id
-                        WHERE sp.user_id = %s 
-                        AND sp.enrollment_status::text = ANY(%s)
-                        AND s.status = 'in_progress'
-                    )
-                """, (current_user_id, status_list))
+                # For 'invited' status, show studies regardless of study status
+                # so participants can see and respond to invitations
+                # For other statuses (active, approved, etc.), require study to be in_progress
+                if 'invited' in status_list and len(status_list) == 1:
+                    # Only invited status - show all invited studies regardless of study status
+                    studies = Study.bulk_from_query(conn, """
+                        id IN (
+                            SELECT sp.study_id FROM evalify_schema.study_participants sp
+                            WHERE sp.user_id = %s 
+                            AND sp.enrollment_status::text = 'invited'
+                        )
+                    """, (current_user_id,))
+                else:
+                    # For other statuses, require study to be in_progress
+                    studies = Study.bulk_from_query(conn, """
+                        id IN (
+                            SELECT sp.study_id FROM evalify_schema.study_participants sp
+                            JOIN evalify_schema.studies s ON sp.study_id = s.id
+                            WHERE sp.user_id = %s 
+                            AND sp.enrollment_status::text = ANY(%s)
+                            AND s.status = 'in_progress'
+                        )
+                    """, (current_user_id, status_list))
             else:
                 # Default behavior: Fetch studies where user is an active participant AND study is in_progress
                 studies = Study.bulk_from_query(conn, """
@@ -6199,6 +6210,34 @@ def submit_quiz_attempt(quiz_id: int):
                             (percentage, user_id, study_id)
                         )
                         logging.info(f"Participant {user_id} completed quiz for study {study_id} - quiz score {percentage}% passed threshold {quiz_passing_threshold}% - awaiting researcher approval")
+                        
+                        # Send notification to study owner/researcher
+                        cur.execute("""
+                            SELECT s.created_by as owner_id, s.title, 
+                                   COALESCE(u.first_name || ' ' || u.last_name, u.email) as participant_name, 
+                                   u.email as participant_email
+                            FROM evalify_schema.studies s
+                            JOIN evalify_schema.users u ON u.user_id = %s
+                            WHERE s.id = %s
+                        """, (user_id, study_id))
+                        study_info = cur.fetchone()
+                        if study_info and study_info['owner_id']:
+                            participant_name = study_info['participant_name'] or study_info['participant_email'] or 'A participant'
+                            cur.execute("""
+                                INSERT INTO evalify_schema.notifications 
+                                (user_id, type, title, message, action_url, metadata)
+                                VALUES (%s, 'quiz_completed', 'Quiz Completed', %s, %s, %s)
+                            """, (
+                                study_info['owner_id'],
+                                f"{participant_name} completed the screening quiz for '{study_info['title']}' with a score of {percentage:.1f}%",
+                                f"/researcher/home?study={study_id}",
+                                json.dumps({
+                                    'study_id': study_id,
+                                    'participant_id': user_id,
+                                    'quiz_score': percentage,
+                                    'passed': True
+                                })
+                            ))
                     else:
                         # Failed: auto-reject
                         cur.execute(
@@ -8459,12 +8498,43 @@ def complete_evaluation(evaluation_id):
                         completed_at = CURRENT_TIMESTAMP,
                         submitted_at = CURRENT_TIMESTAMP
                     WHERE id = %s AND participant_id = %s
-                    RETURNING id, status, completed_at
+                    RETURNING id, status, completed_at, task_id
                 """, (evaluation_id, current_user_id))
                 
                 result = cursor.fetchone()
                 if not result:
                     return jsonify({"detail": "Evaluation not found or access denied"}), 404
+                
+                # Send notification to study owner/researcher
+                cursor.execute("""
+                    SELECT s.created_by, s.id as study_id, s.title as study_title, 
+                           et.title as task_title, 
+                           COALESCE(u.first_name || ' ' || u.last_name, u.email) as participant_name, 
+                           u.email as participant_email
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON s.id = et.study_id
+                    JOIN evalify_schema.users u ON u.user_id = %s
+                    WHERE et.id = %s
+                """, (current_user_id, result['task_id']))
+                task_info = cursor.fetchone()
+                
+                if task_info and task_info['created_by']:
+                    participant_name = task_info['participant_name'] or task_info['participant_email'] or 'A participant'
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications 
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'evaluation_completed', 'Evaluation Completed', %s, %s, %s)
+                    """, (
+                        task_info['created_by'],
+                        f"{participant_name} completed the evaluation task '{task_info['task_title']}' in study '{task_info['study_title']}'",
+                        f"/researcher/home?study={task_info['study_id']}",
+                        json.dumps({
+                            'study_id': task_info['study_id'],
+                            'task_id': result['task_id'],
+                            'evaluation_id': evaluation_id,
+                            'participant_id': current_user_id
+                        })
+                    ))
                 
                 conn.commit()
                 
@@ -9569,6 +9639,408 @@ def invite_participants_to_study(study_id):
     except Exception as e:
         logging.exception("Error inviting participants: %s", str(e))
         return jsonify({"detail": "Failed to invite participants"}), 500
+
+
+#================================================================    
+# Reviewer Invitation Endpoints
+#================================================================
+
+@app.route("/api/studies/<int:study_id>/potential-reviewers/", methods=["GET"])
+def get_potential_reviewers(study_id):
+    """Get list of potential reviewers to invite to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        # Get optional filters from query params
+        search_query = request.args.get("search", "").strip()
+        limit = int(request.args.get("limit", 10))
+        exclude_assigned = request.args.get("exclude_assigned", "true").lower() == "true"
+        exclude_invited = request.args.get("exclude_invited", "false").lower() == "true"
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get all reviewers with their assignment status
+                query_parts = ["""
+                    SELECT 
+                        u.user_id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        u.role,
+                        u.created_at,
+                        EXISTS(
+                            SELECT 1 FROM evalify_schema.study_reviewers sr
+                            WHERE sr.study_id = %s AND sr.user_id = u.user_id AND sr.status = 'active'
+                        ) as is_assigned,
+                        EXISTS(
+                            SELECT 1 FROM evalify_schema.notifications n
+                            WHERE n.user_id = u.user_id
+                              AND n.type = 'reviewer_invitation'
+                              AND n.metadata->>'study_id' = %s
+                        ) as is_invited
+                    FROM evalify_schema.users u
+                    WHERE u.role = 'reviewer'
+                """]
+
+                params = [study_id, str(study_id)]
+
+                # Add search filter if provided
+                if search_query:
+                    query_parts.append("""
+                        AND (
+                            LOWER(u.first_name) LIKE LOWER(%s)
+                            OR LOWER(u.last_name) LIKE LOWER(%s)
+                            OR LOWER(u.email) LIKE LOWER(%s)
+                            OR LOWER(CONCAT(u.first_name, ' ', u.last_name)) LIKE LOWER(%s)
+                        )
+                    """)
+                    search_pattern = f"%{search_query}%"
+                    params.extend([search_pattern, search_pattern, search_pattern, search_pattern])
+
+                # Add exclusion for assigned reviewers if requested
+                if exclude_assigned:
+                    query_parts.append("""
+                        AND NOT EXISTS(
+                            SELECT 1 FROM evalify_schema.study_reviewers sr
+                            WHERE sr.study_id = %s AND sr.user_id = u.user_id AND sr.status = 'active'
+                        )
+                    """)
+                    params.append(study_id)
+
+                # Add exclusion for invited reviewers if requested
+                if exclude_invited:
+                    query_parts.append("""
+                        AND NOT EXISTS(
+                            SELECT 1 FROM evalify_schema.notifications n
+                            WHERE n.user_id = u.user_id
+                              AND n.type = 'reviewer_invitation'
+                              AND n.metadata->>'study_id' = %s
+                        )
+                    """)
+                    params.append(str(study_id))
+
+                # Complete the query - order by name
+                full_query = "".join(query_parts) + """
+                    ORDER BY u.first_name, u.last_name, u.email
+                """
+
+                # Add limit if specified (0 means no limit)
+                if limit > 0:
+                    full_query += " LIMIT %s"
+                    params.append(limit)
+
+                cursor.execute(full_query, params)
+                rows = cursor.fetchall()
+
+                results = []
+                for row in rows:
+                    results.append({
+                        "user_id": row["user_id"],
+                        "email": row["email"],
+                        "first_name": row["first_name"],
+                        "last_name": row["last_name"],
+                        "full_name": f"{row['first_name'] or ''} {row['last_name'] or ''}".strip() or row["email"],
+                        "role": row["role"],
+                        "is_assigned": row["is_assigned"],
+                        "is_invited": row["is_invited"],
+                        "invitation_status": "assigned" if row["is_assigned"] else ("invited" if row["is_invited"] else "not_invited"),
+                        "created_at": row["created_at"].isoformat() if row.get("created_at") else None
+                    })
+
+                return jsonify({
+                    "study_id": study_id,
+                    "study_title": study["title"],
+                    "reviewers": results,
+                    "total_count": len(results),
+                    "showing_top": limit if limit > 0 else "all",
+                    "filters_applied": {
+                        "search": search_query,
+                        "limit": limit,
+                        "exclude_assigned": exclude_assigned,
+                        "exclude_invited": exclude_invited
+                    }
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching potential reviewers: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching potential reviewers: %s", str(e))
+        return jsonify({"detail": "Failed to fetch potential reviewers"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/invite-reviewers/", methods=["POST"])
+def invite_reviewers_to_study(study_id):
+    """Invite reviewers to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({"detail": "No data provided"}), 400
+        
+        # Support both single email and array of emails
+        reviewer_emails = []
+        if "email" in data:
+            reviewer_emails = [data["email"]]
+        elif "reviewer_emails" in data:
+            reviewer_emails = data["reviewer_emails"]
+        else:
+            return jsonify({"detail": "email or reviewer_emails is required"}), 400
+        
+        if not isinstance(reviewer_emails, list):
+            reviewer_emails = [reviewer_emails]
+        
+        if len(reviewer_emails) == 0:
+            return jsonify({"detail": "At least one reviewer email is required"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, first_name, last_name FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+                researcher_name = f"{user_row['first_name'] or ''} {user_row['last_name'] or ''}".strip() or email
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title, description, status FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                invited_count = 0
+                already_invited = []
+                not_found = []
+
+                for reviewer_email in reviewer_emails:
+                    # Check if user exists as a reviewer
+                    cursor.execute("""
+                        SELECT user_id FROM evalify_schema.users 
+                        WHERE email = %s AND role = 'reviewer'
+                    """, (reviewer_email,))
+                    
+                    reviewer = cursor.fetchone()
+                    if not reviewer:
+                        not_found.append(reviewer_email)
+                        continue
+                    
+                    reviewer_id = reviewer["user_id"]
+                    
+                    # Ensure there is a study_reviewers row for this user with status 'invited'
+                    cursor.execute(
+                        "SELECT id, status FROM evalify_schema.study_reviewers WHERE user_id = %s AND study_id = %s",
+                        (reviewer_id, study_id)
+                    )
+                    existing = cursor.fetchone()
+                    if not existing:
+                        cursor.execute(
+                            """
+                            INSERT INTO evalify_schema.study_reviewers
+                                (study_id, user_id, status, invitation_sent_at)
+                            VALUES (%s, %s, 'invited', CURRENT_TIMESTAMP)
+                            """,
+                            (study_id, reviewer_id)
+                        )
+                    elif existing["status"] == "active":
+                        already_invited.append(reviewer_email)
+                        continue
+                    
+                    # Check if already invited (check notifications)
+                    cursor.execute("""
+                        SELECT id FROM evalify_schema.notifications
+                        WHERE user_id = %s AND type = 'reviewer_invitation' AND metadata->>'study_id' = %s
+                    """, (reviewer_id, str(study_id)))
+                    
+                    if cursor.fetchone():
+                        already_invited.append(reviewer_email)
+                        continue
+                    
+                    # Create notification for invitation
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.notifications
+                        (user_id, type, title, message, action_url, metadata)
+                        VALUES (%s, 'reviewer_invitation', %s, %s, %s, %s)
+                    """, (
+                        reviewer_id,
+                        f"Reviewer Invitation: {study['title']}",
+                        f"{researcher_name} has invited you to review the study '{study['title']}'. Click to accept or decline.",
+                        f"/reviewer/study-invitation?study_id={study_id}",
+                        json.dumps({
+                            "study_id": study_id,
+                            "study_title": study["title"],
+                            "invited_by": researcher_name,
+                            "invitation_type": "reviewer"
+                        })
+                    ))
+
+                    # Send email invitation (optional - uses same email service)
+                    try:
+                        email_result = send_study_invitation_email(
+                            mail_instance=mail,
+                            recipient=reviewer_email,
+                            study_data={
+                                'id': study_id,
+                                'title': study['title'],
+                                'description': study['description'] or ''
+                            },
+                            researcher_name=researcher_name,
+                            conn=conn,
+                            log_to_db=True
+                        )
+                        if not email_result.get('success'):
+                            logging.warning(f"Failed to send email to reviewer {reviewer_email}: {email_result.get('message')}")
+                    except Exception as e:
+                        logging.warning(f"Email sending failed for reviewer {reviewer_email}: {str(e)}")
+                        # Continue even if email fails - notification was created
+
+                    invited_count += 1
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Reviewer invitations sent successfully",
+                    "invited_count": invited_count,
+                    "already_invited": already_invited,
+                    "not_found": not_found
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error inviting reviewers: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error inviting reviewers: %s", str(e))
+        return jsonify({"detail": "Failed to invite reviewers"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/reviewers/", methods=["GET"])
+def get_study_reviewers(study_id):
+    """Get list of reviewers assigned to a study"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id, title FROM evalify_schema.studies 
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+                
+                study = cursor.fetchone()
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get all reviewers for this study
+                cursor.execute("""
+                    SELECT 
+                        sr.id as assignment_id,
+                        sr.user_id,
+                        sr.status,
+                        sr.invitation_sent_at,
+                        sr.accepted_at,
+                        sr.notes,
+                        sr.created_at,
+                        u.email,
+                        u.first_name,
+                        u.last_name
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.users u ON sr.user_id = u.user_id
+                    WHERE sr.study_id = %s
+                    ORDER BY sr.created_at DESC
+                """, (study_id,))
+                
+                rows = cursor.fetchall()
+
+                reviewers = []
+                for row in rows:
+                    reviewers.append({
+                        "assignment_id": row["assignment_id"],
+                        "user_id": row["user_id"],
+                        "email": row["email"],
+                        "first_name": row["first_name"],
+                        "last_name": row["last_name"],
+                        "full_name": f"{row['first_name'] or ''} {row['last_name'] or ''}".strip() or row["email"],
+                        "status": row["status"],
+                        "invitation_sent_at": row["invitation_sent_at"].isoformat() if row["invitation_sent_at"] else None,
+                        "accepted_at": row["accepted_at"].isoformat() if row["accepted_at"] else None,
+                        "notes": row["notes"],
+                        "created_at": row["created_at"].isoformat() if row["created_at"] else None
+                    })
+
+                # Count by status
+                status_counts = {}
+                for r in reviewers:
+                    status = r["status"] or "unknown"
+                    status_counts[status] = status_counts.get(status, 0) + 1
+
+                return jsonify({
+                    "study_id": study_id,
+                    "study_title": study["title"],
+                    "reviewers": reviewers,
+                    "total_count": len(reviewers),
+                    "status_counts": status_counts
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study reviewers: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study reviewers: %s", str(e))
+        return jsonify({"detail": "Failed to fetch study reviewers"}), 500
 
 
 @app.route("/api/notifications/unread-count/", methods=["GET"])
@@ -11240,6 +11712,362 @@ def get_study_audit_logs():
 # Start of Reviewer Endpoints
 #================================================================
 
+@app.route('/api/reviewer/invitations/', methods=['GET'])
+def get_reviewer_invitations():
+    """Get all pending study invitations for the current reviewer"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get invitations from study_reviewers table
+                cursor.execute("""
+                    SELECT 
+                        sr.id,
+                        sr.study_id,
+                        sr.status,
+                        sr.invitation_sent_at,
+                        sr.notes,
+                        s.title as study_title,
+                        s.description as study_description,
+                        s.objectives,
+                        s.status as study_status,
+                        u.email as researcher_email,
+                        u.first_name || ' ' || u.last_name as researcher_name
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.studies s ON sr.study_id = s.id
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    WHERE sr.user_id = %s AND sr.status = 'invited'
+                    ORDER BY sr.invitation_sent_at DESC
+                """, (current_user["id"],))
+                
+                invitations = cursor.fetchall()
+                
+                formatted = []
+                for inv in invitations:
+                    formatted.append({
+                        "id": inv["id"],
+                        "study_id": inv["study_id"],
+                        "study_title": inv["study_title"],
+                        "study_description": inv["study_description"],
+                        "objectives": inv["objectives"],
+                        "study_status": inv["study_status"],
+                        "researcher_email": inv["researcher_email"],
+                        "researcher_name": inv["researcher_name"],
+                        "status": inv["status"],
+                        "invitation_sent_at": inv["invitation_sent_at"].isoformat() if inv["invitation_sent_at"] else None,
+                        "notes": inv["notes"]
+                    })
+                
+                return jsonify({"invitations": formatted}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching reviewer invitations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch invitations"}), 500
+
+
+@app.route('/api/reviewer/invitations/<int:invitation_id>/accept/', methods=['POST'])
+def accept_reviewer_invitation(invitation_id):
+    """Accept a study invitation as a reviewer"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Check invitation exists and belongs to this user
+                cursor.execute("""
+                    SELECT sr.id, sr.study_id, sr.status, s.title as study_title, s.created_by
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.studies s ON sr.study_id = s.id
+                    WHERE sr.id = %s AND sr.user_id = %s
+                """, (invitation_id, current_user["id"]))
+                
+                invitation = cursor.fetchone()
+                if not invitation:
+                    return jsonify({"detail": "Invitation not found"}), 404
+                
+                if invitation["status"] != "invited":
+                    return jsonify({"detail": f"Cannot accept invitation with status '{invitation['status']}'"}), 400
+                
+                # Accept the invitation
+                cursor.execute("""
+                    UPDATE evalify_schema.study_reviewers 
+                    SET status = 'accepted', accepted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, (invitation_id,))
+                
+                # Mark notification as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s AND type = 'reviewer_invitation' AND metadata->>'study_id' = %s
+                """, (current_user["id"], str(invitation["study_id"])))
+                
+                # Notify the researcher
+                cursor.execute("""
+                    INSERT INTO evalify_schema.notifications 
+                    (user_id, type, title, message, action_url, metadata)
+                    VALUES (%s, 'system', %s, %s, %s, %s)
+                """, (
+                    invitation["created_by"],
+                    f"Reviewer accepted invitation",
+                    f"Reviewer {current_user['email']} has accepted the invitation to review study '{invitation['study_title']}'",
+                    f"/researcher/home?study={invitation['study_id']}",
+                    json.dumps({
+                        "study_id": invitation["study_id"],
+                        "reviewer_id": current_user["id"],
+                        "reviewer_email": current_user["email"]
+                    })
+                ))
+                
+                conn.commit()
+                
+                return jsonify({
+                    "detail": f"Successfully accepted invitation to review '{invitation['study_title']}'",
+                    "study_id": invitation["study_id"]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error accepting reviewer invitation: %s", str(e))
+        return jsonify({"detail": "Failed to accept invitation"}), 500
+
+
+@app.route('/api/reviewer/invitations/<int:invitation_id>/decline/', methods=['POST'])
+def decline_reviewer_invitation(invitation_id):
+    """Decline a study invitation as a reviewer"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Check invitation exists and belongs to this user
+                cursor.execute("""
+                    SELECT sr.id, sr.study_id, sr.status, s.title as study_title
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.studies s ON sr.study_id = s.id
+                    WHERE sr.id = %s AND sr.user_id = %s
+                """, (invitation_id, current_user["id"]))
+                
+                invitation = cursor.fetchone()
+                if not invitation:
+                    return jsonify({"detail": "Invitation not found"}), 404
+                
+                if invitation["status"] != "invited":
+                    return jsonify({"detail": f"Cannot decline invitation with status '{invitation['status']}'"}), 400
+                
+                # Decline the invitation
+                cursor.execute("""
+                    UPDATE evalify_schema.study_reviewers 
+                    SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, (invitation_id,))
+                
+                # Mark notification as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s AND type = 'reviewer_invitation' AND metadata->>'study_id' = %s
+                """, (current_user["id"], str(invitation["study_id"])))
+                
+                conn.commit()
+                
+                return jsonify({
+                    "detail": f"Declined invitation to review '{invitation['study_title']}'"
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error declining reviewer invitation: %s", str(e))
+        return jsonify({"detail": "Failed to decline invitation"}), 500
+
+
+@app.route('/api/reviewer/studies/', methods=['GET'])
+def get_reviewer_studies():
+    """Get all studies where the reviewer has been accepted"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get studies where reviewer has accepted
+                cursor.execute("""
+                    SELECT 
+                        s.id,
+                        s.title,
+                        s.description,
+                        s.objectives,
+                        s.status,
+                        s.start_date,
+                        s.end_date,
+                        s.created_at,
+                        sr.accepted_at,
+                        sr.status as reviewer_status,
+                        u.email as researcher_email,
+                        u.first_name || ' ' || u.last_name as researcher_name,
+                        (SELECT COUNT(*) FROM evalify_schema.evaluations e WHERE e.study_id = s.id AND e.status = 'completed') as completed_evaluations,
+                        (SELECT COUNT(*) FROM evalify_schema.evaluation_reviews er 
+                         JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id 
+                         WHERE e.study_id = s.id AND er.reviewer_id = %s) as my_reviews
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.studies s ON sr.study_id = s.id
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    WHERE sr.user_id = %s AND sr.status IN ('accepted', 'active')
+                    ORDER BY sr.accepted_at DESC
+                """, (current_user["id"], current_user["id"]))
+                
+                studies = cursor.fetchall()
+                
+                formatted = []
+                for study in studies:
+                    formatted.append({
+                        "id": study["id"],
+                        "title": study["title"],
+                        "description": study["description"],
+                        "objectives": study["objectives"],
+                        "status": study["status"],
+                        "start_date": study["start_date"].isoformat() if study["start_date"] else None,
+                        "end_date": study["end_date"].isoformat() if study["end_date"] else None,
+                        "created_at": study["created_at"].isoformat() if study["created_at"] else None,
+                        "accepted_at": study["accepted_at"].isoformat() if study["accepted_at"] else None,
+                        "reviewer_status": study["reviewer_status"],
+                        "researcher_email": study["researcher_email"],
+                        "researcher_name": study["researcher_name"],
+                        "completed_evaluations": study["completed_evaluations"],
+                        "my_reviews": study["my_reviews"]
+                    })
+                
+                return jsonify({"studies": formatted}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching reviewer studies: %s", str(e))
+        return jsonify({"detail": "Failed to fetch studies"}), 500
+
+
+@app.route('/api/reviewer/studies/<int:study_id>/evaluations/', methods=['GET'])
+def get_reviewer_study_evaluations(study_id):
+    """Get all completed evaluations for a study that the reviewer can review (anonymized)"""
+    try:
+        token = _extract_token(request)
+        if not token:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        current_user = _get_current_user(token)
+        if not current_user or current_user["role"] != "reviewer":
+            return jsonify({"detail": "Reviewer access required"}), 403
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Verify reviewer has access to this study
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.study_reviewers 
+                    WHERE study_id = %s AND user_id = %s AND status IN ('accepted', 'active')
+                """, (study_id, current_user["id"]))
+                
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Access denied to this study"}), 403
+                
+                # Get completed evaluations (anonymized - no participant info)
+                cursor.execute("""
+                    SELECT 
+                        e.id,
+                        e.task_id,
+                        e.status,
+                        e.completed_at,
+                        e.time_spent_seconds,
+                        et.title as task_title,
+                        et.description as task_description,
+                        'Anonymous Participant #' || ROW_NUMBER() OVER (ORDER BY e.id) as participant_label,
+                        (SELECT er.id FROM evalify_schema.evaluation_reviews er 
+                         WHERE er.evaluation_id = e.id AND er.reviewer_id = %s) as my_review_id,
+                        (SELECT er.status FROM evalify_schema.evaluation_reviews er 
+                         WHERE er.evaluation_id = e.id AND er.reviewer_id = %s) as my_review_status
+                    FROM evalify_schema.evaluations e
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    WHERE e.study_id = %s AND e.status = 'completed'
+                    ORDER BY e.completed_at DESC
+                """, (current_user["id"], current_user["id"], study_id))
+                
+                evaluations = cursor.fetchall()
+                
+                formatted = []
+                for ev in evaluations:
+                    formatted.append({
+                        "id": ev["id"],
+                        "task_id": ev["task_id"],
+                        "task_title": ev["task_title"],
+                        "task_description": ev["task_description"],
+                        "status": ev["status"],
+                        "completed_at": ev["completed_at"].isoformat() if ev["completed_at"] else None,
+                        "time_spent_seconds": ev["time_spent_seconds"],
+                        "participant_label": ev["participant_label"],
+                        "my_review_id": ev["my_review_id"],
+                        "my_review_status": ev["my_review_status"]
+                    })
+                
+                return jsonify({"evaluations": formatted}), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study evaluations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch evaluations"}), 500
+
 @app.route('/api/reviewer/reviews/', methods=['GET'])
 def get_reviewer_reviews():
     """Get all reviews assigned to the current reviewer"""
@@ -11266,13 +12094,13 @@ def get_reviewer_reviews():
                         er.review_notes,
                         er.reviewed_at,
                         er.created_at,
-                        e.title as evaluation_title,
+                        et.title as task_title,
                         s.title as study_title,
-                        u.first_name || ' ' || u.last_name as participant_name
+                        'Anonymous Participant' as participant_name
                     FROM evalify_schema.evaluation_reviews er
                     JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
                     JOIN evalify_schema.studies s ON e.study_id = s.id
-                    JOIN evalify_schema.users u ON e.participant_id = u.id
                     WHERE er.reviewer_id = %s
                     ORDER BY er.created_at DESC
                 """, (current_user["id"],))
@@ -11294,7 +12122,7 @@ def get_reviewer_reviews():
                         "created_at": review["created_at"],
                         "evaluation": {
                             "id": review["evaluation_id"],
-                            "title": review["evaluation_title"],
+                            "title": review["task_title"],
                             "study_title": review["study_title"],
                             "participant_name": review["participant_name"]
                         }

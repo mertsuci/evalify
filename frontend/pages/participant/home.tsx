@@ -431,71 +431,206 @@ export default function ParticipantHome() {
       <main style={mainStyles.container}>
         <aside style={mainStyles.sidebar}>
             <nav style={sideStyles.navCard}>
+            {/* Header with gradient */}
+            <div style={{ 
+              fontWeight: 700, 
+              marginBottom: 20,
+              fontSize: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              paddingBottom: 16,
+              borderBottom: '1px solid var(--border)',
+            }}>
+              <span style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 16,
+              }}>📋</span>
+              <span>Menu</span>
+            </div>
+
             <div
               style={{
                 ...sideStyles.sectionTitle,
-                ...(selectedPanel === 'welcome' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+                ...(selectedPanel === 'welcome' ? { 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                } : {}),
               }}
               onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'welcome') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'welcome') e.currentTarget.style.background = 'var(--bg)'; }}
             >
-              <span>Welcome & Statistics</span>
-              <span>{expanded['welcome'] ? '▾' : '▸'}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📊</span>
+                <span>Welcome & Statistics</span>
+              </span>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['welcome'] ? '▼' : '▶'}</span>
             </div>
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* Invitations accordion */}
             <div
-              style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'invitations' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
+              style={{ 
+                ...sideStyles.sectionTitle, 
+                ...(selectedPanel === 'invitations' ? { 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                } : {}) 
+              }}
               onClick={() => { toggleSection('invitations'); setSelectedPanel('invitations') }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'invitations') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'invitations') e.currentTarget.style.background = 'var(--bg)'; }}
             >
-              <span>Invitations {invitations.length > 0 && `(${invitations.length})`}</span>
-              <span>{expanded['invitations'] ? '▾' : '▸'}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📩</span>
+                <span>Invitations</span>
+                {invitations.length > 0 && (
+                  <span style={{
+                    fontSize: 11,
+                    padding: '2px 8px',
+                    borderRadius: 10,
+                    background: selectedPanel === 'invitations' ? 'rgba(255,255,255,0.2)' : 'rgba(16, 185, 129, 0.15)',
+                    color: selectedPanel === 'invitations' ? 'white' : '#10b981',
+                    fontWeight: 600,
+                  }}>{invitations.length}</span>
+                )}
+              </span>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['invitations'] ? '▼' : '▶'}</span>
             </div>
             {expanded['invitations'] && (
-              <ul style={{ paddingLeft: 16, marginTop: 8 }}>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
                 {invitations && invitations.length > 0 ? invitations.map((s: any) => (
-                  <li key={s.id} style={{ marginBottom: 8, cursor: 'pointer', color: 'var(--link)' }} 
-                      onClick={() => router.push(`/participant/study-invitation?study_id=${s.id}`)}>
-                      {s.title}
-                  </li>
-                )) : <li style={{ color: 'var(--muted)' }}>No pending invitations</li>}
-              </ul>
+                  <div 
+                    key={s.id} 
+                    style={{ 
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'var(--bg)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      color: 'var(--link)',
+                    }}
+                    onClick={() => router.push(`/participant/study-invitation?study_id=${s.id}`)}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <span style={{ fontSize: 10, color: '#10b981' }}>●</span>
+                    {s.title}
+                  </div>
+                )) : (
+                  <div style={{ color: 'var(--muted)', fontSize: 13, padding: '8px 12px' }}>No pending invitations</div>
+                )}
+              </div>
             )}
 
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
 
             {/* My Studies accordion */}
             <div
-              style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'studies' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
+              style={{ 
+                ...sideStyles.sectionTitle, 
+                ...(selectedPanel === 'studies' ? { 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                } : {}) 
+              }}
               onClick={() => { toggleSection('studies'); setSelectedPanel('studies') }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'studies') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'studies') e.currentTarget.style.background = 'var(--bg)'; }}
             >
-              <span>My Studies</span>
-              <span>{expanded['studies'] ? '▾' : '▸'}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📚</span>
+                <span>My Studies</span>
+              </span>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['studies'] ? '▼' : '▶'}</span>
             </div>
             {expanded['studies'] && (
-              <ul style={{ paddingLeft: 16, marginTop: 8 }}>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
                 {myStudies && myStudies.length > 0 ? myStudies.map((s: any) => (
-                  <li key={s.id} style={{ marginBottom: 8, cursor: 'pointer', color: 'var(--link)' }} onClick={() => openStudyPanel(s)}>{s.title}</li>
-                )) : <li style={{ color: 'var(--muted)' }}>You haven't joined any studies yet</li>}
-              </ul>
+                  <div 
+                    key={s.id} 
+                    style={{ 
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'var(--bg)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      color: 'var(--link)',
+                    }}
+                    onClick={() => openStudyPanel(s)}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <span style={{ fontSize: 10, color: '#10b981' }}>●</span>
+                    {s.title}
+                  </div>
+                )) : (
+                  <div style={{ color: 'var(--muted)', fontSize: 13, padding: '8px 12px' }}>You haven't joined any studies yet</div>
+                )}
+              </div>
             )}
             
-            <div style={{ height: 12 }} />
+            <div style={{ height: 10 }} />
             
-            {/* Account Paneli */}
+            {/* Account Panel */}
             <div
-              style={{ ...sideStyles.sectionTitle, ...(selectedPanel === 'account' ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}) }}
+              style={{ 
+                ...sideStyles.sectionTitle, 
+                ...(selectedPanel === 'account' ? { 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                } : {}) 
+              }}
               onClick={() => { toggleSection('account'); setSelectedPanel('account') }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'var(--bg)'; }}
             >
-              <span>Account</span>
-              <span>{expanded['account'] ? '▾' : '▸'}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>👤</span>
+                <span>Account</span>
+              </span>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
             </div>
             {expanded['account'] && (
-              <div style={{ marginLeft: 8, marginTop: 8 }}>
-                <button style={{ ...sideStyles.subItem, width: '100%', color: 'var(--contrast-text)' }} onClick={() => setSelectedPanel('profile')}>Update Profile</button>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
+                <button 
+                  style={{ ...sideStyles.subItem, width: '100%', color: 'var(--contrast-text)', display: 'flex', alignItems: 'center', gap: 8 }} 
+                  onClick={() => setSelectedPanel('profile')}
+                >
+                  <span>✏️</span> Update Profile
+                </button>
                 <button
-                  style={{ ...sideStyles.subItem, width: '100%', background: 'var(--danger)', color: 'white', marginTop: 8 }}
+                  style={{ 
+                    ...sideStyles.subItem, 
+                    width: '100%', 
+                    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                    color: 'white', 
+                    border: 'none',
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: 8,
+                    boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+                  }}
                   onClick={() => {
                     try {
                       localStorage.removeItem('authToken');
@@ -505,7 +640,7 @@ export default function ParticipantHome() {
                     clearUser();
                     window.location.href = '/?logged_out=1';
                   }}
-                >Logout</button>
+                ><span>🚪</span> Logout</button>
               </div>
             )}
           </nav>
@@ -829,14 +964,41 @@ const headerStyles = {
 
 const mainStyles = {
   container: { display: 'flex', gap: 20, padding: 20 } as React.CSSProperties,
-  sidebar: { width: 260 } as React.CSSProperties,
-  content: { flex: 1 } as React.CSSProperties,
+  sidebar: { width: 260, minWidth: 260, flexShrink: 0 } as React.CSSProperties,
+  content: { flex: 1, minWidth: 0, overflow: 'hidden' } as React.CSSProperties,
 }
 
 const sideStyles = {
-  navCard: { background: 'var(--panel-bg)', padding: 16, borderRadius: 8, boxShadow: 'var(--card-shadow)' } as React.CSSProperties,
-  sectionTitle: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', cursor: 'pointer', borderRadius: 6, background: 'var(--bg)' } as React.CSSProperties,
-  subItem: { padding: '8px 10px', borderRadius: 6, background: 'var(--panel-bg)', border: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer' } as React.CSSProperties,
+  navCard: { 
+    background: 'var(--panel-bg)', 
+    padding: 20, 
+    borderRadius: 16, 
+    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)',
+    border: '1px solid var(--border)',
+  } as React.CSSProperties,
+  sectionTitle: { 
+    display: 'flex', 
+    justifyContent: 'space-between', 
+    alignItems: 'center', 
+    padding: '12px 14px', 
+    cursor: 'pointer', 
+    borderRadius: 10, 
+    background: 'var(--bg)',
+    fontWeight: 500,
+    fontSize: 14,
+    transition: 'all 0.2s ease',
+    border: '1px solid transparent',
+  } as React.CSSProperties,
+  subItem: { 
+    padding: '10px 14px', 
+    borderRadius: 8, 
+    background: 'var(--panel-bg)', 
+    border: '1px solid var(--border)', 
+    textAlign: 'left', 
+    cursor: 'pointer',
+    fontSize: 13,
+    transition: 'all 0.2s ease',
+  } as React.CSSProperties,
 }
 
 const contentStyles = {

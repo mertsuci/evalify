@@ -138,104 +138,236 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '70vh', overflowY: 'auto', padding: '4px' }}>
+    <div style={{ 
+      display: 'flex', 
+      flexDirection: 'column', 
+      gap: 20, 
+      maxHeight: '75vh', 
+      overflowY: 'auto', 
+      padding: '8px 4px',
+      scrollBehavior: 'smooth'
+    }}>
+      {/* Header */}
+      <div style={{ 
+        background: 'linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%)', 
+        borderRadius: 12, 
+        padding: '20px 24px',
+        color: 'white',
+        marginBottom: 4
+      }}>
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+          📋 Create New Study
+        </h2>
+        <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
+          Fill in the details below to create a new research study
+        </p>
+      </div>
+
       {/* Basic Information Section */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Basic Information</h3>
+      <div style={{ 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12, 
+        padding: 20,
+        border: '1px solid var(--border)'
+      }}>
+        <h3 style={{ 
+          marginTop: 0, 
+          marginBottom: 16, 
+          fontSize: 16, 
+          fontWeight: 700,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          color: 'var(--text)'
+        }}>
+          <span style={{ fontSize: 18 }}>📝</span> Basic Information
+        </h3>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-            Title <span style={{ color: '#B0003A' }}>*</span>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
+            Title <span style={{ color: '#8b5cf6' }}>*</span>
           </label>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Enter study title"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '12px 14px', 
+              borderRadius: 8, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              fontSize: 14,
+              transition: 'border-color 0.2s, box-shadow 0.2s'
+            }}
           />
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Description</label>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Description</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
             placeholder="Brief overview of the study"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '12px 14px', 
+              borderRadius: 8, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              fontSize: 14,
+              resize: 'vertical'
+            }}
           />
         </div>
 
         <div>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Objectives</label>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Objectives</label>
           <textarea
             value={objectives}
             onChange={(e) => setObjectives(e.target.value)}
             rows={3}
             placeholder="Research objectives and goals"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '12px 14px', 
+              borderRadius: 8, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              fontSize: 14,
+              resize: 'vertical'
+            }}
           />
         </div>
       </div>
 
       {/* Schedule Section */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Schedule</h3>
+      <div style={{ 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12, 
+        padding: 20,
+        border: '1px solid var(--border)'
+      }}>
+        <h3 style={{ 
+          marginTop: 0, 
+          marginBottom: 16, 
+          fontSize: 16, 
+          fontWeight: 700,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          color: 'var(--text)'
+        }}>
+          <span style={{ fontSize: 18 }}>📅</span> Schedule
+        </h3>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Start Date</label>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Start Date</label>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+              style={{ 
+                width: '100%', 
+                padding: '12px 14px', 
+                borderRadius: 8, 
+                border: '1px solid var(--border)', 
+                background: 'var(--bg)',
+                fontSize: 14
+              }}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>End Date</label>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>End Date</label>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+              style={{ 
+                width: '100%', 
+                padding: '12px 14px', 
+                borderRadius: 8, 
+                border: '1px solid var(--border)', 
+                background: 'var(--bg)',
+                fontSize: 14
+              }}
             />
           </div>
         </div>
       </div>
 
       {/* Participant Configuration Section */}
-      <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Participant Configuration</h3>
+      <div style={{ 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12, 
+        padding: 20,
+        border: '1px solid var(--border)'
+      }}>
+        <h3 style={{ 
+          marginTop: 0, 
+          marginBottom: 16, 
+          fontSize: 16, 
+          fontWeight: 700,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          color: 'var(--text)'
+        }}>
+          <span style={{ fontSize: 18 }}>👥</span> Participant Configuration
+        </h3>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
           <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Minimum Participants</label>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Minimum Participants</label>
             <input
               type="number"
               min="1"
               value={minParticipants}
               onChange={(e) => setMinParticipants(e.target.value === '' ? '' : parseInt(e.target.value))}
               placeholder="e.g., 10"
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+              style={{ 
+                width: '100%', 
+                padding: '12px 14px', 
+                borderRadius: 8, 
+                border: '1px solid var(--border)', 
+                background: 'var(--bg)',
+                fontSize: 14
+              }}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Maximum Participants</label>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Maximum Participants</label>
             <input
               type="number"
               min="1"
               value={maxParticipants}
               onChange={(e) => setMaxParticipants(e.target.value === '' ? '' : parseInt(e.target.value))}
               placeholder="e.g., 50"
-              style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+              style={{ 
+                width: '100%', 
+                padding: '12px 14px', 
+                borderRadius: 8, 
+                border: '1px solid var(--border)', 
+                background: 'var(--bg)',
+                fontSize: 14
+              }}
             />
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, background: 'var(--menu-bg)', borderRadius: 6 }}>
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          gap: 12, 
+          padding: '14px 16px', 
+          background: 'var(--bg)', 
+          borderRadius: 8,
+          border: '1px solid var(--border)'
+        }}>
           <input
             type="checkbox"
             id="blind-eval"
@@ -253,71 +385,167 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
       </div>
 
       {/* Instructions Section */}
-      <div style={{ paddingBottom: 16 }}>
-        <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Participant Instructions</h3>
+      <div style={{ 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12, 
+        padding: 20,
+        border: '1px solid var(--border)'
+      }}>
+        <h3 style={{ 
+          marginTop: 0, 
+          marginBottom: 16, 
+          fontSize: 16, 
+          fontWeight: 700,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          color: 'var(--text)'
+        }}>
+          <span style={{ fontSize: 18 }}>📖</span> Participant Instructions
+        </h3>
 
         <div>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Instructions</label>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>Instructions</label>
           <textarea
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             rows={4}
             placeholder="Detailed instructions for participants on how to complete the evaluation"
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '12px 14px', 
+              borderRadius: 8, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              fontSize: 14,
+              resize: 'vertical'
+            }}
           />
         </div>
       </div>
 
       {/* Action Buttons */}
-      <div style={{ display: 'flex', gap: 8, paddingTop: 8, borderTop: '1px solid var(--menu-bg)', position: 'sticky', bottom: 0, background: 'var(--bg-color)', paddingBottom: 8 }}>
-        <button
-          type="button"
-          onClick={() => handleCreate('add-tasks')}
-          disabled={saving}
-          style={{
-            padding: '10px 20px',
-            background: '#B0003A',
-            color: 'white',
-            border: 'none',
-            borderRadius: 8,
-            fontWeight: 600,
-            cursor: saving ? 'not-allowed' : 'pointer',
-            opacity: saving ? 0.6 : 1
-          }}
-        >
-          {saving ? 'Creating…' : 'Create & Add Tasks'}
-        </button>
-        <button
-          type="button"
-          onClick={() => handleCreate('manage')}
-          disabled={saving}
-          style={{
-            padding: '10px 20px',
-            background: 'transparent',
-            color: '#B0003A',
-            border: '1px solid #B0003A',
-            borderRadius: 8,
-            fontWeight: 600,
-            cursor: saving ? 'not-allowed' : 'pointer',
-            opacity: saving ? 0.6 : 1
-          }}
-        >
-          Create Only
-        </button>
-        <button
-          type="button"
-          onClick={() => onCancel?.()}
-          disabled={saving}
-          style={{
-            padding: '10px 20px',
-            borderRadius: 8,
-            border: '1px solid var(--menu-bg)',
-            background: 'transparent',
-            cursor: saving ? 'not-allowed' : 'pointer'
-          }}
-        >
-          Cancel
-        </button>
+      <div style={{ 
+        display: 'flex', 
+        flexDirection: 'column',
+        gap: 12, 
+        padding: '20px',
+        background: 'var(--panel-bg)',
+        borderRadius: 12,
+        border: '1px solid var(--border)',
+        marginTop: 4
+      }}>
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          gap: 8, 
+          marginBottom: 8,
+          paddingBottom: 12,
+          borderBottom: '1px solid var(--border)'
+        }}>
+          <span style={{ fontSize: 18 }}>🚀</span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Ready to create your study?</span>
+        </div>
+        
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => handleCreate('add-tasks')}
+            disabled={saving}
+            style={{
+              flex: 1,
+              minWidth: 180,
+              padding: '14px 24px',
+              background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 10,
+              fontWeight: 600,
+              fontSize: 15,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              opacity: saving ? 0.6 : 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              transition: 'all 0.2s ease',
+              boxShadow: '0 2px 8px rgba(99, 102, 241, 0.3)'
+            }}
+            onMouseEnter={(e) => {
+              if (!saving) {
+                e.currentTarget.style.background = 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)'
+                e.currentTarget.style.transform = 'translateY(-1px)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(99, 102, 241, 0.4)'
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+              e.currentTarget.style.transform = 'translateY(0)'
+              e.currentTarget.style.boxShadow = '0 2px 8px rgba(99, 102, 241, 0.3)'
+            }}
+          >
+            {saving ? '⏳ Creating…' : '➕ Create & Add Tasks'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCreate('manage')}
+            disabled={saving}
+            style={{
+              padding: '12px 20px',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 8,
+              fontWeight: 600,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              opacity: saving ? 0.6 : 1,
+              transition: 'all 0.2s ease',
+              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+            }}
+            onMouseEnter={(e) => {
+              if (!saving) {
+                e.currentTarget.style.background = 'linear-gradient(135deg, #059669 0%, #047857 100%)'
+                e.currentTarget.style.transform = 'translateY(-1px)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+              e.currentTarget.style.transform = 'translateY(0)'
+              e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
+            }}
+          >
+            ✓ Create Only
+          </button>
+          <button
+            type="button"
+            onClick={() => onCancel?.()}
+            disabled={saving}
+            style={{
+              padding: '12px 20px',
+              borderRadius: 8,
+              border: '1px solid var(--border)',
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              fontWeight: 500,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              opacity: saving ? 0.6 : 1,
+              transition: 'all 0.2s ease'
+            }}
+            onMouseEnter={(e) => {
+              if (!saving) {
+                e.currentTarget.style.background = 'var(--menu-bg)'
+                e.currentTarget.style.borderColor = 'var(--menu-bg)'
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'var(--bg)'
+              e.currentTarget.style.borderColor = 'var(--border)'
+            }}
+          >
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   )

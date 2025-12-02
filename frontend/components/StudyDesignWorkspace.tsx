@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import StudyHierarchyNav, { NavItem } from './StudyHierarchyNav';
 import ParticipantInvitePanel from './ParticipantInvitePanel';
+import ReviewerInvitePanel from './ReviewerInvitePanel';
 import StartStudyConfirmModal from './StartStudyConfirmModal';
 import TaskStudyGroups, { EvaluationTask } from './TaskStudyGroups';
 
@@ -135,6 +136,11 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const [quizAttemptDetails, setQuizAttemptDetails] = useState<any>(null);
   const [loadingQuizDetails, setLoadingQuizDetails] = useState(false);
   
+  // Reviewer state
+  const [studyReviewers, setStudyReviewers] = useState<any[]>([]);
+  const [loadingReviewers, setLoadingReviewers] = useState(false);
+  const [showReviewerInvitePanel, setShowReviewerInvitePanel] = useState(false);
+  
   // Toast notifications for better UX feedback
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   
@@ -219,6 +225,25 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     }
   }, [study.id]);
 
+  // Fetch reviewers for the study
+  const fetchStudyReviewers = useCallback(async () => {
+    setLoadingReviewers(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/reviewers/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStudyReviewers(data.reviewers || []);
+      }
+    } catch (e) {
+      console.error('Failed to fetch study reviewers:', e);
+    } finally {
+      setLoadingReviewers(false);
+    }
+  }, [study.id]);
+
   // Fetch monitor progress data for active/in_progress/paused studies
   const fetchMonitorProgress = useCallback(async () => {
     if (!isRunning && !isPaused && !isCompleted) return;
@@ -255,6 +280,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   useEffect(() => {
     fetchMonitorProgress();
   }, [fetchMonitorProgress]);
+
+  useEffect(() => {
+    fetchStudyReviewers();
+  }, [fetchStudyReviewers]);
 
   // ============================================================================
   // Participant Action Handlers
@@ -479,6 +508,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           count: study.participants?.length || 0,
         },
         {
+          id: 'reviews',
+          label: 'Reviews',
+          icon: '👨‍🏫',
+          type: 'item',
+          count: studyReviewers.length,
+        },
+        {
           id: 'settings',
           label: 'Study Settings',
           icon: '⚙️',
@@ -519,6 +555,14 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           icon: '👥',
           type: 'item',
           count: study.participants?.length || 0,
+        },
+        {
+          id: 'reviews',
+          label: 'Reviews',
+          icon: '👨‍🏫',
+          type: 'item',
+          count: studyReviewers.length,
+          badge: studyReviewers.length === 0 ? { text: 'Invite', color: '#8b5cf6' } : undefined,
         },
         {
           id: 'settings',
@@ -1712,6 +1756,212 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       )}
     </div>
   );
+
+  // Render Reviewers section (similar to Participants)
+  const renderReviewers = () => {
+    const getReviewerStatusBadge = (status?: string) => {
+      switch (status) {
+        case 'accepted':
+          return { bg: '#dcfce7', color: '#166534', text: 'Accepted' };
+        case 'pending':
+          return { bg: '#fef3c7', color: '#92400e', text: 'Pending' };
+        case 'invited':
+          return { bg: '#dbeafe', color: '#1e40af', text: 'Invited' };
+        case 'active':
+          return { bg: '#dcfce7', color: '#166534', text: 'Active' };
+        case 'declined':
+          return { bg: '#fee2e2', color: '#991b1b', text: 'Declined' };
+        default:
+          return { bg: '#f3f4f6', color: '#4b5563', text: status || 'Unknown' };
+      }
+    };
+
+    const activeReviewers = studyReviewers.filter(r => r.status === 'active' || r.status === 'accepted');
+    const pendingReviewers = studyReviewers.filter(r => r.status === 'pending' || r.status === 'invited');
+
+    return (
+      <div style={{ padding: 32 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 24, fontWeight: 600, color: 'var(--text)' }}>Reviewers</h2>
+            <p style={{ margin: '4px 0 0', color: '#6b7280', fontSize: 14 }}>
+              Manage reviewers who will evaluate participant submissions
+            </p>
+          </div>
+          <button
+            onClick={() => setShowReviewerInvitePanel(true)}
+            style={{
+              padding: '10px 20px',
+              background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 8,
+              cursor: 'pointer',
+              fontWeight: 500,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8
+            }}
+          >
+            <span style={{ fontSize: 18 }}>+</span>
+            Invite Reviewers
+          </button>
+        </div>
+
+        {/* Stats Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
+          <div style={{ 
+            padding: 20, 
+            background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(99, 102, 241, 0.1))',
+            borderRadius: 12,
+            border: '1px solid rgba(139, 92, 246, 0.2)'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#8b5cf6' }}>{studyReviewers.length}</div>
+            <div style={{ fontSize: 14, color: '#6b7280' }}>Total Reviewers</div>
+          </div>
+          <div style={{ 
+            padding: 20, 
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(5, 150, 105, 0.1))',
+            borderRadius: 12,
+            border: '1px solid rgba(16, 185, 129, 0.2)'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>{activeReviewers.length}</div>
+            <div style={{ fontSize: 14, color: '#6b7280' }}>Active Reviewers</div>
+          </div>
+          <div style={{ 
+            padding: 20, 
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(217, 119, 6, 0.1))',
+            borderRadius: 12,
+            border: '1px solid rgba(245, 158, 11, 0.2)'
+          }}>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#f59e0b' }}>{pendingReviewers.length}</div>
+            <div style={{ fontSize: 14, color: '#6b7280' }}>Pending Invites</div>
+          </div>
+        </div>
+
+        {/* Reviewers Table */}
+        {loadingReviewers ? (
+          <div style={{ textAlign: 'center', padding: 40, color: '#6b7280' }}>
+            Loading reviewers...
+          </div>
+        ) : studyReviewers.length === 0 ? (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--card-bg)',
+            borderRadius: 12,
+            border: '2px dashed var(--border)'
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>👥</div>
+            <h3 style={{ margin: '0 0 8px', color: 'var(--text)' }}>No Reviewers Yet</h3>
+            <p style={{ margin: '0 0 20px', color: '#6b7280' }}>
+              Invite reviewers to evaluate participant submissions
+            </p>
+            <button
+              onClick={() => setShowReviewerInvitePanel(true)}
+              style={{
+                padding: '12px 24px',
+                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 500
+              }}
+            >
+              + Invite Reviewers
+            </button>
+          </div>
+        ) : (
+          <div style={{ 
+            background: 'var(--card-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            overflow: 'hidden'
+          }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'rgba(139, 92, 246, 0.05)' }}>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Reviewer</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'left', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Email</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Status</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Assigned Tasks</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Completed</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Invited On</th>
+                </tr>
+              </thead>
+              <tbody>
+                {studyReviewers.map((reviewer, index) => {
+                  const badge = getReviewerStatusBadge(reviewer.status);
+                  return (
+                    <tr 
+                      key={reviewer.user_id || index}
+                      style={{ 
+                        borderBottom: index < studyReviewers.length - 1 ? '1px solid var(--border)' : 'none',
+                        transition: 'background 0.2s'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(139, 92, 246, 0.03)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <td style={{ padding: '14px 16px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: '50%',
+                            background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: 'white',
+                            fontWeight: 600,
+                            fontSize: 14
+                          }}>
+                            {(reviewer.first_name?.[0] || reviewer.email?.[0] || 'R').toUpperCase()}
+                          </div>
+                          <span style={{ fontWeight: 500, color: 'var(--text)' }}>
+                            {reviewer.first_name && reviewer.last_name 
+                              ? `${reviewer.first_name} ${reviewer.last_name}`
+                              : reviewer.email?.split('@')[0] || 'Reviewer'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '14px 16px', color: '#6b7280', fontSize: 14 }}>
+                        {reviewer.email || '-'}
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                        <span style={{
+                          padding: '4px 12px',
+                          background: badge.bg,
+                          color: badge.color,
+                          borderRadius: 20,
+                          fontSize: 12,
+                          fontWeight: 500
+                        }}>
+                          {badge.text}
+                        </span>
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 500, color: 'var(--text)' }}>
+                        {reviewer.assigned_tasks || 0}
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 500, color: '#10b981' }}>
+                        {reviewer.completed_tasks || 0}
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
+                        {reviewer.invited_at 
+                          ? new Date(reviewer.invited_at).toLocaleDateString()
+                          : '-'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Render Participants section
   const renderParticipants = () => {
@@ -2929,6 +3179,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         // For Active status, use unified participants view
         if (isActive) return renderUnifiedParticipants();
         return renderParticipants();
+      case 'reviews':
+        return renderReviewers();
       case 'settings':
         return renderSettings();
       case 'progress':
@@ -3121,6 +3373,68 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 onCancel={() => setShowInvitePanel(false)}
                 onInvited={(count) => {
                   setShowInvitePanel(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reviewer Invite Panel Modal */}
+      {showReviewerInvitePanel && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--card-bg)',
+            borderRadius: 12,
+            width: '90%',
+            maxWidth: 700,
+            maxHeight: '85vh',
+            overflow: 'auto',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border)',
+              background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(99, 102, 241, 0.1))'
+            }}>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>
+                Invite Reviewers
+              </h3>
+              <button
+                onClick={() => setShowReviewerInvitePanel(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: 24,
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  lineHeight: 1
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ padding: 20, background: 'var(--panel-bg)' }}>
+              <ReviewerInvitePanel
+                studyId={Number(study.id)}
+                onCancel={() => setShowReviewerInvitePanel(false)}
+                onInvited={(count) => {
+                  setShowReviewerInvitePanel(false);
+                  fetchStudyReviewers();
                 }}
               />
             </div>
