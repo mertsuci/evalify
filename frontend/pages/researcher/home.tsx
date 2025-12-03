@@ -434,13 +434,23 @@ export default function ResearcherHome() {
   const getStudyTimelineData = () => {
     const monthlyData: { [key: string]: number } = {}
     
-    projects.forEach(project => {
-      if (project.created_at) {
-        const date = new Date(project.created_at)
+    // Use studies array for dashboard, fallback to projects
+    const dataSource = studies.length > 0 ? studies : projects;
+    
+    dataSource.forEach((study: any) => {
+      if (study.created_at) {
+        const date = new Date(study.created_at)
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
         monthlyData[monthKey] = (monthlyData[monthKey] || 0) + 1
       }
     })
+
+    // If no data with created_at, show at least current month
+    if (Object.keys(monthlyData).length === 0 && dataSource.length > 0) {
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      monthlyData[monthKey] = dataSource.length
+    }
 
     return Object.entries(monthlyData)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -451,9 +461,12 @@ export default function ResearcherHome() {
   }
 
   const getParticipantsPerStudyData = () => {
-    return projects.map(project => ({
-      study: project.title.length > 15 ? project.title.substring(0, 15) + '...' : project.title,
-      participants: project.participants_count || 0
+    // Use studies array for dashboard, fallback to projects
+    const dataSource = studies.length > 0 ? studies : projects;
+    
+    return dataSource.slice(0, 10).map((study: any) => ({
+      study: study.title ? (study.title.length > 15 ? study.title.substring(0, 15) + '...' : study.title) : 'Untitled',
+      participants: study.total_participants || study.participants_count || 0
     }))
   }
   
@@ -500,7 +513,7 @@ export default function ResearcherHome() {
     : allArtifacts;
 
   useEffect(() => {
-    // Run once on mount: prefer context-provided studies (if set by login), otherwise fetch projects.
+    // Run once on mount: always fetch projects to get latest participant counts
     let mounted = true
     const fetchProjects = async () => {
       setLoading(true)
@@ -515,8 +528,8 @@ export default function ResearcherHome() {
         // Artifactler varsa her projede dizi olarak ekle
         data = Array.isArray(data) ? data.map(p => ({ ...p, artifacts: Array.isArray(p.artifacts) ? p.artifacts : (p.artifacts ? [p.artifacts] : []) })) : data
         setProjects(data)
-        // Seed context if empty
-        setStudies(prev => (prev && prev.length > 0) ? prev : data)
+        // Always update studies context with fresh data including participant counts
+        setStudies(data)
       } catch (e: any) {
         if (!mounted) return
         setError(e.message || 'Failed to load projects')
@@ -526,11 +539,8 @@ export default function ResearcherHome() {
       }
     }
 
-    if (studies && studies.length > 0) {
-      setProjects(studies as any)
-    } else {
-      fetchProjects()
-    }
+    // Always fetch fresh data to ensure participant counts are updated
+    fetchProjects()
 
     return () => { mounted = false }
     // run only on mount
