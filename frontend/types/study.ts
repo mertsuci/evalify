@@ -198,6 +198,14 @@ export interface StudyData {
   max_participants?: number;
   created_by?: number;
   enrollment_counts?: EnrollmentCounts;
+  // Participant count breakdown from API
+  total_participants?: number;
+  approved_participants?: number;
+  pending_participants?: number;
+  invited_participants?: number;
+  rejected_participants?: number;
+  enrolled_participants?: number;
+  completed_participants?: number;
 }
 
 /**

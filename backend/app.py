@@ -1415,17 +1415,26 @@ def list_projects():
                 task_count = cur.fetchone()[0]
                 study_dict['task_count'] = task_count
                 
-                # Get participant counts
+                # Get participant counts - detailed breakdown
                 cur.execute("""
                     SELECT 
-                        COUNT(*) as enrolled_participants,
+                        COUNT(*) as total_participants,
+                        COUNT(CASE WHEN enrollment_status = 'approved' OR enrollment_status = 'active' THEN 1 END) as approved_participants,
+                        COUNT(CASE WHEN enrollment_status = 'quiz_completed' THEN 1 END) as pending_participants,
+                        COUNT(CASE WHEN enrollment_status = 'invited' THEN 1 END) as invited_participants,
+                        COUNT(CASE WHEN enrollment_status = 'rejected' THEN 1 END) as rejected_participants,
                         COUNT(CASE WHEN completed_at IS NOT NULL THEN 1 END) as completed_participants
                     FROM evalify_schema.study_participants 
-                    WHERE study_id = %s AND enrollment_status = 'active'
+                    WHERE study_id = %s
                 """, (study.id,))
                 participant_counts = cur.fetchone()
-                study_dict['enrolled_participants'] = participant_counts[0]
-                study_dict['completed_participants'] = participant_counts[1]
+                study_dict['total_participants'] = participant_counts[0]
+                study_dict['approved_participants'] = participant_counts[1]
+                study_dict['pending_participants'] = participant_counts[2]
+                study_dict['invited_participants'] = participant_counts[3]
+                study_dict['rejected_participants'] = participant_counts[4]
+                study_dict['enrolled_participants'] = participant_counts[1]  # backward compatibility
+                study_dict['completed_participants'] = participant_counts[5]
                 
                 # Get creator email
                 cur.execute("""

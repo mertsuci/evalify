@@ -1679,7 +1679,7 @@ const clearAuth = () => {
               <span>Menu</span>
             </div>
 
-            {/* Welcome & Statistics as a top-level clickable section */}
+            {/* Dashboard - Main analytics and overview */}
             <div>
               <div
                 style={{
@@ -1696,7 +1696,7 @@ const clearAuth = () => {
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>📊</span>
-                  <span>Welcome & Statistics</span>
+                  <span>Dashboard</span>
                 </span>
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['welcome'] ? '▼' : '▶'}</span>
               </div>
@@ -2015,69 +2015,512 @@ const clearAuth = () => {
           <div style={{ marginTop: 16 }}>
             {selectedPanel === 'welcome' && (
               <div style={contentStyles.panelCard}>
-                <h3>Welcome{user?.first_name ? `, ${user.first_name}` : user?.email ? `, ${user.email}` : ''}!</h3>
-                <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Studies</div>
+                {/* Dashboard Header */}
+                <div style={{ 
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 50%, #3b82f6 100%)',
+                  margin: -24,
+                  marginBottom: 24,
+                  padding: '32px 24px',
+                  borderRadius: '12px 12px 0 0',
+                  color: 'white',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 16
+                }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 28, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span>📊</span> Research Dashboard
+                    </h2>
+                    <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 15 }}>
+                      Welcome back{user?.first_name ? `, ${user.first_name}` : ''}! Monitor your studies and track progress.
+                    </p>
                   </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{allArtifacts.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Artifacts</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>
-                      {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
-                    </div>
-                    <div style={{ color: 'var(--muted)' }}>Participants</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{evaluationTasks.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Tasks</div>
+                  {/* Export Buttons */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => {
+                        // Export to CSV
+                        const csvContent = [
+                          ['Study', 'Status', 'Total Participants', 'Approved', 'Pending', 'Rejected', 'Tasks', 'Completion %'].join(','),
+                          ...studies.map(s => [
+                            `"${s.title}"`,
+                            s.status,
+                            s.total_participants || 0,
+                            s.approved_participants || 0,
+                            s.pending_participants || 0,
+                            s.rejected_participants || 0,
+                            s.task_count || 0,
+                            s.total_participants ? Math.round((s.completed_participants || 0) / s.total_participants * 100) : 0
+                          ].join(','))
+                        ].join('\n');
+                        const blob = new Blob([csvContent], { type: 'text/csv' });
+                        saveAs(blob, `evalify_dashboard_${new Date().toISOString().split('T')[0]}.csv`);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'rgba(255,255,255,0.2)',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        color: 'white',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      📄 Export CSV
+                    </button>
+                    <button
+                      onClick={() => {
+                        // Export to JSON
+                        const jsonContent = JSON.stringify({
+                          exportDate: new Date().toISOString(),
+                          summary: {
+                            totalStudies: studies.length,
+                            activeStudies: studies.filter(s => s.status === 'active' || s.status === 'in_progress').length,
+                            totalParticipants: studies.reduce((t, s) => t + (s.total_participants || 0), 0),
+                            totalArtifacts: allArtifacts.length,
+                            totalTasks: evaluationTasks.length
+                          },
+                          studies: studies.map(s => ({
+                            title: s.title,
+                            status: s.status,
+                            participants: {
+                              total: s.total_participants || 0,
+                              approved: s.approved_participants || 0,
+                              pending: s.pending_participants || 0,
+                              rejected: s.rejected_participants || 0
+                            },
+                            tasks: s.task_count || 0
+                          }))
+                        }, null, 2);
+                        const blob = new Blob([jsonContent], { type: 'application/json' });
+                        saveAs(blob, `evalify_dashboard_${new Date().toISOString().split('T')[0]}.json`);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'rgba(255,255,255,0.2)',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        color: 'white',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      📊 Export JSON
+                    </button>
                   </div>
                 </div>
 
-                {/* Charts Section */}
-                <div style={{ marginTop: 24 }}>
-                  <h4 style={{ marginBottom: 16 }}>Analytics Overview</h4>
-                  
-                  {/* Study Creation Timeline */}
-                  <div style={{ marginBottom: 24 }}>
-                    <h5 style={{ marginBottom: 12 }}>Study Creation Timeline</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getStudyTimelineData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="month" stroke="var(--text)" />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="count" fill="#3b82f6" />
-                        </BarChart>
-                      </ResponsiveContainer>
+                {/* Key Statistics Cards - Overview of Active Studies */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    📈 Overview of Active Studies
+                  </h4>
+                  <div style={{ 
+                    display: 'grid', 
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
+                    gap: 16
+                  }}>
+                    {/* Total Studies */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #bae6fd',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📊</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#0369a1' }}>{studies.length}</div>
+                      <div style={{ fontSize: 13, color: '#0c4a6e', fontWeight: 600, marginTop: 4 }}>Total Studies</div>
+                      <div style={{ fontSize: 11, color: '#0369a1', marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <span>🟢 {studies.filter(s => s.status === 'active' || s.status === 'in_progress').length} active</span>
+                        <span>⏸️ {studies.filter(s => s.status === 'paused').length} paused</span>
+                      </div>
+                    </div>
+
+                    {/* Total Participants */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #bbf7d0',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>👥</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#15803d' }}>
+                        {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
+                      </div>
+                      <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Total Participants</div>
+                      <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                        ✅ {studies.reduce((total, study) => total + (study.approved_participants || 0), 0)} approved
+                      </div>
+                    </div>
+
+                    {/* Completion Rate */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #e9d5ff',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📈</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#7e22ce' }}>
+                        {(() => {
+                          const totalP = studies.reduce((t, s) => t + (s.total_participants || 0), 0);
+                          const completedP = studies.reduce((t, s) => t + (s.completed_participants || 0), 0);
+                          return totalP > 0 ? Math.round((completedP / totalP) * 100) : 0;
+                        })()}%
+                      </div>
+                      <div style={{ fontSize: 13, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
+                      <div style={{ fontSize: 11, color: '#7e22ce', marginTop: 6 }}>
+                        {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)} completed
+                      </div>
+                    </div>
+
+                    {/* Active Tasks */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #fed7aa',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>✅</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#c2410c' }}>{evaluationTasks.length}</div>
+                      <div style={{ fontSize: 13, color: '#7c2d12', fontWeight: 600, marginTop: 4 }}>Active Tasks</div>
+                      <div style={{ fontSize: 11, color: '#c2410c', marginTop: 6 }}>
+                        📝 {quizzes.length} quizzes
+                      </div>
+                    </div>
+
+                    {/* Total Artifacts */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #fcd34d',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📁</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#92400e' }}>{allArtifacts.length}</div>
+                      <div style={{ fontSize: 13, color: '#78350f', fontWeight: 600, marginTop: 4 }}>Artifacts</div>
+                      <div style={{ fontSize: 11, color: '#92400e', marginTop: 6 }}>
+                        🤖 {allArtifacts.filter(a => a.generation_method === 'ai_generated').length} AI generated
+                      </div>
                     </div>
                   </div>
+                </div>
 
-                  {/* Participants per Study */}
-                  <div>
-                    <h5 style={{ marginBottom: 12 }}>Participants per Study</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getParticipantsPerStudyData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="study" stroke="var(--text)" angle={-45} textAnchor="end" height={80} />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="participants" fill="#10b981" />
-                        </BarChart>
-                      </ResponsiveContainer>
+                {/* Participant Status Tracking */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    👥 Participant Status Tracking
+                  </h4>
+                  <div style={{ 
+                    background: 'var(--panel-bg)', 
+                    borderRadius: 12, 
+                    padding: 20,
+                    boxShadow: 'var(--card-shadow)'
+                  }}>
+                    {/* Summary Row */}
+                    <div style={{ 
+                      display: 'grid', 
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', 
+                      gap: 12,
+                      marginBottom: 20,
+                      padding: 16,
+                      background: 'var(--bg)',
+                      borderRadius: 8
+                    }}>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
+                          {studies.reduce((t, s) => t + (s.invited_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
+                          {studies.reduce((t, s) => t + (s.pending_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏳ In Progress</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                          {studies.reduce((t, s) => t + (s.approved_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
+                          {studies.reduce((t, s) => t + (s.rejected_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>❌ Dropped</div>
+                      </div>
                     </div>
+
+                    {/* Study Progress Bars */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {studies.slice(0, 6).map((study) => {
+                        const total = study.total_participants || 0;
+                        const approved = study.approved_participants || 0;
+                        const pending = study.pending_participants || 0;
+                        const invited = study.invited_participants || Math.max(0, total - approved - pending - (study.rejected_participants || 0));
+                        const rejected = study.rejected_participants || 0;
+                        
+                        const maxP = Math.max(...studies.map(s => s.total_participants || 0), 1);
+                        const barWidth = (total / maxP) * 100;
+                        
+                        const approvedPct = total > 0 ? (approved / total) * 100 : 0;
+                        const pendingPct = total > 0 ? (pending / total) * 100 : 0;
+                        const invitedPct = total > 0 ? (invited / total) * 100 : 0;
+                        const rejectedPct = total > 0 ? (rejected / total) * 100 : 0;
+
+                        return (
+                          <div key={study.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <div style={{ minWidth: 160, maxWidth: 160, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {study.title}
+                            </div>
+                            <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
+                              {approvedPct > 0 && <div style={{ width: `${approvedPct}%`, background: '#10b981' }} title={`Completed: ${approved}`} />}
+                              {pendingPct > 0 && <div style={{ width: `${pendingPct}%`, background: '#f59e0b' }} title={`In Progress: ${pending}`} />}
+                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#3b82f6' }} title={`Invited: ${invited}`} />}
+                              {rejectedPct > 0 && <div style={{ width: `${rejectedPct}%`, background: '#ef4444' }} title={`Dropped: ${rejected}`} />}
+                            </div>
+                            <div style={{ minWidth: 50, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{total}</div>
+                          </div>
+                        );
+                      })}
+                      {studies.length > 6 && (
+                        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--muted)', paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
+                          + {studies.length - 6} more studies
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Legend */}
+                    <div style={{ display: 'flex', gap: 16, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Invited</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Artifact Usage Insights */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    📁 Artifact Usage Insights
+                  </h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+                    {/* Artifact Types Distribution */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Artifact Types</h5>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {(() => {
+                          const typeCounts: Record<string, number> = {};
+                          allArtifacts.forEach(a => {
+                            const type = a.type || 'unknown';
+                            typeCounts[type] = (typeCounts[type] || 0) + 1;
+                          });
+                          const sorted = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+                          const max = Math.max(...sorted.map(([_, c]) => c), 1);
+                          const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
+                          return sorted.map(([type, count], i) => (
+                            <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                              <div style={{ minWidth: 100, fontSize: 12, fontWeight: 500 }}>{type.replace(/_/g, ' ')}</div>
+                              <div style={{ flex: 1, height: 20, background: 'var(--bg)', borderRadius: 4, overflow: 'hidden' }}>
+                                <div style={{ width: `${(count / max) * 100}%`, height: '100%', background: colors[i % colors.length], borderRadius: 4 }} />
+                              </div>
+                              <div style={{ minWidth: 30, fontSize: 12, fontWeight: 600 }}>{count}</div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </div>
+
+                    {/* Generation Method */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Generation Method</h5>
+                      <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{ 
+                            width: 80, height: 80, borderRadius: '50%', 
+                            background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
+                          }}>
+                            {allArtifacts.filter(a => a.generation_method === 'ai_generated').length}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>🤖 AI Generated</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{ 
+                            width: 80, height: 80, borderRadius: '50%', 
+                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
+                          }}>
+                            {allArtifacts.filter(a => a.generation_method !== 'ai_generated').length}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>✍️ Manual</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Task Completion Analytics */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    ✅ Task Completion Analytics
+                  </h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: 16 }}>
+                    {/* Study Timeline Chart */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Study Creation Timeline</h5>
+                      <div style={{ height: 220 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={getStudyTimelineData()}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="month" stroke="var(--text)" fontSize={10} />
+                            <YAxis stroke="var(--text)" fontSize={10} />
+                            <Tooltip 
+                              contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+                              labelStyle={{ color: 'var(--text)', fontWeight: 600 }}
+                            />
+                            <Bar dataKey="count" fill="url(#blueGradient)" radius={[4, 4, 0, 0]} />
+                            <defs>
+                              <linearGradient id="blueGradient" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#60a5fa" />
+                                <stop offset="100%" stopColor="#3b82f6" />
+                              </linearGradient>
+                            </defs>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    {/* Participants per Study Chart */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Participants per Study</h5>
+                      <div style={{ height: 220 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={getParticipantsPerStudyData()}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="study" stroke="var(--text)" angle={-45} textAnchor="end" height={70} fontSize={9} />
+                            <YAxis stroke="var(--text)" fontSize={10} />
+                            <Tooltip 
+                              contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+                              labelStyle={{ color: 'var(--text)', fontWeight: 600 }}
+                            />
+                            <Bar dataKey="participants" fill="url(#greenGradient)" radius={[4, 4, 0, 0]} />
+                            <defs>
+                              <linearGradient id="greenGradient" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#34d399" />
+                                <stop offset="100%" stopColor="#10b981" />
+                              </linearGradient>
+                            </defs>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Actions */}
+                <div>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    ⚡ Quick Actions
+                  </h4>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => setSelectedPanel('create')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      ➕ Create New Study
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('artifacts')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📁 Manage Artifacts
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('quizzes')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📋 View Quizzes
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('manage')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📊 Manage Studies
+                    </button>
                   </div>
                 </div>
               </div>

@@ -11,9 +11,16 @@ export type Study = {
   id: number | string
   title: string
   description?: string
+  status?: 'draft' | 'active' | 'in_progress' | 'paused' | 'completed' | 'archived'
   artifacts_count?: number
   participants_count?: number
   total_participants?: number
+  approved_participants?: number
+  pending_participants?: number
+  invited_participants?: number
+  rejected_participants?: number
+  completed_participants?: number
+  task_count?: number
   artifacts?: Artifact[]
 }
 
