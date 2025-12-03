@@ -8095,6 +8095,198 @@ def delete_rating_criterion(criterion_id):
 # Start of Participant Evaluation Endpoints
 #================================================================
 
+@app.route("/api/participant/dashboard/", methods=["GET"])
+def get_participant_dashboard():
+    """Get comprehensive dashboard data for participant including studies, tasks, progress, and history"""
+    try:
+        token = _extract_token(request)
+        if not token or "user" not in TOKEN_STORE:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email, password = TOKEN_STORE["user"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, first_name, last_name FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+                user_name = f"{user_row['first_name'] or ''} {user_row['last_name'] or ''}".strip() or email
+
+                # 1. Active Studies (user is enrolled and active)
+                cursor.execute("""
+                    SELECT s.id, s.title, s.description, s.status as study_status,
+                           sp.enrollment_status, sp.enrolled_at,
+                           COUNT(DISTINCT et.id) as total_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.id END) as in_progress_tasks,
+                           u.first_name as researcher_first_name, u.last_name as researcher_last_name, u.email as researcher_email
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    LEFT JOIN evalify_schema.evaluation_tasks et ON et.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                    GROUP BY s.id, s.title, s.description, s.status, sp.enrollment_status, sp.enrolled_at,
+                             u.first_name, u.last_name, u.email
+                    ORDER BY sp.enrolled_at DESC
+                """, (current_user_id, current_user_id))
+                active_studies = cursor.fetchall()
+
+                # 2. Pending Tasks (tasks not yet completed across all active studies)
+                cursor.execute("""
+                    SELECT et.id, et.title, et.description, et.task_type, et.time_limit_minutes,
+                           et.instructions, et.is_required,
+                           s.id as study_id, s.title as study_title,
+                           e.id as evaluation_id, e.status as evaluation_status, e.started_at,
+                           CASE WHEN et.time_limit_minutes > 0 THEN true ELSE false END as has_deadline
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                      AND (e.status IS NULL OR e.status != 'completed')
+                    ORDER BY et.is_required DESC, et.created_at ASC
+                """, (current_user_id, current_user_id))
+                pending_tasks = cursor.fetchall()
+
+                # 3. Completed Studies (study is completed or user has completed all tasks)
+                cursor.execute("""
+                    SELECT s.id, s.title, s.description, s.status as study_status,
+                           sp.enrollment_status, sp.enrolled_at,
+                           COUNT(DISTINCT et.id) as total_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                           MAX(e.completed_at) as last_completed_at,
+                           u.first_name as researcher_first_name, u.last_name as researcher_last_name
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    LEFT JOIN evalify_schema.evaluation_tasks et ON et.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s 
+                      AND (sp.enrollment_status = 'completed' OR s.status = 'completed')
+                    GROUP BY s.id, s.title, s.description, s.status, sp.enrollment_status, sp.enrolled_at,
+                             u.first_name, u.last_name
+                    ORDER BY last_completed_at DESC NULLS LAST
+                """, (current_user_id, current_user_id))
+                completed_studies = cursor.fetchall()
+
+                # 4. Overall Statistics
+                cursor.execute("""
+                    SELECT 
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'active' THEN s.id END) as active_studies_count,
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'completed' OR s.status = 'completed' THEN s.id END) as completed_studies_count,
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'invited' THEN s.id END) as pending_invitations_count
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.studies s ON sp.study_id = s.id
+                    WHERE sp.user_id = %s
+                """, (current_user_id,))
+                study_stats = cursor.fetchone()
+
+                cursor.execute("""
+                    SELECT 
+                        COUNT(DISTINCT et.id) as total_tasks,
+                        COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                        COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.id END) as in_progress_tasks
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = et.study_id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                """, (current_user_id, current_user_id))
+                task_stats = cursor.fetchone()
+
+                # 5. Recent Activity (last 10 completed evaluations)
+                cursor.execute("""
+                    SELECT e.id, e.completed_at, et.title as task_title, s.title as study_title
+                    FROM evalify_schema.evaluations e
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE e.participant_id = %s AND e.status = 'completed'
+                    ORDER BY e.completed_at DESC
+                    LIMIT 10
+                """, (current_user_id,))
+                recent_activity = cursor.fetchall()
+
+                # Format response
+                result = {
+                    "user": {
+                        "id": current_user_id,
+                        "name": user_name,
+                        "email": email
+                    },
+                    "statistics": {
+                        "active_studies": study_stats["active_studies_count"] or 0,
+                        "completed_studies": study_stats["completed_studies_count"] or 0,
+                        "pending_invitations": study_stats["pending_invitations_count"] or 0,
+                        "total_tasks": task_stats["total_tasks"] or 0,
+                        "completed_tasks": task_stats["completed_tasks"] or 0,
+                        "in_progress_tasks": task_stats["in_progress_tasks"] or 0,
+                        "completion_rate": round((task_stats["completed_tasks"] or 0) / max(task_stats["total_tasks"] or 1, 1) * 100, 1)
+                    },
+                    "active_studies": [{
+                        "id": s["id"],
+                        "title": s["title"],
+                        "description": s["description"],
+                        "study_status": s["study_status"],
+                        "enrollment_status": s["enrollment_status"],
+                        "enrolled_at": s["enrolled_at"].isoformat() if s.get("enrolled_at") else None,
+                        "total_tasks": s["total_tasks"] or 0,
+                        "completed_tasks": s["completed_tasks"] or 0,
+                        "in_progress_tasks": s["in_progress_tasks"] or 0,
+                        "progress_percentage": round((s["completed_tasks"] or 0) / max(s["total_tasks"] or 1, 1) * 100, 1),
+                        "researcher": f"{s['researcher_first_name'] or ''} {s['researcher_last_name'] or ''}".strip() or s.get("researcher_email", "Unknown")
+                    } for s in active_studies],
+                    "pending_tasks": [{
+                        "id": t["id"],
+                        "title": t["title"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "instructions": t["instructions"],
+                        "is_required": t["is_required"],
+                        "study_id": t["study_id"],
+                        "study_title": t["study_title"],
+                        "evaluation_id": t["evaluation_id"],
+                        "evaluation_status": t["evaluation_status"],
+                        "started_at": t["started_at"].isoformat() if t.get("started_at") else None,
+                        "has_deadline": t["has_deadline"]
+                    } for t in pending_tasks],
+                    "completed_studies": [{
+                        "id": s["id"],
+                        "title": s["title"],
+                        "description": s["description"],
+                        "study_status": s["study_status"],
+                        "enrollment_status": s["enrollment_status"],
+                        "enrolled_at": s["enrolled_at"].isoformat() if s.get("enrolled_at") else None,
+                        "total_tasks": s["total_tasks"] or 0,
+                        "completed_tasks": s["completed_tasks"] or 0,
+                        "last_completed_at": s["last_completed_at"].isoformat() if s.get("last_completed_at") else None,
+                        "researcher": f"{s['researcher_first_name'] or ''} {s['researcher_last_name'] or ''}".strip() or "Unknown"
+                    } for s in completed_studies],
+                    "recent_activity": [{
+                        "id": a["id"],
+                        "task_title": a["task_title"],
+                        "study_title": a["study_title"],
+                        "completed_at": a["completed_at"].isoformat() if a.get("completed_at") else None
+                    } for a in recent_activity]
+                }
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching participant dashboard: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching participant dashboard: %s", str(e))
+        return jsonify({"detail": "Failed to fetch dashboard data"}), 500
+
+
 @app.route("/api/participant/evaluation-tasks/", methods=["GET"])
 def get_participant_evaluation_tasks():
     """Get all evaluation tasks available for the authenticated participant"""
