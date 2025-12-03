@@ -38,6 +38,7 @@ import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ConfigureEvaluationTasksPanel from '../../components/ConfigureEvaluationTasksPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
+import PdfAnnotationViewer from '../../components/PdfAnnotationViewer'
 import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSidebar'
 import AddToCollectionModal from '../../components/AddToCollectionModal'
 import SimpleCreateCollectionModal from '../../components/SimpleCreateCollectionModal'
@@ -949,81 +950,49 @@ const clearAuth = () => {
 
     try {
       const token = getAuthToken();
-      
-      // AI-generated artifacts are stored as text in file_data, fetch as text
-      if (artifact.generation_method === 'ai_generated') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+      // Fetch preview once and handle based on Content-Type. Some artifacts are converted to PDF server-side.
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
 
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactPreviewContent(text);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load AI artifact (${res.status})`);
-        }
-      }
-      
-      // Extract filename from file_path, filename, or title
-      const filename = artifact.file_path?.split('/').pop() || artifact.filename || artifact.title || '';
-      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+      if (!res.ok) throw new Error(`Failed to load preview (${res.status})`);
 
-      // Image types için içeriği fetch et ve blob URL oluştur
-      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactPreviewContent(blobUrl);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load image (${res.status})`);
-        }
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+
+      if (artifact.generation_method === 'ai_generated' && contentType.startsWith('text')) {
+        const text = await res.text();
+        setArtifactPreviewContent(text);
+        setPreviewLoading(false);
+        return;
       }
 
-      // PDF için içeriği fetch et ve blob URL oluştur
-      if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactPreviewContent(blobUrl);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load PDF (${res.status})`);
-        }
+      if (contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactPreviewContent(blobUrl);
+        setPreviewLoading(false);
+        return;
       }
 
-      // Text-based types için içeriği fetch et
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
-      if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactPreviewContent(text);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load text file (${res.status})`);
-        }
+      if (contentType.startsWith('image/')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactPreviewContent(blobUrl);
+        setPreviewLoading(false);
+        return;
       }
 
-      // Unsupported file type
-      setArtifactPreviewContent('UNSUPPORTED');
-      setPreviewLoading(false);
+      // Otherwise, try text
+      try {
+        const text = await res.text();
+        setArtifactPreviewContent(text);
+        setPreviewLoading(false);
+        return;
+      } catch (e) {
+        setArtifactPreviewContent('UNSUPPORTED');
+        setPreviewLoading(false);
+        return;
+      }
     } catch (err: any) {
       console.error('Preview error:', err);
       setPreviewLoading(false);
@@ -4511,38 +4480,25 @@ const clearAuth = () => {
                 return null;
               })()}
 
-              {/* PDF Preview */}
-              {!previewLoading && (() => {
-                const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
-                const fileExt = filename.split('.').pop()?.toLowerCase() || '';
-                
-                if (fileExt === 'pdf' && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
-                  return (
-                    <div style={{ textAlign: 'center', minHeight: '60vh' }}>
-                      <iframe
-                        src={artifactPreviewContent}
-                        style={{
-                          width: '100%',
-                          height: '70vh',
-                          border: 'none',
-                          borderRadius: 8,
-                        }}
-                        title="PDF Preview"
-                        onError={(e) => {
-                          const parent = e.currentTarget.parentElement;
-                          if (parent) {
-                            parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + artifactPreviewContent + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">Open PDF</button></div>';
+                        {/* PDF Preview */}
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          
+                          if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                                <div style={{ width: '100%' }}>
+                                  <PdfAnnotationViewer artifactId={previewArtifact.id} fileUrl={artifactPreviewContent} initialPage={1} />
+                                </div>
+                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                                  📄 PDF Document Preview
+                                </div>
+                              </div>
+                            );
                           }
-                        }}
-                      />
-                      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
-                        📄 PDF Document Preview
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
+                          return null;
+                        })()}
 
               {/* Text/Code Preview */}
               {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (

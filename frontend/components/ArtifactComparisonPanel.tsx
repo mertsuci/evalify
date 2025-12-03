@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
+import PdfAnnotationViewer from './PdfAnnotationViewer';
 
 interface Artifact {
   id: number;
@@ -67,21 +68,34 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
 
       // For images, we don't need to load content
-      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+      // Fetch preview and decide based on content-type (server may convert files to PDF)
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (!res.ok) return;
+
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+
+      if (contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
         return;
       }
 
-      // For text-based files, load content
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
-      if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+      if (contentType.startsWith('image/')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
+        return;
+      }
 
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
-        }
+      try {
+        const text = await res.text();
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+      } catch (e) {
+        // ignore
       }
     } catch (err) {
       console.error('Error loading artifact content:', err);
@@ -148,9 +162,18 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       );
     }
 
-    if (content) {
-      return <pre className="whitespace-pre-wrap break-words">{content}</pre>;
-    }
+      if (content && typeof content === 'string' && content.startsWith('blob:')) {
+        // Blob URL from server (likely a PDF) — render with PDF viewer
+        return (
+          <div style={{ width: '100%' }}>
+            <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
+          </div>
+        );
+      }
+
+      if (content) {
+        return <pre className="whitespace-pre-wrap break-words">{content}</pre>;
+      }
 
     return <p>Content not available or not a text-based file.</p>;
   };

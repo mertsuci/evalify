@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 import logging
 import sys
 import time
-from typing import Any, Dict, List, Type, TypeVar, Optional
+from typing import Any, Dict, List, Type, TypeVar, Optional, Tuple
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
@@ -284,6 +284,253 @@ class BaseModel:
         with conn.cursor() as cur:
             cur.execute(sql, (pk_val,))
         conn.commit()
+
+def _serve_pdf_file(path: str):
+    if not os.path.isfile(path):
+        return jsonify(detail="PDF file not found"), 404
+
+    response = make_response(
+        send_file(
+            path,
+            mimetype="application/pdf",
+            as_attachment=False,
+            conditional=True
+        )
+    )
+
+    response.headers["Content-Type"] = "application/pdf"
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "*"
+
+    return response
+
+def _is_valid_pdf(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"%PDF"
+    except:
+        return False
+
+def _generate_text_pdf(text: str, dest: Path) -> Tuple[bool, str]:
+
+    """
+    Proper multi-page PDF generator.
+    Creates as many pages as needed and assigns each page its own content stream.
+    Compatible with pdf.js, Adobe Reader, Chrome, etc.
+    Produces a valid xref + trailer.
+    """
+
+    try:
+        lines = text.splitlines()
+        font_size = 12
+        line_height = 14
+
+        # PDF page metrics
+        page_width = 612   # Letter width (8.5")
+        page_height = 792  # Letter height (11")
+        margin_left = 40
+        margin_top = 780
+        bottom_limit = 40
+
+        current_y = margin_top
+        pages = []  
+        page_streams = []  # each entry is a string (content stream for that page)
+
+        # Start first page
+        current_stream_ops = [
+            "BT",
+            f"/F1 {font_size} Tf",
+            f"{margin_left} {current_y} Td",
+            f"{line_height} TL",
+        ]
+
+        for line in lines:
+            esc = (
+                line.replace("\\", "\\\\")
+                    .replace("(", "\\(")
+                    .replace(")", "\\)")
+            )
+            current_stream_ops.append(f"({esc}) Tj")
+            
+            # Will this move go below bottom limit?
+            if current_y - line_height < bottom_limit:
+                # Finish current page
+                current_stream_ops.append("ET")
+                page_streams.append("\n".join(current_stream_ops))
+
+                # Start new page
+                current_y = margin_top
+                current_stream_ops = [
+                    "BT",
+                    f"/F1 {font_size} Tf",
+                    f"{margin_left} {current_y} Td",
+                    f"{line_height} TL",
+                ]
+            else:
+                current_stream_ops.append("T*")
+                current_y -= line_height
+
+        # Add final page
+        current_stream_ops.append("ET")
+        page_streams.append("\n".join(current_stream_ops))
+
+        # ===== Build PDF objects =====
+
+        pdf_header = "%PDF-1.4\n"
+        objects = []
+
+        # Object IDs:
+        # 1: Font
+        # 2..(N): page content streams
+        # (N+1)..(N+P): page objects
+        # last-1: Pages
+        # last: Catalog
+
+        # 1. Font
+        objects.append("1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj")
+
+        # 2. Content streams
+        stream_ids = []
+        for i, stream in enumerate(page_streams, start=2):
+            stream_ids.append(i)
+            obj = (
+                f"{i} 0 obj\n"
+                f"<< /Length {len(stream.encode('utf-8'))} >>\n"
+                f"stream\n{stream}\nendstream\nendobj"
+            )
+            objects.append(obj)
+
+        # 3. Page objects
+        page_ids = []
+        next_page_obj_id = stream_ids[-1] + 1
+
+        for idx, stream_obj_id in enumerate(stream_ids):
+            page_obj_id = next_page_obj_id + idx
+            page_ids.append(page_obj_id)
+
+            obj = (
+                f"{page_obj_id} 0 obj\n"
+                f"<< /Type /Page "
+                f"/Parent {{PAGES_ID}} 0 R "
+                f"/MediaBox [0 0 {page_width} {page_height}] "
+                f"/Resources << /Font << /F1 1 0 R >> >> "
+                f"/Contents {stream_obj_id} 0 R "
+                f">> endobj"
+            )
+            objects.append(obj)
+
+        pages_obj_id = page_ids[-1] + 1
+        catalog_obj_id = pages_obj_id + 1
+
+        # 4. Pages
+        kids = " ".join([f"{pid} 0 R" for pid in page_ids])
+        pages_obj = (
+            f"{pages_obj_id} 0 obj\n"
+            f"<< /Type /Pages /Kids [ {kids} ] /Count {len(page_ids)} >> endobj"
+        )
+        objects.append(pages_obj)
+
+        # 5. Catalog
+        catalog_obj = (
+            f"{catalog_obj_id} 0 obj\n"
+            f"<< /Type /Catalog /Pages {pages_obj_id} 0 R >> endobj"
+        )
+        objects.append(catalog_obj)
+
+        # ===== Fix parent references in page objects =====
+        fixed_objs = []
+        for obj in objects:
+            fixed_objs.append(obj.replace("{PAGES_ID}", str(pages_obj_id)))
+        objects = fixed_objs
+
+        # ===== Build full PDF with xref =====
+        full = pdf_header.encode("utf-8")
+        offsets = []
+
+        for obj in objects:
+            offsets.append(len(full))
+            full += (obj + "\n").encode("utf-8")
+
+        # Build xref
+        xref_start = len(full)
+        total = len(objects) + 1
+
+        xref = f"xref\n0 {total}\n0000000000 65535 f \n"
+        for off in offsets:
+            xref += f"{off:010d} 00000 n \n"
+
+        full += xref.encode("utf-8")
+
+        # trailer
+        full += (
+            f"trailer << /Size {total} /Root {catalog_obj_id} 0 R >>\n"
+            f"startxref\n{xref_start}\n%%EOF\n"
+        ).encode("utf-8")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with open(dest, "wb") as fh:
+            fh.write(full)
+
+        return True, "ok"
+
+    except Exception as e:
+        return False, f"error: {e}"
+
+def convert_to_pdf(src_path: str, dest_pdf_path: str) -> Tuple[bool, str]:
+    """
+    Safe, dependency-free PDF conversion:
+    - PDFs -> copied directly
+    - Images -> converted using Pillow (if available)
+    - Text/Code -> rendered into a simple but valid PDF manually
+    - NON-fatal fallback: wrap text content safely as a PDF
+    Always produces a valid PDF or returns False.
+    """
+    src = Path(src_path)
+    dest = Path(dest_pdf_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    suffix = src.suffix.lower()
+
+    # 1. Already a PDF → copy safely
+    if suffix == ".pdf":
+        try:
+            shutil.copy2(src, dest)
+            return True, "copied"
+        except Exception as e:
+            return False, f"copy-pdf-error: {e}"
+
+    # 2. Image → PDF
+    if suffix in (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff") and Image is not None:
+        try:
+            img = Image.open(str(src))
+            if img.mode in ("RGBA", "LA"):
+                background = Image.new("RGB", img.size, (255, 255, 255))
+                background.paste(img, mask=img.split()[-1])
+                img = background
+            else:
+                img = img.convert("RGB")
+
+            img.save(str(dest), "PDF")
+            return True, "image->pdf"
+        except Exception as e:
+            return False, f"image-pdf-error: {e}"
+
+    # 3. Text / Code → Build a simple, valid PDF manually
+    if suffix in (".txt", ".py", ".java", ".js", ".ts", ".json", ".c", ".cpp", ".h", ".cs", ".md"):
+        try:
+            ok, msg = _generate_text_pdf(src.read_text(encoding="utf-8", errors="replace"), dest)
+            return ok, msg
+        except Exception as e:
+            return False, f"text-read-error: {e}"
+
+    # 4. Fallback: Treat unknown file types as plaintext
+    try:
+        content = src.read_text(encoding="utf-8", errors="replace")
+        return _generate_text_pdf(content, dest)
+    except Exception as e:
+        return False, f"fallback-conversion-error: {e}"
 
 #================================================================    
 # End of Helper Functions & Base Classes
@@ -2434,42 +2681,10 @@ def get_study_tasks(study_id):
 def upload_artifact():
     """
     Upload a standalone artifact (not tied to a study initially).
-
-    Input: FormData {
-        "file": file (required),
-        "title": str (optional, defaults to filename),
-        "description": str (optional),
-        "type": str (optional, default "source_code"),
-        "programming_language": str (optional),
-        "generation_method": str (optional, default "human"),
-        "author": str (optional),
-        "is_public": bool (optional, default false)
-    }
-    Headers: Authorization: Bearer <token>
-
-    Returns (201): {
-        "id": int,
-        "title": str,
-        "description": str,
-        "type": str,
-        "file_path": str,
-        "file_size": int,
-        "file_hash": str,
-        "mime_type": str,
-        "programming_language": str,
-        "generation_method": str,
-        "author": str,
-        "uploaded_by": int,
-        "is_public": bool,
-        "created_at": str
-    }
-
-    Errors:
-        400: No file provided or invalid file type
-        401: Authentication required
-        404: User not found
-        500: Server error
+    Now includes: automatic PDF conversion for ANY file type
+    and persistent storage of pdf_path in the DB.
     """
+
     # Ensure directories exist
     os.makedirs(UPLOAD_TEMP, exist_ok=True)
     os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
@@ -2484,84 +2699,108 @@ def upload_artifact():
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Lookup user id
+
+                # Get user ID
                 cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
                 u = cur.fetchone()
                 if not u:
                     return jsonify(detail="User not found"), 404
                 user_id = u["user_id"]
 
-                # Get uploaded file
-                if 'file' not in request.files:
+                # Uploaded file
+                if "file" not in request.files:
                     return jsonify(detail="No file provided"), 400
 
-                file = request.files['file']
-                if not file or file.filename == '' or not allowed_file(file.filename):
+                file = request.files["file"]
+                if not file or file.filename == "" or not allowed_file(file.filename):
                     return jsonify(detail="Invalid file or file type not allowed"), 400
 
-                # Save to temp location first
+                # Save file temporarily
                 safe_name = secure_filename(file.filename)
                 temp_path = os.path.join(UPLOAD_TEMP, safe_name)
                 file.save(temp_path)
 
-                # Get file info
+                # File info
                 file_size = os.path.getsize(temp_path)
                 file_hash = get_file_hash(temp_path)
 
                 # Move to permanent location
                 permanent_path = save_artifact_file(temp_path, safe_name)
 
-                # Extract metadata from form
-                title = request.form.get('title', safe_name)
-                description = request.form.get('description', '')
-                artifact_type = request.form.get('type', 'source_code')
-                programming_language = request.form.get('programming_language', None)
-                generation_method = request.form.get('generation_method', 'human')
-                author = request.form.get('author', None)
-                is_public = request.form.get('is_public', 'false').lower() == 'true'
-                mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # === NEW: PDF conversion =====================================
+                pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
+                success, msg = convert_to_pdf(permanent_path, pdf_path)
 
-                # Insert artifact record
+                # If conversion succeeded -> treat this as the "main" PDF
+                if success and os.path.isfile(pdf_path):
+                    final_mime_type = "application/pdf"
+                else:
+                    pdf_path = None
+                    final_mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # =============================================================
+
+                # Metadata from form
+                title = request.form.get("title", safe_name)
+                description = request.form.get("description", "")
+                artifact_type = request.form.get("type", "source_code")
+                programming_language = request.form.get("programming_language")
+                generation_method = request.form.get("generation_method", "human")
+                author = request.form.get("author")
+                is_public = request.form.get("is_public", "false").lower() == "true"
+
+                # Insert new artifact row (INCLUDES pdf_path)
                 cur.execute("""
                     INSERT INTO evalify_schema.artifacts (
-                        title, description, type, file_path, storage_type,
-                        file_size, file_hash, mime_type, programming_language,
-                        generation_method, author, uploaded_by, is_public
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, title, description, type, file_path, file_size,
-                              file_hash, mime_type, programming_language, generation_method,
-                              author, uploaded_by, is_public, created_at
-                """, (
-                    title, description, artifact_type, permanent_path, 'filesystem',
-                    file_size, file_hash, mime_type, programming_language,
-                    generation_method, author, user_id, is_public
+                        title, description, type,
+                        file_path, pdf_path, storage_type,
+                        file_size, file_hash, mime_type,
+                        programming_language, generation_method,
+                        author, uploaded_by, is_public
+                    )
+                    VALUES (%s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s,
+                            %s, %s, %s)
+                    RETURNING id, title, description, type, file_path, pdf_path,
+                              file_size, file_hash, mime_type, programming_language,
+                              generation_method, author, uploaded_by, is_public, created_at
+                """,
+                (
+                    title, description, artifact_type,
+                    permanent_path, pdf_path, "filesystem",
+                    file_size, file_hash, final_mime_type,
+                    programming_language, generation_method,
+                    author, user_id, is_public
                 ))
 
                 artifact = cur.fetchone()
 
+                # Respond
                 return jsonify({
-                    'id': artifact['id'],
-                    'title': artifact['title'],
-                    'description': artifact['description'],
-                    'type': artifact['type'],
-                    'file_path': artifact['file_path'],
-                    'file_size': artifact['file_size'],
-                    'file_hash': artifact['file_hash'],
-                    'mime_type': artifact['mime_type'],
-                    'programming_language': artifact['programming_language'],
-                    'generation_method': artifact['generation_method'],
-                    'author': artifact['author'],
-                    'uploaded_by': artifact['uploaded_by'],
-                    'is_public': artifact['is_public'],
-                    'created_at': artifact['created_at'].isoformat() if artifact['created_at'] else None
+                    "id": artifact["id"],
+                    "title": artifact["title"],
+                    "description": artifact["description"],
+                    "type": artifact["type"],
+                    "file_path": artifact["file_path"],
+                    "pdf_path": artifact["pdf_path"],
+                    "file_size": artifact["file_size"],
+                    "file_hash": artifact["file_hash"],
+                    "mime_type": artifact["mime_type"],
+                    "programming_language": artifact["programming_language"],
+                    "generation_method": artifact["generation_method"],
+                    "author": artifact["author"],
+                    "uploaded_by": artifact["uploaded_by"],
+                    "is_public": artifact["is_public"],
+                    "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None
                 }), 201
 
     except Exception as e:
         logging.exception("Error uploading artifact: %s", str(e))
         return jsonify(detail=f"Server error: {str(e)}"), 500
+
     finally:
         put_conn(conn)
-
 
 @app.route("/api/artifacts/all/", methods=["GET"])
 def list_all_user_artifacts():
@@ -2677,118 +2916,6 @@ def list_all_user_artifacts():
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
-
-@app.route("/api/artifacts/upload", methods=["POST"])
-def upload_artifacts():
-    """
-    Upload artifacts and create DB records.
-    Expects multipart/form-data with:
-    - artifacts[]: files to upload
-    - artifact_metadata[]: JSON strings with metadata for each file
-    - study_id: ID of study to link artifacts to
-    Returns: { artifacts: [{ id, name, size }] }
-    """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
-        return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
-    study_id = request.form.get("study_id")
-    if not study_id:
-        return jsonify(detail="study_id is required"), 400
-
-    # Ensure upload directories exist
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
-    conn = get_conn()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user[0]
-
-                # Verify study exists and user has access
-                cur.execute("""
-                    SELECT id FROM evalify_schema.studies 
-                    WHERE id = %s AND created_by = %s
-                """, (study_id, user_id))
-                if not cur.fetchone():
-                    return jsonify(detail="Study not found or access denied"), 404
-
-                files = request.files.getlist("artifacts")
-                metadata_list = request.form.getlist("artifact_metadata")
-                saved_artifacts = []
-
-                for i, file in enumerate(files):
-                    if not file or not allowed_file(file.filename):
-                        continue
-
-                    # Save to temp location
-                    safe_name = secure_filename(file.filename)
-                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
-                    file.save(temp_path)
-
-                    # Get file info
-                    file_size = os.path.getsize(temp_path)
-                    file_hash = get_file_hash(temp_path)
-
-                    # Move to permanent location
-                    permanent_path = save_artifact_file(temp_path, safe_name)
-
-                    # Parse metadata
-                    try:
-                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
-                    except (ValueError, TypeError):
-                        metadata = {}
-
-                    # Insert artifact record
-                    cur.execute("""
-                        INSERT INTO evalify_schema.artifacts (
-                            title, description, type, file_path, storage_type,
-                            file_size, file_hash, mime_type, uploaded_by, is_public
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (
-                        metadata.get('title', safe_name),
-                        metadata.get('description', ''),
-                        metadata.get('type', 'source_code'),
-                        permanent_path,
-                        'filesystem',
-                        file_size,
-                        file_hash,
-                        metadata.get('mime_type', file.content_type),
-                        user_id,
-                        False
-                    ))
-                    artifact_id = cur.fetchone()[0]
-
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study_id, artifact_id))
-
-                    saved_artifacts.append({
-                        'id': artifact_id,
-                        'name': safe_name,
-                        'size': file_size
-                    })
-
-                return jsonify({
-                    'artifacts': saved_artifacts
-                }), 201
-
-    except Exception as e:
-        logging.exception("Error uploading artifacts: %s", e)
-        return jsonify(detail="Server error uploading artifacts"), 500
-    finally:
-        put_conn(conn)
-
 
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
@@ -2936,41 +3063,41 @@ def preview_artifact(artifact_id):
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, title, file_path, file_data, mime_type
+                SELECT id, title, file_path, mime_type, pdf_path
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
             artifact = cur.fetchone()
-            
             if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
-            # Try file-based first (uploaded files)
-            if artifact["file_path"]:
-                try:
-                    return send_file(
-                        artifact["file_path"],
-                        mimetype=artifact["mime_type"] or "application/octet-stream"
-                    )
-                except FileNotFoundError:
-                    return jsonify(detail="Artifact file not found"), 404
-            
-            # Try content-based (AI-generated artifacts)
-            elif artifact["file_data"]:
-                try:
-                    return send_file(
-                        io.BytesIO(artifact["file_data"]),
-                        mimetype=artifact["mime_type"] or "text/plain"
-                    )
-                except Exception as e:
-                    logging.error(f"Error serving artifact preview: {e}")
-                    return jsonify(detail="Error serving artifact"), 500
-            else:
-                return jsonify(detail="Artifact has no content"), 404
+            # 1. Serve converted PDF
+            if artifact.get("pdf_path") and os.path.isfile(artifact["pdf_path"]):
+                if _is_valid_pdf(artifact["pdf_path"]):
+                    if artifact.get("pdf_path"):
+                        print("=== USING PDF PATH:", artifact["pdf_path"], "===")
+                        print("=== FILE EXISTS:", os.path.isfile(artifact["pdf_path"]), "===")
+                        print("=== FIRST BYTES ===")
+                        with open(artifact["pdf_path"], "rb") as f:
+                            print(f.read(20))
+                        return _serve_pdf_file(artifact["pdf_path"])
 
-    except psycopg2.Error as e:
-        logging.exception("Database error previewing artifact: %s", getattr(e, "pgerror", str(e)))
-        return jsonify(detail="Database error"), 500
+                    return _serve_pdf_file(artifact["pdf_path"])
+                else:
+                    logging.warning("Invalid PDF at pdf_path — falling back to original file.")
+
+
+            # 2. Fallback to original PDF only if it really is PDF
+            if artifact["mime_type"] == "application/pdf":
+                return _serve_pdf_file(artifact["file_path"])
+
+            # 3. Non-pdf → return as text/image/etc
+            return send_file(
+                artifact["file_path"],
+                mimetype=artifact["mime_type"] or "application/octet-stream",
+                as_attachment=False
+            )
+
     finally:
         put_conn(conn)
 
@@ -9167,6 +9294,7 @@ def get_study_participants(study_id):
                     else:
                         return jsonify({"detail": "Access denied"}), 403
 
+                # Fetch participants with quiz scores and approval details
                 # Fetch participants with quiz scores and approval details
                 cursor.execute("""
                     SELECT sp.id as participant_id, sp.user_id, sp.enrollment_status, sp.enrolled_at,
