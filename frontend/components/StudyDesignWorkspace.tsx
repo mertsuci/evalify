@@ -2226,6 +2226,103 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           </div>
         </div>
 
+        {/* Reviewer Status Section */}
+        <div style={{ 
+          background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+          borderRadius: 16, 
+          padding: 24, 
+          marginBottom: 24,
+          color: 'white'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+                👁️ Reviewer Status
+              </h3>
+              <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
+                Reviewers will verify and validate completed evaluations
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 16 }}>
+              <div style={{ 
+                background: 'rgba(255,255,255,0.2)', 
+                borderRadius: 10, 
+                padding: '10px 16px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>
+                  {studyReviewers.filter(r => r.status === 'accepted' || r.status === 'active').length}
+                </div>
+                <div style={{ fontSize: 11, opacity: 0.9 }}>Active</div>
+              </div>
+              <div style={{ 
+                background: 'rgba(255,255,255,0.2)', 
+                borderRadius: 10, 
+                padding: '10px 16px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>
+                  {studyReviewers.filter(r => r.status === 'invited' || r.status === 'pending').length}
+                </div>
+                <div style={{ fontSize: 11, opacity: 0.9 }}>Pending</div>
+              </div>
+              <div style={{ 
+                background: 'rgba(255,255,255,0.2)', 
+                borderRadius: 10, 
+                padding: '10px 16px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>{studyReviewers.length}</div>
+                <div style={{ fontSize: 11, opacity: 0.9 }}>Total</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Reviewer List Preview */}
+          {studyReviewers.length > 0 && (
+            <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.2)' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {studyReviewers.slice(0, 5).map((reviewer, idx) => (
+                  <div 
+                    key={idx}
+                    style={{ 
+                      background: 'rgba(255,255,255,0.2)', 
+                      padding: '6px 12px', 
+                      borderRadius: 20,
+                      fontSize: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    <span style={{ 
+                      width: 8, 
+                      height: 8, 
+                      borderRadius: '50%', 
+                      background: reviewer.status === 'accepted' || reviewer.status === 'active' 
+                        ? '#10b981' 
+                        : reviewer.status === 'invited' || reviewer.status === 'pending'
+                        ? '#fbbf24'
+                        : '#ef4444'
+                    }} />
+                    {reviewer.email}
+                  </div>
+                ))}
+                {studyReviewers.length > 5 && (
+                  <div style={{ 
+                    background: 'rgba(255,255,255,0.2)', 
+                    padding: '6px 12px', 
+                    borderRadius: 20,
+                    fontSize: 12
+                  }}>
+                    +{studyReviewers.length - 5} more
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Quick Actions */}
         <div style={{ 
           background: 'var(--panel-bg)', 
@@ -2234,7 +2331,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           border: '1px solid var(--border)'
         }}>
           <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>⚡ Quick Actions</h3>
-          <div style={{ display: 'flex', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
              <button
                 onClick={() => setActiveSection('participants')}
                 style={{
@@ -2252,6 +2349,47 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               >
                 👥 View Participants
               </button>
+              <button
+                onClick={() => setActiveSection('reviews')}
+                style={{
+                  padding: '12px 20px',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)'
+                }}
+              >
+                👁️ Manage Reviewers
+              </button>
+              {completedCount > 0 && studyReviewers.filter(r => r.status === 'accepted' || r.status === 'active').length > 0 && (
+                <button
+                  onClick={() => {
+                    showToast(`${completedCount} completed evaluations are available for reviewer assessment`, 'success');
+                    setActiveSection('reviews');
+                  }}
+                  style={{
+                    padding: '12px 20px',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                  }}
+                >
+                  📤 Notify Reviewers ({completedCount} ready)
+                </button>
+              )}
           </div>
         </div>
       </div>
@@ -2480,6 +2618,115 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
         )}
+
+        {/* Reviewer Status Section */}
+        <div style={{ marginTop: 24 }}>
+          <div style={{ 
+            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+            borderRadius: 16, 
+            padding: 24, 
+            color: 'white'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  👁️ Reviewers
+                </h3>
+                <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 14 }}>
+                  Assigned reviewers will validate completed evaluations
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ 
+                  background: 'rgba(255,255,255,0.2)', 
+                  borderRadius: 10, 
+                  padding: '10px 16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 22, fontWeight: 700 }}>
+                    {studyReviewers.filter(r => r.status === 'accepted' || r.status === 'active').length}
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.9 }}>Active</div>
+                </div>
+                <div style={{ 
+                  background: 'rgba(255,255,255,0.2)', 
+                  borderRadius: 10, 
+                  padding: '10px 16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 22, fontWeight: 700 }}>
+                    {studyReviewers.filter(r => r.status === 'invited' || r.status === 'pending').length}
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.9 }}>Pending</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Reviewer List */}
+            {studyReviewers.length > 0 ? (
+              <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.2)' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {studyReviewers.map((reviewer, idx) => (
+                    <div 
+                      key={idx}
+                      style={{ 
+                        background: 'rgba(255,255,255,0.2)', 
+                        padding: '8px 14px', 
+                        borderRadius: 20,
+                        fontSize: 13,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      <span style={{ 
+                        width: 8, 
+                        height: 8, 
+                        borderRadius: '50%', 
+                        background: reviewer.status === 'accepted' || reviewer.status === 'active' 
+                          ? '#10b981' 
+                          : reviewer.status === 'invited' || reviewer.status === 'pending'
+                          ? '#fbbf24'
+                          : '#ef4444'
+                      }} />
+                      <span>{reviewer.email}</span>
+                      <span style={{ 
+                        fontSize: 10, 
+                        background: 'rgba(255,255,255,0.3)',
+                        padding: '2px 6px',
+                        borderRadius: 8,
+                        textTransform: 'capitalize'
+                      }}>
+                        {reviewer.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.2)', textAlign: 'center' }}>
+                <p style={{ margin: 0, opacity: 0.9, fontSize: 14 }}>
+                  No reviewers assigned yet. 
+                  <button 
+                    onClick={() => setActiveSection('reviews')}
+                    style={{
+                      background: 'rgba(255,255,255,0.2)',
+                      border: 'none',
+                      color: 'white',
+                      padding: '4px 12px',
+                      borderRadius: 6,
+                      marginLeft: 8,
+                      cursor: 'pointer',
+                      fontWeight: 600
+                    }}
+                  >
+                    Invite Reviewers →
+                  </button>
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     );
   };
@@ -3581,58 +3828,102 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 15 }}>{quizAttemptDetails.quiz_title || 'Screening Quiz'}</div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                        {quizAttemptDetails.responses?.length || 0} question(s) answered
+                        {quizAttemptDetails.questions?.length || 0} question(s) answered
                       </div>
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                      Submitted: {quizAttemptDetails.submitted_at ? new Date(quizAttemptDetails.submitted_at).toLocaleString() : 'Unknown'}
+                      Participant: {quizAttemptDetails.participant_name || quizAttemptDetails.participant_email || 'Unknown'}
                     </div>
                   </div>
 
                   {/* Questions and Responses */}
-                  {quizAttemptDetails.responses && quizAttemptDetails.responses.length > 0 ? (
-                    quizAttemptDetails.responses.map((response: any, idx: number) => (
+                  {quizAttemptDetails.questions && quizAttemptDetails.questions.length > 0 ? (
+                    quizAttemptDetails.questions.map((question: any, idx: number) => (
                       <div 
                         key={idx}
                         style={{ 
                           padding: 20, 
                           background: 'var(--panel-bg)', 
                           borderRadius: 12,
-                          border: `2px solid ${response.is_correct ? '#86efac' : response.is_correct === false ? '#fca5a5' : 'var(--border)'}`
+                          border: `2px solid ${question.is_correct ? '#86efac' : question.is_correct === false ? '#fca5a5' : 'var(--border)'}`
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                           <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--muted)' }}>
                             Question {idx + 1}
                           </div>
-                          {response.is_correct !== undefined && (
+                          {question.is_correct !== undefined && (
                             <span style={{ 
                               padding: '4px 10px', 
                               borderRadius: 6, 
-                              background: response.is_correct ? '#dcfce7' : '#fee2e2',
-                              color: response.is_correct ? '#166534' : '#991b1b',
+                              background: question.is_correct ? '#dcfce7' : '#fee2e2',
+                              color: question.is_correct ? '#166534' : '#991b1b',
                               fontSize: 12,
                               fontWeight: 600
                             }}>
-                              {response.is_correct ? '✓ Correct' : '✗ Incorrect'}
+                              {question.is_correct ? '✓ Correct' : '✗ Incorrect'}
                             </span>
                           )}
                         </div>
                         <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 12 }}>
-                          {response.question_text || 'Question text not available'}
+                          {question.text || 'Question text not available'}
                         </div>
                         <div style={{ 
                           padding: 12, 
                           background: 'var(--bg)', 
                           borderRadius: 8,
-                          borderLeft: `4px solid ${response.is_correct ? '#10b981' : response.is_correct === false ? '#ef4444' : '#6b7280'}`
+                          borderLeft: `4px solid ${question.is_correct ? '#10b981' : question.is_correct === false ? '#ef4444' : '#6b7280'}`
                         }}>
                           <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Response:</div>
                           <div style={{ fontSize: 14 }}>
-                            {response.selected_option_text || response.response_text || response.answer || 'No response'}
+                            {(() => {
+                              const resp = question.participant_response;
+                              const options = question.answer_options;
+                              
+                              // Handle null/undefined
+                              if (resp === null || resp === undefined) return 'No response';
+                              
+                              // Handle boolean (true/false questions)
+                              if (typeof resp === 'boolean') return resp ? 'True' : 'False';
+                              
+                              // Handle numeric index - look up in answer_options
+                              if (typeof resp === 'number' && Array.isArray(options) && options[resp] !== undefined) {
+                                const option = options[resp];
+                                // Handle option objects with text property
+                                if (typeof option === 'object' && option !== null) {
+                                  return option.text || option.label || option.value || JSON.stringify(option);
+                                }
+                                return String(option);
+                              }
+                              
+                              // Handle string that looks like a number (index)
+                              if (typeof resp === 'string' && /^\d+$/.test(resp) && Array.isArray(options)) {
+                                const idx = parseInt(resp, 10);
+                                if (options[idx] !== undefined) {
+                                  const option = options[idx];
+                                  if (typeof option === 'object' && option !== null) {
+                                    return option.text || option.label || option.value || JSON.stringify(option);
+                                  }
+                                  return String(option);
+                                }
+                              }
+                              
+                              // Handle string "true"/"false"
+                              if (typeof resp === 'string') {
+                                if (resp.toLowerCase() === 'true') return 'True';
+                                if (resp.toLowerCase() === 'false') return 'False';
+                                return resp || 'No response';
+                              }
+                              
+                              // Handle object/array
+                              if (typeof resp === 'object') return JSON.stringify(resp);
+                              
+                              // Handle other types
+                              return String(resp);
+                            })()}
                           </div>
                         </div>
-                        {response.correct_answer && !response.is_correct && (
+                        {question.correct_answer !== null && question.correct_answer !== undefined && question.is_correct === false && (
                           <div style={{ 
                             marginTop: 12,
                             padding: 12, 
@@ -3642,7 +3933,53 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                           }}>
                             <div style={{ fontSize: 12, color: '#166534', marginBottom: 4 }}>Correct Answer:</div>
                             <div style={{ fontSize: 14, color: '#166534' }}>
-                              {response.correct_answer}
+                              {(() => {
+                                const ans = question.correct_answer;
+                                const options = question.answer_options;
+                                
+                                // Handle numeric index - look up in answer_options
+                                if (typeof ans === 'number' && Array.isArray(options) && options[ans] !== undefined) {
+                                  const option = options[ans];
+                                  if (typeof option === 'object' && option !== null) {
+                                    return option.text || option.label || option.value || JSON.stringify(option);
+                                  }
+                                  return String(option);
+                                }
+                                
+                                // Handle string that looks like a number (index)
+                                if (typeof ans === 'string' && /^\d+$/.test(ans) && Array.isArray(options)) {
+                                  const idx = parseInt(ans, 10);
+                                  if (options[idx] !== undefined) {
+                                    const option = options[idx];
+                                    if (typeof option === 'object' && option !== null) {
+                                      return option.text || option.label || option.value || JSON.stringify(option);
+                                    }
+                                    return String(option);
+                                  }
+                                }
+                                
+                                if (typeof ans === 'boolean') return ans ? 'True' : 'False';
+                                if (typeof ans === 'string') {
+                                  if (ans.toLowerCase() === 'true') return 'True';
+                                  if (ans.toLowerCase() === 'false') return 'False';
+                                  return ans;
+                                }
+                                return String(ans);
+                              })()}
+                            </div>
+                          </div>
+                        )}
+                        {question.ai_explanation && (
+                          <div style={{ 
+                            marginTop: 12,
+                            padding: 12, 
+                            background: '#eff6ff', 
+                            borderRadius: 8,
+                            borderLeft: '4px solid #3b82f6'
+                          }}>
+                            <div style={{ fontSize: 12, color: '#1e40af', marginBottom: 4 }}>AI Explanation:</div>
+                            <div style={{ fontSize: 14, color: '#1e40af' }}>
+                              {question.ai_explanation}
                             </div>
                           </div>
                         )}

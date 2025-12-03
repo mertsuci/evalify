@@ -5957,13 +5957,18 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
                         response_text = resp.get('response_text')
                         selected_option = resp.get('selected_option')
                         
-                        if selected_option:
+                        if selected_option is not None:
                             try:
                                 selected_option = json.loads(selected_option) if isinstance(selected_option, str) else selected_option
                             except:
                                 pass
                         
-                        participant_response = response_text or selected_option
+                        # Handle boolean responses (true/false) properly - don't use 'or' which fails for False
+                        if response_text is not None:
+                            participant_response = response_text
+                        elif selected_option is not None:
+                            participant_response = selected_option
+                        
                         is_correct = resp.get('is_correct')
                         points_earned = resp.get('points_earned')
                         ai_explanation = resp.get('ai_feedback')  # Get from database
