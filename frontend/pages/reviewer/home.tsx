@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import ReviewerEvaluationViewer from '../../components/ReviewerEvaluationViewer'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -89,8 +90,17 @@ export default function ReviewerHome() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ account: false, studies: true })
   
+  // Evaluation viewer state
+  const [viewingEvaluationId, setViewingEvaluationId] = useState<number | null>(null)
+  
+  // Notification state
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  
   // Refs for click outside
   const menuRef = useRef<HTMLDivElement>(null)
+  const notificationRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     // Check if user is reviewer
@@ -243,6 +253,51 @@ export default function ReviewerHome() {
     }
   }
 
+  // Fetch notifications
+  const fetchNotifications = async () => {
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/notifications/`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data || [])
+        setUnreadCount(data.filter((n: any) => !n.is_read).length)
+      }
+    } catch (e) {
+      console.error('Error fetching notifications:', e)
+    }
+  }
+
+  // Mark notification as read
+  const markNotificationRead = async (notificationId: number) => {
+    try {
+      const token = getAuthToken()
+      await fetch(`${API}/api/notifications/${notificationId}/read/`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      fetchNotifications()
+    } catch (e) {
+      console.error('Error marking notification as read:', e)
+    }
+  }
+
+  // Handle notification click
+  const handleNotificationClick = (notification: any) => {
+    markNotificationRead(notification.id)
+    setShowNotificationDropdown(false)
+    
+    // If it's a reviewer invitation, go to invitations panel
+    if (notification.type === 'reviewer_invitation') {
+      setSelectedPanel('invitations')
+      fetchInvitations()
+    } else if (notification.action_url) {
+      router.push(notification.action_url)
+    }
+  }
+
   // Open study detail
   const openStudyDetail = (study: Study) => {
     setSelectedStudy(study)
@@ -254,6 +309,18 @@ export default function ReviewerHome() {
   useEffect(() => {
     fetchInvitations()
     fetchStudies()
+    fetchNotifications()
+  }, [])
+
+  // Close notification dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
+        setShowNotificationDropdown(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
   useEffect(() => {
@@ -317,6 +384,113 @@ export default function ReviewerHome() {
             <span style={{ marginLeft: 12, fontWeight: 'bold', fontSize: 18 }}>Reviewer Dashboard</span>
         </div>
         <div style={headerStyles.right}>
+          {/* Notification Button */}
+          <div ref={notificationRef} style={{ position: 'relative' }}>
+            <button
+              onClick={() => setShowNotificationDropdown(!showNotificationDropdown)}
+              style={{ 
+                padding: '6px 12px', 
+                borderRadius: 6, 
+                border: 'none', 
+                background: 'var(--panel-bg)', 
+                color: 'var(--text)', 
+                cursor: 'pointer', 
+                marginRight: 12,
+                position: 'relative'
+              }}
+            >
+              🔔
+              {unreadCount > 0 && (
+                <span style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -4,
+                  background: '#ef4444',
+                  color: 'white',
+                  borderRadius: '50%',
+                  width: 18,
+                  height: 18,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+            
+            {/* Notification Dropdown */}
+            {showNotificationDropdown && (
+              <div style={{
+                position: 'absolute',
+                top: '100%',
+                right: 0,
+                marginTop: 8,
+                width: 350,
+                maxHeight: 400,
+                overflowY: 'auto',
+                background: 'var(--panel-bg)',
+                border: '1px solid var(--border)',
+                borderRadius: 12,
+                boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+                zIndex: 1000
+              }}>
+                <div style={{ padding: 16, borderBottom: '1px solid var(--border)', fontWeight: 600 }}>
+                  Notifications
+                </div>
+                {notifications.length === 0 ? (
+                  <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
+                    No notifications
+                  </div>
+                ) : (
+                  notifications.slice(0, 10).map((notif: any) => (
+                    <div
+                      key={notif.id}
+                      onClick={() => handleNotificationClick(notif)}
+                      style={{
+                        padding: 12,
+                        borderBottom: '1px solid var(--border)',
+                        cursor: 'pointer',
+                        background: notif.is_read ? 'transparent' : 'rgba(245, 158, 11, 0.05)',
+                        transition: 'background 0.2s'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = notif.is_read ? 'transparent' : 'rgba(245, 158, 11, 0.05)'}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        <span style={{ fontSize: 20 }}>
+                          {notif.type === 'reviewer_invitation' ? '📬' : '🔔'}
+                        </span>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: notif.is_read ? 400 : 600, fontSize: 13 }}>
+                            {notif.title}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                            {notif.message?.substring(0, 80)}...
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                            {new Date(notif.created_at).toLocaleDateString()}
+                          </div>
+                        </div>
+                        {!notif.is_read && (
+                          <span style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: '#f59e0b',
+                            flexShrink: 0
+                          }} />
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+          
           <button
             onClick={toggleTheme}
             style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--panel-bg)', color: 'var(--text)', cursor: 'pointer', marginRight: 12 }}
@@ -741,12 +915,12 @@ export default function ReviewerHome() {
                               <span style={{ 
                                 padding: '4px 10px', 
                                 borderRadius: 20, 
-                                background: ev.my_review_status === 'completed' ? '#d1fae5' : '#fef3c7',
-                                color: ev.my_review_status === 'completed' ? '#065f46' : '#92400e',
+                                background: ev.my_review_status === 'approved' ? '#d1fae5' : '#fef3c7',
+                                color: ev.my_review_status === 'approved' ? '#065f46' : '#92400e',
                                 fontSize: 12,
                                 fontWeight: 500
                               }}>
-                                {ev.my_review_status}
+                                {ev.my_review_status === 'approved' ? 'Completed' : ev.my_review_status}
                               </span>
                             ) : (
                               <span style={{ color: 'var(--muted)', fontSize: 13 }}>Not reviewed</span>
@@ -754,6 +928,7 @@ export default function ReviewerHome() {
                           </td>
                           <td style={{ padding: 12 }}>
                             <button 
+                              onClick={() => setViewingEvaluationId(ev.id)}
                               style={{ 
                                 padding: '6px 12px', 
                                 background: ev.my_review_id ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
@@ -794,112 +969,107 @@ export default function ReviewerHome() {
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
-                        <th style={{ padding: 12 }}>ID</th>
+                      <tr style={{ borderBottom: '2px solid var(--border)', textAlign: 'left' }}>
                         <th style={{ padding: 12 }}>Study</th>
                         <th style={{ padding: 12 }}>Task</th>
                         <th style={{ padding: 12 }}>Participant</th>
                         <th style={{ padding: 12 }}>Status</th>
-                        <th style={{ padding: 12 }}>Quality</th>
-                        <th style={{ padding: 12 }}>Consistency</th>
-                        <th style={{ padding: 12 }}>Completeness</th>
+                        <th style={{ padding: 12, textAlign: 'center' }}>Quality</th>
+                        <th style={{ padding: 12, textAlign: 'center' }}>Consistency</th>
+                        <th style={{ padding: 12, textAlign: 'center' }}>Completeness</th>
+                        <th style={{ padding: 12, textAlign: 'center' }}>Average</th>
                         <th style={{ padding: 12 }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {reviews.map(r => (
-                        <tr key={r.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                          <td style={{ padding: 12 }}>{r.id}</td>
-                          <td style={{ padding: 12 }}>{r.evaluation.study_title}</td>
-                          <td style={{ padding: 12 }}>{r.evaluation.title}</td>
-                          <td style={{ padding: 12 }}>{r.evaluation.participant_name}</td>
-                          <td style={{ padding: 12 }}>
-                            <span 
+                      {reviews.map(r => {
+                        const hasAllScores = r.quality_score !== null && r.quality_score !== undefined &&
+                                            r.consistency_score !== null && r.consistency_score !== undefined &&
+                                            r.completeness_score !== null && r.completeness_score !== undefined;
+                        const avgScore = hasAllScores 
+                          ? ((Number(r.quality_score) + Number(r.consistency_score) + Number(r.completeness_score)) / 3).toFixed(1)
+                          : '-';
+                        return (
+                          <tr key={r.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                            <td style={{ padding: 12 }}>{r.evaluation.study_title}</td>
+                            <td style={{ padding: 12 }}>{r.evaluation.title}</td>
+                            <td style={{ padding: 12 }}>
+                              <span style={{ 
+                                background: 'var(--bg)', 
+                                padding: '4px 8px', 
+                                borderRadius: 6,
+                                fontSize: 13 
+                              }}>
+                                🎭 {r.evaluation.participant_name}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12 }}>
+                              <span 
+                                  style={{ 
+                                      padding: '4px 10px', 
+                                      borderRadius: 12, 
+                                      background: r.status === 'approved' ? '#10b981' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
+                                      color: 'white',
+                                      fontSize: 12,
+                                      fontWeight: 500
+                                  }}
+                              >
+                                  {r.status === 'approved' ? '✓ Completed' : r.status === 'in_review' ? 'In Progress' : r.status}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12, textAlign: 'center' }}>
+                              <span style={{ 
+                                fontWeight: 600, 
+                                color: r.quality_score !== null && r.quality_score !== undefined ? (r.quality_score >= 7 ? '#10b981' : r.quality_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                              }}>
+                                {r.quality_score !== null && r.quality_score !== undefined ? r.quality_score : '-'}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12, textAlign: 'center' }}>
+                              <span style={{ 
+                                fontWeight: 600, 
+                                color: r.consistency_score !== null && r.consistency_score !== undefined ? (r.consistency_score >= 7 ? '#10b981' : r.consistency_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                              }}>
+                                {r.consistency_score !== null && r.consistency_score !== undefined ? r.consistency_score : '-'}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12, textAlign: 'center' }}>
+                              <span style={{ 
+                                fontWeight: 600, 
+                                color: r.completeness_score !== null && r.completeness_score !== undefined ? (r.completeness_score >= 7 ? '#10b981' : r.completeness_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                              }}>
+                                {r.completeness_score !== null && r.completeness_score !== undefined ? r.completeness_score : '-'}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12, textAlign: 'center' }}>
+                              <span style={{ 
+                                fontWeight: 700, 
+                                fontSize: 15,
+                                color: avgScore !== '-' ? (parseFloat(avgScore as string) >= 7 ? '#10b981' : parseFloat(avgScore as string) >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                              }}>
+                                {avgScore}
+                              </span>
+                            </td>
+                            <td style={{ padding: 12 }}>
+                              <button 
+                                onClick={() => setViewingEvaluationId(r.evaluation_id)}
                                 style={{ 
-                                    padding: '4px 8px', 
-                                    borderRadius: 12, 
-                                    background: getStatusColor(r.status),
-                                    color: 'white',
-                                    fontSize: 12
+                                  padding: '6px 14px', 
+                                  background: r.status === 'approved' ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                                  color: r.status === 'approved' ? 'var(--text)' : 'white', 
+                                  border: r.status === 'approved' ? '1px solid var(--border)' : 'none',
+                                  borderRadius: 6, 
+                                  cursor: 'pointer',
+                                  fontSize: 13,
+                                  fontWeight: 500
                                 }}
-                            >
-                                {r.status}
-                            </span>
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {r.status === 'completed' ? r.quality_score : (
-                              <input 
-                                type="number" 
-                                min="0" 
-                                max="10" 
-                                step="0.1"
-                                placeholder="0-10"
-                                style={{ width: 60, padding: 4, borderRadius: 4 }}
-                                onChange={(e) => {
-                                  const value = parseFloat(e.target.value)
-                                  if (!isNaN(value)) {
-                                    handleReviewUpdate(r.id, { quality_score: value })
-                                  }
-                                }}
-                              />
-                            )}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {r.status === 'completed' ? r.consistency_score : (
-                              <input 
-                                type="number" 
-                                min="0" 
-                                max="10" 
-                                step="0.1"
-                                placeholder="0-10"
-                                style={{ width: 60, padding: 4, borderRadius: 4 }}
-                                onChange={(e) => {
-                                  const value = parseFloat(e.target.value)
-                                  if (!isNaN(value)) {
-                                    handleReviewUpdate(r.id, { consistency_score: value })
-                                  }
-                                }}
-                              />
-                            )}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {r.status === 'completed' ? r.completeness_score : (
-                              <input 
-                                type="number" 
-                                min="0" 
-                                max="10" 
-                                step="0.1"
-                                placeholder="0-10"
-                                style={{ width: 60, padding: 4, borderRadius: 4 }}
-                                onChange={(e) => {
-                                  const value = parseFloat(e.target.value)
-                                  if (!isNaN(value)) {
-                                    handleReviewUpdate(r.id, { completeness_score: value })
-                                  }
-                                }}
-                              />
-                            )}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {r.status === 'pending' && (
-                              <button 
-                                onClick={() => handleReviewUpdate(r.id, { status: 'in_progress' })}
-                                style={{ ...contentStyles.secondaryBtn, marginRight: 8 }}
                               >
-                                Start Review
+                                {r.status === 'approved' ? '👁 View / Edit' : '✏️ Continue Review'}
                               </button>
-                            )}
-                            {r.status === 'in_progress' && (
-                              <button 
-                                onClick={() => handleReviewUpdate(r.id, { status: 'completed' })}
-                                style={{ ...contentStyles.secondaryBtn, background: '#10b981', color: 'white' }}
-                              >
-                                Complete
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -915,6 +1085,21 @@ export default function ReviewerHome() {
           )}
         </div>
       </main>
+
+      {/* Evaluation Viewer Modal */}
+      {viewingEvaluationId && (
+        <ReviewerEvaluationViewer
+          evaluationId={viewingEvaluationId}
+          onClose={() => setViewingEvaluationId(null)}
+          onReviewSubmitted={() => {
+            // Refresh evaluations after review is submitted
+            if (selectedStudy) {
+              fetchStudyEvaluations(selectedStudy.id)
+            }
+            fetchReviews()
+          }}
+        />
+      )}
     </div>
   )
 }
