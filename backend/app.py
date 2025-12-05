@@ -2476,6 +2476,28 @@ def get_project_details(study_id):
     """
     Get complete study/project details including all configuration fields.
     Accessible to authenticated users (used for invitation page and study management).
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "status": str,
+        "created_by": int,
+        "created_at": ISO8601,
+        "updated_at": ISO8601,
+        "participant_count": int,
+        "task_count": int
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not creator or participant)
+        404: Study not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -2544,6 +2566,21 @@ def get_project_details(study_id):
 def get_participant_status(study_id):
     """
     Get the current user's participant status for a study.
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "is_participant": bool,
+        "status": str,  // 'invited', 'active', 'completed', 'withdrawn'
+        "joined_at": ISO8601
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -2589,6 +2626,30 @@ def get_participant_status(study_id):
 def get_study_tasks(study_id):
     """
     Get evaluation tasks for a study.
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": int,
+            "title": str,
+            "description": str,
+            "task_type": str,
+            "evaluation_method": str,
+            "display_order": int,
+            "time_limit_minutes": int,
+            "is_required": bool,
+            "created_at": ISO8601
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not participant or creator)
+        404: Study not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -2683,6 +2744,41 @@ def upload_artifact():
     Upload a standalone artifact (not tied to a study initially).
     Now includes: automatic PDF conversion for ANY file type
     and persistent storage of pdf_path in the DB.
+
+    Input (multipart/form-data):
+        - file: File (required)
+        - title: str (optional)
+        - description: str (optional)
+        - type: str (optional, default 'source_code')
+        - programming_language: str (optional)
+        - generation_method: str (optional, default 'human')
+        - author: str (optional)
+        - is_public: bool (optional, default false)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "type": str,
+        "file_path": str,
+        "pdf_path": str,
+        "file_size": int,
+        "file_hash": str,
+        "mime_type": str,
+        "programming_language": str,
+        "generation_method": str,
+        "author": str,
+        "uploaded_by": int,
+        "is_public": bool,
+        "created_at": ISO8601
+    }
+    
+    Errors:
+        400: No file provided or invalid file
+        401: Authentication required
+        404: User not found
+        500: Server error
     """
 
     # Ensure directories exist
@@ -5512,7 +5608,15 @@ def generate_quiz_fallback(description: str, count: int = 10):
 
 @app.route("/api/ai/test/", methods=["GET"])
 def ai_test():
-    """Test if AI is configured properly"""
+    """
+    Test if AI is configured properly.
+    
+    Returns (200): {
+        "gemini_api_key_present": bool,
+        "gemini_api_key_length": int,
+        "gemini_configured": bool
+    }
+    """
     return jsonify({
         "gemini_api_key_present": bool(GEMINI_API_KEY),
         "gemini_api_key_length": len(GEMINI_API_KEY) if GEMINI_API_KEY else 0,
@@ -5521,7 +5625,22 @@ def ai_test():
 
 @app.route("/api/ai/models/", methods=["GET"])
 def ai_list_models():
-    """List available Gemini models"""
+    """
+    List available Gemini models.
+    
+    Returns (200): {
+        "models": [
+            {
+                "name": str,
+                "display_name": str,
+                "description": str
+            }
+        ]
+    }
+    
+    Errors:
+        500: API Key not configured or error listing models
+    """
     try:
         if not GEMINI_API_KEY:
             return jsonify({"error": "GEMINI_API_KEY not configured"}), 500
@@ -5543,12 +5662,21 @@ def ai_list_models():
 @app.route("/api/ai/prompt/", methods=["POST"])
 def ai_prompt():
     """
-    Generic AI endpoint.
-    Frontend sends:
-    {
-        "prompt": "Write me 3 questions about recursion.",
-        "model": "gemini-1.5-flash"   # optional
+    Generic AI endpoint for generating content.
+    
+    Input: {
+        "prompt": str (required),
+        "model": str (optional)
     }
+    
+    Returns (200): {
+        "ok": bool,
+        "response": str
+    }
+    
+    Errors:
+        400: Invalid JSON or prompt required
+        500: AI generation failed
     """
 
     try:
@@ -5575,6 +5703,32 @@ def ai_prompt():
 
 @app.route("/api/ai/generate-quiz/", methods=["POST"])
 def generate_quiz():
+    """
+    Generate a quiz using AI based on a description.
+    
+    Input: {
+        "description": str (required),
+        "question_count": int (optional, default 10)
+    }
+    
+    Returns (200): {
+        "ok": bool,
+        "quiz": [
+            {
+                "type": "multiple_choice" | "true_false" | "open_ended",
+                "question": str,
+                "options": str[] (optional),
+                "correct_index": int (optional),
+                "answer": bool | str (optional)
+            }
+        ],
+        "fallback_used": bool (optional)
+    }
+    
+    Errors:
+        400: Invalid JSON or description required
+        500: Failed to generate quiz
+    """
     try:
         body = request.get_json(force=True, silent=False)
     except:
@@ -5844,7 +5998,41 @@ DESCRIPTION (Kullanıcının talimatları):
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["GET"])
 def get_quiz(quiz_id: int):
-    """Return quiz metadata and questions"""
+    """
+    Return quiz metadata and questions.
+    
+    Input: 
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "quiz": {
+            "id": int,
+            "title": str,
+            "description": str,
+            "type": str,
+            "created_by": int,
+            "created_at": ISO8601,
+            "updated_at": ISO8601,
+            "time_limit_minutes": int,
+            "passing_threshold": float
+        },
+        "questions": [
+            {
+                "id": int,
+                "question_text": str,
+                "question_type": str,
+                "correct_answer": any,
+                "answer_options": dict | list,
+                "display_order": int
+            }
+        ]
+    }
+    
+    Errors:
+        404: Quiz not found
+        500: Database error
+    """
     conn = get_conn()
     try:
         with conn:
@@ -5885,7 +6073,32 @@ def get_quiz(quiz_id: int):
 
 @app.route("/api/studies/<int:study_id>/quizzes/", methods=["GET"])
 def list_study_quizzes(study_id: int):
-    """Return quizzes linked to a study (id, title, description, created_by, created_at)."""
+    """
+    Return quizzes linked to a study.
+    
+    Input: 
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "quizzes": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "type": str,
+                "passing_threshold": float,
+                "time_limit_minutes": int,
+                "created_by": int,
+                "created_at": ISO8601,
+                "question_count": int
+            }
+        ]
+    }
+    
+    Errors:
+        500: Database error
+    """
     conn = get_conn()
     try:
         with conn:
@@ -5924,9 +6137,43 @@ def list_study_quizzes(study_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["GET"])
 def list_quiz_attempts(quiz_id: int):
-    """List quiz attempts with participant info and statistics for researchers/admins.
-
-    Returns: { ok: True, attempts: [{id, user_id, name, email, score, total_possible_score, percentage_score, passed, time_taken_seconds, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
+    """
+    List quiz attempts with participant info and statistics.
+    
+    Input: 
+    URL param: quiz_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": bool,
+        "attempts": [
+            {
+                "id": int,
+                "user_id": int,
+                "name": str,
+                "email": str,
+                "score": float,
+                "total_possible_score": float,
+                "percentage_score": float,
+                "passed": bool,
+                "time_taken_seconds": int,
+                "started_at": ISO8601,
+                "completed_at": ISO8601
+            }
+        ],
+        "stats": {
+            "count": int,
+            "avg_percentage": float,
+            "pass_rate_percent": float,
+            "passing_threshold": float
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not researcher/admin)
+        404: Quiz not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -6021,9 +6268,38 @@ def list_quiz_attempts(quiz_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/details/", methods=["GET"])
 def get_attempt_details(quiz_id: int, attempt_id: int):
-    """Get detailed question responses for an attempt (researcher/admin only).
+    """
+    Get detailed question responses for an attempt.
     
-    Returns: { ok: True, attempt_id, participant_name, participant_email, questions: [{id, text, type, answer_options, correct_answer, participant_response, is_correct, points_earned, ai_explanation}, ...] }
+    Input: 
+    URL params: quiz_id (int), attempt_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": bool,
+        "attempt_id": int,
+        "participant_name": str,
+        "participant_email": str,
+        "questions": [
+            {
+                "id": int,
+                "text": str,
+                "type": str,
+                "answer_options": any,
+                "correct_answer": any,
+                "participant_response": any,
+                "is_correct": bool,
+                "points_earned": float,
+                "ai_explanation": str
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not researcher/admin)
+        404: Attempt not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -6146,16 +6422,35 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["POST"])
 def submit_quiz_attempt(quiz_id: int):
-    """Participant submits quiz responses; server saves attempt and question_responses.
-
-    Input JSON:
-    {
-      "study_id": int (optional),
-      "responses": [ { "question_id": int, "response_text": str (optional), "selected_option": any (optional) }, ... ],
-      "time_spent_seconds": int (optional)
+    """
+    Submit quiz responses and calculate score.
+    
+    Input: {
+        "study_id": int (optional),
+        "responses": [
+            {
+                "question_id": int,
+                "response_text": str (optional),
+                "selected_option": any (optional)
+            }
+        ],
+        "time_spent_seconds": int (optional)
     }
-
-    Returns: { ok: True, attempt_id, score?, total_possible? }
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "attempt_id": int,
+        "score": float,
+        "total_possible": float
+    }
+    
+    Errors:
+        400: Invalid JSON
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -6500,7 +6795,48 @@ def send_email():
 
 @app.route("/api/evaluation-tasks/", methods=["GET"])
 def get_evaluation_tasks():
-    """Get all evaluation tasks for the authenticated user"""
+    """
+    Get all evaluation tasks for the authenticated user.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": int,
+            "study_id": int,
+            "study_title": str,
+            "study_status": str,
+            "title": str,
+            "description": str,
+            "task_type": str,
+            "comparison_mode": str,
+            "max_artifacts": int,
+            "blinded": bool,
+            "rating_scale": str,
+            "rating_questions": list,
+            "time_limit": int,
+            "instructions": str,
+            "artifacts": [
+                {
+                    "id": int,
+                    "title": str,
+                    "filename": str,
+                    "type": str,
+                    "description": str,
+                    "file_size": int
+                }
+            ],
+            "created_at": ISO8601,
+            "updated_at": ISO8601
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -6596,7 +6932,48 @@ def get_evaluation_tasks():
 
 @app.route("/api/evaluation-tasks/", methods=["POST"])
 def create_evaluation_task():
-    """Create a new evaluation task"""
+    """
+    Create a new evaluation task.
+    
+    Input: {
+        "title": str (required),
+        "description": str (required),
+        "taskType": str (required),
+        "comparisonMode": str (required),
+        "study_id": int (optional),
+        "artifacts": int[] (optional),
+        "maxArtifacts": int (optional),
+        "blinded": bool (optional),
+        "ratingScale": str (optional),
+        "ratingQuestions": list (optional),
+        "timeLimit": int (optional),
+        "instructions": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": int,
+        "study_id": int,
+        "title": str,
+        "description": str,
+        "task_type": str,
+        "comparison_mode": str,
+        "max_artifacts": int,
+        "blinded": bool,
+        "rating_scale": str,
+        "rating_questions": list,
+        "time_limit": int,
+        "instructions": str,
+        "created_at": ISO8601,
+        "updated_at": ISO8601
+    }
+    
+    Errors:
+        400: Missing required fields
+        401: Authentication required
+        404: User or study not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -6730,7 +7107,42 @@ def create_evaluation_task():
 
 @app.route("/api/evaluation-tasks/<int:task_id>/", methods=["PUT", "PATCH"])
 def update_evaluation_task(task_id):
-    """Update an existing evaluation task"""
+    """
+    Update an existing evaluation task.
+    
+    Input: {
+        "title": str (optional),
+        "description": str (optional),
+        "taskType": str (optional),
+        "comparisonMode": str (optional),
+        "artifacts": int[] (optional),
+        "maxArtifacts": int (optional),
+        "blinded": bool (optional),
+        "ratingScale": str (optional),
+        "ratingQuestions": list (optional),
+        "timeLimit": int (optional),
+        "instructions": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "task_type": str,
+        "comparison_mode": str,
+        "artifacts": list (if updated),
+        "created_at": ISO8601,
+        "updated_at": ISO8601
+    }
+    
+    Errors:
+        400: No data provided
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -6924,7 +7336,22 @@ def update_evaluation_task(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/", methods=["DELETE"])
 def delete_evaluation_task(task_id):
-    """Delete an evaluation task"""
+    """
+    Delete an evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "detail": "Task deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -6968,7 +7395,27 @@ def delete_evaluation_task(task_id):
 
 @app.route("/api/studies/<int:study_id>/add-task/", methods=["POST"])
 def add_task_to_study(study_id):
-    """Add an existing evaluation task to a study"""
+    """
+    Add an existing evaluation task to a study.
+    
+    Input: {
+        "task_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Task added to study successfully",
+        "study_id": int,
+        "task_id": int
+    }
+    
+    Errors:
+        400: task_id required
+        401: Authentication required
+        404: Study or task not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7039,7 +7486,27 @@ def add_task_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/add-quiz/", methods=["POST"])
 def add_quiz_to_study(study_id):
-    """Add an existing quiz to a study"""
+    """
+    Add an existing quiz to a study.
+    
+    Input: {
+        "quiz_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz added to study successfully",
+        "study_id": int,
+        "quiz_id": int
+    }
+    
+    Errors:
+        400: quiz_id required
+        401: Authentication required
+        404: Study or quiz not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7125,7 +7592,27 @@ def add_quiz_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/remove-quiz/", methods=["POST"])
 def remove_quiz_from_study(study_id):
-    """Remove a quiz from a study"""
+    """
+    Remove a quiz from a study.
+    
+    Input: {
+        "quiz_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz removed from study successfully",
+        "study_id": int,
+        "quiz_id": int
+    }
+    
+    Errors:
+        400: quiz_id required
+        401: Authentication required
+        404: Study or quiz not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7194,7 +7681,29 @@ def remove_quiz_from_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/activate/", methods=["POST"])
 def activate_study(study_id):
-    """Activate a study - transition from draft to active status"""
+    """
+    Activate a study - transition from draft to active status.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study activated successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not in draft or missing requirements (tasks/quiz)
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7290,7 +7799,29 @@ def activate_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/pause/", methods=["POST"])
 def pause_study(study_id):
-    """Pause an active or in_progress study"""
+    """
+    Pause an active or in_progress study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study paused successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not active/in_progress
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7360,7 +7891,29 @@ def pause_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/resume/", methods=["POST"])
 def resume_study(study_id):
-    """Resume a paused study to its previous state (active or in_progress)"""
+    """
+    Resume a paused study to its previous state.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study resumed successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not paused
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7432,7 +7985,29 @@ def resume_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/complete/", methods=["POST"])
 def complete_study(study_id):
-    """Mark a study as completed"""
+    """
+    Mark a study as completed.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study completed successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Invalid status transition
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7499,7 +8074,29 @@ def complete_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/archive/", methods=["POST"])
 def archive_study(study_id):
-    """Archive a completed study"""
+    """
+    Archive a completed study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study archived successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not completed
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7566,7 +8163,29 @@ def archive_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/reopen/", methods=["POST"])
 def reopen_study(study_id):
-    """Reopen an archived or completed study to draft status for editing"""
+    """
+    Reopen an archived or completed study to draft status.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study reopened to draft status for editing",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not completed/archived
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7635,8 +8254,27 @@ def reopen_study(study_id):
 def start_study(study_id):
     """
     Start a study - transition from active to in_progress status.
-    This is called when the researcher has approved participants and wants to begin the evaluation phase.
-    Requires at least one approved participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study started successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601,
+            "active_participants": int
+        }
+    }
+    
+    Errors:
+        400: Study not active or insufficient participants
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -7727,7 +8365,30 @@ def start_study(study_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
 def get_evaluation_task_artifacts_for_edit(task_id):
-    """Get artifacts associated with an evaluation task for editing"""
+    """
+    Get artifacts associated with an evaluation task for editing.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": int,
+            "title": str,
+            "filename": str,
+            "type": str,
+            "description": str,
+            "file_size": int,
+            "generation_method": str
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7799,13 +8460,32 @@ def get_evaluation_task_artifacts_for_edit(task_id):
 def update_evaluation_task_artifacts(task_id):
     """
     Update artifacts associated with an evaluation task.
-
-    Supports two input formats:
-    1. Simple: {"artifacts": [1, 2, 3]} - List of artifact IDs
-    2. Advanced: {"artifacts": [
-         {"id": 1, "display_position": 0, "group_id": 1, "is_control": false},
-         {"id": 2, "display_position": 1, "group_id": 1, "is_control": false}
-       ]}
+    
+    Input: {
+        "artifacts": [
+            int | {
+                "id": int,
+                "display_position": int (optional),
+                "group_id": int (optional),
+                "is_control": bool (optional)
+            }
+        ]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "detail": "Artifacts updated successfully",
+        "task_id": int,
+        "artifact_count": int,
+        "requested_count": int
+    }
+    
+    Errors:
+        400: No artifacts data provided
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -7909,7 +8589,33 @@ def update_evaluation_task_artifacts(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["GET"])
 def get_rating_criteria(task_id):
-    """Get all rating criteria for an evaluation task"""
+    """
+    Get all rating criteria for an evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": int,
+            "criterion_name": str,
+            "description": str,
+            "scale_type": str,
+            "scale_min": int,
+            "scale_max": int,
+            "scale_labels": dict,
+            "weight": float,
+            "is_required": bool,
+            "display_order": int
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -7983,7 +8689,43 @@ def get_rating_criteria(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["POST"])
 def create_rating_criterion(task_id):
-    """Add a rating criterion to an evaluation task"""
+    """
+    Add a rating criterion to an evaluation task.
+    
+    Input: {
+        "criterion_name": str (required),
+        "description": str (optional),
+        "scale_type": str (optional),
+        "scale_min": int (optional),
+        "scale_max": int (optional),
+        "scale_labels": dict (optional),
+        "weight": float (optional),
+        "is_required": bool (optional),
+        "display_order": int (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (201): {
+        "id": int,
+        "task_id": int,
+        "criterion_name": str,
+        "description": str,
+        "scale_type": str,
+        "scale_min": int,
+        "scale_max": int,
+        "scale_labels": dict,
+        "weight": float,
+        "is_required": bool,
+        "display_order": int
+    }
+    
+    Errors:
+        400: Missing required fields
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8072,7 +8814,34 @@ def create_rating_criterion(task_id):
 
 @app.route("/api/rating-criteria/<int:criterion_id>/", methods=["PATCH"])
 def update_rating_criterion(criterion_id):
-    """Update a rating criterion"""
+    """
+    Update a rating criterion.
+    
+    Input: {
+        "criterion_name": str (optional),
+        "description": str (optional),
+        "scale_type": str (optional),
+        "scale_min": int (optional),
+        "scale_max": int (optional),
+        "scale_labels": dict (optional),
+        "weight": float (optional),
+        "is_required": bool (optional),
+        "display_order": int (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: criterion_id (int)
+    
+    Returns (200): {
+        "detail": "Criterion updated successfully",
+        "id": int
+    }
+    
+    Errors:
+        400: No data provided or no fields to update
+        401: Authentication required
+        404: Criterion not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8168,7 +8937,22 @@ def update_rating_criterion(criterion_id):
 
 @app.route("/api/rating-criteria/<int:criterion_id>/", methods=["DELETE"])
 def delete_rating_criterion(criterion_id):
-    """Delete a rating criterion"""
+    """
+    Delete a rating criterion.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: criterion_id (int)
+    
+    Returns (200): {
+        "detail": "Criterion deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Criterion not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8224,7 +9008,88 @@ def delete_rating_criterion(criterion_id):
 
 @app.route("/api/participant/dashboard/", methods=["GET"])
 def get_participant_dashboard():
-    """Get comprehensive dashboard data for participant including studies, tasks, progress, and history"""
+    """
+    Get comprehensive dashboard data for participant including studies, tasks, progress, and history.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "user": {
+            "id": 1,
+            "name": "John Doe",
+            "email": "john@example.com"
+        },
+        "statistics": {
+            "active_studies": 2,
+            "completed_studies": 1,
+            "pending_invitations": 0,
+            "total_tasks": 10,
+            "completed_tasks": 5,
+            "in_progress_tasks": 1,
+            "completion_rate": 50.0
+        },
+        "active_studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Study Description",
+                "study_status": "active",
+                "enrollment_status": "active",
+                "enrolled_at": "2023-01-01T00:00:00",
+                "total_tasks": 5,
+                "completed_tasks": 2,
+                "in_progress_tasks": 1,
+                "progress_percentage": 40.0,
+                "researcher": "Jane Smith"
+            }
+        ],
+        "pending_tasks": [
+            {
+                "id": 1,
+                "title": "Task Title",
+                "description": "Task Description",
+                "task_type": "annotation",
+                "time_limit_minutes": 30,
+                "instructions": "Instructions...",
+                "is_required": true,
+                "study_id": 1,
+                "study_title": "Study Title",
+                "evaluation_id": 1,
+                "evaluation_status": "in_progress",
+                "started_at": "2023-01-01T00:00:00",
+                "has_deadline": true
+            }
+        ],
+        "completed_studies": [
+            {
+                "id": 2,
+                "title": "Completed Study",
+                "description": "Description",
+                "study_status": "completed",
+                "enrollment_status": "completed",
+                "enrolled_at": "2023-01-01T00:00:00",
+                "total_tasks": 5,
+                "completed_tasks": 5,
+                "last_completed_at": "2023-01-02T00:00:00",
+                "researcher": "Jane Smith"
+            }
+        ],
+        "recent_activity": [
+            {
+                "id": 1,
+                "task_title": "Task Title",
+                "study_title": "Study Title",
+                "completed_at": "2023-01-02T00:00:00"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8416,7 +9281,39 @@ def get_participant_dashboard():
 
 @app.route("/api/participant/evaluation-tasks/", methods=["GET"])
 def get_participant_evaluation_tasks():
-    """Get all evaluation tasks available for the authenticated participant"""
+    """
+    Get all evaluation tasks available for the authenticated participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "study_id": 1,
+            "study_title": "Study Title",
+            "study_description": "Study Description",
+            "title": "Task Title",
+            "description": "Task Description",
+            "task_type": "annotation",
+            "evaluation_method": "heuristic",
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "rating_criteria": {...},
+            "is_required": true,
+            "evaluation_id": 1,
+            "evaluation_status": "in_progress",
+            "started_at": "2023-01-01T00:00:00",
+            "completed_at": null,
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8487,7 +9384,34 @@ def get_participant_evaluation_tasks():
 
 @app.route("/api/participant/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
 def get_evaluation_task_artifacts(task_id):
-    """Get artifacts for a specific evaluation task"""
+    """
+    Get artifacts for a specific evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Artifact Title",
+            "description": "Artifact Description",
+            "filename": "file.pdf",
+            "file_path": "/uploads/file.pdf",
+            "file_size": 1024,
+            "mime_type": "application/pdf",
+            "artifact_type": "document",
+            "display_position": 1,
+            "group_id": null,
+            "is_control": false
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8561,7 +9485,27 @@ def get_evaluation_task_artifacts(task_id):
 
 @app.route("/api/evaluations/", methods=["POST"])
 def start_evaluation():
-    """Start or create an evaluation for a participant"""
+    """
+    Start or create an evaluation for a participant.
+    
+    Input: {
+        "task_id": 1
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201/200): {
+        "id": 1,
+        "task_id": 1,
+        "status": "in_progress",
+        "started_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: task_id is required
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8662,7 +9606,40 @@ def start_evaluation():
 
 @app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["POST"])
 def create_annotation(evaluation_id):
-    """Create an annotation for an artifact in an evaluation"""
+    """
+    Create an annotation for an artifact in an evaluation.
+    
+    Input: {
+        "artifact_id": 1,
+        "annotation_text": "This is a comment",
+        "highlighted_text": "highlighted section",
+        "start_position": 10,
+        "end_position": 20,
+        "line_number": 5,
+        "annotation_type": "comment"
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (201): {
+        "id": 1,
+        "evaluation_id": 1,
+        "artifact_id": 1,
+        "annotation_text": "This is a comment",
+        "highlighted_text": "highlighted section",
+        "start_position": 10,
+        "end_position": 20,
+        "line_number": 5,
+        "annotation_type": "comment",
+        "created_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: artifact_id and annotation_text are required
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8740,7 +9717,33 @@ def create_annotation(evaluation_id):
 
 @app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["GET"])
 def get_annotations(evaluation_id):
-    """Get all annotations for an evaluation"""
+    """
+    Get all annotations for an evaluation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "evaluation_id": 1,
+            "artifact_id": 1,
+            "annotation_text": "This is a comment",
+            "highlighted_text": "highlighted section",
+            "start_position": 10,
+            "end_position": 20,
+            "line_number": 5,
+            "annotation_type": "comment",
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8806,7 +9809,24 @@ def get_annotations(evaluation_id):
 
 @app.route("/api/evaluations/<int:evaluation_id>/complete/", methods=["POST"])
 def complete_evaluation(evaluation_id):
-    """Mark an evaluation as completed"""
+    """
+    Mark an evaluation as completed.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "status": "completed",
+        "completed_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8898,7 +9918,31 @@ def complete_evaluation(evaluation_id):
 
 @app.route("/api/notifications/", methods=["GET"])
 def get_notifications():
-    """Get all notifications for the authenticated user"""
+    """
+    Get all notifications for the authenticated user.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "type": "evaluation_completed",
+            "title": "Evaluation Completed",
+            "message": "Participant completed task...",
+            "action_url": "/researcher/home?study=1",
+            "is_read": false,
+            "read_at": null,
+            "metadata": {...},
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -8957,7 +10001,22 @@ def get_notifications():
 
 @app.route("/api/notifications/<int:notification_id>/read/", methods=["POST"])
 def mark_notification_read(notification_id):
-    """Mark a notification as read"""
+    """
+    Mark a notification as read.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: notification_id (int)
+    
+    Returns (200): {
+        "detail": "Notification marked as read"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Notification not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -9003,7 +10062,28 @@ def mark_notification_read(notification_id):
 
 @app.route("/api/users/participants/", methods=["GET"])
 def get_all_participants():
-    """Get all users with participant role"""
+    """
+    Get all users with participant role.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "email": "participant@example.com",
+            "first_name": "John",
+            "last_name": "Doe",
+            "full_name": "John Doe",
+            "role": "participant",
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -9052,18 +10132,66 @@ def get_all_participants():
 def get_study_progress(study_id):
     """
     Get comprehensive study progress metrics for researcher monitoring dashboard.
-    Returns aggregated completion data, participant progress, task breakdowns, and evaluation quality metrics.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
     
     Returns (200): {
-        "study": { id, title, status, start_date, end_date },
-        "summary": { 
-            total_participants, active_participants, total_tasks, 
-            total_evaluations, completed_evaluations, completion_percentage 
+        "study": {
+            "id": 1,
+            "title": "Study Title",
+            "status": "active",
+            "start_date": "2023-01-01T00:00:00",
+            "end_date": "2023-02-01T00:00:00"
         },
-        "participants": [{ user_id, name, email, status, tasks_completed, tasks_total, completion_pct }],
-        "tasks": [{ id, title, type, method, total_evaluations, completed, in_progress, not_started, completion_pct }],
-        "recent_activity": [{ type, description, timestamp, user_name }]
+        "summary": {
+            "total_participants": 10,
+            "active_participants": 5,
+            "total_tasks": 20,
+            "total_evaluations": 50,
+            "completed_evaluations": 25,
+            "completion_percentage": 50.0
+        },
+        "participants": [
+            {
+                "user_id": 1,
+                "name": "John Doe",
+                "email": "john@example.com",
+                "status": "active",
+                "tasks_completed": 5,
+                "tasks_total": 10,
+                "completion_pct": 50.0
+            }
+        ],
+        "tasks": [
+            {
+                "id": 1,
+                "title": "Task Title",
+                "type": "annotation",
+                "method": "heuristic",
+                "total_evaluations": 10,
+                "completed": 5,
+                "in_progress": 2,
+                "not_started": 3,
+                "completion_pct": 50.0
+            }
+        ],
+        "recent_activity": [
+            {
+                "type": "evaluation_completed",
+                "description": "Completed evaluation...",
+                "timestamp": "2023-01-01T00:00:00",
+                "user_name": "John Doe"
+            }
+        ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Study not found or User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -9259,7 +10387,41 @@ def get_study_progress(study_id):
 
 @app.route("/api/studies/<int:study_id>/participants/", methods=["GET"])
 def get_study_participants(study_id):
-    """Get participants for a study. Accessible to study owner (researcher) or participants themselves."""
+    """
+    Get participants for a study. Accessible to study owner (researcher) or participants themselves.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "participant_id": 1,
+            "email": "participant@example.com",
+            "first_name": "John",
+            "last_name": "Doe",
+            "full_name": "John Doe",
+            "enrollment_status": "active",
+            "enrolled_at": "2023-01-01T00:00:00",
+            "quiz_score": 85.0,
+            "approved_by": 2,
+            "approved_at": "2023-01-02T00:00:00",
+            "approver_name": "Jane Smith",
+            "invitation_sent_at": "2022-12-31T00:00:00",
+            "created_at": "2022-12-31T00:00:00",
+            "updated_at": "2023-01-02T00:00:00",
+            "quiz_attempt_id": 1,
+            "quiz_id": 1
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Study not found or User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -9352,20 +10514,24 @@ def get_study_participants(study_id):
 def approve_participant(study_id, participant_id):
     """
     Approve a participant who has completed the quiz.
-    Changes enrollment_status from 'quiz_completed' to 'approved'.
-    Only accessible by the study owner (researcher) or admin.
-
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int), participant_id (int)
+    
     Returns (200): {
         "message": "Participant approved successfully",
-        "participant_id": int,
-        "enrollment_status": "approved"
+        "participant_id": 1,
+        "enrollment_status": "approved",
+        "participant_email": "participant@example.com",
+        "participant_name": "John Doe"
     }
-
+    
     Errors:
-        401: Authentication required
-        403: Access denied (not study owner)
-        404: Study or participant not found
         400: Invalid status transition
+        401: Authentication required
+        403: Access denied
+        404: Study or participant not found
         500: Database error
     """
     try:
@@ -9490,24 +10656,24 @@ def approve_participant(study_id, participant_id):
 def reject_participant(study_id, participant_id):
     """
     Reject a participant who has completed the quiz.
-    Changes enrollment_status from 'quiz_completed' to 'rejected'.
-    Only accessible by the study owner (researcher) or admin.
-
-    Optional body: {
-        "reason": str (optional rejection reason)
+    
+    Input: {
+        "reason": "Rejection reason"
     }
-
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int), participant_id (int)
+    
     Returns (200): {
         "message": "Participant rejected",
-        "participant_id": int,
+        "participant_id": 1,
         "enrollment_status": "rejected"
     }
-
+    
     Errors:
-        401: Authentication required
-        403: Access denied (not study owner)
-        404: Study or participant not found
         400: Invalid status transition
+        401: Authentication required
+        403: Access denied
+        404: Study or participant not found
         500: Database error
     """
     try:
@@ -9647,14 +10813,48 @@ def reject_participant(study_id, participant_id):
 def get_potential_participants(study_id):
     """
     Get list of potential participants who can be invited to a study.
-    Shows top 10 best participants by default (sorted by quiz score).
-    Supports search by name/email.
-
-    Query parameters:
-    - search: Search by name or email
-    - limit: Maximum number of results (default: 10, use 0 for all)
-    - exclude_enrolled: Exclude already enrolled participants (default: true)
-    - exclude_invited: Exclude already invited participants (default: false)
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    Query params:
+        search (str): Search by name or email
+        limit (int): Maximum number of results (default: 10, use 0 for all)
+        exclude_enrolled (bool): Exclude already enrolled participants (default: true)
+        exclude_invited (bool): Exclude already invited participants (default: false)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "participants": [
+            {
+                "user_id": 1,
+                "email": "participant@example.com",
+                "first_name": "John",
+                "last_name": "Doe",
+                "full_name": "John Doe",
+                "role": "participant",
+                "avg_quiz_score": 85.0,
+                "is_enrolled": false,
+                "is_invited": false,
+                "invitation_status": "not_invited",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "showing_top": 10,
+        "filters_applied": {
+            "search": "",
+            "limit": 10,
+            "exclude_enrolled": true,
+            "exclude_invited": false
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -9813,7 +11013,28 @@ def get_potential_participants(study_id):
 @app.route("/api/studies/<int:study_id>/invite/", methods=["POST"])
 @app.route("/api/projects/<int:study_id>/invite/", methods=["POST"])
 def invite_participants_to_study(study_id):
-    """Invite participants to a study"""
+    """
+    Invite participants to a study.
+    
+    Input: {
+        "participant_emails": ["email1@example.com", "email2@example.com"]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "message": "Invitations sent successfully",
+        "invited_count": 2,
+        "already_invited": [],
+        "not_found": []
+    }
+    
+    Errors:
+        400: No data provided or missing email(s) or study has no quiz
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -9981,7 +11202,50 @@ def invite_participants_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/potential-reviewers/", methods=["GET"])
 def get_potential_reviewers(study_id):
-    """Get list of potential reviewers to invite to a study"""
+    """
+    Get list of potential reviewers to invite to a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    Query params:
+        search (str): Search by name or email
+        limit (int): Maximum number of results (default: 10)
+        exclude_assigned (bool): Exclude already assigned reviewers (default: true)
+        exclude_invited (bool): Exclude already invited reviewers (default: false)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "reviewers": [
+            {
+                "user_id": 1,
+                "email": "reviewer@example.com",
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "full_name": "Jane Smith",
+                "role": "reviewer",
+                "is_assigned": false,
+                "is_invited": false,
+                "invitation_status": "not_invited",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "showing_top": 10,
+        "filters_applied": {
+            "search": "",
+            "limit": 10,
+            "exclude_assigned": true,
+            "exclude_invited": false
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10130,7 +11394,28 @@ def get_potential_reviewers(study_id):
 
 @app.route("/api/studies/<int:study_id>/invite-reviewers/", methods=["POST"])
 def invite_reviewers_to_study(study_id):
-    """Invite reviewers to a study"""
+    """
+    Invite reviewers to a study.
+    
+    Input: {
+        "reviewer_emails": ["email1@example.com", "email2@example.com"]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Reviewer invitations sent successfully",
+        "invited_count": 2,
+        "already_invited": [],
+        "not_found": []
+    }
+    
+    Errors:
+        400: No data provided or missing email(s)
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10287,7 +11572,42 @@ def invite_reviewers_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/reviewers/", methods=["GET"])
 def get_study_reviewers(study_id):
-    """Get list of reviewers assigned to a study"""
+    """
+    Get list of reviewers assigned to a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "reviewers": [
+            {
+                "assignment_id": 1,
+                "user_id": 1,
+                "email": "reviewer@example.com",
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "full_name": "Jane Smith",
+                "status": "active",
+                "invitation_sent_at": "2023-01-01T00:00:00",
+                "accepted_at": "2023-01-02T00:00:00",
+                "notes": "Notes...",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "status_counts": {
+            "active": 1
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10379,7 +11699,21 @@ def get_study_reviewers(study_id):
 
 @app.route("/api/notifications/unread-count/", methods=["GET"])
 def get_unread_notification_count():
-    """Get count of unread notifications"""
+    """
+    Get count of unread notifications.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "unread_count": 5
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10422,7 +11756,26 @@ def get_unread_notification_count():
 @app.route("/api/projects/<int:study_id>/accept-invitation/", methods=["POST"])
 @app.route("/api/studies/<int:study_id>/accept-invitation/", methods=["POST"])
 def accept_study_invitation(study_id):
-    """Accept a study invitation and join the study"""
+    """
+    Accept a study invitation and join the study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully joined study 'Study Title'",
+        "study_id": 1,
+        "quiz_id": 1
+    }
+    
+    Errors:
+        400: Already participating or invalid status
+        401: Authentication required
+        403: Application not approved
+        404: Study not found or User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10554,7 +11907,24 @@ def accept_study_invitation(study_id):
 
 @app.route("/api/studies/<int:study_id>/decline-invitation/", methods=["POST"])
 def decline_study_invitation(study_id):
-    """Decline a study invitation"""
+    """
+    Decline a study invitation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Invitation declined",
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Cannot decline invitation: you are already participating in this study
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10617,7 +11987,38 @@ def decline_study_invitation(study_id):
 
 @app.route("/api/participant/quizzes/", methods=["GET"])
 def get_participant_quizzes():
-    """Get all quizzes available for the authenticated participant"""
+    """
+    Get all quizzes available for the authenticated participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Quiz Title",
+            "description": "Quiz Description",
+            "type": "custom",
+            "study_id": 1,
+            "study_title": "Study Title",
+            "study_description": "Study Description",
+            "question_count": 10,
+            "passing_threshold": 80.0,
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "enrollment_status": "active",
+            "quiz_score": 85.0,
+            "completed_at": "2023-01-01T00:00:00",
+            "is_active": true,
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10699,7 +12100,42 @@ def get_participant_quizzes():
 
 @app.route("/api/quizzes/", methods=["POST"])
 def create_quiz():
-    """Create a new quiz with questions"""
+    """
+    Create a new quiz with questions.
+    
+    Input: {
+        "title": "Quiz Title",
+        "description": "Quiz Description",
+        "questions": [
+            {
+                "question_text": "Question 1",
+                "question_type": "multiple_choice",
+                "options": ["Option 1", "Option 2"],
+                "correct_answer": "Option 1",
+                "points": 1
+            }
+        ],
+        "study_id": 1,
+        "passing_threshold": 80.0,
+        "time_limit_minutes": 30,
+        "instructions": "Instructions..."
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": 1,
+        "title": "Quiz Title",
+        "description": "Quiz Description",
+        "question_count": 1,
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Missing required field or invalid data
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10847,7 +12283,43 @@ def create_quiz():
 
 @app.route("/api/quizzes/", methods=["GET"])
 def get_researcher_quizzes():
-    """Get all quizzes created by the authenticated researcher"""
+    """
+    Get all quizzes created by the authenticated researcher.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Quiz Title",
+            "description": "Quiz Description",
+            "type": "custom",
+            "linked_studies": [
+                {
+                    "id": 1,
+                    "title": "Study Title",
+                    "description": "Study Description"
+                }
+            ],
+            "question_count": 10,
+            "passing_threshold": 80.0,
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "is_active": true,
+            "created_at": "2023-01-01T00:00:00",
+            "total_participants": 10,
+            "completed_count": 5,
+            "completion_rate": 50.0,
+            "avg_score": 85.0
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -10958,7 +12430,22 @@ def get_researcher_quizzes():
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["DELETE"])
 def delete_quiz(quiz_id):
-    """Delete a quiz created by the authenticated researcher"""
+    """
+    Delete a quiz created by the authenticated researcher.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -11013,7 +12500,32 @@ def delete_quiz(quiz_id):
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["PUT"])
 def update_quiz(quiz_id):
-    """Update quiz fields (title, description, passing_threshold, time_limit_minutes)"""
+    """
+    Update quiz fields (title, description, passing_threshold, time_limit_minutes).
+    
+    Input: {
+        "title": "New Title",
+        "description": "New Description",
+        "passing_threshold": 85.0,
+        "time_limit_minutes": 45
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "title": "New Title",
+        "description": "New Description",
+        "passing_threshold": 85.0,
+        "time_limit_minutes": 45
+    }
+    
+    Errors:
+        400: No data provided
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -11084,7 +12596,28 @@ def update_quiz(quiz_id):
 
 @app.route("/api/quizzes/<int:quiz_id>/questions/", methods=["GET"])
 def get_quiz_questions(quiz_id):
-    """Get questions for a specific quiz"""
+    """
+    Get questions for a specific quiz.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): [
+        {
+            "id": "q-1",
+            "question": "Question Text",
+            "type": "multiple-choice",
+            "options": ["Option 1", "Option 2"],
+            "correctAnswer": "Option 1"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -11225,8 +12758,40 @@ def _user_has_access_to_artifact(conn, artifact_id: int, user_id: int) -> Dict[s
 @app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["GET"])
 def list_artifact_annotations(artifact_id: int):
     """
-    GET /api/artifacts/<id>/annotations?page=X
-    Returns: { annotations: [ {id, artifact_id, user_id, page_number, type, data, created_at, updated_at, author?}, ... ] }
+    Get annotations for an artifact.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    Query params:
+        page (int): Page number filter (optional)
+    
+    Returns (200): {
+        "annotations": [
+            {
+                "id": 1,
+                "artifact_id": 1,
+                "user_id": 1,
+                "page_number": 1,
+                "type": "comment",
+                "data": {...},
+                "created_at": "2023-01-01T00:00:00",
+                "updated_at": "2023-01-01T00:00:00",
+                "author": {
+                    "id": 1,
+                    "email": "user@example.com",
+                    "name": "User Name"
+                }
+            }
+        ]
+    }
+    
+    Errors:
+        400: Invalid page parameter
+        401: Authentication required
+        403: Forbidden: you don't have access to this artifact
+        404: User not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -11308,9 +12873,33 @@ def list_artifact_annotations(artifact_id: int):
 @app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["POST"])
 def create_artifact_annotation(artifact_id: int):
     """
-    POST /api/artifacts/<id>/annotations
-    Body: { page_number?: int, type: str, data: object }
-    Returns created annotation (201).
+    Create an annotation for an artifact.
+    
+    Input: {
+        "page_number": 1,
+        "type": "comment",
+        "data": {...}
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    
+    Returns (201): {
+        "id": 1,
+        "artifact_id": 1,
+        "user_id": 1,
+        "page_number": 1,
+        "type": "comment",
+        "data": {...},
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: Invalid JSON or missing required fields or invalid page_number
+        401: Authentication required
+        403: Forbidden: you don't have access to annotate this artifact
+        404: User not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -11379,8 +12968,22 @@ def create_artifact_annotation(artifact_id: int):
 @app.route("/api/annotations/<int:annotation_id>", methods=["DELETE"])
 def delete_artifact_annotation(annotation_id: int):
     """
-    DELETE /api/annotations/<annotation_id>
+    Delete an annotation.
     Allowed: annotation author, study creator(s) for studies linked to artifact, admin.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: annotation_id (int)
+    
+    Returns (200): {
+        "detail": "Annotation deleted"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden: cannot delete this annotation
+        404: User not found or Annotation not found
+        500: Database error
     """
     token = _extract_token(request)
     if not token or "user" not in TOKEN_STORE:
@@ -11441,19 +13044,27 @@ def get_admin_users():
     """
     Get all users. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
     Returns (200): {
         "users": [
             {
-                "id": int,
-                "email": str,
-                "first_name": str,
-                "last_name": str,
-                "role": str,
-                "is_active": bool,
-                "created_at": str
+                "id": 1,
+                "email": "user@example.com",
+                "first_name": "John",
+                "last_name": "Doe",
+                "role": "researcher",
+                "is_active": true,
+                "created_at": "2023-01-01T00:00:00"
             }
         ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11494,11 +13105,24 @@ def update_admin_user(user_id):
     Update a user. Admin only.
     
     Input: {
-        "first_name": str (optional),
-        "last_name": str (optional),
-        "role": str (optional),
-        "is_active": bool (optional)
+        "first_name": "New Name",
+        "last_name": "New Last Name",
+        "role": "researcher",
+        "is_active": true
     }
+    Headers: Authorization: Bearer <token>
+    URL param: user_id (int)
+    
+    Returns (200): {
+        "detail": "User updated"
+    }
+    
+    Errors:
+        400: No fields to update
+        401: Authentication required
+        403: Admin access required
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11560,6 +13184,21 @@ def update_admin_user(user_id):
 def delete_admin_user(user_id):
     """
     Delete a user. Admin only.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: user_id (int)
+    
+    Returns (200): {
+        "detail": "User deleted"
+    }
+    
+    Errors:
+        400: Cannot delete your own account or user has associated data
+        401: Authentication required
+        403: Admin access required
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11609,41 +13248,49 @@ def get_admin_dashboard():
     """
     Get system dashboard data. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
     Returns (200): {
         "metrics": {
-            "total_users": int,
-            "active_users": int,
-            "total_studies": int,
-            "ongoing_studies": int,
-            "total_participants": int,
-            "completed_evaluations": int
+            "total_users": 100,
+            "active_users": 80,
+            "total_studies": 20,
+            "ongoing_studies": 5,
+            "total_participants": 150,
+            "completed_evaluations": 500
         },
         "studies": [
             {
-                "id": int,
-                "title": str,
-                "status": str,
-                "created_at": str,
-                "start_date": str | null,
-                "end_date": str | null,
-                "max_participants": int | null,
-                "min_participants": int | null,
-                "creator_email": str,
-                "enrolled_participants": int,
-                "completed_participants": int,
-                "completion_rate": float
+                "id": 1,
+                "title": "Study Title",
+                "status": "active",
+                "created_at": "2023-01-01T00:00:00",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-02-01T00:00:00",
+                "max_participants": 50,
+                "min_participants": 10,
+                "creator_email": "researcher@example.com",
+                "enrolled_participants": 20,
+                "completed_participants": 5,
+                "completion_rate": 25.0
             }
         ],
         "recent_notifications": [
             {
-                "id": int,
-                "type": str,
-                "title": str,
-                "message": str,
-                "created_at": str
+                "id": 1,
+                "type": "study_created",
+                "title": "New Study",
+                "message": "Study created...",
+                "created_at": "2023-01-01T00:00:00"
             }
         ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11729,10 +13376,37 @@ def get_admin_studies():
     """
     Get all studies with detailed stats. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - status: filter by status
-    - limit: limit results (default 50)
-    - offset: pagination offset (default 0)
+        status (str): Filter by status (optional)
+        limit (int): Limit results (default 50)
+        offset (int): Pagination offset (default 0)
+    
+    Returns (200): {
+        "studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Description",
+                "status": "active",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-02-01T00:00:00",
+                "max_participants": 50,
+                "min_participants": 10,
+                "created_at": "2023-01-01T00:00:00",
+                "creator_email": "researcher@example.com",
+                "enrolled_participants": 20,
+                "completed_participants": 5,
+                "completion_rate": 25.0
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11801,9 +13475,31 @@ def get_admin_notifications():
     """
     Get system notifications. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - type: filter by notification type
-    - limit: limit results (default 50)
+        type (str): Filter by notification type (optional)
+        limit (int): Limit results (default 50)
+    
+    Returns (200): {
+        "notifications": [
+            {
+                "id": 1,
+                "type": "study_created",
+                "title": "New Study",
+                "message": "Study created...",
+                "action_url": "/admin/studies/1",
+                "is_read": false,
+                "created_at": "2023-01-01T00:00:00",
+                "user_email": "user@example.com"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11855,10 +13551,19 @@ def get_admin_notifications():
 @app.route("/api/admin/export/studies/", methods=["GET"])
 def export_admin_studies():
     """
-    Export studies data as CSV. Admin only.
+    Export studies data as CSV or JSON. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - format: 'csv' or 'json' (default: csv)
+        format (str): 'csv' or 'json' (default: csv)
+    
+    Returns (200): CSV file download or JSON data
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11975,11 +13680,35 @@ def get_study_audit_logs():
     """
     Get study audit logs. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - study_id: filter by specific study
-    - user_id: filter by specific user
-    - action: filter by action type
-    - limit: limit results (default 100)
+        study_id (int): Filter by specific study (optional)
+        user_id (int): Filter by specific user (optional)
+        action (str): Filter by action type (optional)
+        limit (int): Limit results (default 100)
+    
+    Returns (200): {
+        "audit_logs": [
+            {
+                "id": 1,
+                "study_id": 1,
+                "user_id": 1,
+                "action": "study_created",
+                "old_values": null,
+                "new_values": {...},
+                "metadata": {...},
+                "created_at": "2023-01-01T00:00:00",
+                "study_title": "Study Title",
+                "user_email": "user@example.com"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -12048,7 +13777,35 @@ def get_study_audit_logs():
 
 @app.route('/api/reviewer/invitations/', methods=['GET'])
 def get_reviewer_invitations():
-    """Get all pending study invitations for the current reviewer"""
+    """
+    Get all pending study invitations for the current reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "invitations": [
+            {
+                "id": 1,
+                "study_id": 1,
+                "study_title": "Study Title",
+                "study_description": "Description",
+                "objectives": "Objectives",
+                "study_status": "active",
+                "researcher_email": "researcher@example.com",
+                "researcher_name": "Researcher Name",
+                "status": "invited",
+                "invitation_sent_at": "2023-01-01T00:00:00",
+                "notes": "Notes"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12115,7 +13872,25 @@ def get_reviewer_invitations():
 
 @app.route('/api/reviewer/invitations/<int:invitation_id>/accept/', methods=['POST'])
 def accept_reviewer_invitation(invitation_id):
-    """Accept a study invitation as a reviewer"""
+    """
+    Accept a study invitation as a reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: invitation_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully accepted invitation to review 'Study Title'",
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Cannot accept invitation with current status
+        401: Authentication required
+        403: Reviewer access required
+        404: Invitation not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12194,7 +13969,24 @@ def accept_reviewer_invitation(invitation_id):
 
 @app.route('/api/reviewer/invitations/<int:invitation_id>/decline/', methods=['POST'])
 def decline_reviewer_invitation(invitation_id):
-    """Decline a study invitation as a reviewer"""
+    """
+    Decline a study invitation as a reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: invitation_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully declined invitation"
+    }
+    
+    Errors:
+        400: Cannot decline invitation with current status
+        401: Authentication required
+        403: Reviewer access required
+        404: Invitation not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12255,7 +14047,39 @@ def decline_reviewer_invitation(invitation_id):
 
 @app.route('/api/reviewer/studies/', methods=['GET'])
 def get_reviewer_studies():
-    """Get all studies where the reviewer has been accepted"""
+    """
+    Get all studies where the reviewer has been accepted.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Study Description",
+                "objectives": "Study Objectives",
+                "status": "active",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-12-31T00:00:00",
+                "created_at": "2023-01-01T00:00:00",
+                "accepted_at": "2023-01-02T00:00:00",
+                "reviewer_status": "accepted",
+                "researcher_email": "researcher@example.com",
+                "researcher_name": "Researcher Name",
+                "completed_evaluations": 10,
+                "my_reviews": 2
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12330,7 +14154,36 @@ def get_reviewer_studies():
 
 @app.route('/api/reviewer/studies/<int:study_id>/evaluations/', methods=['GET'])
 def get_reviewer_study_evaluations(study_id):
-    """Get all completed evaluations for a study that the reviewer can review (anonymized)"""
+    """
+    Get all completed evaluations for a study that the reviewer can review (anonymized).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "evaluations": [
+            {
+                "id": 1,
+                "task_id": 1,
+                "task_title": "Task Title",
+                "task_description": "Task Description",
+                "status": "completed",
+                "completed_at": "2023-01-01T00:00:00",
+                "time_spent_seconds": 120,
+                "participant_label": "Anonymous Participant #1",
+                "my_review_id": 1,
+                "my_review_status": "completed"
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required or Access denied to this study
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12404,7 +14257,40 @@ def get_reviewer_study_evaluations(study_id):
 
 @app.route('/api/reviewer/reviews/', methods=['GET'])
 def get_reviewer_reviews():
-    """Get all reviews assigned to the current reviewer"""
+    """
+    Get all reviews assigned to the current reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "reviews": [
+            {
+                "id": 1,
+                "evaluation_id": 1,
+                "status": "completed",
+                "quality_score": 8.5,
+                "consistency_score": 9.0,
+                "completeness_score": 8.0,
+                "review_notes": "Good evaluation",
+                "reviewed_at": "2023-01-01T00:00:00",
+                "created_at": "2023-01-01T00:00:00",
+                "evaluation": {
+                    "id": 1,
+                    "title": "Task Title",
+                    "study_title": "Study Title",
+                    "participant_name": "Anonymous Participant"
+                }
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12476,7 +14362,30 @@ def get_reviewer_reviews():
 
 @app.route('/api/reviewer/reviews/<int:review_id>/', methods=['PATCH'])
 def update_reviewer_review(review_id):
-    """Update a review assigned to the current reviewer"""
+    """
+    Update a review assigned to the current reviewer.
+    
+    Input: {
+        "status": "completed",
+        "quality_score": 8.5,
+        "consistency_score": 9.0,
+        "completeness_score": 8.0,
+        "review_notes": "Good evaluation"
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: review_id (int)
+    
+    Returns (200): {
+        "detail": "Review updated"
+    }
+    
+    Errors:
+        400: No data provided, No valid fields to update, Invalid status, or Invalid score
+        401: Authentication required
+        403: Reviewer access required
+        404: Review not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12565,72 +14474,7 @@ def update_reviewer_review(review_id):
 
 
 
-    """Get a specific task template"""
-    try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
-            return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
-
-        conn = get_conn()
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Get current user id
-                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user_row = cursor.fetchone()
-                if not user_row:
-                    return jsonify({"detail": "User not found"}), 404
-                current_user_id = user_row["user_id"]
-
-                # Get template (must be owner or public)
-                cursor.execute("""
-                    SELECT
-                        t.id, t.name, t.description, t.task_type, t.evaluation_method,
-                        t.instructions_template, t.time_limit_minutes, t.is_required,
-                        t.randomize_artifacts, t.allow_skip, t.rating_criteria,
-                        t.is_public, t.usage_count, t.created_at, t.updated_at,
-                        t.created_by,
-                        u.email as creator_email, u.first_name, u.last_name
-                    FROM evalify_schema.task_templates t
-                    JOIN evalify_schema.users u ON t.created_by = u.user_id
-                    WHERE t.id = %s AND (t.created_by = %s OR t.is_public = true)
-                """, (template_id, current_user_id))
-
-                t = cursor.fetchone()
-                if not t:
-                    return jsonify({"detail": "Template not found or access denied"}), 404
-
-                return jsonify({
-                    "id": t["id"],
-                    "name": t["name"],
-                    "description": t["description"],
-                    "task_type": t["task_type"],
-                    "evaluation_method": t["evaluation_method"],
-                    "instructions_template": t["instructions_template"],
-                    "time_limit_minutes": t["time_limit_minutes"],
-                    "is_required": t["is_required"],
-                    "randomize_artifacts": t["randomize_artifacts"],
-                    "allow_skip": t["allow_skip"],
-                    "rating_criteria": t["rating_criteria"],
-                    "is_public": t["is_public"],
-                    "usage_count": t["usage_count"],
-                    "created_by": t["created_by"],
-                    "creator_name": f"{t['first_name'] or ''} {t['last_name'] or ''}".strip() or t["creator_email"],
-                    "is_owner": t["created_by"] == current_user_id,
-                    "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
-                    "updated_at": t["updated_at"].isoformat() if t.get("updated_at") else None
-                }), 200
-
-        except psycopg2.Error as e:
-            logging.exception("Database error fetching template: %s", getattr(e, "pgerror", str(e)))
-            return jsonify({"detail": "Database error"}), 500
-        finally:
-            put_conn(conn)
-
-    except Exception as e:
-        logging.exception("Error fetching template: %s", str(e))
-        return jsonify({"detail": "Failed to fetch template"}), 500
 
 
 
@@ -12644,7 +14488,42 @@ def update_reviewer_review(review_id):
 
 
 # End of duplicated earlier bulk-task endpoints
-    """Get bulk task creation history for a study"""
+@app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["GET"])
+def get_bulk_task_creation_history(study_id):
+    """
+    Get bulk task creation history for a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "study_id": 1,
+            "template_id": 1,
+            "template_name": "Template Name",
+            "collection_id": 1,
+            "collection_name": "Collection Name",
+            "zip_filename": "file.zip",
+            "csv_filename": "file.csv",
+            "total_csv_rows": 10,
+            "total_artifacts_uploaded": 10,
+            "successful_tasks": 10,
+            "failed_tasks": 0,
+            "status": "completed",
+            "error_log": null,
+            "created_at": "2023-01-01T00:00:00",
+            "completed_at": "2023-01-01T00:00:00"
+        },
+        ...
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found or Study not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -12725,7 +14604,39 @@ def update_reviewer_review(review_id):
 
 @app.route("/api/bulk-tasks/<int:bulk_creation_id>/", methods=["GET"])
 def get_bulk_task_creation_details(bulk_creation_id):
-    """Get details of a specific bulk task creation"""
+    """
+    Get details of a specific bulk task creation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: bulk_creation_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "study_id": 1,
+        "study_title": "Study Title",
+        "template_id": 1,
+        "template_name": "Template Name",
+        "collection_id": 1,
+        "collection_name": "Collection Name",
+        "zip_filename": "file.zip",
+        "csv_filename": "file.csv",
+        "total_csv_rows": 10,
+        "total_artifacts_uploaded": 10,
+        "successful_tasks": 10,
+        "failed_tasks": 0,
+        "status": "completed",
+        "error_log": null,
+        "created_at": "2023-01-01T00:00:00",
+        "completed_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: User not found or Bulk creation not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -12810,7 +14721,41 @@ def get_bulk_task_creation_details(bulk_creation_id):
 
 @app.route("/api/task-templates/", methods=["GET"])
 def get_task_templates():
-    """Get all task templates (user's own + public templates)"""
+    """
+    Get all task templates (user's own + public templates).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "name": "Template Name",
+            "description": "Template Description",
+            "task_type": "survey",
+            "evaluation_method": "likert",
+            "instructions_template": "Instructions...",
+            "time_limit_minutes": 30,
+            "is_required": true,
+            "randomize_artifacts": false,
+            "allow_skip": false,
+            "rating_criteria": [...],
+            "is_public": false,
+            "usage_count": 5,
+            "created_by": 1,
+            "creator_name": "John Doe",
+            "is_owner": true,
+            "created_at": "2023-01-01T00:00:00",
+            "updated_at": "2023-01-01T00:00:00"
+        },
+        ...
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -12883,7 +14828,49 @@ def get_task_templates():
 
 @app.route("/api/task-templates/", methods=["POST"])
 def create_task_template():
-    """Create a new task template"""
+    """
+    Create a new task template.
+    
+    Input: {
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": 1,
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false,
+        "usage_count": 0,
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: No data provided or Missing required fields
+        401: Authentication required
+        403: Only researchers can create task templates
+        404: User not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -12974,7 +14961,39 @@ def create_task_template():
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["GET"])
 def get_task_template(template_id):
-    """Get a specific task template"""
+    """
+    Get a specific task template.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false,
+        "usage_count": 5,
+        "created_by": 1,
+        "creator_name": "John Doe",
+        "is_owner": true,
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found or Template not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -13044,7 +15063,30 @@ def get_task_template(template_id):
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["PATCH"])
 def update_task_template(template_id):
-    """Update a task template (only owner can update)"""
+    """
+    Update a task template (only owner can update).
+    
+    Input: {
+        "name": "New Name",
+        "description": "New Description",
+        ...
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "updated_at": "2023-01-01T00:00:00",
+        "detail": "Template updated successfully"
+    }
+    
+    Errors:
+        400: No data provided or No valid fields to update
+        401: Authentication required
+        403: Access denied: you can only update your own templates
+        404: User not found or Template not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -13135,7 +15177,23 @@ def update_task_template(template_id):
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["DELETE"])
 def delete_task_template(template_id):
-    """Delete a task template (only owner can delete)"""
+    """
+    Delete a task template (only owner can delete).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "detail": "Template deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied: you can only delete your own templates
+        404: User not found or Template not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token or "user" not in TOKEN_STORE:
@@ -13200,11 +15258,33 @@ def create_bulk_tasks(study_id):
     """
     Create multiple tasks from ZIP + CSV + template.
 
-    Expects multipart/form-data with:
-    - zip_file: ZIP file containing artifacts
-    - csv_file: CSV file with task mappings
-    - template_id: Task template ID (as form field)
-    - collection_name: Optional collection name (as form field)
+    Input: Multipart/form-data
+        - zip_file: ZIP file containing artifacts
+        - csv_file: CSV file with task mappings
+        - template_id: Task template ID (as form field)
+        - collection_name: Optional collection name (as form field)
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (201): {
+        "detail": "Bulk task creation completed",
+        "bulk_creation_id": 1,
+        "collection_id": 1,
+        "collection_name": "Collection Name",
+        "total_artifacts": 10,
+        "total_csv_rows": 10,
+        "successful_tasks": 10,
+        "failed_tasks": 0,
+        "errors": [],
+        "csv_summary": {}
+    }
+    
+    Errors:
+        400: Missing files, Invalid file type, Invalid template_id, or Bulk task creation failed
+        401: Authentication required
+        403: Only researchers can create bulk tasks
+        404: User not found or Study not found or access denied
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -13352,6 +15432,32 @@ def get_study_participants_with_results(study_id):
     """
     Get all participants enrolled/invited to a study with their quiz results.
     Returns pending, enrolled, and rejected participants with full quiz response data.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "participants": [
+            {
+                "user_id": 1,
+                "email": "participant@example.com",
+                "name": "Participant Name",
+                "enrollment_status": "enrolled",
+                "notes": "Notes",
+                "quiz_score": 85.0,
+                "quiz_attempt_id": 1,
+                "quiz_responses": [...]
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Study not found or access denied
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -13516,8 +15622,34 @@ Respond ONLY with valid JSON, no other text."""
 def grade_open_ended_question():
     """
     Manually trigger AI grading for open-ended question responses in an attempt.
-    Input: { "attempt_id": int, "question_response_id": int }
-    or trigger all open-ended in attempt: { "attempt_id": int, "grade_all": true }
+    
+    Input: { 
+        "attempt_id": int, 
+        "question_response_id": int (optional),
+        "grade_all": boolean (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": true,
+        "graded": 1,
+        "results": [
+            {
+                "response_id": 1,
+                "is_correct": true,
+                "score": 1.0,
+                "confidence": 95.0,
+                "feedback": "Correct answer"
+            }
+        ]
+    }
+    
+    Errors:
+        400: Invalid JSON
+        401: Authentication required
+        403: Only researchers can grade responses or Access denied
+        404: User not found, Attempt not found, or No open-ended responses to grade
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -13652,11 +15784,26 @@ def grade_open_ended_question():
 def approve_grade(response_id: int):
     """
     Researcher approves or rejects AI grade and optionally provides their own grade.
+    
     Input: {
         "action": "approve" | "reject" | "override",
         "researcher_score": float (optional, for override),
         "researcher_feedback": str (optional)
     }
+    Headers: Authorization: Bearer <token>
+    URL param: response_id (int)
+    
+    Returns (200): {
+        "ok": true,
+        "detail": "Grade approved"
+    }
+    
+    Errors:
+        400: Invalid JSON or Invalid action
+        401: Authentication required
+        403: Only researchers can approve grades or Access denied
+        404: User not found or Response not found
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
