@@ -79,14 +79,14 @@ export default function ProjectManagerHome() {
 
   const logout = () => {
     clearUser()
-    try { localStorage.removeItem('authToken') } catch {}
+    try { localStorage.removeItem('userId') } catch {}
     try { localStorage.removeItem('refreshToken') } catch {}
     try { localStorage.removeItem('userEmail') } catch {}
     router.push('/')
   }
 
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   const toggleSection = (section: string) => {
@@ -98,7 +98,7 @@ export default function ProjectManagerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/project-manager/studies/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -121,7 +121,7 @@ export default function ProjectManagerHome() {
       const token = getAuthToken()
       console.log('Fetching artifacts with token:', token ? 'present' : 'missing')
       const res = await fetch(`${API}/api/project-manager/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       console.log('Fetch response status:', res.status, res.statusText)
       if (res.ok) {
@@ -156,7 +156,7 @@ export default function ProjectManagerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/metadata/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()

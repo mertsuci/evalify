@@ -76,7 +76,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
   // Get auth token
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   // Update task when editingTask changes
@@ -101,7 +101,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
       // Fetch preview once, then decide how to handle based on content-type.
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) {
@@ -226,7 +226,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           description: aiArtifactDescription,
@@ -275,7 +275,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           title: editingTask.title,
@@ -322,7 +322,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           artifacts: selectedArtifacts.map(a => a.id)

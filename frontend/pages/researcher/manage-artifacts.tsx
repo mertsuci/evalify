@@ -14,7 +14,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
   try {
-    return localStorage.getItem('authToken') || ''
+    return localStorage.getItem('userId') || ''
   } catch {
     return ''
   }
@@ -55,7 +55,7 @@ export default function ManageArtifactsPage() {
       setLoading(true)
       const token = getAuthToken()
       const res = await fetch(`${API}/api/artifacts/all/`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-User-Id': token },
       })
 
       if (!res.ok) throw new Error('Failed to fetch artifacts')
@@ -122,7 +122,7 @@ export default function ManageArtifactsPage() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/artifacts/${artifactId}/download`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-User-Id': token },
       })
 
       if (!res.ok) throw new Error('Download failed')

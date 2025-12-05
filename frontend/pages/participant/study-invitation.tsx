@@ -29,7 +29,7 @@ export default function StudyInvitation() {
 
   const fetchStudyDetails = async () => {
     try {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
 
       if (!token) {
         setError('Please log in to view this invitation')
@@ -40,7 +40,7 @@ export default function StudyInvitation() {
       // Fetch study details
       const res = await fetch(`${API}/api/projects/${study_id}/`, {
         headers: {
-          'Authorization': `Bearer ${token}`
+          'X-User-Id': token
         }
       })
 
@@ -58,7 +58,7 @@ export default function StudyInvitation() {
       try {
         const statusRes = await fetch(`${API}/api/projects/${study_id}/participant-status/`, {
           headers: {
-            'Authorization': `Bearer ${token}`
+            'X-User-Id': token
           }
         })
         if (statusRes.ok) {
@@ -80,11 +80,11 @@ export default function StudyInvitation() {
   const handleAccept = async () => {
     setProcessing(true)
     try {
-  const token = localStorage.getItem('authToken')
+  const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/projects/${study_id}/accept-invitation/`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         }
       })
@@ -112,11 +112,11 @@ export default function StudyInvitation() {
   const handleDecline = async () => {
     setProcessing(true)
     try {
-  const token = localStorage.getItem('authToken')
+  const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/projects/${study_id}/decline-invitation/`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         }
       })

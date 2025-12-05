@@ -50,7 +50,7 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
 
   // Get auth token
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   // Update task when editingTask changes
@@ -70,7 +70,7 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       // For images, we don't need to load content
       // Fetch preview and decide based on content-type (server may convert files to PDF)
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) return;

@@ -10,7 +10,7 @@ import TagInput from './TagInput'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 // File extension to artifact type mapping
@@ -191,7 +191,7 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
 
       const res = await fetch(`${API}/api/artifacts/`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-User-Id': token },
         body: formData,
       })
 
@@ -219,7 +219,7 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
+                'X-User-Id': token,
               },
               body: JSON.stringify({ tag_name: tag }),
             })

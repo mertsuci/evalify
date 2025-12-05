@@ -7,7 +7,7 @@ import TaskConfigurationPanel from './TaskConfigurationPanel'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Template = {
@@ -79,7 +79,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
     try {
       const response = await fetch(`${API}/api/task-templates/`, {
         headers: {
-          'Authorization': `Bearer ${getAuthToken()}`
+          'X-User-Id': getAuthToken()
         },
         credentials: 'include'
       })
@@ -104,7 +104,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
       const response = await fetch(`${API}/api/task-templates/${templateId}/`, {
         method: 'DELETE',
         headers: {
-          'Authorization': `Bearer ${getAuthToken()}`
+          'X-User-Id': getAuthToken()
         },
         credentials: 'include'
       })

@@ -15,7 +15,7 @@ interface EditQuizModalProps {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) => {
@@ -58,7 +58,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           title: title.trim(),

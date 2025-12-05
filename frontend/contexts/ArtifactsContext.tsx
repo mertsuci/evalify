@@ -31,9 +31,9 @@ export const ArtifactsProvider = ({ children }: { children: ReactNode }) => {
 
   const refreshArtifacts = async () => {
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : '';
+      const token = typeof window !== 'undefined' ? localStorage.getItem('userId') : '';
       const res = await fetch(`${API}/api/projects/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Failed to load artifacts');
       const data = await res.json();

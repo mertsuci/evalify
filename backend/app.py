@@ -143,12 +143,21 @@ def validate_payload(body: dict):
 
 ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts', 'json', 'csv', 'pkl'}
 UPLOAD_BASE = "/app/uploads"
-UPLOAD_TEMP = os.path.join(UPLOAD_BASE, "temp")
-UPLOAD_ARTIFACTS = os.path.join(UPLOAD_BASE, "artifacts")
 
-# Ensure directories exist
-os.makedirs(UPLOAD_TEMP, exist_ok=True)
-os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
+def get_user_upload_dir(user_id):
+    path = os.path.join(UPLOAD_BASE, "users", str(user_id))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def get_user_temp_dir(user_id):
+    path = os.path.join(get_user_upload_dir(user_id), "temp")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def get_user_artifacts_dir(user_id):
+    path = os.path.join(get_user_upload_dir(user_id), "artifacts")
+    os.makedirs(path, exist_ok=True)
+    return path
     
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -161,12 +170,12 @@ def get_file_hash(file_path):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
 
-def save_artifact_file(temp_path, filename):
+def save_artifact_file(temp_path, filename, user_id):
     """Move file from temp to permanent storage, return permanent path"""
     safe_name = secure_filename(filename)
     # Create date-based subdirectories to prevent too many files in one dir
     today = datetime.now().strftime('%Y/%m/%d')
-    artifact_dir = os.path.join(UPLOAD_ARTIFACTS, today)
+    artifact_dir = os.path.join(get_user_artifacts_dir(user_id), today)
     os.makedirs(artifact_dir, exist_ok=True)
     
     # Add timestamp to filename to ensure uniqueness
@@ -653,41 +662,7 @@ def register():
     finally:
         put_conn(conn)
 
-class CurrentUserStore(dict):
-    """Backwards-compatible shim that exposes the authenticated user via TOKEN_STORE."""
-
-    @staticmethod
-    def _current_user_payload():
-        if not has_request_context():
-            return None
-        user = getattr(g, "current_user", None)
-        if not user:
-            return None
-        return (user.get("email"), None)
-
-    def __contains__(self, key):
-        if key == "user":
-            return self._current_user_payload() is not None
-        return super().__contains__(key)
-
-    def __getitem__(self, key):
-        if key == "user":
-            payload = self._current_user_payload()
-            if payload is None:
-                raise KeyError("user")
-            return payload
-        return super().__getitem__(key)
-
-    def get(self, key, default=None):
-        if key == "user":
-            payload = self._current_user_payload()
-            if payload is None:
-                return default
-            return payload
-        return super().get(key, default)
-
-
-TOKEN_STORE: dict = CurrentUserStore()
+# TOKEN_STORE and CurrentUserStore removed in favor of stateless X-User-Id header
 
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
@@ -726,30 +701,18 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s AND is_active = true",
+                    "SELECT password_hash, role, email, user_id FROM evalify_schema.users WHERE email = %s AND is_active = true",
                     (email,)
                 )
                 row = cur.fetchone()
                 if not row:
                     return jsonify(detail="No active account found with the given credentials"), 401
-                pw_hash, role, email = row
+                pw_hash, role, email, user_id = row
                 if not check_password_hash(pw_hash, password):
                     return jsonify(detail="No active account found with the given credentials"), 401
 
-        # Generate real JWT tokens
-        access_payload = {
-            "email": email,
-            "role": role,
-            "exp": datetime.utcnow() + timedelta(hours=1)  # 1 hour expiry
-        }
-        refresh_payload = {
-            "email": email,
-            "exp": datetime.utcnow() + timedelta(days=7)  # 7 days expiry
-        }
-        access = jwt.encode(access_payload, JWT_SECRET, algorithm="HS256")
-        refresh = jwt.encode(refresh_payload, JWT_SECRET, algorithm="HS256")
-
-        return jsonify(access=access, refresh=refresh, role=role), 200
+        # Return user_id as access token for simple stateless auth
+        return jsonify(access=str(user_id), refresh="", role=role), 200
 
     except psycopg2.Error:
         return jsonify(detail="Database error"), 500
@@ -983,11 +946,8 @@ def delete_user_me():
                 except psycopg2.errors.UndefinedTable:
                     pass
 
-        # remove any tokens associated with this user_id
-        for tkn, uid in list(TOKEN_STORE.items()):
-            if uid == target_email:
-                TOKEN_STORE.pop(tkn, None)
-
+        # TOKEN_STORE cleanup removed
+        
         logging.info("delete_user_me: deleted user_id=%s email=%s", target_user_id, target_email)
         return ("", 204)
 
@@ -1122,48 +1082,15 @@ def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout
     logging.error("Timed out waiting for required tables: %s", names)
     return False
 
-_TOKEN_CACHE_MISS = object()
+def _extract_user_id(req):
+    """Extract user_id from X-User-Id header."""
+    return req.headers.get("X-User-Id")
 
-
-def _extract_token(req):
-    """Extract access token from Authorization header, cookie, JSON body or query param."""
-
-    def _cache_and_return(token_value):
-        token_value = token_value or None
-        if has_request_context():
-            setattr(g, "_cached_token", token_value if token_value is not None else None)
-        return token_value
-
-    if has_request_context():
-        cached = getattr(g, "_cached_token", _TOKEN_CACHE_MISS)
-        if cached is not _TOKEN_CACHE_MISS:
-            return cached
-
-    auth = (req.headers.get("Authorization") or "").strip()
-    if auth.startswith("Bearer "):
-        return _cache_and_return(auth.split(" ", 1)[1].strip())
-
-    token = req.cookies.get("access")
-    if token:
-        return _cache_and_return(token)
-
-    body = req.get_json(silent=True) or {}
-    token = (body.get("access") or body.get("token") or "").strip()
-    if token:
-        return _cache_and_return(token)
-
-    token = (req.args.get("token") or "").strip()
-    return _cache_and_return(token)
-
-
-def _get_current_user(token):
-    """Decode JWT token and return user info."""
+def _get_current_user(user_id):
+    """Get user info from DB using user_id."""
+    if not user_id:
+        return None
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-        email = payload.get("email")
-        if not email:
-            return None
-        # Get user from DB
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
@@ -1171,10 +1098,10 @@ def _get_current_user(token):
                     """
                     SELECT id, user_id, email, first_name, last_name, role, is_active, organization
                     FROM evalify_schema.users
-                    WHERE email = %s
+                    WHERE user_id = %s
                     LIMIT 1
                     """,
-                    (email,)
+                    (user_id,)
                 )
                 user = cursor.fetchone()
                 if not user or user.get("is_active") is False:
@@ -1182,20 +1109,14 @@ def _get_current_user(token):
                 return user
         finally:
             put_conn(conn)
-    except jwt.ExpiredSignatureError:
-        return None
-    except jwt.InvalidTokenError:
-        return None
     except Exception:
         return None
 
-
 @app.before_request
 def _set_request_user():
-    """Resolve the current user once per request for downstream handlers and TOKEN_STORE shim."""
-    token = _extract_token(request)
-    g.current_token = token
-    g.current_user = _get_current_user(token) if token else None
+    """Resolve the current user once per request."""
+    user_id = _extract_user_id(request)
+    g.current_user = _get_current_user(user_id) if user_id else None
 
 # --- Update profile (PATCH) -------------------------------------------------
 @app.route("/api/auth/users/me/", methods=["PATCH"])
@@ -1369,11 +1290,10 @@ def create_project():
         404: User not found
         500: Server error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -1591,11 +1511,10 @@ def list_projects():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     role = request.args.get('role')
     statuses_param = request.args.get('statuses')
 
@@ -1749,11 +1668,10 @@ def list_project_artifacts():
         500: Database error
     """
     # --- Authentication check ---
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -1845,14 +1763,12 @@ def update_project(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
     body = request.get_json(silent=True) or {}
 
     # --- get current user info ---
-    email, password = TOKEN_STORE["user"]
-
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1957,12 +1873,11 @@ def delete_project(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # --- get current user info ---
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2025,11 +1940,10 @@ def get_study_details(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2235,11 +2149,10 @@ def get_study_artifacts(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2350,11 +2263,10 @@ def download_study_artifacts(study_id):
         404: Study not found or no artifacts
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2500,11 +2412,10 @@ def get_project_details(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2583,11 +2494,10 @@ def get_participant_status(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2652,11 +2562,10 @@ def get_study_tasks(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2781,27 +2690,21 @@ def upload_artifact():
         500: Server error
     """
 
-    # Ensure directories exist
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    # Check authentication
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
+    
+    user_id = g.current_user["user_id"]
+    
+    # Ensure directories exist
+    os.makedirs(get_user_temp_dir(user_id), exist_ok=True)
+    os.makedirs(get_user_artifacts_dir(user_id), exist_ok=True)
 
-    email, password = TOKEN_STORE["user"]
     conn = get_conn()
 
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                u = cur.fetchone()
-                if not u:
-                    return jsonify(detail="User not found"), 404
-                user_id = u["user_id"]
 
                 # Uploaded file
                 if "file" not in request.files:
@@ -2813,7 +2716,7 @@ def upload_artifact():
 
                 # Save file temporarily
                 safe_name = secure_filename(file.filename)
-                temp_path = os.path.join(UPLOAD_TEMP, safe_name)
+                temp_path = os.path.join(get_user_temp_dir(user_id), safe_name)
                 file.save(temp_path)
 
                 # File info
@@ -2821,7 +2724,7 @@ def upload_artifact():
                 file_hash = get_file_hash(temp_path)
 
                 # Move to permanent location
-                permanent_path = save_artifact_file(temp_path, safe_name)
+                permanent_path = save_artifact_file(temp_path, safe_name, user_id)
 
                 # === NEW: PDF conversion =====================================
                 pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
@@ -2935,11 +2838,10 @@ def list_all_user_artifacts():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -3214,8 +3116,7 @@ def delete_artifact(artifact_id: int):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     conn = get_conn()
@@ -3335,8 +3236,7 @@ def add_artifact_tag(artifact_id):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -3348,7 +3248,7 @@ def add_artifact_tag(artifact_id):
     if not tag_name:
         return jsonify(detail="tag_name is required"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3422,11 +3322,10 @@ def remove_artifact_tag(artifact_id, tag_id):
         404: Tag not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3519,11 +3418,10 @@ def filter_artifacts():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -3681,11 +3579,10 @@ def get_artifact_details(artifact_id):
         404: Artifact not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3766,11 +3663,10 @@ def bulk_delete_artifacts():
         404: No artifacts found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -3892,11 +3788,10 @@ def bulk_upload_artifacts():
     """
     from services.bulk_upload_service import process_bulk_upload
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
+    
+    user_id = g.current_user["user_id"]
 
     # Check for ZIP file
     if 'zip_file' not in request.files:
@@ -3926,13 +3821,6 @@ def bulk_upload_artifacts():
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user['user_id']
-
                 # If collection_id provided, verify ownership and existence
                 if collection_id:
                     try:
@@ -3963,7 +3851,7 @@ def bulk_upload_artifacts():
                     conn.commit()
 
         # Save ZIP to temp location
-        temp_zip_path = os.path.join(UPLOAD_TEMP, secure_filename(zip_file.filename))
+        temp_zip_path = os.path.join(get_user_temp_dir(user_id), secure_filename(zip_file.filename))
         zip_file.save(temp_zip_path)
 
         try:
@@ -3974,7 +3862,7 @@ def bulk_upload_artifacts():
                 zip_file.filename,
                 user_id,
                 collection_id,
-                UPLOAD_ARTIFACTS,
+                get_user_artifacts_dir(user_id),
                 default_artifact_type,
                 default_generation_method,
                 auto_detect_types
@@ -4034,22 +3922,16 @@ def get_bulk_upload_status(bulk_upload_id: int):
     """
     from services.bulk_upload_service import get_bulk_upload_status as get_status
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
+    
+    user_id = g.current_user["user_id"]
 
     conn = get_conn()
     try:
         with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user['user_id']
+            # User ID is already available from g.current_user
+            pass
 
         # Get bulk upload status
         status = get_status(conn, bulk_upload_id, user_id)
@@ -4107,11 +3989,10 @@ def update_artifact(artifact_id: int):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -4223,8 +4104,7 @@ def create_collection():
         401: Authentication required
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4239,7 +4119,7 @@ def create_collection():
     if not name:
         return jsonify(detail="Collection name is required"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4321,11 +4201,10 @@ def list_collections():
         401: Authentication required
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4404,11 +4283,10 @@ def get_collection(collection_id):
         500: Database error
     """
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4495,11 +4373,10 @@ def update_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     try:
         body = request.get_json(force=True, silent=False)
     except Exception:
@@ -4584,11 +4461,10 @@ def delete_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4652,8 +4528,7 @@ def add_artifacts_to_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4665,7 +4540,7 @@ def add_artifacts_to_collection(collection_id):
     if not artifact_ids or not isinstance(artifact_ids, list):
         return jsonify(detail="artifact_ids must be a non-empty array"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4761,8 +4636,7 @@ def remove_artifacts_from_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4774,7 +4648,7 @@ def remove_artifacts_from_collection(collection_id):
     if not artifact_ids or not isinstance(artifact_ids, list):
         return jsonify(detail="artifact_ids must be a non-empty array"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4874,8 +4748,7 @@ def get_collection_artifacts(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # Parse query parameters
@@ -4900,7 +4773,7 @@ def get_collection_artifacts(collection_id):
     except ValueError:
         return jsonify(detail="Invalid pagination parameters"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -5835,8 +5708,11 @@ def create_artifact():
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    # Get current user from TOKEN_STORE
-    [email, password] = TOKEN_STORE.get("user", [None, ""])
+    # Get current user from g.current_user
+    if g.current_user:
+        email = g.current_user["email"]
+    else:
+        email = None
     if not email:
         return jsonify(detail="Authentication required"), 401
 
@@ -6175,11 +6051,10 @@ def list_quiz_attempts(quiz_id: int):
         404: Quiz not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, _ = TOKEN_STORE['user']
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -6301,11 +6176,10 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
         404: Attempt not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, _ = TOKEN_STORE['user']
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -6464,11 +6338,10 @@ def submit_quiz_attempt(quiz_id: int):
     # Log received parameters for debugging
     logging.info(f"Quiz submission received: quiz_id={quiz_id}, study_id={study_id}, responses_count={len(responses)}")
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -6838,11 +6711,10 @@ def get_evaluation_tasks():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -6975,11 +6847,10 @@ def create_evaluation_task():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7144,11 +7015,10 @@ def update_evaluation_task(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7353,11 +7223,10 @@ def delete_evaluation_task(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7417,11 +7286,10 @@ def add_task_to_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "task_id" not in data:
@@ -7508,11 +7376,10 @@ def add_quiz_to_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "quiz_id" not in data:
@@ -7614,11 +7481,10 @@ def remove_quiz_from_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "quiz_id" not in data:
@@ -7705,11 +7571,10 @@ def activate_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7823,11 +7688,10 @@ def pause_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7915,11 +7779,10 @@ def resume_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8009,11 +7872,10 @@ def complete_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8098,11 +7960,10 @@ def archive_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8187,11 +8048,10 @@ def reopen_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8277,11 +8137,10 @@ def start_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8390,11 +8249,10 @@ def get_evaluation_task_artifacts_for_edit(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8488,11 +8346,10 @@ def update_evaluation_task_artifacts(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data or "artifacts" not in data:
@@ -8617,11 +8474,10 @@ def get_rating_criteria(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
@@ -8727,11 +8583,10 @@ def create_rating_criterion(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         if not data:
             return jsonify({"detail": "No data provided"}), 400
@@ -8843,11 +8698,10 @@ def update_rating_criterion(criterion_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         if not data:
             return jsonify({"detail": "No data provided"}), 400
@@ -8954,11 +8808,10 @@ def delete_rating_criterion(criterion_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         conn = get_conn()
         try:
             with conn.cursor() as cursor:
@@ -9091,11 +8944,10 @@ def get_participant_dashboard():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9315,11 +9167,10 @@ def get_participant_evaluation_tasks():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9413,11 +9264,10 @@ def get_evaluation_task_artifacts(task_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9507,11 +9357,10 @@ def start_evaluation():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         task_id = data.get("task_id")
 
@@ -9641,11 +9490,10 @@ def create_annotation(evaluation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         artifact_id = data.get("artifact_id")
@@ -9745,11 +9593,10 @@ def get_annotations(evaluation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9828,11 +9675,10 @@ def complete_evaluation(evaluation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9944,11 +9790,10 @@ def get_notifications():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10018,11 +9863,10 @@ def mark_notification_read(notification_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10085,8 +9929,7 @@ def get_all_participants():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
         conn = get_conn()
@@ -10194,11 +10037,10 @@ def get_study_progress(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10423,11 +10265,10 @@ def get_study_participants(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10535,11 +10376,10 @@ def approve_participant(study_id, participant_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10677,11 +10517,10 @@ def reject_participant(study_id, participant_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get optional rejection reason from body
         rejection_reason = None
@@ -10857,11 +10696,10 @@ def get_potential_participants(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get query parameters
         search_query = request.args.get("search", "").strip()
@@ -11036,11 +10874,10 @@ def invite_participants_to_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data:
@@ -11247,11 +11084,10 @@ def get_potential_reviewers(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get optional filters from query params
         search_query = request.args.get("search", "").strip()
@@ -11417,11 +11253,10 @@ def invite_reviewers_to_study(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data:
@@ -11609,11 +11444,10 @@ def get_study_reviewers(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -11715,11 +11549,10 @@ def get_unread_notification_count():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -11777,11 +11610,10 @@ def accept_study_invitation(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -11926,11 +11758,10 @@ def decline_study_invitation(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12020,11 +11851,10 @@ def get_participant_quizzes():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12137,11 +11967,10 @@ def create_quiz():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -12321,11 +12150,10 @@ def get_researcher_quizzes():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12447,11 +12275,10 @@ def delete_quiz(quiz_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12527,11 +12354,10 @@ def update_quiz(quiz_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -12619,11 +12445,10 @@ def get_quiz_questions(quiz_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12793,8 +12618,7 @@ def list_artifact_annotations(artifact_id: int):
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # page filter optional
@@ -12806,7 +12630,7 @@ def list_artifact_annotations(artifact_id: int):
         except Exception:
             return jsonify(detail="Invalid page parameter"), 400
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -12901,8 +12725,7 @@ def create_artifact_annotation(artifact_id: int):
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -12924,7 +12747,7 @@ def create_artifact_annotation(artifact_id: int):
     except Exception:
         return jsonify(detail="Invalid page_number"), 400
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -12985,11 +12808,10 @@ def delete_artifact_annotation(annotation_id: int):
         404: User not found or Annotation not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -14525,11 +14347,10 @@ def get_bulk_task_creation_history(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -14638,11 +14459,10 @@ def get_bulk_task_creation_details(bulk_creation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -14757,11 +14577,10 @@ def get_task_templates():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -14872,11 +14691,10 @@ def create_task_template():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -14995,11 +14813,10 @@ def get_task_template(template_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -15088,11 +14905,10 @@ def update_task_template(template_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -15195,11 +15011,10 @@ def delete_task_template(template_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -15287,11 +15102,10 @@ def create_bulk_tasks(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Validate multipart form
         if 'zip_file' not in request.files:
@@ -15460,11 +15274,10 @@ def get_study_participants_with_results(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -15656,11 +15469,10 @@ def grade_open_ended_question():
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     attempt_id = body.get('attempt_id')
     question_response_id = body.get('question_response_id')
@@ -15810,11 +15622,10 @@ def approve_grade(response_id: int):
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     action = body.get('action', 'approve')
     researcher_score = body.get('researcher_score')

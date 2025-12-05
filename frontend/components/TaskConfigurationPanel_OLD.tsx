@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Artifact = {
@@ -101,7 +101,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
       setLoadingArtifacts(true)
       try {
         const res = await fetch(`${API}/api/projects/${studyId}/artifacts/`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (res.ok) {
@@ -238,7 +238,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
       const taskRes = await fetch(`${API}/api/evaluation-tasks/`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(taskPayload)
@@ -262,7 +262,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
         await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/artifacts/`, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${token}`,
+            'X-User-Id': token,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ artifacts: selectedArtifactIds })
@@ -275,7 +275,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
           await fetch(`${API}/api/evaluation-tasks/${createdTask.id}/criteria/`, {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify(criterion)

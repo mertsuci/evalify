@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type TaskTemplate = {
@@ -83,7 +83,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
     try {
       const response = await fetch(`${API}/api/task-templates/`, {
         headers: {
-          'Authorization': `Bearer ${getAuthToken()}`
+          'X-User-Id': getAuthToken()
         },
         credentials: 'include'
       })
@@ -155,7 +155,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       const response = await fetch(`${API}/api/studies/${internalStudyId}/bulk-tasks/`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${getAuthToken()}`
+          'X-User-Id': getAuthToken()
         },
         credentials: 'include',
         body: formData

@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Reviewer = {
@@ -65,7 +65,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
         else params.append('limit', '0')
 
         const res = await fetch(`${API}/api/studies/${studyId}/potential-reviewers/?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (res.ok) {
@@ -157,7 +157,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
       const res = await fetch(`${API}/api/studies/${studyId}/invite-reviewers/`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ reviewer_emails: emailsToSend })
@@ -207,7 +207,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
         else params.append('limit', '0')
 
         const refreshRes = await fetch(`${API}/api/studies/${studyId}/potential-reviewers/?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (refreshRes.ok) {

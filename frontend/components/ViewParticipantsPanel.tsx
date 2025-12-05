@@ -36,11 +36,11 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
     try {
       setLoading(true)
       setError(null)
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/projects/${studyId}/participants/`, {
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
       })
 
@@ -62,14 +62,14 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
   const handleApprovalAction = async (userId: number, action: 'approve' | 'reject') => {
     try {
       setProcessing(true)
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(
         `${API}/api/projects/${studyId}/participants/${userId}/approve/`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(token ? { 'X-User-Id': token } : {}),
           },
           body: JSON.stringify({ action, notes: approval[userId]?.notes || '' }),
         }
@@ -297,7 +297,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                                 method: 'POST',
                                                 headers: {
                                                   'Content-Type': 'application/json',
-                                                  Authorization: `Bearer ${localStorage.getItem('authToken')}`
+                                                  'X-User-Id': localStorage.getItem('userId')
                                                 },
                                                 body: JSON.stringify({ action: 'approve' })
                                               }).then(() => {
@@ -326,7 +326,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                                   method: 'POST',
                                                   headers: {
                                                     'Content-Type': 'application/json',
-                                                    Authorization: `Bearer ${localStorage.getItem('authToken')}`
+                                                    'X-User-Id': localStorage.getItem('userId')
                                                   },
                                                   body: JSON.stringify({
                                                     action: 'override',

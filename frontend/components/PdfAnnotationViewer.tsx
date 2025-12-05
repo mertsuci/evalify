@@ -173,11 +173,11 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   const fetchAnnotations = async (page: number) => {
     try {
       const token =
-        typeof window !== "undefined" ? localStorage.getItem("authToken") || "" : "";
+        typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
       const res = await fetch(
         `${API_BASE}/api/artifacts/${artifactId}/annotations?page=${page}`,
         {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          headers: token ? { 'X-User-Id': token } : undefined,
         }
       );
       if (!res.ok) {
@@ -265,12 +265,12 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       }
 
       const token =
-        typeof window !== "undefined" ? localStorage.getItem("authToken") || "" : "";
+        typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
       const res = await fetch(`${API_BASE}/api/artifacts/${artifactId}/annotations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ page_number: pageNum, type, data }),
       });
@@ -295,10 +295,10 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   const deleteAnnotation = async (id: number | string) => {
     try {
       const token =
-        typeof window !== "undefined" ? localStorage.getItem("authToken") || "" : "";
+        typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
       const res = await fetch(`${API_BASE}/api/annotations/${id}`, {
         method: "DELETE",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: token ? { 'X-User-Id': token } : undefined,
       });
       if (!res.ok) {
         console.error("Failed to delete annotation", await res.text());

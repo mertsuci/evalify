@@ -64,7 +64,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   // Load artifact content
@@ -77,7 +77,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
       // Fetch once and decide based on Content-Type (some artifacts are converted to PDF server-side)
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) {
@@ -124,7 +124,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       try {
         const token = getAuthToken();
         const res = await fetch(`${API}/api/evaluations/${evaluationId}/annotations/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (res.ok) {
           const data = await res.json();
@@ -160,7 +160,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           artifact_id: selectedArtifactId,

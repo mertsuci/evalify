@@ -121,10 +121,10 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
   const renderParticipants = () => {
     const handleApprove = async (participantId: number) => {
       try {
-        const token = localStorage.getItem('authToken');
+        const token = localStorage.getItem('userId');
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/studies/${study.id}/participants/${participantId}/approve`, {
           method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
 
         if (res.ok) {
@@ -145,12 +145,12 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
       if (reason === null) return; // User cancelled
 
       try {
-        const token = localStorage.getItem('authToken');
+        const token = localStorage.getItem('userId');
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/studies/${study.id}/participants/${participantId}/reject`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(token ? { 'X-User-Id': token } : {}),
           },
           body: JSON.stringify({ reason: reason || undefined }),
         });

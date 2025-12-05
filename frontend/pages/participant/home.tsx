@@ -142,7 +142,7 @@ export default function ParticipantHome() {
 
   // Helper to read auth token
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   }
 
   // Fetch notifications
@@ -150,7 +150,7 @@ export default function ParticipantHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -168,7 +168,7 @@ export default function ParticipantHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         // Refresh notifications to remove the read one
@@ -195,7 +195,7 @@ export default function ParticipantHome() {
         
         // Fetch Invitations
         const invRes = await fetch(`${API}/api/projects/?role=participant&statuses=invited`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (invRes.ok) {
             const invData = await invRes.json()
@@ -204,7 +204,7 @@ export default function ParticipantHome() {
 
         // Fetch My Studies
         const myRes = await fetch(`${API}/api/projects/?role=participant&statuses=active,approved,completed,dropped,quiz_completed`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (myRes.ok) {
             const myData = await myRes.json()
@@ -215,7 +215,7 @@ export default function ParticipantHome() {
         // Fetch Dashboard Data
         setDashboardLoading(true)
         const dashRes = await fetch(`${API}/api/participant/dashboard/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (dashRes.ok) {
             const dashData = await dashRes.json()
@@ -254,7 +254,7 @@ export default function ParticipantHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/projects/${study.id}/tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -276,7 +276,7 @@ export default function ParticipantHome() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ task_id: task.id })
       })
@@ -290,7 +290,7 @@ export default function ParticipantHome() {
       
       // Fetch task artifacts
       const artifactsRes = await fetch(`${API}/api/participant/evaluation-tasks/${task.id}/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       
       if (artifactsRes.ok) {
@@ -316,7 +316,7 @@ export default function ParticipantHome() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         }
       })
       
@@ -346,7 +346,7 @@ export default function ParticipantHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/projects/${studyId}/accept-invitation/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       
       if (res.ok) {
@@ -705,7 +705,7 @@ export default function ParticipantHome() {
                   }}
                   onClick={() => {
                     try {
-                      localStorage.removeItem('authToken');
+                      localStorage.removeItem('userId');
                       localStorage.removeItem('refreshToken');
                       localStorage.removeItem('userEmail');
                     } catch {}

@@ -42,9 +42,9 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
       setLoading(true)
       setError(null)
       try {
-        const token = localStorage.getItem('authToken')
+        const token = localStorage.getItem('userId')
         const res = await fetch(`${API}/api/quizzes/${quizId}/attempts/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) {
           const d = await res.json().catch(() => ({}))
@@ -73,12 +73,12 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
   const gradeOpenEndedResponse = async (attemptId: number, responseId: number) => {
     try {
       setGradingInProgress(true)
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/question-responses/${responseId}/approve-grade/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           action: 'grade_request',
@@ -103,12 +103,12 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
 
   const approveGrade = async (responseId: number, action: 'approve' | 'reject' | 'override', overrideScore?: number) => {
     try {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/question-responses/${responseId}/approve-grade/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           action,

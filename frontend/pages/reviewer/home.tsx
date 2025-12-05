@@ -101,14 +101,14 @@ export default function ReviewerHome() {
 
   const logout = () => {
     clearUser()
-    try { localStorage.removeItem('authToken') } catch {}
+    try { localStorage.removeItem('userId') } catch {}
     try { localStorage.removeItem('refreshToken') } catch {}
     try { localStorage.removeItem('userEmail') } catch {}
     router.push('/')
   }
 
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   const toggleSection = (section: string) => {
@@ -121,7 +121,7 @@ export default function ReviewerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/invitations/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -143,7 +143,7 @@ export default function ReviewerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/studies/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -165,7 +165,7 @@ export default function ReviewerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/studies/${studyId}/evaluations/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -186,7 +186,7 @@ export default function ReviewerHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/reviews/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -208,7 +208,7 @@ export default function ReviewerHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/invitations/${invitationId}/accept/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         addNotification('Invitation accepted! Study added to your list.', 'success')
@@ -229,7 +229,7 @@ export default function ReviewerHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/reviewer/invitations/${invitationId}/decline/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         addNotification('Invitation declined', 'info')
@@ -273,7 +273,7 @@ export default function ReviewerHome() {
         method: 'PATCH',
         headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify(updates)
       })

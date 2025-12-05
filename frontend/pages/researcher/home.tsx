@@ -124,7 +124,7 @@ export default function ResearcherHome() {
 
         // Fetch study-based artifacts
         const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (resProjects.ok) {
           const projectData = await resProjects.json();
@@ -135,7 +135,7 @@ export default function ResearcherHome() {
 
         // Fetch ALL artifacts (including standalone ones)
         const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (resAllArtifacts.ok) {
           const allArtifactsData = await resAllArtifacts.json();
@@ -290,12 +290,12 @@ export default function ResearcherHome() {
     setAIGlobalLoading(true);
     setAIGlobalError(null);
     try {
-      const token = localStorage.getItem('authToken') || '';
+      const token = localStorage.getItem('userId') || '';
       const res = await fetch(`${API}/api/ai/create-artifact/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
+          ...(token ? { 'X-User-Id': token } : {})
         },
         body: JSON.stringify({ description: aiGlobalDescription, artifacts: [] })
       });
@@ -364,7 +364,7 @@ export default function ResearcherHome() {
       try {
         const token = getAuthToken();
         const res = await fetch(`${API}/api/evaluation-tasks/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (res.ok) {
           const tasks = await res.json();
@@ -383,7 +383,7 @@ export default function ResearcherHome() {
       try {
         const token = getAuthToken();
         const res = await fetch(`${API}/api/users/participants/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (res.ok) {
           const participants = await res.json();
@@ -403,7 +403,7 @@ export default function ResearcherHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/quizzes/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
       const data = await res.json()
@@ -521,7 +521,7 @@ export default function ResearcherHome() {
       try {
         const token = getAuthToken()
         const res = await fetch(`${API}/api/projects/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
         let data = await res.json()
@@ -568,11 +568,11 @@ export default function ResearcherHome() {
   }, [])
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 };
 
 const clearAuth = () => {
-  try { localStorage.removeItem('authToken') } catch {}
+  try { localStorage.removeItem('userId') } catch {}
   try { localStorage.removeItem('refreshToken') } catch {}
   try { localStorage.removeItem('userEmail') } catch {}
 };
@@ -582,7 +582,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -590,7 +590,7 @@ const clearAuth = () => {
         
         // Fetch unread count
         const countRes = await fetch(`${API}/api/notifications/unread-count/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (countRes.ok) {
           const countData = await countRes.json()
@@ -621,7 +621,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/evaluation-tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (res.ok) {
@@ -645,7 +645,7 @@ const clearAuth = () => {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         // remove the notification locally so it disappears from the UI immediately
@@ -677,7 +677,7 @@ const clearAuth = () => {
     try {
         // Check if study has any quizzes
         const res = await fetch(`${API}/api/studies/${studyId}/quizzes/`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: token ? { 'X-User-Id': token } : {},
         })
         if (res.ok) {
             const data = await res.json()
@@ -697,7 +697,7 @@ const clearAuth = () => {
     try {
         // Get the list of tasks for the study
         const res = await fetch(`${API}/api/projects/${studyId}/tasks/`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) {
             throw new Error(`Failed to get tasks (${res.status})`)
@@ -721,7 +721,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/projects/${studyId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       // Remove study from all related states
@@ -763,7 +763,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ email }),
       });
@@ -788,7 +788,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/artifacts/${artifactId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -818,7 +818,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -844,7 +844,7 @@ const clearAuth = () => {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'X-User-Id': token
         },
         body: JSON.stringify({ artifact_ids: selectedArtifactIds })
       });
@@ -891,7 +891,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'X-User-Id': token
         },
         body: JSON.stringify({ artifact_ids: selectedArtifactIds })
       });
@@ -930,7 +930,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -952,7 +952,7 @@ const clearAuth = () => {
       const token = getAuthToken();
       // Fetch preview once and handle based on Content-Type. Some artifacts are converted to PDF server-side.
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) throw new Error(`Failed to load preview (${res.status})`);
@@ -1006,7 +1006,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/download`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) throw new Error('Download failed');
@@ -1031,7 +1031,7 @@ const clearAuth = () => {
 
       // Refresh study-based artifacts
       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resProjects.ok) {
         const projectData = await resProjects.json();
@@ -1042,7 +1042,7 @@ const clearAuth = () => {
 
       // Refresh ALL artifacts (including standalone ones)
       const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resAllArtifacts.ok) {
         const allArtifactsData = await resAllArtifacts.json();
@@ -1069,7 +1069,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resProjects.ok) {
         const projectData = await resProjects.json();
@@ -1100,7 +1100,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(taskForm),
       });
@@ -1149,7 +1149,7 @@ const clearAuth = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(taskForm),
       });
@@ -1189,7 +1189,7 @@ const clearAuth = () => {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/evaluation-tasks/${taskId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (res.ok) {
@@ -1220,7 +1220,7 @@ const clearAuth = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            'X-User-Id': token,
           },
           body: JSON.stringify({
             quiz_id: quizId
@@ -1257,7 +1257,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           task_id: taskToAddToStudy.id
@@ -1305,7 +1305,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           participant_emails: emailList
@@ -1397,7 +1397,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
@@ -1469,7 +1469,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
@@ -1554,7 +1554,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(quizPayload),
       });
@@ -1577,7 +1577,7 @@ const clearAuth = () => {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
             },
             body: JSON.stringify({ quiz_ids: [savedQuiz.id] }),
           });
@@ -2526,9 +2526,9 @@ const clearAuth = () => {
                     await refreshArtifacts();
                     // Manage paneldeki projeleri de güncelle
                     try {
-                      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : '';
+                      const token = typeof window !== 'undefined' ? localStorage.getItem('userId') : '';
                       const res = await fetch(`${API}/api/projects/artifacts/`, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        headers: token ? { 'X-User-Id': token } : {},
                       });
                       if (res.ok) {
                         const data = await res.json();
@@ -2603,7 +2603,7 @@ const clearAuth = () => {
                             try {
                               const token = getAuthToken();
                               const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
-                                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                headers: token ? { 'X-User-Id': token } : {},
                               });
                               let participants: any[] = [];
                               if (res.ok) participants = await res.json();
@@ -2849,7 +2849,7 @@ const clearAuth = () => {
                                       try {
                                         const token = getAuthToken();
                                         const res = await fetch(`${API}/api/quizzes/${quiz.id}/questions/`, {
-                                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                          headers: token ? { 'X-User-Id': token } : {},
                                         });
                                         
                                         if (!res.ok) {
@@ -2944,10 +2944,10 @@ const clearAuth = () => {
                 onViewQuiz={async () => {
                   try {
                     if (!openedStudy) return
-                    const token = localStorage.getItem('authToken')
+                    const token = localStorage.getItem('userId')
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
                       headers: {
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     })
                     if (!res.ok) {
@@ -2972,12 +2972,12 @@ const clearAuth = () => {
                   if (!confirm('Are you sure you want to activate this study? Once active, some configuration options will be locked.')) return;
                   
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/activate/`, {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     });
                     
@@ -2987,7 +2987,7 @@ const clearAuth = () => {
                       setOpenedStudy({ ...openedStudy, status: 'active' });
                       // Refresh study list
                       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        headers: token ? { 'X-User-Id': token } : {},
                       });
                       if (resProjects.ok) {
                         const projectData = await resProjects.json();
@@ -3012,12 +3012,12 @@ const clearAuth = () => {
                   if (!confirm('Are you sure you want to start this study? Approved participants will be able to begin their evaluation tasks.')) return;
                   
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/start/`, {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     });
                     
@@ -3043,11 +3043,11 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to pause this study? Participants will not be able to access it.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const previousStatus = openedStudy.status; // Save current status before pause
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/pause/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'paused', paused_from_status: previousStatus });
@@ -3064,10 +3064,10 @@ const clearAuth = () => {
                 onResumeStudy={async () => {
                   if (!openedStudy) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/resume/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       const data = await res.json();
@@ -3088,10 +3088,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to mark this study as completed? This will end data collection.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/complete/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'completed' });
@@ -3109,10 +3109,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to archive this study?')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/archive/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'archived' });
@@ -3130,10 +3130,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to reopen this study as a draft? You will be able to edit it again.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/reopen/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'draft' });
@@ -3467,7 +3467,7 @@ const clearAuth = () => {
                                 method: 'POST',
                                 headers: {
                                   'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${token}`,
+                                  'X-User-Id': token,
                                 },
                                 body: JSON.stringify({ artifact_ids: selectedArtifactIds }),
                               });
