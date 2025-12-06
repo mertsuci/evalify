@@ -107,7 +107,7 @@ mail = Mail(app)
 
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
-    1, 10,
+    1, 20,
     host=DATABASE_HOST,
     port=DATABASE_PORT,
     dbname=DATABASE_NAME,

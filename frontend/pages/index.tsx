@@ -166,9 +166,9 @@ const handleLogin = async (e: React.FormEvent) => {
 
     // 9) Oturum içeriğini doldur (studies/artifacts)
     try {
-      if (access) {
+      if (userId) {
         const resProjects = await fetch(`${API}/api/projects/`, {
-          headers: { 'X-User-Id': access },
+          headers: { 'X-User-Id': userId },
         })
         if (resProjects.ok) {
           const projects = await resProjects.json()
