@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS artifacts (
     description TEXT,
     type artifact_type NOT NULL,
     file_data BYTEA,
+    pdf_path VARCHAR(500),
     file_path VARCHAR(500),
     storage_type VARCHAR(20) CHECK (storage_type IN ('database','filesystem','s3')),
     file_size BIGINT,
