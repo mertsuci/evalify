@@ -49,6 +49,7 @@ import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
 import ReviewerInvitePanel from '../../components/ReviewerInvitePanel'
+import ParticipantSearchPanel from '../../components/ParticipantSearchPanel'
 import { StudyStatus } from '../../types/study';
 import { getStudyStatusConfig, getStudyStatusFlags, getStudyStatusDisplay } from '../../utils/studyStatusUtils';
 import StudyDesignWorkspace from '../../components/StudyDesignWorkspace'
@@ -5153,6 +5154,100 @@ const clearAuth = () => {
                   setShowReviewerInviteModal(false);
                   setStudyToInviteReviewers(null);
                   addNotification(`Successfully invited ${count} reviewer(s)!`, 'success');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Participant Invite Modal with Advanced Search */}
+      {showInviteModal && studyToInvite && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            background: 'var(--panel-bg)',
+            borderRadius: 12,
+            maxWidth: 1000,
+            width: '95%',
+            height: '90vh',
+            overflow: 'hidden',
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)',
+            display: 'flex',
+            flexDirection: 'column'
+          }}>
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexShrink: 0
+            }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>👥 Invite Participants to {studyToInvite.title}</h2>
+              <button
+                onClick={() => {
+                  setShowInviteModal(false);
+                  setStudyToInvite(null);
+                }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: 24,
+                  cursor: 'pointer',
+                  color: 'var(--text)',
+                  padding: '0 8px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ flex: 1, overflow: 'hidden' }}>
+              <ParticipantSearchPanel
+                studyId={studyToInvite.id}
+                onSelect={(participants) => {
+                  setSelectedParticipants(participants.map(p => p.user_id));
+                }}
+                selectedParticipants={selectedParticipants}
+                onInvite={async (emails) => {
+                  try {
+                    const token = getAuthToken();
+                    const res = await fetch(`${API}/api/studies/${studyToInvite.id}/invite/`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'X-User-Id': token,
+                      },
+                      body: JSON.stringify({ participant_emails: emails }),
+                    });
+
+                    if (res.ok) {
+                      const result = await res.json();
+                      let message = `Successfully invited ${result.invited_count} participant(s)!`;
+                      if (result.already_invited?.length > 0) {
+                        message += `\n\nAlready invited: ${result.already_invited.join(', ')}`;
+                      }
+                      addNotification(message, 'success');
+                      setShowInviteModal(false);
+                      setStudyToInvite(null);
+                      setSelectedParticipants([]);
+                    } else {
+                      const error = await res.json();
+                      addNotification(`Failed: ${error.detail || 'Unknown error'}`, 'error');
+                    }
+                  } catch (err: any) {
+                    addNotification(`Error: ${err.message}`, 'error');
+                  }
                 }}
               />
             </div>

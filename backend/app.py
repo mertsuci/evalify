@@ -11193,6 +11193,7 @@ def reject_participant(study_id, participant_id):
 def get_potential_participants(study_id):
     """
     Get list of potential participants who can be invited to a study.
+    Supports filtering by background information (programming languages, expertise, education, etc.)
     
     Input: 
     Headers: Authorization: Bearer <token>
@@ -11202,6 +11203,14 @@ def get_potential_participants(study_id):
         limit (int): Maximum number of results (default: 10, use 0 for all)
         exclude_enrolled (bool): Exclude already enrolled participants (default: true)
         exclude_invited (bool): Exclude already invited participants (default: false)
+        
+        # Background Info Filters:
+        programming_languages (str): Comma-separated list of languages (e.g., "Python,JavaScript")
+        min_programming_years (int): Minimum years of programming experience
+        expertise_areas (str): Comma-separated expertise areas (e.g., "Web Development,Machine Learning")
+        education_level (str): Comma-separated education levels (e.g., "bachelor_degree,master_degree")
+        spoken_languages (str): Comma-separated spoken languages (e.g., "English,Turkish")
+        questionnaire_completed (bool): Only include participants who completed the questionnaire
     
     Returns (200): {
         "study_id": 1,
@@ -11218,17 +11227,20 @@ def get_potential_participants(study_id):
                 "is_enrolled": false,
                 "is_invited": false,
                 "invitation_status": "not_invited",
-                "created_at": "2023-01-01T00:00:00"
+                "created_at": "2023-01-01T00:00:00",
+                "background_info": {
+                    "education_level": "master_degree",
+                    "programming_languages": [...],
+                    "expertise_areas": [...],
+                    "spoken_languages": [...],
+                    "years_of_programming_experience": 5,
+                    "questionnaire_completed": true
+                }
             }
         ],
         "total_count": 1,
         "showing_top": 10,
-        "filters_applied": {
-            "search": "",
-            "limit": 10,
-            "exclude_enrolled": true,
-            "exclude_invited": false
-        }
+        "filters_applied": {...}
     }
     
     Errors:
@@ -11247,6 +11259,14 @@ def get_potential_participants(study_id):
         limit = request.args.get("limit", type=int, default=10)
         exclude_enrolled = request.args.get("exclude_enrolled", "true").lower() in ["true", "1", "yes"]
         exclude_invited = request.args.get("exclude_invited", "false").lower() in ["true", "1", "yes"]
+        
+        # Background info filter parameters
+        programming_languages = request.args.get("programming_languages", "").strip()
+        min_programming_years = request.args.get("min_programming_years", type=int)
+        expertise_areas = request.args.get("expertise_areas", "").strip()
+        education_level = request.args.get("education_level", "").strip()
+        spoken_languages = request.args.get("spoken_languages", "").strip()
+        questionnaire_completed = request.args.get("questionnaire_completed", "").lower() in ["true", "1", "yes"]
 
         conn = get_conn()
         try:
@@ -11268,10 +11288,11 @@ def get_potential_participants(study_id):
                 if not study:
                     return jsonify({"detail": "Study not found or access denied"}), 404
 
-                # Build base query for potential participants
+                # Build base query for potential participants with background info
                 query_parts = ["""
                     SELECT DISTINCT
                         u.user_id,
+                        u.id as user_pk_id,
                         u.email,
                         u.first_name,
                         u.last_name,
@@ -11280,21 +11301,31 @@ def get_potential_participants(study_id):
                         COALESCE(
                             (SELECT AVG(qa.score)
                              FROM evalify_schema.quiz_attempts qa
-                             WHERE qa.user_id = u.user_id
+                             WHERE qa.user_id = u.id
                                AND qa.completed_at IS NOT NULL),
                             0
                         ) as avg_quiz_score,
                         EXISTS(
                             SELECT 1 FROM evalify_schema.study_participants sp
-                            WHERE sp.study_id = %s AND sp.user_id = u.user_id
+                            WHERE sp.study_id = %s AND sp.user_id = u.id
                         ) as is_enrolled,
                         EXISTS(
                             SELECT 1 FROM evalify_schema.notifications n
-                            WHERE n.user_id = u.user_id
+                            WHERE n.user_id = u.id
                               AND n.type = 'study_invitation'
                               AND n.metadata->>'study_id' = %s
-                        ) as is_invited
+                        ) as is_invited,
+                        pbi.education_level,
+                        pbi.field_of_study,
+                        pbi.programming_languages,
+                        pbi.frameworks_tools,
+                        pbi.years_of_programming_experience,
+                        pbi.expertise_areas,
+                        pbi.spoken_languages,
+                        pbi.current_occupation,
+                        pbi.questionnaire_completed
                     FROM evalify_schema.users u
+                    LEFT JOIN evalify_schema.participant_background_info pbi ON u.id = pbi.user_id
                     WHERE u.role = 'participant'
                 """]
 
@@ -11318,7 +11349,7 @@ def get_potential_participants(study_id):
                     query_parts.append("""
                         AND NOT EXISTS(
                             SELECT 1 FROM evalify_schema.study_participants sp
-                            WHERE sp.study_id = %s AND sp.user_id = u.user_id
+                            WHERE sp.study_id = %s AND sp.user_id = u.id
                         )
                     """)
                     params.append(study_id)
@@ -11328,12 +11359,60 @@ def get_potential_participants(study_id):
                     query_parts.append("""
                         AND NOT EXISTS(
                             SELECT 1 FROM evalify_schema.notifications n
-                            WHERE n.user_id = u.user_id
+                            WHERE n.user_id = u.id
                               AND n.type = 'study_invitation'
                               AND n.metadata->>'study_id' = %s
                         )
                     """)
                     params.append(str(study_id))
+
+                # Background info filters
+                # Filter by programming languages
+                if programming_languages:
+                    langs = [l.strip() for l in programming_languages.split(",") if l.strip()]
+                    if langs:
+                        lang_conditions = []
+                        for lang in langs:
+                            lang_conditions.append("pbi.programming_languages::text ILIKE %s")
+                            params.append(f"%{lang}%")
+                        query_parts.append(f" AND ({' OR '.join(lang_conditions)})")
+
+                # Filter by minimum programming experience
+                if min_programming_years is not None and min_programming_years > 0:
+                    query_parts.append(" AND pbi.years_of_programming_experience >= %s")
+                    params.append(min_programming_years)
+
+                # Filter by expertise areas
+                if expertise_areas:
+                    areas = [a.strip() for a in expertise_areas.split(",") if a.strip()]
+                    if areas:
+                        area_conditions = []
+                        for area in areas:
+                            area_conditions.append("pbi.expertise_areas::text ILIKE %s")
+                            params.append(f"%{area}%")
+                        query_parts.append(f" AND ({' OR '.join(area_conditions)})")
+
+                # Filter by education level
+                if education_level:
+                    levels = [l.strip() for l in education_level.split(",") if l.strip()]
+                    if levels:
+                        placeholders = ", ".join(["%s"] * len(levels))
+                        query_parts.append(f" AND pbi.education_level IN ({placeholders})")
+                        params.extend(levels)
+
+                # Filter by spoken languages
+                if spoken_languages:
+                    langs = [l.strip() for l in spoken_languages.split(",") if l.strip()]
+                    if langs:
+                        lang_conditions = []
+                        for lang in langs:
+                            lang_conditions.append("pbi.spoken_languages::text ILIKE %s")
+                            params.append(f"%{lang}%")
+                        query_parts.append(f" AND ({' OR '.join(lang_conditions)})")
+
+                # Filter by questionnaire completion status
+                if questionnaire_completed:
+                    query_parts.append(" AND pbi.questionnaire_completed = true")
 
                 # Complete the query - order by quiz score DESC (best first), then by name
                 full_query = "".join(query_parts) + """
@@ -11350,6 +11429,21 @@ def get_potential_participants(study_id):
 
                 results = []
                 for row in rows:
+                    # Build background info summary
+                    background_info = None
+                    if row.get("questionnaire_completed"):
+                        background_info = {
+                            "education_level": row.get("education_level"),
+                            "field_of_study": row.get("field_of_study"),
+                            "programming_languages": row.get("programming_languages") or [],
+                            "frameworks_tools": row.get("frameworks_tools") or [],
+                            "years_of_programming_experience": row.get("years_of_programming_experience"),
+                            "expertise_areas": row.get("expertise_areas") or [],
+                            "spoken_languages": row.get("spoken_languages") or [],
+                            "current_occupation": row.get("current_occupation"),
+                            "questionnaire_completed": True
+                        }
+                    
                     results.append({
                         "user_id": row["user_id"],
                         "email": row["email"],
@@ -11361,7 +11455,8 @@ def get_potential_participants(study_id):
                         "is_enrolled": row["is_enrolled"],
                         "is_invited": row["is_invited"],
                         "invitation_status": "enrolled" if row["is_enrolled"] else ("invited" if row["is_invited"] else "not_invited"),
-                        "created_at": row["created_at"].isoformat() if row.get("created_at") else None
+                        "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
+                        "background_info": background_info
                     })
 
                 return jsonify({
@@ -11374,7 +11469,13 @@ def get_potential_participants(study_id):
                         "search": search_query,
                         "limit": limit,
                         "exclude_enrolled": exclude_enrolled,
-                        "exclude_invited": exclude_invited
+                        "exclude_invited": exclude_invited,
+                        "programming_languages": programming_languages,
+                        "min_programming_years": min_programming_years,
+                        "expertise_areas": expertise_areas,
+                        "education_level": education_level,
+                        "spoken_languages": spoken_languages,
+                        "questionnaire_completed": questionnaire_completed
                     }
                 }), 200
 

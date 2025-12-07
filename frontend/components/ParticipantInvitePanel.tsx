@@ -7,6 +7,18 @@ const getAuthToken = () => {
   try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
+type BackgroundInfo = {
+  education_level?: string
+  field_of_study?: string
+  programming_languages?: Array<{ language: string; level: string; years: number }>
+  expertise_areas?: string[]
+  spoken_languages?: string[]
+  professional_experience_years?: number
+  industry_experience?: string
+  research_experience?: string
+  questionnaire_completed?: boolean
+}
+
 type Participant = {
   user_id: number
   email: string
@@ -19,6 +31,7 @@ type Participant = {
   is_invited: boolean
   invitation_status: 'enrolled' | 'invited' | 'not_invited'
   created_at: string | null
+  background_info?: BackgroundInfo
 }
 
 type Props = {
@@ -47,6 +60,44 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
   const [excludeEnrolled, setExcludeEnrolled] = useState(true)
   const [excludeInvited, setExcludeInvited] = useState(false)
   const [showTop10, setShowTop10] = useState(true)
+  
+  // Advanced background filter states
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [selectedProgrammingLanguages, setSelectedProgrammingLanguages] = useState<string[]>([])
+  const [minProgrammingYears, setMinProgrammingYears] = useState<number | ''>('')
+  const [selectedExpertiseAreas, setSelectedExpertiseAreas] = useState<string[]>([])
+  const [selectedEducationLevels, setSelectedEducationLevels] = useState<string[]>([])
+  const [selectedSpokenLanguages, setSelectedSpokenLanguages] = useState<string[]>([])
+  const [onlyWithQuestionnaire, setOnlyWithQuestionnaire] = useState(false)
+
+  // Available options for filters
+  const programmingLanguageOptions = [
+    'Python', 'JavaScript', 'TypeScript', 'Java', 'C++', 'C#', 'Go', 'Rust', 'Ruby', 'PHP', 
+    'Swift', 'Kotlin', 'Scala', 'R', 'MATLAB', 'SQL', 'HTML/CSS', 'Shell/Bash', 'Perl', 'Haskell'
+  ]
+  
+  const expertiseAreaOptions = [
+    'Web Development', 'Mobile Development', 'Data Science', 'Machine Learning', 'AI/Deep Learning',
+    'Cloud Computing', 'DevOps', 'System Administration', 'Database Management', 'Cybersecurity',
+    'Game Development', 'Embedded Systems', 'IoT', 'Blockchain', 'UI/UX Design', 'Testing/QA'
+  ]
+  
+  const educationLevelOptions = [
+    'high_school', 'associate', 'bachelor', 'master', 'doctorate', 'other'
+  ]
+  const educationLevelLabels: Record<string, string> = {
+    'high_school': 'High School',
+    'associate': 'Associate Degree',
+    'bachelor': 'Bachelor\'s Degree',
+    'master': 'Master\'s Degree',
+    'doctorate': 'Doctorate (PhD)',
+    'other': 'Other'
+  }
+  
+  const spokenLanguageOptions = [
+    'English', 'Spanish', 'Mandarin', 'Hindi', 'French', 'German', 'Japanese', 'Korean',
+    'Portuguese', 'Russian', 'Arabic', 'Turkish', 'Italian', 'Dutch', 'Polish', 'Other'
+  ]
 
   // Fetch participants with debounce for search (only in list mode)
   useEffect(() => {
@@ -64,6 +115,26 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
         if (excludeInvited) params.append('exclude_invited', 'true')
         if (showTop10) params.append('limit', '10')
         else params.append('limit', '0')
+        
+        // Advanced background filters
+        if (selectedProgrammingLanguages.length > 0) {
+          params.append('programming_languages', selectedProgrammingLanguages.join(','))
+        }
+        if (minProgrammingYears !== '' && minProgrammingYears > 0) {
+          params.append('min_programming_years', String(minProgrammingYears))
+        }
+        if (selectedExpertiseAreas.length > 0) {
+          params.append('expertise_areas', selectedExpertiseAreas.join(','))
+        }
+        if (selectedEducationLevels.length > 0) {
+          params.append('education_level', selectedEducationLevels.join(','))
+        }
+        if (selectedSpokenLanguages.length > 0) {
+          params.append('spoken_languages', selectedSpokenLanguages.join(','))
+        }
+        if (onlyWithQuestionnaire) {
+          params.append('questionnaire_completed', 'true')
+        }
 
         const res = await fetch(`${API}/api/studies/${studyId}/potential-participants/?${params.toString()}`, {
           headers: { 'X-User-Id': token }
@@ -90,7 +161,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
     }, 300)
 
     return () => clearTimeout(timer)
-  }, [studyId, searchQuery, excludeEnrolled, excludeInvited, showTop10, inviteMode])
+  }, [studyId, searchQuery, excludeEnrolled, excludeInvited, showTop10, inviteMode, 
+      selectedProgrammingLanguages, minProgrammingYears, selectedExpertiseAreas, 
+      selectedEducationLevels, selectedSpokenLanguages, onlyWithQuestionnaire])
 
   const handleToggleParticipant = (email: string) => {
     setSelectedEmails(prev => {
@@ -359,7 +432,258 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               Exclude invited
             </label>
           </div>
+          
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              id="only-questionnaire"
+              checked={onlyWithQuestionnaire}
+              onChange={(e) => setOnlyWithQuestionnaire(e.target.checked)}
+              style={{ width: 16, height: 16, cursor: 'pointer' }}
+            />
+            <label htmlFor="only-questionnaire" style={{ fontSize: 14, cursor: 'pointer' }}>
+              Only with completed questionnaire
+            </label>
+          </div>
         </div>
+        
+        {/* Advanced Filters Toggle */}
+        <div style={{ marginTop: 16 }}>
+          <button
+            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 16px',
+              background: showAdvancedFilters ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
+              border: showAdvancedFilters ? '2px solid #B0003A' : '1px solid var(--border)',
+              borderRadius: 8,
+              cursor: 'pointer',
+              fontWeight: 600,
+              fontSize: 14,
+              color: showAdvancedFilters ? '#B0003A' : 'inherit'
+            }}
+          >
+            🎯 {showAdvancedFilters ? 'Hide' : 'Show'} Advanced Filters (Background Info)
+            <span style={{ fontSize: 12 }}>{showAdvancedFilters ? '▲' : '▼'}</span>
+          </button>
+        </div>
+        
+        {/* Advanced Filters Panel */}
+        {showAdvancedFilters && (
+          <div style={{ 
+            marginTop: 16, 
+            padding: 16, 
+            background: 'var(--menu-bg)', 
+            borderRadius: 8,
+            border: '1px solid var(--border)'
+          }}>
+            <h4 style={{ margin: '0 0 16px 0', fontSize: 15, fontWeight: 600, color: '#B0003A' }}>
+              🎓 Filter by Background Information
+            </h4>
+            
+            {/* Programming Languages Filter */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+                💻 Programming Languages
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {programmingLanguageOptions.map(lang => (
+                  <button
+                    key={lang}
+                    onClick={() => {
+                      setSelectedProgrammingLanguages(prev => 
+                        prev.includes(lang) ? prev.filter(l => l !== lang) : [...prev, lang]
+                      )
+                    }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 16,
+                      border: selectedProgrammingLanguages.includes(lang) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: selectedProgrammingLanguages.includes(lang) ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                      color: selectedProgrammingLanguages.includes(lang) ? '#3b82f6' : 'inherit',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      fontWeight: selectedProgrammingLanguages.includes(lang) ? 600 : 400
+                    }}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* Min Years Experience */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+                📅 Minimum Years of Programming Experience
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                value={minProgrammingYears}
+                onChange={(e) => setMinProgrammingYears(e.target.value ? parseInt(e.target.value) : '')}
+                placeholder="Any experience level"
+                style={{
+                  width: 200,
+                  padding: 10,
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  background: 'var(--panel-bg)'
+                }}
+              />
+            </div>
+            
+            {/* Expertise Areas Filter */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+                🎯 Expertise Areas
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {expertiseAreaOptions.map(area => (
+                  <button
+                    key={area}
+                    onClick={() => {
+                      setSelectedExpertiseAreas(prev => 
+                        prev.includes(area) ? prev.filter(a => a !== area) : [...prev, area]
+                      )
+                    }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 16,
+                      border: selectedExpertiseAreas.includes(area) ? '2px solid #8b5cf6' : '1px solid var(--border)',
+                      background: selectedExpertiseAreas.includes(area) ? 'rgba(139, 92, 246, 0.15)' : 'transparent',
+                      color: selectedExpertiseAreas.includes(area) ? '#8b5cf6' : 'inherit',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      fontWeight: selectedExpertiseAreas.includes(area) ? 600 : 400
+                    }}
+                  >
+                    {area}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* Education Level Filter */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+                🎓 Education Level
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {educationLevelOptions.map(level => (
+                  <button
+                    key={level}
+                    onClick={() => {
+                      setSelectedEducationLevels(prev => 
+                        prev.includes(level) ? prev.filter(l => l !== level) : [...prev, level]
+                      )
+                    }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 16,
+                      border: selectedEducationLevels.includes(level) ? '2px solid #10b981' : '1px solid var(--border)',
+                      background: selectedEducationLevels.includes(level) ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
+                      color: selectedEducationLevels.includes(level) ? '#10b981' : 'inherit',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      fontWeight: selectedEducationLevels.includes(level) ? 600 : 400
+                    }}
+                  >
+                    {educationLevelLabels[level]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* Spoken Languages Filter */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
+                🌍 Spoken Languages
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {spokenLanguageOptions.map(lang => (
+                  <button
+                    key={lang}
+                    onClick={() => {
+                      setSelectedSpokenLanguages(prev => 
+                        prev.includes(lang) ? prev.filter(l => l !== lang) : [...prev, lang]
+                      )
+                    }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 16,
+                      border: selectedSpokenLanguages.includes(lang) ? '2px solid #f59e0b' : '1px solid var(--border)',
+                      background: selectedSpokenLanguages.includes(lang) ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                      color: selectedSpokenLanguages.includes(lang) ? '#f59e0b' : 'inherit',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      fontWeight: selectedSpokenLanguages.includes(lang) ? 600 : 400
+                    }}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* Clear Filters Button */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                onClick={() => {
+                  setSelectedProgrammingLanguages([])
+                  setMinProgrammingYears('')
+                  setSelectedExpertiseAreas([])
+                  setSelectedEducationLevels([])
+                  setSelectedSpokenLanguages([])
+                  setOnlyWithQuestionnaire(false)
+                }}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  fontSize: 13
+                }}
+              >
+                Clear All Filters
+              </button>
+            </div>
+            
+            {/* Active Filters Summary */}
+            {(selectedProgrammingLanguages.length > 0 || minProgrammingYears !== '' || 
+              selectedExpertiseAreas.length > 0 || selectedEducationLevels.length > 0 || 
+              selectedSpokenLanguages.length > 0) && (
+              <div style={{ 
+                marginTop: 12, 
+                padding: 12, 
+                background: 'rgba(176, 0, 58, 0.1)', 
+                borderRadius: 6,
+                fontSize: 13
+              }}>
+                <strong>Active Filters:</strong>
+                {selectedProgrammingLanguages.length > 0 && (
+                  <span style={{ marginLeft: 8 }}>Languages: {selectedProgrammingLanguages.join(', ')}</span>
+                )}
+                {minProgrammingYears !== '' && (
+                  <span style={{ marginLeft: 8 }}>Min {minProgrammingYears}+ years exp</span>
+                )}
+                {selectedExpertiseAreas.length > 0 && (
+                  <span style={{ marginLeft: 8 }}>• Expertise: {selectedExpertiseAreas.join(', ')}</span>
+                )}
+                {selectedEducationLevels.length > 0 && (
+                  <span style={{ marginLeft: 8 }}>• Education: {selectedEducationLevels.map(l => educationLevelLabels[l]).join(', ')}</span>
+                )}
+                {selectedSpokenLanguages.length > 0 && (
+                  <span style={{ marginLeft: 8 }}>• Languages: {selectedSpokenLanguages.join(', ')}</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Participant List Section */}
@@ -435,7 +759,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                     transition: 'all 0.2s',
                     position: 'relative',
                     display: 'flex',
-                    alignItems: 'center',
+                    alignItems: 'flex-start',
                     gap: 12
                   }}
                 >
@@ -444,17 +768,91 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => {}}
-                    style={{ width: 18, height: 18, cursor: 'pointer' }}
+                    style={{ width: 18, height: 18, cursor: 'pointer', marginTop: 4 }}
                   />
 
                   {/* Participant Info */}
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 600, marginBottom: 2 }}>
-                      {participant.full_name}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <span style={{ fontWeight: 600 }}>{participant.full_name}</span>
+                      {participant.background_info?.questionnaire_completed && (
+                        <span title="Questionnaire completed" style={{ fontSize: 12 }}>✅</span>
+                      )}
                     </div>
-                    <div style={{ fontSize: 13, color: '#666' }}>
+                    <div style={{ fontSize: 13, color: '#666', marginBottom: 6 }}>
                       {participant.email}
                     </div>
+                    
+                    {/* Background Info Tags */}
+                    {participant.background_info && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                        {/* Education */}
+                        {participant.background_info.education_level && (
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: 10,
+                            fontSize: 11,
+                            background: 'rgba(16, 185, 129, 0.15)',
+                            color: '#10b981',
+                            fontWeight: 500
+                          }}>
+                            🎓 {educationLevelLabels[participant.background_info.education_level] || participant.background_info.education_level}
+                          </span>
+                        )}
+                        
+                        {/* Programming Languages (top 3) */}
+                        {participant.background_info.programming_languages && 
+                         participant.background_info.programming_languages.length > 0 && (
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: 10,
+                            fontSize: 11,
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            color: '#3b82f6',
+                            fontWeight: 500
+                          }}>
+                            💻 {participant.background_info.programming_languages
+                              .slice(0, 3)
+                              .map(p => p.language)
+                              .join(', ')}
+                            {participant.background_info.programming_languages.length > 3 && 
+                              ` +${participant.background_info.programming_languages.length - 3}`}
+                          </span>
+                        )}
+                        
+                        {/* Years Experience */}
+                        {participant.background_info.programming_languages && 
+                         participant.background_info.programming_languages.length > 0 && (
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: 10,
+                            fontSize: 11,
+                            background: 'rgba(245, 158, 11, 0.15)',
+                            color: '#f59e0b',
+                            fontWeight: 500
+                          }}>
+                            📅 {Math.max(...participant.background_info.programming_languages.map(p => p.years || 0))}+ yrs
+                          </span>
+                        )}
+                        
+                        {/* Expertise Areas (top 2) */}
+                        {participant.background_info.expertise_areas && 
+                         participant.background_info.expertise_areas.length > 0 && (
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: 10,
+                            fontSize: 11,
+                            background: 'rgba(139, 92, 246, 0.15)',
+                            color: '#8b5cf6',
+                            fontWeight: 500
+                          }}>
+                            🎯 {participant.background_info.expertise_areas.slice(0, 2).join(', ')}
+                            {participant.background_info.expertise_areas.length > 2 && 
+                              ` +${participant.background_info.expertise_areas.length - 2}`}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Status Badge */}
