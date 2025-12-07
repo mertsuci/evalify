@@ -1585,22 +1585,59 @@ def list_projects():
                 cur.execute("""
                     SELECT 
                         COUNT(*) as total_participants,
-                        COUNT(CASE WHEN enrollment_status = 'approved' OR enrollment_status = 'active' THEN 1 END) as approved_participants,
-                        COUNT(CASE WHEN enrollment_status = 'quiz_completed' THEN 1 END) as pending_participants,
+                        COUNT(CASE WHEN enrollment_status = 'approved' OR enrollment_status = 'active' THEN 1 END) as active_participants,
+                        COUNT(CASE WHEN enrollment_status = 'quiz_completed' THEN 1 END) as pending_approval_participants,
                         COUNT(CASE WHEN enrollment_status = 'invited' THEN 1 END) as invited_participants,
                         COUNT(CASE WHEN enrollment_status = 'rejected' THEN 1 END) as rejected_participants,
-                        COUNT(CASE WHEN completed_at IS NOT NULL THEN 1 END) as completed_participants
+                        COUNT(CASE WHEN enrollment_status = 'dropped' THEN 1 END) as dropped_participants
                     FROM evalify_schema.study_participants 
                     WHERE study_id = %s
                 """, (study.id,))
                 participant_counts = cur.fetchone()
+                
+                # Get task completion stats for active participants
+                # First, count total tasks for this study
+                cur.execute("""
+                    SELECT COUNT(*) FROM evalify_schema.evaluation_tasks WHERE study_id = %s
+                """, (study.id,))
+                total_task_count = cur.fetchone()[0]
+                
+                if total_task_count > 0:
+                    cur.execute("""
+                        WITH participant_progress AS (
+                            SELECT 
+                                sp.user_id,
+                                %s as total_tasks,
+                                COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.task_id END) as completed_tasks,
+                                COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.task_id END) as in_progress_tasks
+                            FROM evalify_schema.study_participants sp
+                            LEFT JOIN evalify_schema.evaluations e ON e.participant_id = sp.user_id 
+                                AND e.task_id IN (SELECT id FROM evalify_schema.evaluation_tasks WHERE study_id = %s)
+                            WHERE sp.study_id = %s AND sp.enrollment_status = 'active'
+                            GROUP BY sp.user_id
+                        )
+                        SELECT 
+                            COUNT(CASE WHEN completed_tasks >= total_tasks THEN 1 END) as fully_completed,
+                            COUNT(CASE WHEN (completed_tasks > 0 OR in_progress_tasks > 0) AND completed_tasks < total_tasks THEN 1 END) as in_progress,
+                            COUNT(CASE WHEN completed_tasks = 0 AND in_progress_tasks = 0 THEN 1 END) as not_started
+                        FROM participant_progress
+                    """, (total_task_count, study.id, study.id))
+                    progress_counts = cur.fetchone()
+                else:
+                    progress_counts = (0, 0, 0)
+                
                 study_dict['total_participants'] = participant_counts[0]
-                study_dict['approved_participants'] = participant_counts[1]
-                study_dict['pending_participants'] = participant_counts[2]
+                study_dict['approved_participants'] = participant_counts[1]  # active/approved status
+                study_dict['pending_participants'] = participant_counts[2]   # quiz_completed, awaiting approval
                 study_dict['invited_participants'] = participant_counts[3]
                 study_dict['rejected_participants'] = participant_counts[4]
+                study_dict['dropped_participants'] = participant_counts[5]
                 study_dict['enrolled_participants'] = participant_counts[1]  # backward compatibility
-                study_dict['completed_participants'] = participant_counts[5]
+                
+                # Task-based progress for active participants
+                study_dict['completed_participants'] = progress_counts[0] if progress_counts else 0
+                study_dict['in_progress_participants'] = progress_counts[1] if progress_counts else 0
+                study_dict['not_started_participants'] = progress_counts[2] if progress_counts else 0
                 
                 # Get creator email
                 cur.execute("""
@@ -2593,16 +2630,20 @@ def get_study_tasks(study_id):
                 if not is_participant and not is_creator:
                     return jsonify({"detail": "Forbidden: you don't have access to this study"}), 403
 
-                # Get tasks for this study
+                # Get tasks for this study with evaluation status for the current user
                 cur.execute("""
-                    SELECT id, title, description, task_type, evaluation_method, 
-                           display_order, time_limit_minutes, instructions, 
-                           rating_criteria, is_required, randomize_artifacts, 
-                           allow_skip, created_at, updated_at
-                    FROM evalify_schema.evaluation_tasks
-                    WHERE study_id = %s
-                    ORDER BY display_order, created_at
-                """, (study_id,))
+                    SELECT et.id, et.title, et.description, et.task_type, et.evaluation_method, 
+                           et.display_order, et.time_limit_minutes, et.instructions, 
+                           et.rating_criteria, et.is_required, et.randomize_artifacts, 
+                           et.allow_skip, et.created_at, et.updated_at,
+                           e.id as evaluation_id, e.status as evaluation_status,
+                           e.started_at, e.completed_at
+                    FROM evalify_schema.evaluation_tasks et
+                    LEFT JOIN evalify_schema.evaluations e 
+                        ON et.id = e.task_id AND e.participant_id = %s
+                    WHERE et.study_id = %s
+                    ORDER BY et.display_order, et.created_at
+                """, (current_user_id, study_id))
                 
                 tasks = cur.fetchall()
                 
@@ -2622,7 +2663,11 @@ def get_study_tasks(study_id):
                         "randomize_artifacts": task["randomize_artifacts"],
                         "allow_skip": task["allow_skip"],
                         "created_at": task["created_at"].isoformat() if task["created_at"] else None,
-                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None
+                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None,
+                        "evaluation_id": task["evaluation_id"],
+                        "evaluation_status": task["evaluation_status"],
+                        "started_at": task["started_at"].isoformat() if task.get("started_at") else None,
+                        "completed_at": task["completed_at"].isoformat() if task.get("completed_at") else None
                     })
                 
                 return jsonify(result), 200
@@ -9049,18 +9094,25 @@ def get_participant_dashboard():
                 active_studies = cursor.fetchall()
 
                 # 2. Pending Tasks (tasks not yet completed across all active studies)
+                # Use a subquery to get the latest evaluation status for each task
                 cursor.execute("""
                     SELECT et.id, et.title, et.description, et.task_type, et.time_limit_minutes,
                            et.instructions, et.is_required,
                            s.id as study_id, s.title as study_title,
-                           e.id as evaluation_id, e.status as evaluation_status, e.started_at,
+                           latest_eval.evaluation_id, latest_eval.evaluation_status, latest_eval.started_at,
                            CASE WHEN et.time_limit_minutes > 0 THEN true ELSE false END as has_deadline
                     FROM evalify_schema.evaluation_tasks et
                     JOIN evalify_schema.studies s ON et.study_id = s.id
                     JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
-                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    LEFT JOIN LATERAL (
+                        SELECT e.id as evaluation_id, e.status as evaluation_status, e.started_at
+                        FROM evalify_schema.evaluations e
+                        WHERE e.task_id = et.id AND e.participant_id = %s
+                        ORDER BY e.created_at DESC
+                        LIMIT 1
+                    ) latest_eval ON true
                     WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
-                      AND (e.status IS NULL OR e.status != 'completed')
+                      AND (latest_eval.evaluation_status IS NULL OR latest_eval.evaluation_status NOT IN ('completed'))
                     ORDER BY et.is_required DESC, et.created_at ASC
                 """, (current_user_id, current_user_id))
                 pending_tasks = cursor.fetchall()
