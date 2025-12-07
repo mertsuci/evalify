@@ -13,7 +13,33 @@ import ParticipantEvaluationView from '../../components/ParticipantEvaluationVie
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-type PanelType = 'welcome' | 'studies' | 'invitations' | 'account' | 'profile' | 'study' | 'evaluation';
+type PanelType = 'welcome' | 'studies' | 'invitations' | 'account' | 'profile' | 'background' | 'study' | 'evaluation';
+
+interface BackgroundInfo {
+  id?: number;
+  user_id?: number;
+  education_level: string;
+  field_of_study: string;
+  institution: string;
+  graduation_year: number | null;
+  programming_languages: Array<{ language: string; level: string; years: number }>;
+  frameworks_tools: Array<{ name: string; level: string }>;
+  years_of_programming_experience: number | null;
+  expertise_areas: string[];
+  spoken_languages: Array<{ language: string; proficiency: string }>;
+  current_occupation: string;
+  industry: string;
+  years_of_professional_experience: number | null;
+  has_research_experience: boolean;
+  research_areas: string[];
+  publications_count: number;
+  interests: string[];
+  bio: string;
+  availability_hours_per_week: number | null;
+  preferred_study_types: string[];
+  questionnaire_completed: boolean;
+  questionnaire_completed_at: string | null;
+}
 
 interface EvaluationTask {
   id: number;
@@ -140,6 +166,10 @@ export default function ParticipantHome() {
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
 
+  // Background info state
+  const [backgroundInfo, setBackgroundInfo] = useState<BackgroundInfo | null>(null)
+  const [backgroundLoading, setBackgroundLoading] = useState(false)
+
   // Helper to read auth token
   const getAuthToken = () => {
     try { return localStorage.getItem('userId') || '' } catch { return '' }
@@ -180,8 +210,33 @@ export default function ParticipantHome() {
     }
   }
 
+  // Fetch background info
+  const fetchBackgroundInfo = async () => {
+    setBackgroundLoading(true)
+    try {
+      const token = getAuthToken()
+      const res = await fetch(`${API}/api/participant/background-info/`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setBackgroundInfo(data)
+        
+        // Check if questionnaire is not completed - redirect to questionnaire
+        if (!data.questionnaire_completed) {
+          router.push('/participant/background-questionnaire')
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch background info:', e)
+    } finally {
+      setBackgroundLoading(false)
+    }
+  }
+
   useEffect(() => {
     fetchNotifications()
+    fetchBackgroundInfo()
     // Poll for new notifications every 30 seconds
     const interval = setInterval(fetchNotifications, 30000)
     return () => clearInterval(interval)
@@ -691,6 +746,12 @@ export default function ParticipantHome() {
                 >
                   <span>✏️</span> Update Profile
                 </button>
+                <button 
+                  style={{ ...sideStyles.subItem, width: '100%', color: 'var(--contrast-text)', display: 'flex', alignItems: 'center', gap: 8 }} 
+                  onClick={() => setSelectedPanel('background')}
+                >
+                  <span>📋</span> Background Info
+                </button>
                 <button
                   style={{ 
                     ...sideStyles.subItem, 
@@ -725,6 +786,8 @@ export default function ParticipantHome() {
                 selectedPanel === 'invitations' ? 'Invitations' :
                 selectedPanel === 'studies' ? 'My Studies' :
                 selectedPanel === 'account' ? 'Account' :
+                selectedPanel === 'profile' ? 'Update Profile' :
+                selectedPanel === 'background' ? 'Background Information' :
                 openedStudy?.title}
             </h2>
           </div>
@@ -1365,6 +1428,272 @@ export default function ParticipantHome() {
                   onCancel={() => setSelectedPanel('account')}
                   onSaved={() => setSelectedPanel('account')}
                 />
+              </div>
+            )}
+
+            {selectedPanel === 'background' && (
+              <div style={contentStyles.panelCard}>
+                {/* Background Info Header */}
+                <div style={{ 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+                  margin: -16,
+                  marginBottom: 24,
+                  padding: '24px',
+                  borderRadius: '8px 8px 0 0',
+                  color: 'white',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span>📋</span> Background Information
+                    </h2>
+                    <p style={{ margin: '6px 0 0', opacity: 0.9, fontSize: 14 }}>
+                      Your skills, education, and experience profile
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => router.push('/participant/background-questionnaire')}
+                    style={{
+                      padding: '10px 20px',
+                      background: 'rgba(255,255,255,0.2)',
+                      color: 'white',
+                      border: '1px solid rgba(255,255,255,0.3)',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      backdropFilter: 'blur(4px)'
+                    }}
+                  >
+                    ✏️ Edit
+                  </button>
+                </div>
+
+                {backgroundLoading ? (
+                  <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 40, marginBottom: 16 }}>⏳</div>
+                    Loading background information...
+                  </div>
+                ) : backgroundInfo ? (
+                  <div style={{ display: 'grid', gap: 24 }}>
+                    {/* Education Section */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        🎓 Education
+                      </h4>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Education Level</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.education_level?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Field of Study</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.field_of_study || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Institution</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.institution || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Graduation Year</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.graduation_year || 'Not specified'}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Programming Skills Section */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        💻 Programming Skills
+                      </h4>
+                      <div style={{ marginBottom: 16 }}>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Years of Experience: <strong>{backgroundInfo.years_of_programming_experience || 0}</strong></div>
+                      </div>
+                      <div style={{ marginBottom: 16 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Programming Languages</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {backgroundInfo.programming_languages && backgroundInfo.programming_languages.length > 0 ? backgroundInfo.programming_languages.map((pl, i) => (
+                            <span key={i} style={{
+                              padding: '6px 12px',
+                              background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                              border: '1px solid #bbf7d0',
+                              borderRadius: 20,
+                              fontSize: 13
+                            }}>
+                              <strong>{pl.language}</strong> <span style={{ color: '#166534', fontSize: 11 }}>({pl.level}, {pl.years}yr)</span>
+                            </span>
+                          )) : <span style={{ color: 'var(--muted)' }}>No programming languages added</span>}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Frameworks & Tools</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {backgroundInfo.frameworks_tools && backgroundInfo.frameworks_tools.length > 0 ? backgroundInfo.frameworks_tools.map((ft, i) => (
+                            <span key={i} style={{
+                              padding: '6px 12px',
+                              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                              border: '1px solid #bfdbfe',
+                              borderRadius: 20,
+                              fontSize: 13
+                            }}>
+                              <strong>{ft.name}</strong> <span style={{ color: '#1d4ed8', fontSize: 11 }}>({ft.level})</span>
+                            </span>
+                          )) : <span style={{ color: 'var(--muted)' }}>No frameworks added</span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Expertise Areas Section */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        🎯 Areas of Expertise
+                      </h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {backgroundInfo.expertise_areas && backgroundInfo.expertise_areas.length > 0 ? backgroundInfo.expertise_areas.map((area, i) => (
+                          <span key={i} style={{
+                            padding: '6px 12px',
+                            background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+                            border: '1px solid #fed7aa',
+                            borderRadius: 20,
+                            fontSize: 13,
+                            fontWeight: 500
+                          }}>
+                            {area}
+                          </span>
+                        )) : <span style={{ color: 'var(--muted)' }}>No expertise areas specified</span>}
+                      </div>
+                    </div>
+
+                    {/* Languages Section */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        🌍 Spoken Languages
+                      </h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {backgroundInfo.spoken_languages && backgroundInfo.spoken_languages.length > 0 ? backgroundInfo.spoken_languages.map((sl, i) => (
+                          <span key={i} style={{
+                            padding: '6px 12px',
+                            background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                            border: '1px solid #e9d5ff',
+                            borderRadius: 20,
+                            fontSize: 13
+                          }}>
+                            <strong>{sl.language}</strong> <span style={{ color: '#7e22ce', fontSize: 11 }}>({sl.proficiency})</span>
+                          </span>
+                        )) : <span style={{ color: 'var(--muted)' }}>No languages added</span>}
+                      </div>
+                    </div>
+
+                    {/* Professional Background */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        💼 Professional Background
+                      </h4>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Current Occupation</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.current_occupation || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Industry</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.industry || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Years of Professional Experience</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.years_of_professional_experience || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Research Experience</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.has_research_experience ? `Yes (${backgroundInfo.publications_count} publications)` : 'No'}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Study Preferences */}
+                    <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        ⚙️ Study Preferences
+                      </h4>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Preferred Study Types</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {backgroundInfo.preferred_study_types && backgroundInfo.preferred_study_types.length > 0 ? backgroundInfo.preferred_study_types.map((type, i) => (
+                              <span key={i} style={{
+                                padding: '4px 10px',
+                                background: '#f3f4f6',
+                                borderRadius: 12,
+                                fontSize: 12,
+                                fontWeight: 500
+                              }}>
+                                {type}
+                              </span>
+                            )) : <span style={{ color: 'var(--muted)' }}>Not specified</span>}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Availability</div>
+                          <div style={{ fontWeight: 500 }}>{backgroundInfo.availability_hours_per_week ? `${backgroundInfo.availability_hours_per_week} hours/week` : 'Not specified'}</div>
+                        </div>
+                      </div>
+                      {backgroundInfo.bio && (
+                        <div style={{ marginTop: 16 }}>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Bio</div>
+                          <div style={{ fontWeight: 400, lineHeight: 1.6 }}>{backgroundInfo.bio}</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Profile Completion Status */}
+                    <div style={{ 
+                      padding: 16, 
+                      background: backgroundInfo.questionnaire_completed ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', 
+                      borderRadius: 12,
+                      border: backgroundInfo.questionnaire_completed ? '1px solid #bbf7d0' : '1px solid #fcd34d',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontSize: 24 }}>{backgroundInfo.questionnaire_completed ? '✅' : '⚠️'}</span>
+                        <div>
+                          <div style={{ fontWeight: 600, color: backgroundInfo.questionnaire_completed ? '#166534' : '#92400e' }}>
+                            {backgroundInfo.questionnaire_completed ? 'Profile Complete' : 'Profile Incomplete'}
+                          </div>
+                          {backgroundInfo.questionnaire_completed_at && (
+                            <div style={{ fontSize: 12, color: backgroundInfo.questionnaire_completed ? '#15803d' : '#b45309' }}>
+                              Completed on {new Date(backgroundInfo.questionnaire_completed_at).toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ textAlign: 'center', padding: 40 }}>
+                    <div style={{ fontSize: 60, marginBottom: 16 }}>📝</div>
+                    <h3 style={{ marginBottom: 8 }}>Complete Your Background Profile</h3>
+                    <p style={{ color: 'var(--muted)', marginBottom: 24 }}>
+                      Help researchers match you with the right studies by completing your background questionnaire.
+                    </p>
+                    <button
+                      onClick={() => router.push('/participant/background-questionnaire')}
+                      style={{
+                        padding: '12px 24px',
+                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                      }}
+                    >
+                      Complete Questionnaire →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

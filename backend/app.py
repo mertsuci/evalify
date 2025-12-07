@@ -9006,6 +9006,390 @@ def delete_rating_criterion(criterion_id):
 
 
 #================================================================    
+# Start of Participant Background Information Endpoints
+#================================================================
+
+@app.route("/api/participant/background-info/", methods=["GET"])
+def get_participant_background_info():
+    """
+    Get participant's background information (questionnaire responses).
+    
+    Returns (200): {
+        "id": int,
+        "user_id": int,
+        "education_level": str,
+        "field_of_study": str,
+        "institution": str,
+        "graduation_year": int,
+        "programming_languages": [...],
+        "frameworks_tools": [...],
+        "years_of_programming_experience": int,
+        "expertise_areas": [...],
+        "spoken_languages": [...],
+        "current_occupation": str,
+        "industry": str,
+        "years_of_professional_experience": int,
+        "has_research_experience": bool,
+        "research_areas": [...],
+        "publications_count": int,
+        "interests": [...],
+        "bio": str,
+        "availability_hours_per_week": int,
+        "preferred_study_types": [...],
+        "questionnaire_completed": bool,
+        "questionnaire_completed_at": str
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Background info not found
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                # Get user_id
+                cur.execute("SELECT id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                user_id = user_row[0]
+
+                # Get background info
+                cur.execute("""
+                    SELECT id, user_id, education_level, field_of_study, institution, graduation_year,
+                           programming_languages, frameworks_tools, years_of_programming_experience,
+                           expertise_areas, spoken_languages, current_occupation, industry,
+                           years_of_professional_experience, has_research_experience, research_areas,
+                           publications_count, interests, bio, availability_hours_per_week,
+                           preferred_study_types, questionnaire_completed, questionnaire_completed_at,
+                           last_updated_at, created_at
+                    FROM evalify_schema.participant_background_info
+                    WHERE user_id = %s
+                """, (user_id,))
+                row = cur.fetchone()
+
+                if not row:
+                    return jsonify({
+                        "user_id": user_id,
+                        "questionnaire_completed": False,
+                        "education_level": None,
+                        "field_of_study": None,
+                        "institution": None,
+                        "graduation_year": None,
+                        "programming_languages": [],
+                        "frameworks_tools": [],
+                        "years_of_programming_experience": None,
+                        "expertise_areas": [],
+                        "spoken_languages": [],
+                        "current_occupation": None,
+                        "industry": None,
+                        "years_of_professional_experience": None,
+                        "has_research_experience": False,
+                        "research_areas": [],
+                        "publications_count": 0,
+                        "interests": [],
+                        "bio": None,
+                        "availability_hours_per_week": None,
+                        "preferred_study_types": []
+                    }), 200
+
+                return jsonify({
+                    "id": row[0],
+                    "user_id": row[1],
+                    "education_level": row[2],
+                    "field_of_study": row[3],
+                    "institution": row[4],
+                    "graduation_year": row[5],
+                    "programming_languages": row[6] or [],
+                    "frameworks_tools": row[7] or [],
+                    "years_of_programming_experience": row[8],
+                    "expertise_areas": row[9] or [],
+                    "spoken_languages": row[10] or [],
+                    "current_occupation": row[11],
+                    "industry": row[12],
+                    "years_of_professional_experience": row[13],
+                    "has_research_experience": row[14] or False,
+                    "research_areas": row[15] or [],
+                    "publications_count": row[16] or 0,
+                    "interests": row[17] or [],
+                    "bio": row[18],
+                    "availability_hours_per_week": row[19],
+                    "preferred_study_types": row[20] or [],
+                    "questionnaire_completed": row[21] or False,
+                    "questionnaire_completed_at": row[22].isoformat() if row[22] else None,
+                    "last_updated_at": row[23].isoformat() if row[23] else None,
+                    "created_at": row[24].isoformat() if row[24] else None
+                }), 200
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception(f"Error getting background info: {e}")
+        return jsonify({"detail": "Failed to get background info"}), 500
+
+
+@app.route("/api/participant/background-info/", methods=["POST", "PUT"])
+def save_participant_background_info():
+    """
+    Save or update participant's background information (questionnaire).
+    
+    Input: {
+        "education_level": str (optional) - high_school, associate_degree, bachelor_degree, master_degree, doctorate, postdoctoral, other
+        "field_of_study": str (optional),
+        "institution": str (optional),
+        "graduation_year": int (optional),
+        "programming_languages": [{"language": str, "level": str, "years": int}] (optional),
+        "frameworks_tools": [{"name": str, "level": str}] (optional),
+        "years_of_programming_experience": int (optional),
+        "expertise_areas": [str] (optional),
+        "spoken_languages": [{"language": str, "proficiency": str}] (optional),
+        "current_occupation": str (optional),
+        "industry": str (optional),
+        "years_of_professional_experience": int (optional),
+        "has_research_experience": bool (optional),
+        "research_areas": [str] (optional),
+        "publications_count": int (optional),
+        "interests": [str] (optional),
+        "bio": str (optional),
+        "availability_hours_per_week": int (optional),
+        "preferred_study_types": [str] (optional),
+        "complete_questionnaire": bool (optional) - Set to true to mark questionnaire as completed
+    }
+    
+    Returns (200): {
+        "ok": true,
+        "message": "Background info saved successfully",
+        "questionnaire_completed": bool
+    }
+    
+    Errors:
+        401: Authentication required
+        400: Invalid data
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        data = request.get_json(force=True, silent=True) or {}
+        
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                # Get user_id
+                cur.execute("SELECT id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                user_id = user_row[0]
+
+                # Check if record exists
+                cur.execute("SELECT id, questionnaire_completed FROM evalify_schema.participant_background_info WHERE user_id = %s", (user_id,))
+                existing = cur.fetchone()
+
+                # Prepare data
+                education_level = data.get("education_level")
+                field_of_study = data.get("field_of_study")
+                institution = data.get("institution")
+                graduation_year = data.get("graduation_year")
+                programming_languages = json.dumps(data.get("programming_languages", []))
+                frameworks_tools = json.dumps(data.get("frameworks_tools", []))
+                years_of_programming_experience = data.get("years_of_programming_experience")
+                expertise_areas = json.dumps(data.get("expertise_areas", []))
+                spoken_languages = json.dumps(data.get("spoken_languages", []))
+                current_occupation = data.get("current_occupation")
+                industry = data.get("industry")
+                years_of_professional_experience = data.get("years_of_professional_experience")
+                has_research_experience = data.get("has_research_experience", False)
+                research_areas = data.get("research_areas", [])
+                publications_count = data.get("publications_count", 0)
+                interests = data.get("interests", [])
+                bio = data.get("bio")
+                availability_hours_per_week = data.get("availability_hours_per_week")
+                preferred_study_types = data.get("preferred_study_types", [])
+                complete_questionnaire = data.get("complete_questionnaire", False)
+
+                questionnaire_completed = complete_questionnaire
+                questionnaire_completed_at = "CURRENT_TIMESTAMP" if complete_questionnaire else None
+
+                if existing:
+                    # Update existing record
+                    existing_completed = existing[1]
+                    if existing_completed and not complete_questionnaire:
+                        # Keep previous completion status
+                        questionnaire_completed = True
+                    
+                    if complete_questionnaire and not existing_completed:
+                        cur.execute("""
+                            UPDATE evalify_schema.participant_background_info
+                            SET education_level = %s, field_of_study = %s, institution = %s, graduation_year = %s,
+                                programming_languages = %s, frameworks_tools = %s, years_of_programming_experience = %s,
+                                expertise_areas = %s, spoken_languages = %s, current_occupation = %s, industry = %s,
+                                years_of_professional_experience = %s, has_research_experience = %s, research_areas = %s,
+                                publications_count = %s, interests = %s, bio = %s, availability_hours_per_week = %s,
+                                preferred_study_types = %s, questionnaire_completed = %s, questionnaire_completed_at = CURRENT_TIMESTAMP
+                            WHERE user_id = %s
+                        """, (
+                            education_level, field_of_study, institution, graduation_year,
+                            programming_languages, frameworks_tools, years_of_programming_experience,
+                            expertise_areas, spoken_languages, current_occupation, industry,
+                            years_of_professional_experience, has_research_experience, research_areas,
+                            publications_count, interests, bio, availability_hours_per_week,
+                            preferred_study_types, True, user_id
+                        ))
+                    else:
+                        cur.execute("""
+                            UPDATE evalify_schema.participant_background_info
+                            SET education_level = %s, field_of_study = %s, institution = %s, graduation_year = %s,
+                                programming_languages = %s, frameworks_tools = %s, years_of_programming_experience = %s,
+                                expertise_areas = %s, spoken_languages = %s, current_occupation = %s, industry = %s,
+                                years_of_professional_experience = %s, has_research_experience = %s, research_areas = %s,
+                                publications_count = %s, interests = %s, bio = %s, availability_hours_per_week = %s,
+                                preferred_study_types = %s
+                            WHERE user_id = %s
+                        """, (
+                            education_level, field_of_study, institution, graduation_year,
+                            programming_languages, frameworks_tools, years_of_programming_experience,
+                            expertise_areas, spoken_languages, current_occupation, industry,
+                            years_of_professional_experience, has_research_experience, research_areas,
+                            publications_count, interests, bio, availability_hours_per_week,
+                            preferred_study_types, user_id
+                        ))
+                else:
+                    # Insert new record
+                    if complete_questionnaire:
+                        cur.execute("""
+                            INSERT INTO evalify_schema.participant_background_info
+                            (user_id, education_level, field_of_study, institution, graduation_year,
+                             programming_languages, frameworks_tools, years_of_programming_experience,
+                             expertise_areas, spoken_languages, current_occupation, industry,
+                             years_of_professional_experience, has_research_experience, research_areas,
+                             publications_count, interests, bio, availability_hours_per_week,
+                             preferred_study_types, questionnaire_completed, questionnaire_completed_at)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                        """, (
+                            user_id, education_level, field_of_study, institution, graduation_year,
+                            programming_languages, frameworks_tools, years_of_programming_experience,
+                            expertise_areas, spoken_languages, current_occupation, industry,
+                            years_of_professional_experience, has_research_experience, research_areas,
+                            publications_count, interests, bio, availability_hours_per_week,
+                            preferred_study_types, True
+                        ))
+                    else:
+                        cur.execute("""
+                            INSERT INTO evalify_schema.participant_background_info
+                            (user_id, education_level, field_of_study, institution, graduation_year,
+                             programming_languages, frameworks_tools, years_of_programming_experience,
+                             expertise_areas, spoken_languages, current_occupation, industry,
+                             years_of_professional_experience, has_research_experience, research_areas,
+                             publications_count, interests, bio, availability_hours_per_week,
+                             preferred_study_types, questionnaire_completed)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """, (
+                            user_id, education_level, field_of_study, institution, graduation_year,
+                            programming_languages, frameworks_tools, years_of_programming_experience,
+                            expertise_areas, spoken_languages, current_occupation, industry,
+                            years_of_professional_experience, has_research_experience, research_areas,
+                            publications_count, interests, bio, availability_hours_per_week,
+                            preferred_study_types, False
+                        ))
+
+                conn.commit()
+                return jsonify({
+                    "ok": True,
+                    "message": "Background info saved successfully",
+                    "questionnaire_completed": questionnaire_completed
+                }), 200
+
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception(f"Error saving background info: {e}")
+        return jsonify({"detail": "Failed to save background info"}), 500
+
+
+@app.route("/api/participant/background-info/status/", methods=["GET"])
+def get_background_info_status():
+    """
+    Check if participant has completed the background questionnaire.
+    
+    Returns (200): {
+        "questionnaire_completed": bool,
+        "questionnaire_completed_at": str | null
+    }
+    
+    Errors:
+        401: Authentication required
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                # Get user info
+                cur.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cur.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                
+                user_id = user_row[0]
+                role = user_row[1]
+                
+                # Only participants need to complete questionnaire
+                if role != 'participant':
+                    return jsonify({
+                        "questionnaire_completed": True,
+                        "questionnaire_completed_at": None,
+                        "required": False
+                    }), 200
+
+                # Check background info status
+                cur.execute("""
+                    SELECT questionnaire_completed, questionnaire_completed_at
+                    FROM evalify_schema.participant_background_info
+                    WHERE user_id = %s
+                """, (user_id,))
+                row = cur.fetchone()
+
+                if not row:
+                    return jsonify({
+                        "questionnaire_completed": False,
+                        "questionnaire_completed_at": None,
+                        "required": True
+                    }), 200
+
+                return jsonify({
+                    "questionnaire_completed": row[0] or False,
+                    "questionnaire_completed_at": row[1].isoformat() if row[1] else None,
+                    "required": True
+                }), 200
+
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception(f"Error checking background info status: {e}")
+        return jsonify({"detail": "Failed to check background info status"}), 500
+
+
+#================================================================    
+# End of Participant Background Information Endpoints
+#================================================================
+
+
+#================================================================    
 # Start of Participant Evaluation Endpoints
 #================================================================
 
