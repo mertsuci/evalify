@@ -8,6 +8,7 @@
     "start": "next start -p 3000"
   },
   "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
     "file-saver": "2.0.5",
     "konva": "^9.3.0",
     "ms": "^2.1.3",
