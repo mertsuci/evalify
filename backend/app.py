@@ -3211,6 +3211,74 @@ def get_artifact_content(artifact_id):
         put_conn(conn)
 
 
+@app.route("/api/artifacts/<int:artifact_id>/content", methods=["PUT"])
+def update_artifact_content(artifact_id):
+    """
+    Update artifact file content (ownership required).
+    
+    Input: Raw text content in body
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): Updated artifact metadata
+    """
+    if not g.current_user:
+        return jsonify(detail="Authentication required"), 401
+
+    conn = get_conn()
+    try:
+        content = request.get_data(as_text=True)
+        
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Check ownership and get file path
+            cur.execute("""
+                SELECT id, file_path, uploaded_by
+                FROM evalify_schema.artifacts
+                WHERE id = %s
+            """, (artifact_id,))
+            artifact = cur.fetchone()
+            
+            if not artifact:
+                return jsonify(detail="Artifact not found"), 404
+                
+            if artifact["uploaded_by"] != g.current_user["id"]:
+                return jsonify(detail="Access denied"), 403
+                
+            file_path = artifact["file_path"]
+            if not os.path.isfile(file_path):
+                return jsonify(detail="Original file not found"), 404
+
+            # Write new content
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+                
+            # Calculate new stats
+            file_size = os.path.getsize(file_path)
+            with open(file_path, "rb") as f:
+                file_hash = hashlib.sha256(f.read()).hexdigest()
+                
+            # Update database
+            cur.execute("""
+                UPDATE evalify_schema.artifacts
+                SET file_size = %s,
+                    file_hash = %s,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = %s
+                RETURNING id, title, file_size, updated_at
+            """, (file_size, file_hash, artifact_id))
+            
+            updated = cur.fetchone()
+            conn.commit()
+            
+            return jsonify(updated), 200
+
+    except Exception as e:
+        conn.rollback()
+        logging.exception("Error updating artifact content: %s", str(e))
+        return jsonify(detail="Server error"), 500
+    finally:
+        put_conn(conn)
+
+
 @app.route("/api/artifacts/<int:artifact_id>/tags", methods=["POST"])
 def add_artifact_tag(artifact_id):
     """
