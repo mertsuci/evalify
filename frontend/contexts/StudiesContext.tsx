@@ -20,6 +20,9 @@ export type Study = {
   invited_participants?: number
   rejected_participants?: number
   completed_participants?: number
+  in_progress_participants?: number
+  not_started_participants?: number
+  dropped_participants?: number
   task_count?: number
   artifacts?: Artifact[]
 }
