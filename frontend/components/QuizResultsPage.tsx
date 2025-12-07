@@ -26,7 +26,7 @@ interface QuizResultsPageProps {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const formatDate = (dateString?: string): string => {
@@ -77,7 +77,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
       const token = getAuthToken()
 
       const res = await fetch(`${API}/api/quizzes/${quizId}/attempts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
 
       if (!res.ok) {

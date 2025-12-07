@@ -76,7 +76,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
   // Get auth token
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   // Update task when editingTask changes
@@ -99,60 +99,39 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
       const token = getAuthToken();
       const filename = artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+      // Fetch preview once, then decide how to handle based on content-type.
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
 
-      // For AI-generated artifacts, load content directly as text
-      if ((artifact as any).generation_method === 'ai_generated') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
-        } else {
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
-        }
+      if (!res.ok) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
         return;
       }
 
-      // For images, we don't need to load content - mark as loaded
-      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+
+      if (contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
         return;
       }
 
-      // For PDF files, fetch content and create blob URL
-      if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
-        } else {
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
-        }
+      if (contentType.startsWith('image/')) {
+        // Keep a blob URL for images as well (UI image branches use filename-based <img> where appropriate)
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
         return;
       }
 
-      // For text-based files, load content
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
-      if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
-        } else {
-          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
-        }
-      } else {
-        // Unsupported file type - mark as such
-        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'UNSUPPORTED_FILE_TYPE' }));
+      // Fall back to text for other content-types (or when server returns text for converted files)
+      try {
+        const text = await res.text();
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+      } catch (e) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
       }
     } catch (err) {
       console.error('Error loading artifact content:', err);
@@ -247,7 +226,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           description: aiArtifactDescription,
@@ -296,7 +275,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           title: editingTask.title,
@@ -343,7 +322,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           artifacts: selectedArtifacts.map(a => a.id)
@@ -1274,7 +1253,7 @@ const ArtifactPreviewCard: React.FC<{
               }
             }}
           />
-          ) : content && typeof content === 'string' && content.startsWith('blob:') && filename.split('.').pop()?.toLowerCase() === 'pdf' ? (
+          ) : content && typeof content === 'string' && content.startsWith('blob:') ? (
             <div style={{ width: '100%' }}>
               <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
             </div>

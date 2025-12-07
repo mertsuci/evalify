@@ -38,6 +38,7 @@ import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ConfigureEvaluationTasksPanel from '../../components/ConfigureEvaluationTasksPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
+import PdfAnnotationViewer from '../../components/PdfAnnotationViewer'
 import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSidebar'
 import AddToCollectionModal from '../../components/AddToCollectionModal'
 import SimpleCreateCollectionModal from '../../components/SimpleCreateCollectionModal'
@@ -123,7 +124,7 @@ export default function ResearcherHome() {
 
         // Fetch study-based artifacts
         const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (resProjects.ok) {
           const projectData = await resProjects.json();
@@ -134,7 +135,7 @@ export default function ResearcherHome() {
 
         // Fetch ALL artifacts (including standalone ones)
         const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (resAllArtifacts.ok) {
           const allArtifactsData = await resAllArtifacts.json();
@@ -289,12 +290,12 @@ export default function ResearcherHome() {
     setAIGlobalLoading(true);
     setAIGlobalError(null);
     try {
-      const token = localStorage.getItem('authToken') || '';
+      const token = localStorage.getItem('userId') || '';
       const res = await fetch(`${API}/api/ai/create-artifact/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
+          ...(token ? { 'X-User-Id': token } : {})
         },
         body: JSON.stringify({ description: aiGlobalDescription, artifacts: [] })
       });
@@ -363,7 +364,7 @@ export default function ResearcherHome() {
       try {
         const token = getAuthToken();
         const res = await fetch(`${API}/api/evaluation-tasks/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (res.ok) {
           const tasks = await res.json();
@@ -382,7 +383,7 @@ export default function ResearcherHome() {
       try {
         const token = getAuthToken();
         const res = await fetch(`${API}/api/users/participants/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         });
         if (res.ok) {
           const participants = await res.json();
@@ -402,7 +403,7 @@ export default function ResearcherHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/quizzes/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`)
       const data = await res.json()
@@ -434,13 +435,23 @@ export default function ResearcherHome() {
   const getStudyTimelineData = () => {
     const monthlyData: { [key: string]: number } = {}
     
-    projects.forEach(project => {
-      if (project.created_at) {
-        const date = new Date(project.created_at)
+    // Use studies array for dashboard, fallback to projects
+    const dataSource = studies.length > 0 ? studies : projects;
+    
+    dataSource.forEach((study: any) => {
+      if (study.created_at) {
+        const date = new Date(study.created_at)
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
         monthlyData[monthKey] = (monthlyData[monthKey] || 0) + 1
       }
     })
+
+    // If no data with created_at, show at least current month
+    if (Object.keys(monthlyData).length === 0 && dataSource.length > 0) {
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      monthlyData[monthKey] = dataSource.length
+    }
 
     return Object.entries(monthlyData)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -451,9 +462,12 @@ export default function ResearcherHome() {
   }
 
   const getParticipantsPerStudyData = () => {
-    return projects.map(project => ({
-      study: project.title.length > 15 ? project.title.substring(0, 15) + '...' : project.title,
-      participants: project.participants_count || 0
+    // Use studies array for dashboard, fallback to projects
+    const dataSource = studies.length > 0 ? studies : projects;
+    
+    return dataSource.slice(0, 10).map((study: any) => ({
+      study: study.title ? (study.title.length > 15 ? study.title.substring(0, 15) + '...' : study.title) : 'Untitled',
+      participants: study.total_participants || study.participants_count || 0
     }))
   }
   
@@ -500,14 +514,14 @@ export default function ResearcherHome() {
     : allArtifacts;
 
   useEffect(() => {
-    // Run once on mount: prefer context-provided studies (if set by login), otherwise fetch projects.
+    // Run once on mount: always fetch projects to get latest participant counts
     let mounted = true
     const fetchProjects = async () => {
       setLoading(true)
       try {
         const token = getAuthToken()
         const res = await fetch(`${API}/api/projects/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
         let data = await res.json()
@@ -515,8 +529,8 @@ export default function ResearcherHome() {
         // Artifactler varsa her projede dizi olarak ekle
         data = Array.isArray(data) ? data.map(p => ({ ...p, artifacts: Array.isArray(p.artifacts) ? p.artifacts : (p.artifacts ? [p.artifacts] : []) })) : data
         setProjects(data)
-        // Seed context if empty
-        setStudies(prev => (prev && prev.length > 0) ? prev : data)
+        // Always update studies context with fresh data including participant counts
+        setStudies(data)
       } catch (e: any) {
         if (!mounted) return
         setError(e.message || 'Failed to load projects')
@@ -526,11 +540,8 @@ export default function ResearcherHome() {
       }
     }
 
-    if (studies && studies.length > 0) {
-      setProjects(studies as any)
-    } else {
-      fetchProjects()
-    }
+    // Always fetch fresh data to ensure participant counts are updated
+    fetchProjects()
 
     return () => { mounted = false }
     // run only on mount
@@ -557,11 +568,11 @@ export default function ResearcherHome() {
   }, [])
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 };
 
 const clearAuth = () => {
-  try { localStorage.removeItem('authToken') } catch {}
+  try { localStorage.removeItem('userId') } catch {}
   try { localStorage.removeItem('refreshToken') } catch {}
   try { localStorage.removeItem('userEmail') } catch {}
 };
@@ -571,7 +582,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -579,7 +590,7 @@ const clearAuth = () => {
         
         // Fetch unread count
         const countRes = await fetch(`${API}/api/notifications/unread-count/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (countRes.ok) {
           const countData = await countRes.json()
@@ -610,7 +621,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/evaluation-tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (res.ok) {
@@ -634,7 +645,7 @@ const clearAuth = () => {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         // remove the notification locally so it disappears from the UI immediately
@@ -666,7 +677,7 @@ const clearAuth = () => {
     try {
         // Check if study has any quizzes
         const res = await fetch(`${API}/api/studies/${studyId}/quizzes/`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: token ? { 'X-User-Id': token } : {},
         })
         if (res.ok) {
             const data = await res.json()
@@ -686,7 +697,7 @@ const clearAuth = () => {
     try {
         // Get the list of tasks for the study
         const res = await fetch(`${API}/api/projects/${studyId}/tasks/`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) {
             throw new Error(`Failed to get tasks (${res.status})`)
@@ -710,7 +721,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/projects/${studyId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       // Remove study from all related states
@@ -752,7 +763,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ email }),
       });
@@ -777,7 +788,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/artifacts/${artifactId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -807,7 +818,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -833,7 +844,7 @@ const clearAuth = () => {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'X-User-Id': token
         },
         body: JSON.stringify({ artifact_ids: selectedArtifactIds })
       });
@@ -880,7 +891,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'X-User-Id': token
         },
         body: JSON.stringify({ artifact_ids: selectedArtifactIds })
       });
@@ -919,7 +930,7 @@ const clearAuth = () => {
     try {
       const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (!res.ok) throw new Error('Deletion failed!');
       
@@ -939,81 +950,49 @@ const clearAuth = () => {
 
     try {
       const token = getAuthToken();
-      
-      // AI-generated artifacts are stored as text in file_data, fetch as text
-      if (artifact.generation_method === 'ai_generated') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+      // Fetch preview once and handle based on Content-Type. Some artifacts are converted to PDF server-side.
+      const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
 
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactPreviewContent(text);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load AI artifact (${res.status})`);
-        }
-      }
-      
-      // Extract filename from file_path, filename, or title
-      const filename = artifact.file_path?.split('/').pop() || artifact.filename || artifact.title || '';
-      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+      if (!res.ok) throw new Error(`Failed to load preview (${res.status})`);
 
-      // Image types için içeriği fetch et ve blob URL oluştur
-      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactPreviewContent(blobUrl);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load image (${res.status})`);
-        }
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+
+      if (artifact.generation_method === 'ai_generated' && contentType.startsWith('text')) {
+        const text = await res.text();
+        setArtifactPreviewContent(text);
+        setPreviewLoading(false);
+        return;
       }
 
-      // PDF için içeriği fetch et ve blob URL oluştur
-      if (fileExt === 'pdf') {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          setArtifactPreviewContent(blobUrl);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load PDF (${res.status})`);
-        }
+      if (contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactPreviewContent(blobUrl);
+        setPreviewLoading(false);
+        return;
       }
 
-      // Text-based types için içeriği fetch et
-      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
-      if (textExtensions.includes(fileExt)) {
-        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (res.ok) {
-          const text = await res.text();
-          setArtifactPreviewContent(text);
-          setPreviewLoading(false);
-          return;
-        } else {
-          throw new Error(`Failed to load text file (${res.status})`);
-        }
+      if (contentType.startsWith('image/')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        setArtifactPreviewContent(blobUrl);
+        setPreviewLoading(false);
+        return;
       }
 
-      // Unsupported file type
-      setArtifactPreviewContent('UNSUPPORTED');
-      setPreviewLoading(false);
+      // Otherwise, try text
+      try {
+        const text = await res.text();
+        setArtifactPreviewContent(text);
+        setPreviewLoading(false);
+        return;
+      } catch (e) {
+        setArtifactPreviewContent('UNSUPPORTED');
+        setPreviewLoading(false);
+        return;
+      }
     } catch (err: any) {
       console.error('Preview error:', err);
       setPreviewLoading(false);
@@ -1027,7 +1006,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/artifacts/${artifact.id}/download`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (!res.ok) throw new Error('Download failed');
@@ -1052,7 +1031,7 @@ const clearAuth = () => {
 
       // Refresh study-based artifacts
       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resProjects.ok) {
         const projectData = await resProjects.json();
@@ -1063,7 +1042,7 @@ const clearAuth = () => {
 
       // Refresh ALL artifacts (including standalone ones)
       const resAllArtifacts = await fetch(`${API}/api/artifacts/all/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resAllArtifacts.ok) {
         const allArtifactsData = await resAllArtifacts.json();
@@ -1090,7 +1069,7 @@ const clearAuth = () => {
     try {
       const token = getAuthToken();
       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (resProjects.ok) {
         const projectData = await resProjects.json();
@@ -1121,7 +1100,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(taskForm),
       });
@@ -1170,7 +1149,7 @@ const clearAuth = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(taskForm),
       });
@@ -1210,7 +1189,7 @@ const clearAuth = () => {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/evaluation-tasks/${taskId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
 
       if (res.ok) {
@@ -1241,7 +1220,7 @@ const clearAuth = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            'X-User-Id': token,
           },
           body: JSON.stringify({
             quiz_id: quizId
@@ -1278,7 +1257,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           task_id: taskToAddToStudy.id
@@ -1326,7 +1305,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({
           participant_emails: emailList
@@ -1418,7 +1397,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
@@ -1490,7 +1469,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
           description: `Quiz Title: ${quizData.title}\n\nDescription: ${quizData.description}`,
@@ -1575,7 +1554,7 @@ const clearAuth = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(quizPayload),
       });
@@ -1598,7 +1577,7 @@ const clearAuth = () => {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
             },
             body: JSON.stringify({ quiz_ids: [savedQuiz.id] }),
           });
@@ -1679,7 +1658,7 @@ const clearAuth = () => {
               <span>Menu</span>
             </div>
 
-            {/* Welcome & Statistics as a top-level clickable section */}
+            {/* Dashboard - Main analytics and overview */}
             <div>
               <div
                 style={{
@@ -1696,7 +1675,7 @@ const clearAuth = () => {
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>📊</span>
-                  <span>Welcome & Statistics</span>
+                  <span>Dashboard</span>
                 </span>
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['welcome'] ? '▼' : '▶'}</span>
               </div>
@@ -2015,69 +1994,521 @@ const clearAuth = () => {
           <div style={{ marginTop: 16 }}>
             {selectedPanel === 'welcome' && (
               <div style={contentStyles.panelCard}>
-                <h3>Welcome{user?.first_name ? `, ${user.first_name}` : user?.email ? `, ${user.email}` : ''}!</h3>
-                <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{studies.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Studies</div>
+                {/* Dashboard Header */}
+                <div style={{ 
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 50%, #3b82f6 100%)',
+                  margin: -24,
+                  marginBottom: 24,
+                  padding: '32px 24px',
+                  borderRadius: '12px 12px 0 0',
+                  color: 'white',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 16
+                }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 28, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span>📊</span> Research Dashboard
+                    </h2>
+                    <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 15 }}>
+                      Welcome back{user?.first_name ? `, ${user.first_name}` : ''}! Monitor your studies and track progress.
+                    </p>
                   </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{allArtifacts.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Artifacts</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>
-                      {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
-                    </div>
-                    <div style={{ color: 'var(--muted)' }}>Participants</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{evaluationTasks.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Tasks</div>
+                  {/* Export Buttons */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => {
+                        // Export to CSV
+                        const csvContent = [
+                          ['Study', 'Status', 'Total Participants', 'Approved', 'Pending', 'Rejected', 'Tasks', 'Completion %'].join(','),
+                          ...studies.map(s => [
+                            `"${s.title}"`,
+                            s.status,
+                            s.total_participants || 0,
+                            s.approved_participants || 0,
+                            s.pending_participants || 0,
+                            s.rejected_participants || 0,
+                            s.task_count || 0,
+                            s.total_participants ? Math.round((s.completed_participants || 0) / s.total_participants * 100) : 0
+                          ].join(','))
+                        ].join('\n');
+                        const blob = new Blob([csvContent], { type: 'text/csv' });
+                        saveAs(blob, `evalify_dashboard_${new Date().toISOString().split('T')[0]}.csv`);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'rgba(255,255,255,0.2)',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        color: 'white',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      📄 Export CSV
+                    </button>
+                    <button
+                      onClick={() => {
+                        // Export to JSON
+                        const jsonContent = JSON.stringify({
+                          exportDate: new Date().toISOString(),
+                          summary: {
+                            totalStudies: studies.length,
+                            activeStudies: studies.filter(s => s.status === 'active' || s.status === 'in_progress').length,
+                            totalParticipants: studies.reduce((t, s) => t + (s.total_participants || 0), 0),
+                            totalArtifacts: allArtifacts.length,
+                            totalTasks: evaluationTasks.length
+                          },
+                          studies: studies.map(s => ({
+                            title: s.title,
+                            status: s.status,
+                            participants: {
+                              total: s.total_participants || 0,
+                              approved: s.approved_participants || 0,
+                              pending: s.pending_participants || 0,
+                              rejected: s.rejected_participants || 0
+                            },
+                            tasks: s.task_count || 0
+                          }))
+                        }, null, 2);
+                        const blob = new Blob([jsonContent], { type: 'application/json' });
+                        saveAs(blob, `evalify_dashboard_${new Date().toISOString().split('T')[0]}.json`);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'rgba(255,255,255,0.2)',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        color: 'white',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      📊 Export JSON
+                    </button>
                   </div>
                 </div>
 
-                {/* Charts Section */}
-                <div style={{ marginTop: 24 }}>
-                  <h4 style={{ marginBottom: 16 }}>Analytics Overview</h4>
-                  
-                  {/* Study Creation Timeline */}
-                  <div style={{ marginBottom: 24 }}>
-                    <h5 style={{ marginBottom: 12 }}>Study Creation Timeline</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getStudyTimelineData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="month" stroke="var(--text)" />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="count" fill="#3b82f6" />
-                        </BarChart>
-                      </ResponsiveContainer>
+                {/* Key Statistics Cards - Overview of Active Studies */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    📈 Overview of Active Studies
+                  </h4>
+                  <div style={{ 
+                    display: 'grid', 
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
+                    gap: 16
+                  }}>
+                    {/* Total Studies */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #bae6fd',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📊</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#0369a1' }}>{studies.length}</div>
+                      <div style={{ fontSize: 13, color: '#0c4a6e', fontWeight: 600, marginTop: 4 }}>Total Studies</div>
+                      <div style={{ fontSize: 11, color: '#0369a1', marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <span>🟢 {studies.filter(s => s.status === 'active' || s.status === 'in_progress').length} active</span>
+                        <span>⏸️ {studies.filter(s => s.status === 'paused').length} paused</span>
+                      </div>
+                    </div>
+
+                    {/* Total Participants */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #bbf7d0',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>👥</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#15803d' }}>
+                        {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
+                      </div>
+                      <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Total Participants</div>
+                      <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                        ✅ {studies.reduce((total, study) => total + (study.approved_participants || 0), 0)} approved
+                      </div>
+                    </div>
+
+                    {/* Completion Rate */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #e9d5ff',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📈</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#7e22ce' }}>
+                        {(() => {
+                          const totalP = studies.reduce((t, s) => t + (s.total_participants || 0), 0);
+                          const completedP = studies.reduce((t, s) => t + (s.completed_participants || 0), 0);
+                          return totalP > 0 ? Math.round((completedP / totalP) * 100) : 0;
+                        })()}%
+                      </div>
+                      <div style={{ fontSize: 13, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
+                      <div style={{ fontSize: 11, color: '#7e22ce', marginTop: 6 }}>
+                        {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)} completed
+                      </div>
+                    </div>
+
+                    {/* Active Tasks */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #fed7aa',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>✅</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#c2410c' }}>{evaluationTasks.length}</div>
+                      <div style={{ fontSize: 13, color: '#7c2d12', fontWeight: 600, marginTop: 4 }}>Active Tasks</div>
+                      <div style={{ fontSize: 11, color: '#c2410c', marginTop: 6 }}>
+                        📝 {quizzes.length} quizzes
+                      </div>
+                    </div>
+
+                    {/* Total Artifacts */}
+                    <div style={{ 
+                      padding: 20, 
+                      background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                      borderRadius: 12, 
+                      border: '1px solid #fcd34d',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}>
+                      <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📁</div>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#92400e' }}>{allArtifacts.length}</div>
+                      <div style={{ fontSize: 13, color: '#78350f', fontWeight: 600, marginTop: 4 }}>Artifacts</div>
+                      <div style={{ fontSize: 11, color: '#92400e', marginTop: 6 }}>
+                        🤖 {allArtifacts.filter(a => a.generation_method === 'ai_generated').length} AI generated
+                      </div>
                     </div>
                   </div>
+                </div>
 
-                  {/* Participants per Study */}
-                  <div>
-                    <h5 style={{ marginBottom: 12 }}>Participants per Study</h5>
-                    <div style={{ height: 300, background: 'var(--panel-bg)', borderRadius: 8, padding: 16, boxShadow: 'var(--card-shadow)' }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={getParticipantsPerStudyData()}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                          <XAxis dataKey="study" stroke="var(--text)" angle={-45} textAnchor="end" height={80} />
-                          <YAxis stroke="var(--text)" />
-                          <Tooltip 
-                            contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 4 }}
-                            labelStyle={{ color: 'var(--text)' }}
-                          />
-                          <Bar dataKey="participants" fill="#10b981" />
-                        </BarChart>
-                      </ResponsiveContainer>
+                {/* Participant Status Tracking */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    👥 Participant Status Tracking
+                  </h4>
+                  <div style={{ 
+                    background: 'var(--panel-bg)', 
+                    borderRadius: 12, 
+                    padding: 20,
+                    boxShadow: 'var(--card-shadow)'
+                  }}>
+                    {/* Summary Row */}
+                    <div style={{ 
+                      display: 'grid', 
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', 
+                      gap: 12,
+                      marginBottom: 20,
+                      padding: 16,
+                      background: 'var(--bg)',
+                      borderRadius: 8
+                    }}>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
+                          {studies.reduce((t, s) => t + (s.invited_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#8b5cf6' }}>
+                          {studies.reduce((t, s) => t + (s.not_started_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏸️ Not Started</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
+                          {studies.reduce((t, s) => t + (s.in_progress_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>🔄 In Progress</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                          {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
+                          {studies.reduce((t, s) => t + (s.dropped_participants || s.rejected_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>❌ Dropped</div>
+                      </div>
                     </div>
+
+                    {/* Study Progress Bars */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {studies.slice(0, 6).map((study) => {
+                        const completed = (study as any).completed_participants || 0;
+                        const inProgress = (study as any).in_progress_participants || 0;
+                        const notStarted = (study as any).not_started_participants || 0;
+                        const invited = study.invited_participants || 0;
+                        const dropped = (study as any).dropped_participants || study.rejected_participants || 0;
+                        
+                        const total = completed + inProgress + notStarted + invited + dropped;
+                        if (total === 0) return null;
+                        
+                        const completedPct = (completed / total) * 100;
+                        const inProgressPct = (inProgress / total) * 100;
+                        const notStartedPct = (notStarted / total) * 100;
+                        const invitedPct = (invited / total) * 100;
+                        const droppedPct = (dropped / total) * 100;
+
+                        return (
+                          <div key={study.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <div style={{ minWidth: 160, maxWidth: 160, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {study.title}
+                            </div>
+                            <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
+                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#10b981' }} title={`Completed: ${completed}`} />}
+                              {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: '#f59e0b' }} title={`In Progress: ${inProgress}`} />}
+                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#8b5cf6' }} title={`Not Started: ${notStarted}`} />}
+                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#3b82f6' }} title={`Invited: ${invited}`} />}
+                              {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: '#ef4444' }} title={`Dropped: ${dropped}`} />}
+                            </div>
+                            <div style={{ minWidth: 50, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{total}</div>
+                          </div>
+                        );
+                      })}
+                      {studies.length > 6 && (
+                        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--muted)', paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
+                          + {studies.length - 6} more studies
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Legend */}
+                    <div style={{ display: 'flex', gap: 12, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#8b5cf6', borderRadius: 2 }}></span> Not Started</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Invited</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Artifact Usage Insights */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    📁 Artifact Usage Insights
+                  </h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+                    {/* Artifact Types Distribution */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Artifact Types</h5>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {(() => {
+                          const typeCounts: Record<string, number> = {};
+                          allArtifacts.forEach(a => {
+                            const type = a.type || 'unknown';
+                            typeCounts[type] = (typeCounts[type] || 0) + 1;
+                          });
+                          const sorted = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+                          const max = Math.max(...sorted.map(([_, c]) => c), 1);
+                          const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
+                          return sorted.map(([type, count], i) => (
+                            <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                              <div style={{ minWidth: 100, fontSize: 12, fontWeight: 500 }}>{type.replace(/_/g, ' ')}</div>
+                              <div style={{ flex: 1, height: 20, background: 'var(--bg)', borderRadius: 4, overflow: 'hidden' }}>
+                                <div style={{ width: `${(count / max) * 100}%`, height: '100%', background: colors[i % colors.length], borderRadius: 4 }} />
+                              </div>
+                              <div style={{ minWidth: 30, fontSize: 12, fontWeight: 600 }}>{count}</div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </div>
+
+                    {/* Generation Method */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Generation Method</h5>
+                      <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{ 
+                            width: 80, height: 80, borderRadius: '50%', 
+                            background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
+                          }}>
+                            {allArtifacts.filter(a => a.generation_method === 'ai_generated').length}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>🤖 AI Generated</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{ 
+                            width: 80, height: 80, borderRadius: '50%', 
+                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
+                          }}>
+                            {allArtifacts.filter(a => a.generation_method !== 'ai_generated').length}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>✍️ Manual</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Task Completion Analytics */}
+                <div style={{ marginBottom: 32 }}>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    ✅ Task Completion Analytics
+                  </h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: 16 }}>
+                    {/* Study Timeline Chart */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Study Creation Timeline</h5>
+                      <div style={{ height: 220 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={getStudyTimelineData()}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="month" stroke="var(--text)" fontSize={10} />
+                            <YAxis stroke="var(--text)" fontSize={10} />
+                            <Tooltip 
+                              contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+                              labelStyle={{ color: 'var(--text)', fontWeight: 600 }}
+                            />
+                            <Bar dataKey="count" fill="url(#blueGradient)" radius={[4, 4, 0, 0]} />
+                            <defs>
+                              <linearGradient id="blueGradient" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#60a5fa" />
+                                <stop offset="100%" stopColor="#3b82f6" />
+                              </linearGradient>
+                            </defs>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    {/* Participants per Study Chart */}
+                    <div style={{ background: 'var(--panel-bg)', borderRadius: 12, padding: 20, boxShadow: 'var(--card-shadow)' }}>
+                      <h5 style={{ margin: '0 0 16px 0', fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>Participants per Study</h5>
+                      <div style={{ height: 220 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={getParticipantsPerStudyData()}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="study" stroke="var(--text)" angle={-45} textAnchor="end" height={70} fontSize={9} />
+                            <YAxis stroke="var(--text)" fontSize={10} />
+                            <Tooltip 
+                              contentStyle={{ background: 'var(--panel-bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+                              labelStyle={{ color: 'var(--text)', fontWeight: 600 }}
+                            />
+                            <Bar dataKey="participants" fill="url(#greenGradient)" radius={[4, 4, 0, 0]} />
+                            <defs>
+                              <linearGradient id="greenGradient" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#34d399" />
+                                <stop offset="100%" stopColor="#10b981" />
+                              </linearGradient>
+                            </defs>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Actions */}
+                <div>
+                  <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    ⚡ Quick Actions
+                  </h4>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => setSelectedPanel('create')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      ➕ Create New Study
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('artifacts')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📁 Manage Artifacts
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('quizzes')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📋 View Quizzes
+                    </button>
+                    <button
+                      onClick={() => setSelectedPanel('manage')}
+                      style={{
+                        padding: '12px 20px',
+                        background: 'var(--panel-bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      📊 Manage Studies
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2104,9 +2535,9 @@ const clearAuth = () => {
                     await refreshArtifacts();
                     // Manage paneldeki projeleri de güncelle
                     try {
-                      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : '';
+                      const token = typeof window !== 'undefined' ? localStorage.getItem('userId') : '';
                       const res = await fetch(`${API}/api/projects/artifacts/`, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        headers: token ? { 'X-User-Id': token } : {},
                       });
                       if (res.ok) {
                         const data = await res.json();
@@ -2181,7 +2612,7 @@ const clearAuth = () => {
                             try {
                               const token = getAuthToken();
                               const res = await fetch(`${API}/api/studies/${p.id}/participants/`, {
-                                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                headers: token ? { 'X-User-Id': token } : {},
                               });
                               let participants: any[] = [];
                               if (res.ok) participants = await res.json();
@@ -2427,7 +2858,7 @@ const clearAuth = () => {
                                       try {
                                         const token = getAuthToken();
                                         const res = await fetch(`${API}/api/quizzes/${quiz.id}/questions/`, {
-                                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                          headers: token ? { 'X-User-Id': token } : {},
                                         });
                                         
                                         if (!res.ok) {
@@ -2522,10 +2953,10 @@ const clearAuth = () => {
                 onViewQuiz={async () => {
                   try {
                     if (!openedStudy) return
-                    const token = localStorage.getItem('authToken')
+                    const token = localStorage.getItem('userId')
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/quizzes/`, {
                       headers: {
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     })
                     if (!res.ok) {
@@ -2550,12 +2981,12 @@ const clearAuth = () => {
                   if (!confirm('Are you sure you want to activate this study? Once active, some configuration options will be locked.')) return;
                   
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/activate/`, {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     });
                     
@@ -2565,7 +2996,7 @@ const clearAuth = () => {
                       setOpenedStudy({ ...openedStudy, status: 'active' });
                       // Refresh study list
                       const resProjects = await fetch(`${API}/api/projects/artifacts/`, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        headers: token ? { 'X-User-Id': token } : {},
                       });
                       if (resProjects.ok) {
                         const projectData = await resProjects.json();
@@ -2590,12 +3021,12 @@ const clearAuth = () => {
                   if (!confirm('Are you sure you want to start this study? Approved participants will be able to begin their evaluation tasks.')) return;
                   
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/start/`, {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        ...(token ? { 'X-User-Id': token } : {})
                       }
                     });
                     
@@ -2621,11 +3052,11 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to pause this study? Participants will not be able to access it.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const previousStatus = openedStudy.status; // Save current status before pause
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/pause/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'paused', paused_from_status: previousStatus });
@@ -2642,10 +3073,10 @@ const clearAuth = () => {
                 onResumeStudy={async () => {
                   if (!openedStudy) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/resume/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       const data = await res.json();
@@ -2666,10 +3097,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to mark this study as completed? This will end data collection.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/complete/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'completed' });
@@ -2687,10 +3118,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to archive this study?')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/archive/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'archived' });
@@ -2708,10 +3139,10 @@ const clearAuth = () => {
                   if (!openedStudy) return;
                   if (!confirm('Are you sure you want to reopen this study as a draft? You will be able to edit it again.')) return;
                   try {
-                    const token = localStorage.getItem('authToken');
+                    const token = localStorage.getItem('userId');
                     const res = await fetch(`${API}/api/studies/${openedStudy.id}/reopen/`, {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+                      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-User-Id': token } : {}) }
                     });
                     if (res.ok) {
                       setOpenedStudy({ ...openedStudy, status: 'draft' });
@@ -3045,7 +3476,7 @@ const clearAuth = () => {
                                 method: 'POST',
                                 headers: {
                                   'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${token}`,
+                                  'X-User-Id': token,
                                 },
                                 body: JSON.stringify({ artifact_ids: selectedArtifactIds }),
                               });
@@ -3390,12 +3821,30 @@ const clearAuth = () => {
                     <BulkUploadModal
                       onClose={() => setShowBulkUploadModal(false)}
                       onUploaded={async (result) => {
-                        // Refresh all artifacts
+                        // Immediately add new artifacts to the list for instant UI update
+                        if (result.artifacts && result.artifacts.length > 0) {
+                          const newArtifacts = result.artifacts.map((artifact: any) => ({
+                            ...artifact,
+                            studyTitle: 'Standalone', // Assuming new uploads are standalone
+                            studyId: null
+                          }));
+                          setAllArtifacts(prev => [...newArtifacts, ...prev]);
+                        }
+                        // Refresh all artifacts in background
                         await refreshArtifacts();
+                        await refreshAllArtifacts();
                         // Refresh collections sidebar
                         setCollectionsRefreshKey(prev => prev + 1);
-                        // If viewing a collection, reload that collection
+                        // If viewing a collection, add new artifacts immediately and reload
                         if (selectedCollectionId !== null) {
+                          if (result.artifacts && result.artifacts.length > 0) {
+                            const newArtifacts = result.artifacts.map((artifact: any) => ({
+                              ...artifact,
+                              studyTitle: artifact.studies?.[0]?.title || 'Standalone',
+                              studyId: artifact.studies?.[0]?.id || null
+                            }));
+                            setCollectionArtifacts(prev => [...newArtifacts, ...prev]);
+                          }
                           const data = await getCollectionArtifacts(selectedCollectionId, {
                             page: 1,
                             page_size: 1000
@@ -4058,38 +4507,25 @@ const clearAuth = () => {
                 return null;
               })()}
 
-              {/* PDF Preview */}
-              {!previewLoading && (() => {
-                const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
-                const fileExt = filename.split('.').pop()?.toLowerCase() || '';
-                
-                if (fileExt === 'pdf' && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
-                  return (
-                    <div style={{ textAlign: 'center', minHeight: '60vh' }}>
-                      <iframe
-                        src={artifactPreviewContent}
-                        style={{
-                          width: '100%',
-                          height: '70vh',
-                          border: 'none',
-                          borderRadius: 8,
-                        }}
-                        title="PDF Preview"
-                        onError={(e) => {
-                          const parent = e.currentTarget.parentElement;
-                          if (parent) {
-                            parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ PDF preview not available. <button onclick="window.open(\'' + artifactPreviewContent + '\', \'_blank\')" style="background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 12px;">Open PDF</button></div>';
+                        {/* PDF Preview */}
+                        {!previewLoading && (() => {
+                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
+                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                          
+                          if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                            return (
+                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                                <div style={{ width: '100%' }}>
+                                  <PdfAnnotationViewer artifactId={previewArtifact.id} fileUrl={artifactPreviewContent} initialPage={1} />
+                                </div>
+                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                                  📄 PDF Document Preview
+                                </div>
+                              </div>
+                            );
                           }
-                        }}
-                      />
-                      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
-                        📄 PDF Document Preview
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
+                          return null;
+                        })()}
 
               {/* Text/Code Preview */}
               {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (

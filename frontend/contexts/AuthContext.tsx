@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo } from 'react'
+import React, { createContext, useContext, useState, useMemo, useEffect } from 'react'
 
 type AuthUser = {
   first_name: string
@@ -21,6 +21,27 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [user, setUser] = useState<AuthUser>(null)
+
+  useEffect(() => {
+    const userId = localStorage.getItem('userId')
+    if (userId) {
+      const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+      fetch(`${API}/api/auth/users/me/`, {
+        headers: { 'X-User-Id': userId }
+      })
+      .then(res => {
+        if (res.ok) return res.json()
+        throw new Error('Failed to fetch user')
+      })
+      .then(userData => {
+         setUser(userData)
+      })
+      .catch(() => {
+        localStorage.removeItem('userId')
+        setUser(null)
+      })
+    }
+  }, [])
 
   const updateUser = (partial: Partial<AuthUser>) => {
     setUser((prev) => prev ? { ...prev, ...partial } : (partial as AuthUser))

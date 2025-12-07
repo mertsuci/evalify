@@ -48,7 +48,7 @@ export default function AdminHome() {
   // Initialize SocketIO connection
   useEffect(() => {
     if (user && user.role === 'admin') {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const newSocket = io(API, {
         auth: { token }
       })
@@ -73,21 +73,21 @@ export default function AdminHome() {
 
   const logout = () => {
     clearUser()
-    try { localStorage.removeItem('authToken') } catch {}
+    try { localStorage.removeItem('userId') } catch {}
     try { localStorage.removeItem('refreshToken') } catch {}
     try { localStorage.removeItem('userEmail') } catch {}
     router.push('/')
   }
 
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   const fetchDashboardData = async () => {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/admin/dashboard/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -110,7 +110,7 @@ export default function AdminHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/admin/users/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -131,7 +131,7 @@ export default function AdminHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/admin/study-audit/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -163,7 +163,7 @@ export default function AdminHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/admin/users/${userId}/`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         addNotification('User deleted', 'success')
@@ -183,7 +183,7 @@ export default function AdminHome() {
         method: 'PATCH',
         headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify(updates)
       })
@@ -202,7 +202,7 @@ export default function AdminHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/admin/export/studies/?format=${format}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         if (format === 'json') {

@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Participant = {
@@ -66,7 +66,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
         else params.append('limit', '0')
 
         const res = await fetch(`${API}/api/studies/${studyId}/potential-participants/?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (res.ok) {
@@ -158,7 +158,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
       const res = await fetch(`${API}/api/studies/${studyId}/invite/`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ participant_emails: emailsToSend })
@@ -208,7 +208,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
         else params.append('limit', '0')
 
         const refreshRes = await fetch(`${API}/api/studies/${studyId}/potential-participants/?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (refreshRes.ok) {

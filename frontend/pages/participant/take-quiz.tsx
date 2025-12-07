@@ -56,10 +56,10 @@ export default function TakeQuiz() {
   const fetchQuiz = async () => {
     setLoading(true)
     try {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/quizzes/${quiz_id}/`, {
         headers: {
-          'Authorization': `Bearer ${token}`
+          'X-User-Id': token
         }
       })
       if (!res.ok) {
@@ -87,10 +87,10 @@ export default function TakeQuiz() {
 
   const fetchStudyInfo = async () => {
     try {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       const res = await fetch(`${API}/api/projects/${study_id}/`, {
         headers: {
-          'Authorization': `Bearer ${token}`
+          'X-User-Id': token
         }
       })
       if (res.ok) {
@@ -110,7 +110,7 @@ export default function TakeQuiz() {
   const handleSubmit = async () => {
     setSubmitting(true)
     try {
-      const token = localStorage.getItem('authToken')
+      const token = localStorage.getItem('userId')
       // Build responses array
       const responses = questions.map(q => {
         const ans = answers[q.id]
@@ -135,7 +135,7 @@ export default function TakeQuiz() {
       const res = await fetch(`${API}/api/quizzes/${quiz_id}/attempts/`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(payload)

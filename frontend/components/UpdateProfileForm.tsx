@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 const getToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const extractErrorMessage = async (res: Response) => {
@@ -73,7 +73,7 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(payload),
       })
@@ -119,7 +119,7 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
             method: 'DELETE',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
             },
             body: JSON.stringify({ email }),
           })
@@ -136,7 +136,7 @@ export default function UpdateProfileForm({ onCancel, onSaved }: Props) {
 
       if (success) {
         try {
-          localStorage.removeItem('authToken');
+          localStorage.removeItem('userId');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('userEmail');
         } catch {}

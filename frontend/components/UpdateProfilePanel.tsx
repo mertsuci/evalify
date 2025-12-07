@@ -7,7 +7,7 @@ const ME_ENDPOINT = '/api/auth/users/me/'
 const DELETE_USER_ENDPOINT = '/api/auth/users/me/delete/'
 
 const getToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const extractErrorMessage = async (res: Response) => {
@@ -60,7 +60,7 @@ export default function UpdateProfilePanel({ onSaved, onCancel }: Props) {
       setLoading(true)
       try {
         const res = await fetch(`${API}${ME_ENDPOINT}`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
         if (res.ok) {
           const data = await res.json()
@@ -105,7 +105,7 @@ export default function UpdateProfilePanel({ onSaved, onCancel }: Props) {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(payload),
       })
@@ -140,12 +140,12 @@ export default function UpdateProfilePanel({ onSaved, onCancel }: Props) {
     try {
       const res = await fetch(`${API}${DELETE_USER_ENDPOINT}`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', 'X-User-Id': token },
         body: JSON.stringify({ email }),
       })
       if (res.ok || res.status === 204) {
         try {
-          localStorage.removeItem('authToken'); localStorage.removeItem('refreshToken'); localStorage.removeItem('userEmail')
+          localStorage.removeItem('userId'); localStorage.removeItem('refreshToken'); localStorage.removeItem('userEmail')
         } catch {}
         alert('Your account has been deleted successfully.');
         // navigate home

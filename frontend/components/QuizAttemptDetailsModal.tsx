@@ -37,9 +37,9 @@ const QuizAttemptDetailsModal: React.FC<{
     const fetchDetails = async () => {
       try {
         setLoading(true)
-        const token = localStorage.getItem('authToken')
+        const token = localStorage.getItem('userId')
         const res = await fetch(`${API}/api/quizzes/${quizId}/attempts/${attemptId}/details/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) {
           throw new Error(`Failed to load attempt details (${res.status})`)

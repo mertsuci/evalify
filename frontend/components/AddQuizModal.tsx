@@ -24,7 +24,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
   try {
-    return localStorage.getItem('authToken') || ''
+    return localStorage.getItem('userId') || ''
   } catch {
     return ''
   }
@@ -50,7 +50,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
 
       // Fetch all quizzes
       const allRes = await fetch(`${API}/api/quizzes/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (allRes.ok) {
         const allData = await allRes.json()
@@ -59,7 +59,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
 
       // Fetch quizzes added to this study
       const studyRes = await fetch(`${API}/api/studies/${studyId}/quizzes/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (studyRes.ok) {
         const studyData = await studyRes.json()
@@ -81,7 +81,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({ quiz_id: selectedQuizId }),
       })
@@ -109,7 +109,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify({ quiz_id: quizId }),
       })

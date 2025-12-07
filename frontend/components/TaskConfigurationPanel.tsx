@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Artifact = {
@@ -183,7 +183,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       if (!token) return
       try {
         const res = await fetch(`${API}/api/collections/`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
         if (res.ok) {
           const data = await res.json()
@@ -219,7 +219,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
         }
 
         const res = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { 'X-User-Id': token }
         })
 
         if (res.ok) {
@@ -397,7 +397,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       const taskRes = await fetch(url, {
         method: method,
         headers: {
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(taskPayload)
@@ -424,7 +424,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           await fetch(`${API}/api/evaluation-tasks/${resultTask.id}/artifacts/`, {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({ artifacts: selectedArtifactIds })
@@ -437,7 +437,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
             await fetch(`${API}/api/evaluation-tasks/${resultTask.id}/criteria/`, {
               method: 'POST',
               headers: {
-                Authorization: `Bearer ${token}`,
+                'X-User-Id': token,
                 'Content-Type': 'application/json'
               },
               body: JSON.stringify(criterion)

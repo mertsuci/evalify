@@ -4,7 +4,7 @@ import { useNotification } from '../contexts/NotificationContext'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type RatingCriterion = {
@@ -278,7 +278,7 @@ export default function TaskTemplateBuilder({
       const response = await fetch(url, {
         method,
         headers: {
-          'Authorization': `Bearer ${getAuthToken()}`,
+          'X-User-Id': getAuthToken(),
           'Content-Type': 'application/json'
         },
         credentials: 'include',

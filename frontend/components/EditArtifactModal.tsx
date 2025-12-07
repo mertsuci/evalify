@@ -10,7 +10,7 @@ import TagInput from './TagInput'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type Artifact = {
@@ -106,7 +106,7 @@ export default function EditArtifactModal({ artifact, onClose, onUpdated }: Prop
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-User-Id': token,
         },
         body: JSON.stringify(payload),
       })
@@ -143,7 +143,7 @@ export default function EditArtifactModal({ artifact, onClose, onUpdated }: Prop
           try {
             await fetch(`${API}/api/artifacts/${artifact.id}/tags/${tagId}`, {
               method: 'DELETE',
-              headers: { Authorization: `Bearer ${token}` },
+              headers: { 'X-User-Id': token },
             })
           } catch (err) {
             console.error('Failed to remove tag:', tag, err)
@@ -158,7 +158,7 @@ export default function EditArtifactModal({ artifact, onClose, onUpdated }: Prop
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
+              'X-User-Id': token,
             },
             body: JSON.stringify({ tag_name: tag }),
           })

@@ -7,7 +7,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = (): string => {
   try {
-    return localStorage.getItem('authToken') || ''
+    return localStorage.getItem('userId') || ''
   } catch {
     return ''
   }
@@ -69,7 +69,7 @@ export async function createCollection(data: {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
     body: JSON.stringify(data),
   })
@@ -93,7 +93,7 @@ export async function listCollections(): Promise<{
   const res = await fetch(`${API}/api/collections/`, {
     method: 'GET',
     headers: {
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
   })
 
@@ -113,7 +113,7 @@ export async function getCollection(collectionId: number): Promise<CollectionDet
   const res = await fetch(`${API}/api/collections/${collectionId}`, {
     method: 'GET',
     headers: {
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
   })
 
@@ -149,7 +149,7 @@ export async function getCollectionArtifacts(
   const res = await fetch(url, {
     method: 'GET',
     headers: {
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
   })
 
@@ -176,7 +176,7 @@ export async function updateCollection(
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
     body: JSON.stringify(data),
   })
@@ -199,7 +199,7 @@ export async function deleteCollection(
   const res = await fetch(`${API}/api/collections/${collectionId}`, {
     method: 'DELETE',
     headers: {
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
   })
 
@@ -228,7 +228,7 @@ export async function addArtifactsToCollection(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
     body: JSON.stringify({ artifact_ids: artifactIds }),
   })
@@ -258,7 +258,7 @@ export async function removeArtifactsFromCollection(
     method: 'DELETE',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-User-Id': token,
     },
     body: JSON.stringify({ artifact_ids: artifactIds }),
   })

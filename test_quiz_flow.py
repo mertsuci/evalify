@@ -76,7 +76,7 @@ def test_flow():
     r = requests.post(
         f"{API_BASE}/api/projects/",
         json=study_data,
-        headers={"Authorization": f"Bearer {researcher_token}"}
+        headers={"X-User-Id": researcher_token}
     )
     if r.status_code != 201:
         print(f"  ERROR: Could not create study: {r.status_code} {r.text}")
@@ -113,7 +113,7 @@ def test_flow():
     r = requests.post(
         f"{API_BASE}/api/quizzes/",
         json=quiz_data,
-        headers={"Authorization": f"Bearer {researcher_token}"}
+        headers={"X-User-Id": researcher_token}
     )
     if r.status_code != 201:
         print(f"  ERROR: Could not create quiz: {r.status_code} {r.text}")
@@ -133,7 +133,7 @@ def test_flow():
     r = requests.post(
         f"{API_BASE}/api/studies/{study_id}/invite/",
         json=invite_data,
-        headers={"Authorization": f"Bearer {researcher_token}"}
+        headers={"X-User-Id": researcher_token}
     )
     print(f"  Invite: {r.status_code}")
     
@@ -143,7 +143,7 @@ def test_flow():
     r = requests.post(
         f"{API_BASE}/api/projects/{study_id}/accept-invitation/",
         json={},
-        headers={"Authorization": f"Bearer {participant_token}"}
+        headers={"X-User-Id": participant_token}
     )
     print(f"  Accept invitation: {r.status_code}")
     
@@ -168,7 +168,7 @@ def test_flow():
     r = requests.post(
         f"{API_BASE}/api/quizzes/{quiz_id}/attempts/",
         json=attempt_data,
-        headers={"Authorization": f"Bearer {participant_token}"}
+        headers={"X-User-Id": participant_token}
     )
     
     if r.status_code != 201:
@@ -187,7 +187,7 @@ def test_flow():
     
     r = requests.get(
         f"{API_BASE}/api/quizzes/{quiz_id}/attempts/",
-        headers={"Authorization": f"Bearer {researcher_token}"}
+        headers={"X-User-Id": researcher_token}
     )
     
     if r.status_code != 200:
@@ -206,7 +206,7 @@ def test_flow():
     
     r = requests.get(
         f"{API_BASE}/api/quizzes/{quiz_id}/attempts/{attempt_id}/details/",
-        headers={"Authorization": f"Bearer {researcher_token}"}
+        headers={"X-User-Id": researcher_token}
     )
     
     if r.status_code != 200:

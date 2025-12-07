@@ -31,8 +31,8 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
     const fetchData = async () => {
       try {
         setLoading(true)
-        const token = localStorage.getItem('authToken')
-        const headers = token ? { Authorization: `Bearer ${token}` } : {}
+        const token = localStorage.getItem('userId')
+        const headers = token ? { 'X-User-Id': token } : {}
 
         // Fetch quiz data
         const quizRes = await fetch(`${API}/api/quizzes/${quizId}/`, { headers })

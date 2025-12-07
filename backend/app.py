@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 import logging
 import sys
 import time
-from typing import Any, Dict, List, Type, TypeVar, Optional
+from typing import Any, Dict, List, Type, TypeVar, Optional, Tuple
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
@@ -107,7 +107,7 @@ mail = Mail(app)
 
 # --- Connection pool --------------------------------------------------------
 pool = psycopg2.pool.SimpleConnectionPool(
-    1, 10,
+    1, 20,
     host=DATABASE_HOST,
     port=DATABASE_PORT,
     dbname=DATABASE_NAME,
@@ -143,12 +143,21 @@ def validate_payload(body: dict):
 
 ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts', 'json', 'csv', 'pkl'}
 UPLOAD_BASE = "/app/uploads"
-UPLOAD_TEMP = os.path.join(UPLOAD_BASE, "temp")
-UPLOAD_ARTIFACTS = os.path.join(UPLOAD_BASE, "artifacts")
 
-# Ensure directories exist
-os.makedirs(UPLOAD_TEMP, exist_ok=True)
-os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
+def get_user_upload_dir(user_id):
+    path = os.path.join(UPLOAD_BASE, "users", str(user_id))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def get_user_temp_dir(user_id):
+    path = os.path.join(get_user_upload_dir(user_id), "temp")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def get_user_artifacts_dir(user_id):
+    path = os.path.join(get_user_upload_dir(user_id), "artifacts")
+    os.makedirs(path, exist_ok=True)
+    return path
     
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -161,12 +170,12 @@ def get_file_hash(file_path):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
 
-def save_artifact_file(temp_path, filename):
+def save_artifact_file(temp_path, filename, user_id):
     """Move file from temp to permanent storage, return permanent path"""
     safe_name = secure_filename(filename)
     # Create date-based subdirectories to prevent too many files in one dir
     today = datetime.now().strftime('%Y/%m/%d')
-    artifact_dir = os.path.join(UPLOAD_ARTIFACTS, today)
+    artifact_dir = os.path.join(get_user_artifacts_dir(user_id), today)
     os.makedirs(artifact_dir, exist_ok=True)
     
     # Add timestamp to filename to ensure uniqueness
@@ -284,6 +293,253 @@ class BaseModel:
         with conn.cursor() as cur:
             cur.execute(sql, (pk_val,))
         conn.commit()
+
+def _serve_pdf_file(path: str):
+    if not os.path.isfile(path):
+        return jsonify(detail="PDF file not found"), 404
+
+    response = make_response(
+        send_file(
+            path,
+            mimetype="application/pdf",
+            as_attachment=False,
+            conditional=True
+        )
+    )
+
+    response.headers["Content-Type"] = "application/pdf"
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "*"
+
+    return response
+
+def _is_valid_pdf(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"%PDF"
+    except:
+        return False
+
+def _generate_text_pdf(text: str, dest: Path) -> Tuple[bool, str]:
+
+    """
+    Proper multi-page PDF generator.
+    Creates as many pages as needed and assigns each page its own content stream.
+    Compatible with pdf.js, Adobe Reader, Chrome, etc.
+    Produces a valid xref + trailer.
+    """
+
+    try:
+        lines = text.splitlines()
+        font_size = 12
+        line_height = 14
+
+        # PDF page metrics
+        page_width = 612   # Letter width (8.5")
+        page_height = 792  # Letter height (11")
+        margin_left = 40
+        margin_top = 780
+        bottom_limit = 40
+
+        current_y = margin_top
+        pages = []  
+        page_streams = []  # each entry is a string (content stream for that page)
+
+        # Start first page
+        current_stream_ops = [
+            "BT",
+            f"/F1 {font_size} Tf",
+            f"{margin_left} {current_y} Td",
+            f"{line_height} TL",
+        ]
+
+        for line in lines:
+            esc = (
+                line.replace("\\", "\\\\")
+                    .replace("(", "\\(")
+                    .replace(")", "\\)")
+            )
+            current_stream_ops.append(f"({esc}) Tj")
+            
+            # Will this move go below bottom limit?
+            if current_y - line_height < bottom_limit:
+                # Finish current page
+                current_stream_ops.append("ET")
+                page_streams.append("\n".join(current_stream_ops))
+
+                # Start new page
+                current_y = margin_top
+                current_stream_ops = [
+                    "BT",
+                    f"/F1 {font_size} Tf",
+                    f"{margin_left} {current_y} Td",
+                    f"{line_height} TL",
+                ]
+            else:
+                current_stream_ops.append("T*")
+                current_y -= line_height
+
+        # Add final page
+        current_stream_ops.append("ET")
+        page_streams.append("\n".join(current_stream_ops))
+
+        # ===== Build PDF objects =====
+
+        pdf_header = "%PDF-1.4\n"
+        objects = []
+
+        # Object IDs:
+        # 1: Font
+        # 2..(N): page content streams
+        # (N+1)..(N+P): page objects
+        # last-1: Pages
+        # last: Catalog
+
+        # 1. Font
+        objects.append("1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj")
+
+        # 2. Content streams
+        stream_ids = []
+        for i, stream in enumerate(page_streams, start=2):
+            stream_ids.append(i)
+            obj = (
+                f"{i} 0 obj\n"
+                f"<< /Length {len(stream.encode('utf-8'))} >>\n"
+                f"stream\n{stream}\nendstream\nendobj"
+            )
+            objects.append(obj)
+
+        # 3. Page objects
+        page_ids = []
+        next_page_obj_id = stream_ids[-1] + 1
+
+        for idx, stream_obj_id in enumerate(stream_ids):
+            page_obj_id = next_page_obj_id + idx
+            page_ids.append(page_obj_id)
+
+            obj = (
+                f"{page_obj_id} 0 obj\n"
+                f"<< /Type /Page "
+                f"/Parent {{PAGES_ID}} 0 R "
+                f"/MediaBox [0 0 {page_width} {page_height}] "
+                f"/Resources << /Font << /F1 1 0 R >> >> "
+                f"/Contents {stream_obj_id} 0 R "
+                f">> endobj"
+            )
+            objects.append(obj)
+
+        pages_obj_id = page_ids[-1] + 1
+        catalog_obj_id = pages_obj_id + 1
+
+        # 4. Pages
+        kids = " ".join([f"{pid} 0 R" for pid in page_ids])
+        pages_obj = (
+            f"{pages_obj_id} 0 obj\n"
+            f"<< /Type /Pages /Kids [ {kids} ] /Count {len(page_ids)} >> endobj"
+        )
+        objects.append(pages_obj)
+
+        # 5. Catalog
+        catalog_obj = (
+            f"{catalog_obj_id} 0 obj\n"
+            f"<< /Type /Catalog /Pages {pages_obj_id} 0 R >> endobj"
+        )
+        objects.append(catalog_obj)
+
+        # ===== Fix parent references in page objects =====
+        fixed_objs = []
+        for obj in objects:
+            fixed_objs.append(obj.replace("{PAGES_ID}", str(pages_obj_id)))
+        objects = fixed_objs
+
+        # ===== Build full PDF with xref =====
+        full = pdf_header.encode("utf-8")
+        offsets = []
+
+        for obj in objects:
+            offsets.append(len(full))
+            full += (obj + "\n").encode("utf-8")
+
+        # Build xref
+        xref_start = len(full)
+        total = len(objects) + 1
+
+        xref = f"xref\n0 {total}\n0000000000 65535 f \n"
+        for off in offsets:
+            xref += f"{off:010d} 00000 n \n"
+
+        full += xref.encode("utf-8")
+
+        # trailer
+        full += (
+            f"trailer << /Size {total} /Root {catalog_obj_id} 0 R >>\n"
+            f"startxref\n{xref_start}\n%%EOF\n"
+        ).encode("utf-8")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with open(dest, "wb") as fh:
+            fh.write(full)
+
+        return True, "ok"
+
+    except Exception as e:
+        return False, f"error: {e}"
+
+def convert_to_pdf(src_path: str, dest_pdf_path: str) -> Tuple[bool, str]:
+    """
+    Safe, dependency-free PDF conversion:
+    - PDFs -> copied directly
+    - Images -> converted using Pillow (if available)
+    - Text/Code -> rendered into a simple but valid PDF manually
+    - NON-fatal fallback: wrap text content safely as a PDF
+    Always produces a valid PDF or returns False.
+    """
+    src = Path(src_path)
+    dest = Path(dest_pdf_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    suffix = src.suffix.lower()
+
+    # 1. Already a PDF → copy safely
+    if suffix == ".pdf":
+        try:
+            shutil.copy2(src, dest)
+            return True, "copied"
+        except Exception as e:
+            return False, f"copy-pdf-error: {e}"
+
+    # 2. Image → PDF
+    if suffix in (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff") and Image is not None:
+        try:
+            img = Image.open(str(src))
+            if img.mode in ("RGBA", "LA"):
+                background = Image.new("RGB", img.size, (255, 255, 255))
+                background.paste(img, mask=img.split()[-1])
+                img = background
+            else:
+                img = img.convert("RGB")
+
+            img.save(str(dest), "PDF")
+            return True, "image->pdf"
+        except Exception as e:
+            return False, f"image-pdf-error: {e}"
+
+    # 3. Text / Code → Build a simple, valid PDF manually
+    if suffix in (".txt", ".py", ".java", ".js", ".ts", ".json", ".c", ".cpp", ".h", ".cs", ".md"):
+        try:
+            ok, msg = _generate_text_pdf(src.read_text(encoding="utf-8", errors="replace"), dest)
+            return ok, msg
+        except Exception as e:
+            return False, f"text-read-error: {e}"
+
+    # 4. Fallback: Treat unknown file types as plaintext
+    try:
+        content = src.read_text(encoding="utf-8", errors="replace")
+        return _generate_text_pdf(content, dest)
+    except Exception as e:
+        return False, f"fallback-conversion-error: {e}"
 
 #================================================================    
 # End of Helper Functions & Base Classes
@@ -406,41 +662,7 @@ def register():
     finally:
         put_conn(conn)
 
-class CurrentUserStore(dict):
-    """Backwards-compatible shim that exposes the authenticated user via TOKEN_STORE."""
-
-    @staticmethod
-    def _current_user_payload():
-        if not has_request_context():
-            return None
-        user = getattr(g, "current_user", None)
-        if not user:
-            return None
-        return (user.get("email"), None)
-
-    def __contains__(self, key):
-        if key == "user":
-            return self._current_user_payload() is not None
-        return super().__contains__(key)
-
-    def __getitem__(self, key):
-        if key == "user":
-            payload = self._current_user_payload()
-            if payload is None:
-                raise KeyError("user")
-            return payload
-        return super().__getitem__(key)
-
-    def get(self, key, default=None):
-        if key == "user":
-            payload = self._current_user_payload()
-            if payload is None:
-                return default
-            return payload
-        return super().get(key, default)
-
-
-TOKEN_STORE: dict = CurrentUserStore()
+# TOKEN_STORE and CurrentUserStore removed in favor of stateless X-User-Id header
 
 @app.route("/api/auth/jwt/create/", methods=["POST"])
 def jwt_create():
@@ -479,30 +701,18 @@ def jwt_create():
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT password_hash, role, email FROM evalify_schema.users WHERE email = %s AND is_active = true",
+                    "SELECT password_hash, role, email, user_id FROM evalify_schema.users WHERE email = %s AND is_active = true",
                     (email,)
                 )
                 row = cur.fetchone()
                 if not row:
                     return jsonify(detail="No active account found with the given credentials"), 401
-                pw_hash, role, email = row
+                pw_hash, role, email, user_id = row
                 if not check_password_hash(pw_hash, password):
                     return jsonify(detail="No active account found with the given credentials"), 401
 
-        # Generate real JWT tokens
-        access_payload = {
-            "email": email,
-            "role": role,
-            "exp": datetime.utcnow() + timedelta(hours=1)  # 1 hour expiry
-        }
-        refresh_payload = {
-            "email": email,
-            "exp": datetime.utcnow() + timedelta(days=7)  # 7 days expiry
-        }
-        access = jwt.encode(access_payload, JWT_SECRET, algorithm="HS256")
-        refresh = jwt.encode(refresh_payload, JWT_SECRET, algorithm="HS256")
-
-        return jsonify(access=access, refresh=refresh, role=role), 200
+        # Return user_id as access token for simple stateless auth
+        return jsonify(access=str(user_id), refresh="", role=role), 200
 
     except psycopg2.Error:
         return jsonify(detail="Database error"), 500
@@ -736,11 +946,8 @@ def delete_user_me():
                 except psycopg2.errors.UndefinedTable:
                     pass
 
-        # remove any tokens associated with this user_id
-        for tkn, uid in list(TOKEN_STORE.items()):
-            if uid == target_email:
-                TOKEN_STORE.pop(tkn, None)
-
+        # TOKEN_STORE cleanup removed
+        
         logging.info("delete_user_me: deleted user_id=%s email=%s", target_user_id, target_email)
         return ("", 204)
 
@@ -875,48 +1082,15 @@ def wait_for_required_tables(names=("evalify_schema.users","auth_user"), timeout
     logging.error("Timed out waiting for required tables: %s", names)
     return False
 
-_TOKEN_CACHE_MISS = object()
+def _extract_user_id(req):
+    """Extract user_id from X-User-Id header."""
+    return req.headers.get("X-User-Id")
 
-
-def _extract_token(req):
-    """Extract access token from Authorization header, cookie, JSON body or query param."""
-
-    def _cache_and_return(token_value):
-        token_value = token_value or None
-        if has_request_context():
-            setattr(g, "_cached_token", token_value if token_value is not None else None)
-        return token_value
-
-    if has_request_context():
-        cached = getattr(g, "_cached_token", _TOKEN_CACHE_MISS)
-        if cached is not _TOKEN_CACHE_MISS:
-            return cached
-
-    auth = (req.headers.get("Authorization") or "").strip()
-    if auth.startswith("Bearer "):
-        return _cache_and_return(auth.split(" ", 1)[1].strip())
-
-    token = req.cookies.get("access")
-    if token:
-        return _cache_and_return(token)
-
-    body = req.get_json(silent=True) or {}
-    token = (body.get("access") or body.get("token") or "").strip()
-    if token:
-        return _cache_and_return(token)
-
-    token = (req.args.get("token") or "").strip()
-    return _cache_and_return(token)
-
-
-def _get_current_user(token):
-    """Decode JWT token and return user info."""
+def _get_current_user(user_id):
+    """Get user info from DB using user_id."""
+    if not user_id:
+        return None
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-        email = payload.get("email")
-        if not email:
-            return None
-        # Get user from DB
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
@@ -924,10 +1098,10 @@ def _get_current_user(token):
                     """
                     SELECT id, user_id, email, first_name, last_name, role, is_active, organization
                     FROM evalify_schema.users
-                    WHERE email = %s
+                    WHERE user_id = %s
                     LIMIT 1
                     """,
-                    (email,)
+                    (user_id,)
                 )
                 user = cursor.fetchone()
                 if not user or user.get("is_active") is False:
@@ -935,20 +1109,14 @@ def _get_current_user(token):
                 return user
         finally:
             put_conn(conn)
-    except jwt.ExpiredSignatureError:
-        return None
-    except jwt.InvalidTokenError:
-        return None
     except Exception:
         return None
 
-
 @app.before_request
 def _set_request_user():
-    """Resolve the current user once per request for downstream handlers and TOKEN_STORE shim."""
-    token = _extract_token(request)
-    g.current_token = token
-    g.current_user = _get_current_user(token) if token else None
+    """Resolve the current user once per request."""
+    user_id = _extract_user_id(request)
+    g.current_user = _get_current_user(user_id) if user_id else None
 
 # --- Update profile (PATCH) -------------------------------------------------
 @app.route("/api/auth/users/me/", methods=["PATCH"])
@@ -1122,11 +1290,10 @@ def create_project():
         404: User not found
         500: Server error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -1344,11 +1511,10 @@ def list_projects():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     role = request.args.get('role')
     statuses_param = request.args.get('statuses')
 
@@ -1415,17 +1581,63 @@ def list_projects():
                 task_count = cur.fetchone()[0]
                 study_dict['task_count'] = task_count
                 
-                # Get participant counts
+                # Get participant counts - detailed breakdown
                 cur.execute("""
                     SELECT 
-                        COUNT(*) as enrolled_participants,
-                        COUNT(CASE WHEN completed_at IS NOT NULL THEN 1 END) as completed_participants
+                        COUNT(*) as total_participants,
+                        COUNT(CASE WHEN enrollment_status = 'approved' OR enrollment_status = 'active' THEN 1 END) as active_participants,
+                        COUNT(CASE WHEN enrollment_status = 'quiz_completed' THEN 1 END) as pending_approval_participants,
+                        COUNT(CASE WHEN enrollment_status = 'invited' THEN 1 END) as invited_participants,
+                        COUNT(CASE WHEN enrollment_status = 'rejected' THEN 1 END) as rejected_participants,
+                        COUNT(CASE WHEN enrollment_status = 'dropped' THEN 1 END) as dropped_participants
                     FROM evalify_schema.study_participants 
-                    WHERE study_id = %s AND enrollment_status = 'active'
+                    WHERE study_id = %s
                 """, (study.id,))
                 participant_counts = cur.fetchone()
-                study_dict['enrolled_participants'] = participant_counts[0]
-                study_dict['completed_participants'] = participant_counts[1]
+                
+                # Get task completion stats for active participants
+                # First, count total tasks for this study
+                cur.execute("""
+                    SELECT COUNT(*) FROM evalify_schema.evaluation_tasks WHERE study_id = %s
+                """, (study.id,))
+                total_task_count = cur.fetchone()[0]
+                
+                if total_task_count > 0:
+                    cur.execute("""
+                        WITH participant_progress AS (
+                            SELECT 
+                                sp.user_id,
+                                %s as total_tasks,
+                                COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.task_id END) as completed_tasks,
+                                COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.task_id END) as in_progress_tasks
+                            FROM evalify_schema.study_participants sp
+                            LEFT JOIN evalify_schema.evaluations e ON e.participant_id = sp.user_id 
+                                AND e.task_id IN (SELECT id FROM evalify_schema.evaluation_tasks WHERE study_id = %s)
+                            WHERE sp.study_id = %s AND sp.enrollment_status = 'active'
+                            GROUP BY sp.user_id
+                        )
+                        SELECT 
+                            COUNT(CASE WHEN completed_tasks >= total_tasks THEN 1 END) as fully_completed,
+                            COUNT(CASE WHEN (completed_tasks > 0 OR in_progress_tasks > 0) AND completed_tasks < total_tasks THEN 1 END) as in_progress,
+                            COUNT(CASE WHEN completed_tasks = 0 AND in_progress_tasks = 0 THEN 1 END) as not_started
+                        FROM participant_progress
+                    """, (total_task_count, study.id, study.id))
+                    progress_counts = cur.fetchone()
+                else:
+                    progress_counts = (0, 0, 0)
+                
+                study_dict['total_participants'] = participant_counts[0]
+                study_dict['approved_participants'] = participant_counts[1]  # active/approved status
+                study_dict['pending_participants'] = participant_counts[2]   # quiz_completed, awaiting approval
+                study_dict['invited_participants'] = participant_counts[3]
+                study_dict['rejected_participants'] = participant_counts[4]
+                study_dict['dropped_participants'] = participant_counts[5]
+                study_dict['enrolled_participants'] = participant_counts[1]  # backward compatibility
+                
+                # Task-based progress for active participants
+                study_dict['completed_participants'] = progress_counts[0] if progress_counts else 0
+                study_dict['in_progress_participants'] = progress_counts[1] if progress_counts else 0
+                study_dict['not_started_participants'] = progress_counts[2] if progress_counts else 0
                 
                 # Get creator email
                 cur.execute("""
@@ -1493,11 +1705,10 @@ def list_project_artifacts():
         500: Database error
     """
     # --- Authentication check ---
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -1589,14 +1800,12 @@ def update_project(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
     body = request.get_json(silent=True) or {}
 
     # --- get current user info ---
-    email, password = TOKEN_STORE["user"]
-
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1701,12 +1910,11 @@ def delete_project(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # --- get current user info ---
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -1769,11 +1977,10 @@ def get_study_details(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -1979,11 +2186,10 @@ def get_study_artifacts(study_id):
         404: Study not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2094,11 +2300,10 @@ def download_study_artifacts(study_id):
         404: Study not found or no artifacts
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2220,13 +2425,34 @@ def get_project_details(study_id):
     """
     Get complete study/project details including all configuration fields.
     Accessible to authenticated users (used for invitation page and study management).
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "status": str,
+        "created_by": int,
+        "created_at": ISO8601,
+        "updated_at": ISO8601,
+        "participant_count": int,
+        "task_count": int
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not creator or participant)
+        404: Study not found
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2288,13 +2514,27 @@ def get_project_details(study_id):
 def get_participant_status(study_id):
     """
     Get the current user's participant status for a study.
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "is_participant": bool,
+        "status": str,  // 'invited', 'active', 'completed', 'withdrawn'
+        "joined_at": ISO8601
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2333,13 +2573,36 @@ def get_participant_status(study_id):
 def get_study_tasks(study_id):
     """
     Get evaluation tasks for a study.
+
+    Input: 
+    URL param: study_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": int,
+            "title": str,
+            "description": str,
+            "task_type": str,
+            "evaluation_method": str,
+            "display_order": int,
+            "time_limit_minutes": int,
+            "is_required": bool,
+            "created_at": ISO8601
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not participant or creator)
+        404: Study not found
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -2367,16 +2630,20 @@ def get_study_tasks(study_id):
                 if not is_participant and not is_creator:
                     return jsonify({"detail": "Forbidden: you don't have access to this study"}), 403
 
-                # Get tasks for this study
+                # Get tasks for this study with evaluation status for the current user
                 cur.execute("""
-                    SELECT id, title, description, task_type, evaluation_method, 
-                           display_order, time_limit_minutes, instructions, 
-                           rating_criteria, is_required, randomize_artifacts, 
-                           allow_skip, created_at, updated_at
-                    FROM evalify_schema.evaluation_tasks
-                    WHERE study_id = %s
-                    ORDER BY display_order, created_at
-                """, (study_id,))
+                    SELECT et.id, et.title, et.description, et.task_type, et.evaluation_method, 
+                           et.display_order, et.time_limit_minutes, et.instructions, 
+                           et.rating_criteria, et.is_required, et.randomize_artifacts, 
+                           et.allow_skip, et.created_at, et.updated_at,
+                           e.id as evaluation_id, e.status as evaluation_status,
+                           e.started_at, e.completed_at
+                    FROM evalify_schema.evaluation_tasks et
+                    LEFT JOIN evalify_schema.evaluations e 
+                        ON et.id = e.task_id AND e.participant_id = %s
+                    WHERE et.study_id = %s
+                    ORDER BY et.display_order, et.created_at
+                """, (current_user_id, study_id))
                 
                 tasks = cur.fetchall()
                 
@@ -2396,7 +2663,11 @@ def get_study_tasks(study_id):
                         "randomize_artifacts": task["randomize_artifacts"],
                         "allow_skip": task["allow_skip"],
                         "created_at": task["created_at"].isoformat() if task["created_at"] else None,
-                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None
+                        "updated_at": task["updated_at"].isoformat() if task["updated_at"] else None,
+                        "evaluation_id": task["evaluation_id"],
+                        "evaluation_status": task["evaluation_status"],
+                        "started_at": task["started_at"].isoformat() if task.get("started_at") else None,
+                        "completed_at": task["completed_at"].isoformat() if task.get("completed_at") else None
                     })
                 
                 return jsonify(result), 200
@@ -2425,25 +2696,27 @@ def get_study_tasks(study_id):
 def upload_artifact():
     """
     Upload a standalone artifact (not tied to a study initially).
+    Now includes: automatic PDF conversion for ANY file type
+    and persistent storage of pdf_path in the DB.
 
-    Input: FormData {
-        "file": file (required),
-        "title": str (optional, defaults to filename),
-        "description": str (optional),
-        "type": str (optional, default "source_code"),
-        "programming_language": str (optional),
-        "generation_method": str (optional, default "human"),
-        "author": str (optional),
-        "is_public": bool (optional, default false)
-    }
+    Input (multipart/form-data):
+        - file: File (required)
+        - title: str (optional)
+        - description: str (optional)
+        - type: str (optional, default 'source_code')
+        - programming_language: str (optional)
+        - generation_method: str (optional, default 'human')
+        - author: str (optional)
+        - is_public: bool (optional, default false)
     Headers: Authorization: Bearer <token>
-
+    
     Returns (201): {
         "id": int,
         "title": str,
         "description": str,
         "type": str,
         "file_path": str,
+        "pdf_path": str,
         "file_size": int,
         "file_hash": str,
         "mime_type": str,
@@ -2452,107 +2725,126 @@ def upload_artifact():
         "author": str,
         "uploaded_by": int,
         "is_public": bool,
-        "created_at": str
+        "created_at": ISO8601
     }
-
+    
     Errors:
-        400: No file provided or invalid file type
+        400: No file provided or invalid file
         401: Authentication required
         404: User not found
         500: Server error
     """
-    # Ensure directories exist
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    # Check authentication
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
+    
+    user_id = g.current_user["user_id"]
+    
+    # Ensure directories exist
+    os.makedirs(get_user_temp_dir(user_id), exist_ok=True)
+    os.makedirs(get_user_artifacts_dir(user_id), exist_ok=True)
 
-    email, password = TOKEN_STORE["user"]
     conn = get_conn()
 
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Lookup user id
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                u = cur.fetchone()
-                if not u:
-                    return jsonify(detail="User not found"), 404
-                user_id = u["user_id"]
 
-                # Get uploaded file
-                if 'file' not in request.files:
+                # Uploaded file
+                if "file" not in request.files:
                     return jsonify(detail="No file provided"), 400
 
-                file = request.files['file']
-                if not file or file.filename == '' or not allowed_file(file.filename):
+                file = request.files["file"]
+                if not file or file.filename == "" or not allowed_file(file.filename):
                     return jsonify(detail="Invalid file or file type not allowed"), 400
 
-                # Save to temp location first
+                # Save file temporarily
                 safe_name = secure_filename(file.filename)
-                temp_path = os.path.join(UPLOAD_TEMP, safe_name)
+                temp_path = os.path.join(get_user_temp_dir(user_id), safe_name)
                 file.save(temp_path)
 
-                # Get file info
+                # File info
                 file_size = os.path.getsize(temp_path)
                 file_hash = get_file_hash(temp_path)
 
                 # Move to permanent location
-                permanent_path = save_artifact_file(temp_path, safe_name)
+                permanent_path = save_artifact_file(temp_path, safe_name, user_id)
 
-                # Extract metadata from form
-                title = request.form.get('title', safe_name)
-                description = request.form.get('description', '')
-                artifact_type = request.form.get('type', 'source_code')
-                programming_language = request.form.get('programming_language', None)
-                generation_method = request.form.get('generation_method', 'human')
-                author = request.form.get('author', None)
-                is_public = request.form.get('is_public', 'false').lower() == 'true'
-                mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # === NEW: PDF conversion =====================================
+                pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
+                success, msg = convert_to_pdf(permanent_path, pdf_path)
 
-                # Insert artifact record
+                # If conversion succeeded -> treat this as the "main" PDF
+                if success and os.path.isfile(pdf_path):
+                    final_mime_type = "application/pdf"
+                else:
+                    pdf_path = None
+                    final_mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                # =============================================================
+
+                # Metadata from form
+                title = request.form.get("title", safe_name)
+                description = request.form.get("description", "")
+                artifact_type = request.form.get("type", "source_code")
+                programming_language = request.form.get("programming_language")
+                generation_method = request.form.get("generation_method", "human")
+                author = request.form.get("author")
+                is_public = request.form.get("is_public", "false").lower() == "true"
+
+                # Insert new artifact row (INCLUDES pdf_path)
                 cur.execute("""
                     INSERT INTO evalify_schema.artifacts (
-                        title, description, type, file_path, storage_type,
-                        file_size, file_hash, mime_type, programming_language,
-                        generation_method, author, uploaded_by, is_public
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, title, description, type, file_path, file_size,
-                              file_hash, mime_type, programming_language, generation_method,
-                              author, uploaded_by, is_public, created_at
-                """, (
-                    title, description, artifact_type, permanent_path, 'filesystem',
-                    file_size, file_hash, mime_type, programming_language,
-                    generation_method, author, user_id, is_public
+                        title, description, type,
+                        file_path, pdf_path, storage_type,
+                        file_size, file_hash, mime_type,
+                        programming_language, generation_method,
+                        author, uploaded_by, is_public
+                    )
+                    VALUES (%s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s,
+                            %s, %s, %s)
+                    RETURNING id, title, description, type, file_path, pdf_path,
+                              file_size, file_hash, mime_type, programming_language,
+                              generation_method, author, uploaded_by, is_public, created_at
+                """,
+                (
+                    title, description, artifact_type,
+                    permanent_path, pdf_path, "filesystem",
+                    file_size, file_hash, final_mime_type,
+                    programming_language, generation_method,
+                    author, user_id, is_public
                 ))
 
                 artifact = cur.fetchone()
 
+                # Respond
                 return jsonify({
-                    'id': artifact['id'],
-                    'title': artifact['title'],
-                    'description': artifact['description'],
-                    'type': artifact['type'],
-                    'file_path': artifact['file_path'],
-                    'file_size': artifact['file_size'],
-                    'file_hash': artifact['file_hash'],
-                    'mime_type': artifact['mime_type'],
-                    'programming_language': artifact['programming_language'],
-                    'generation_method': artifact['generation_method'],
-                    'author': artifact['author'],
-                    'uploaded_by': artifact['uploaded_by'],
-                    'is_public': artifact['is_public'],
-                    'created_at': artifact['created_at'].isoformat() if artifact['created_at'] else None
+                    "id": artifact["id"],
+                    "title": artifact["title"],
+                    "description": artifact["description"],
+                    "type": artifact["type"],
+                    "file_path": artifact["file_path"],
+                    "pdf_path": artifact["pdf_path"],
+                    "file_size": artifact["file_size"],
+                    "file_hash": artifact["file_hash"],
+                    "mime_type": artifact["mime_type"],
+                    "programming_language": artifact["programming_language"],
+                    "generation_method": artifact["generation_method"],
+                    "author": artifact["author"],
+                    "uploaded_by": artifact["uploaded_by"],
+                    "is_public": artifact["is_public"],
+                    "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None
                 }), 201
 
     except Exception as e:
         logging.exception("Error uploading artifact: %s", str(e))
         return jsonify(detail=f"Server error: {str(e)}"), 500
+
     finally:
         put_conn(conn)
-
 
 @app.route("/api/artifacts/all/", methods=["GET"])
 def list_all_user_artifacts():
@@ -2591,11 +2883,10 @@ def list_all_user_artifacts():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -2668,118 +2959,6 @@ def list_all_user_artifacts():
         return jsonify(detail="Database error"), 500
     finally:
         put_conn(conn)
-
-@app.route("/api/artifacts/upload", methods=["POST"])
-def upload_artifacts():
-    """
-    Upload artifacts and create DB records.
-    Expects multipart/form-data with:
-    - artifacts[]: files to upload
-    - artifact_metadata[]: JSON strings with metadata for each file
-    - study_id: ID of study to link artifacts to
-    Returns: { artifacts: [{ id, name, size }] }
-    """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
-        return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
-    study_id = request.form.get("study_id")
-    if not study_id:
-        return jsonify(detail="study_id is required"), 400
-
-    # Ensure upload directories exist
-    os.makedirs(UPLOAD_TEMP, exist_ok=True)
-    os.makedirs(UPLOAD_ARTIFACTS, exist_ok=True)
-
-    conn = get_conn()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user[0]
-
-                # Verify study exists and user has access
-                cur.execute("""
-                    SELECT id FROM evalify_schema.studies 
-                    WHERE id = %s AND created_by = %s
-                """, (study_id, user_id))
-                if not cur.fetchone():
-                    return jsonify(detail="Study not found or access denied"), 404
-
-                files = request.files.getlist("artifacts")
-                metadata_list = request.form.getlist("artifact_metadata")
-                saved_artifacts = []
-
-                for i, file in enumerate(files):
-                    if not file or not allowed_file(file.filename):
-                        continue
-
-                    # Save to temp location
-                    safe_name = secure_filename(file.filename)
-                    temp_path = os.path.join(UPLOAD_TEMP, safe_name)
-                    file.save(temp_path)
-
-                    # Get file info
-                    file_size = os.path.getsize(temp_path)
-                    file_hash = get_file_hash(temp_path)
-
-                    # Move to permanent location
-                    permanent_path = save_artifact_file(temp_path, safe_name)
-
-                    # Parse metadata
-                    try:
-                        metadata = json.loads(metadata_list[i]) if i < len(metadata_list) else {}
-                    except (ValueError, TypeError):
-                        metadata = {}
-
-                    # Insert artifact record
-                    cur.execute("""
-                        INSERT INTO evalify_schema.artifacts (
-                            title, description, type, file_path, storage_type,
-                            file_size, file_hash, mime_type, uploaded_by, is_public
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        RETURNING id
-                    """, (
-                        metadata.get('title', safe_name),
-                        metadata.get('description', ''),
-                        metadata.get('type', 'source_code'),
-                        permanent_path,
-                        'filesystem',
-                        file_size,
-                        file_hash,
-                        metadata.get('mime_type', file.content_type),
-                        user_id,
-                        False
-                    ))
-                    artifact_id = cur.fetchone()[0]
-
-                    # Link artifact to study
-                    cur.execute("""
-                        INSERT INTO evalify_schema.study_artifacts (study_id, artifact_id)
-                        VALUES (%s, %s)
-                    """, (study_id, artifact_id))
-
-                    saved_artifacts.append({
-                        'id': artifact_id,
-                        'name': safe_name,
-                        'size': file_size
-                    })
-
-                return jsonify({
-                    'artifacts': saved_artifacts
-                }), 201
-
-    except Exception as e:
-        logging.exception("Error uploading artifacts: %s", e)
-        return jsonify(detail="Server error uploading artifacts"), 500
-    finally:
-        put_conn(conn)
-
 
 @app.route("/api/artifacts/<int:artifact_id>/download")
 def download_artifact(artifact_id):
@@ -2927,41 +3106,41 @@ def preview_artifact(artifact_id):
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, title, file_path, file_data, mime_type
+                SELECT id, title, file_path, mime_type, pdf_path
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
             artifact = cur.fetchone()
-            
             if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
-            # Try file-based first (uploaded files)
-            if artifact["file_path"]:
-                try:
-                    return send_file(
-                        artifact["file_path"],
-                        mimetype=artifact["mime_type"] or "application/octet-stream"
-                    )
-                except FileNotFoundError:
-                    return jsonify(detail="Artifact file not found"), 404
-            
-            # Try content-based (AI-generated artifacts)
-            elif artifact["file_data"]:
-                try:
-                    return send_file(
-                        io.BytesIO(artifact["file_data"]),
-                        mimetype=artifact["mime_type"] or "text/plain"
-                    )
-                except Exception as e:
-                    logging.error(f"Error serving artifact preview: {e}")
-                    return jsonify(detail="Error serving artifact"), 500
-            else:
-                return jsonify(detail="Artifact has no content"), 404
+            # 1. Serve converted PDF
+            if artifact.get("pdf_path") and os.path.isfile(artifact["pdf_path"]):
+                if _is_valid_pdf(artifact["pdf_path"]):
+                    if artifact.get("pdf_path"):
+                        print("=== USING PDF PATH:", artifact["pdf_path"], "===")
+                        print("=== FILE EXISTS:", os.path.isfile(artifact["pdf_path"]), "===")
+                        print("=== FIRST BYTES ===")
+                        with open(artifact["pdf_path"], "rb") as f:
+                            print(f.read(20))
+                        return _serve_pdf_file(artifact["pdf_path"])
 
-    except psycopg2.Error as e:
-        logging.exception("Database error previewing artifact: %s", getattr(e, "pgerror", str(e)))
-        return jsonify(detail="Database error"), 500
+                    return _serve_pdf_file(artifact["pdf_path"])
+                else:
+                    logging.warning("Invalid PDF at pdf_path — falling back to original file.")
+
+
+            # 2. Fallback to original PDF only if it really is PDF
+            if artifact["mime_type"] == "application/pdf":
+                return _serve_pdf_file(artifact["file_path"])
+
+            # 3. Non-pdf → return as text/image/etc
+            return send_file(
+                artifact["file_path"],
+                mimetype=artifact["mime_type"] or "application/octet-stream",
+                as_attachment=False
+            )
+
     finally:
         put_conn(conn)
 
@@ -2982,8 +3161,7 @@ def delete_artifact(artifact_id: int):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     conn = get_conn()
@@ -3078,6 +3256,74 @@ def get_artifact_content(artifact_id):
         put_conn(conn)
 
 
+@app.route("/api/artifacts/<int:artifact_id>/content", methods=["PUT"])
+def update_artifact_content(artifact_id):
+    """
+    Update artifact file content (ownership required).
+    
+    Input: Raw text content in body
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): Updated artifact metadata
+    """
+    if not g.current_user:
+        return jsonify(detail="Authentication required"), 401
+
+    conn = get_conn()
+    try:
+        content = request.get_data(as_text=True)
+        
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Check ownership and get file path
+            cur.execute("""
+                SELECT id, file_path, uploaded_by
+                FROM evalify_schema.artifacts
+                WHERE id = %s
+            """, (artifact_id,))
+            artifact = cur.fetchone()
+            
+            if not artifact:
+                return jsonify(detail="Artifact not found"), 404
+                
+            if artifact["uploaded_by"] != g.current_user["id"]:
+                return jsonify(detail="Access denied"), 403
+                
+            file_path = artifact["file_path"]
+            if not os.path.isfile(file_path):
+                return jsonify(detail="Original file not found"), 404
+
+            # Write new content
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+                
+            # Calculate new stats
+            file_size = os.path.getsize(file_path)
+            with open(file_path, "rb") as f:
+                file_hash = hashlib.sha256(f.read()).hexdigest()
+                
+            # Update database
+            cur.execute("""
+                UPDATE evalify_schema.artifacts
+                SET file_size = %s,
+                    file_hash = %s,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = %s
+                RETURNING id, title, file_size, updated_at
+            """, (file_size, file_hash, artifact_id))
+            
+            updated = cur.fetchone()
+            conn.commit()
+            
+            return jsonify(updated), 200
+
+    except Exception as e:
+        conn.rollback()
+        logging.exception("Error updating artifact content: %s", str(e))
+        return jsonify(detail="Server error"), 500
+    finally:
+        put_conn(conn)
+
+
 @app.route("/api/artifacts/<int:artifact_id>/tags", methods=["POST"])
 def add_artifact_tag(artifact_id):
     """
@@ -3103,8 +3349,7 @@ def add_artifact_tag(artifact_id):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -3116,7 +3361,7 @@ def add_artifact_tag(artifact_id):
     if not tag_name:
         return jsonify(detail="tag_name is required"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3190,11 +3435,10 @@ def remove_artifact_tag(artifact_id, tag_id):
         404: Tag not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3287,11 +3531,10 @@ def filter_artifacts():
         404: User not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -3449,11 +3692,10 @@ def get_artifact_details(artifact_id):
         404: Artifact not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -3534,11 +3776,10 @@ def bulk_delete_artifacts():
         404: No artifacts found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -3660,11 +3901,10 @@ def bulk_upload_artifacts():
     """
     from services.bulk_upload_service import process_bulk_upload
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
+    
+    user_id = g.current_user["user_id"]
 
     # Check for ZIP file
     if 'zip_file' not in request.files:
@@ -3694,13 +3934,6 @@ def bulk_upload_artifacts():
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user['user_id']
-
                 # If collection_id provided, verify ownership and existence
                 if collection_id:
                     try:
@@ -3731,7 +3964,7 @@ def bulk_upload_artifacts():
                     conn.commit()
 
         # Save ZIP to temp location
-        temp_zip_path = os.path.join(UPLOAD_TEMP, secure_filename(zip_file.filename))
+        temp_zip_path = os.path.join(get_user_temp_dir(user_id), secure_filename(zip_file.filename))
         zip_file.save(temp_zip_path)
 
         try:
@@ -3742,7 +3975,7 @@ def bulk_upload_artifacts():
                 zip_file.filename,
                 user_id,
                 collection_id,
-                UPLOAD_ARTIFACTS,
+                get_user_artifacts_dir(user_id),
                 default_artifact_type,
                 default_generation_method,
                 auto_detect_types
@@ -3802,22 +4035,16 @@ def get_bulk_upload_status(bulk_upload_id: int):
     """
     from services.bulk_upload_service import get_bulk_upload_status as get_status
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
-
-    email, password = TOKEN_STORE["user"]
+    
+    user_id = g.current_user["user_id"]
 
     conn = get_conn()
     try:
         with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get user ID
-                cur.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
-                user = cur.fetchone()
-                if not user:
-                    return jsonify(detail="User not found"), 404
-                user_id = user['user_id']
+            # User ID is already available from g.current_user
+            pass
 
         # Get bulk upload status
         status = get_status(conn, bulk_upload_id, user_id)
@@ -3875,11 +4102,10 @@ def update_artifact(artifact_id: int):
         404: Artifact not found
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
 
     try:
         body = request.get_json(force=True, silent=False)
@@ -3991,8 +4217,7 @@ def create_collection():
         401: Authentication required
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4007,7 +4232,7 @@ def create_collection():
     if not name:
         return jsonify(detail="Collection name is required"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4089,11 +4314,10 @@ def list_collections():
         401: Authentication required
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4172,11 +4396,10 @@ def get_collection(collection_id):
         500: Database error
     """
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4263,11 +4486,10 @@ def update_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     try:
         body = request.get_json(force=True, silent=False)
     except Exception:
@@ -4352,11 +4574,10 @@ def delete_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4420,8 +4641,7 @@ def add_artifacts_to_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4433,7 +4653,7 @@ def add_artifacts_to_collection(collection_id):
     if not artifact_ids or not isinstance(artifact_ids, list):
         return jsonify(detail="artifact_ids must be a non-empty array"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4529,8 +4749,7 @@ def remove_artifacts_from_collection(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -4542,7 +4761,7 @@ def remove_artifacts_from_collection(collection_id):
     if not artifact_ids or not isinstance(artifact_ids, list):
         return jsonify(detail="artifact_ids must be a non-empty array"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -4642,8 +4861,7 @@ def get_collection_artifacts(collection_id):
         404: Collection not found or access denied
         500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # Parse query parameters
@@ -4668,7 +4886,7 @@ def get_collection_artifacts(collection_id):
     except ValueError:
         return jsonify(detail="Invalid pagination parameters"), 400
 
-    email, password = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -5376,7 +5594,15 @@ def generate_quiz_fallback(description: str, count: int = 10):
 
 @app.route("/api/ai/test/", methods=["GET"])
 def ai_test():
-    """Test if AI is configured properly"""
+    """
+    Test if AI is configured properly.
+    
+    Returns (200): {
+        "gemini_api_key_present": bool,
+        "gemini_api_key_length": int,
+        "gemini_configured": bool
+    }
+    """
     return jsonify({
         "gemini_api_key_present": bool(GEMINI_API_KEY),
         "gemini_api_key_length": len(GEMINI_API_KEY) if GEMINI_API_KEY else 0,
@@ -5385,7 +5611,22 @@ def ai_test():
 
 @app.route("/api/ai/models/", methods=["GET"])
 def ai_list_models():
-    """List available Gemini models"""
+    """
+    List available Gemini models.
+    
+    Returns (200): {
+        "models": [
+            {
+                "name": str,
+                "display_name": str,
+                "description": str
+            }
+        ]
+    }
+    
+    Errors:
+        500: API Key not configured or error listing models
+    """
     try:
         if not GEMINI_API_KEY:
             return jsonify({"error": "GEMINI_API_KEY not configured"}), 500
@@ -5407,12 +5648,21 @@ def ai_list_models():
 @app.route("/api/ai/prompt/", methods=["POST"])
 def ai_prompt():
     """
-    Generic AI endpoint.
-    Frontend sends:
-    {
-        "prompt": "Write me 3 questions about recursion.",
-        "model": "gemini-1.5-flash"   # optional
+    Generic AI endpoint for generating content.
+    
+    Input: {
+        "prompt": str (required),
+        "model": str (optional)
     }
+    
+    Returns (200): {
+        "ok": bool,
+        "response": str
+    }
+    
+    Errors:
+        400: Invalid JSON or prompt required
+        500: AI generation failed
     """
 
     try:
@@ -5439,6 +5689,32 @@ def ai_prompt():
 
 @app.route("/api/ai/generate-quiz/", methods=["POST"])
 def generate_quiz():
+    """
+    Generate a quiz using AI based on a description.
+    
+    Input: {
+        "description": str (required),
+        "question_count": int (optional, default 10)
+    }
+    
+    Returns (200): {
+        "ok": bool,
+        "quiz": [
+            {
+                "type": "multiple_choice" | "true_false" | "open_ended",
+                "question": str,
+                "options": str[] (optional),
+                "correct_index": int (optional),
+                "answer": bool | str (optional)
+            }
+        ],
+        "fallback_used": bool (optional)
+    }
+    
+    Errors:
+        400: Invalid JSON or description required
+        500: Failed to generate quiz
+    """
     try:
         body = request.get_json(force=True, silent=False)
     except:
@@ -5545,8 +5821,11 @@ def create_artifact():
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    # Get current user from TOKEN_STORE
-    [email, password] = TOKEN_STORE.get("user", [None, ""])
+    # Get current user from g.current_user
+    if g.current_user:
+        email = g.current_user["email"]
+    else:
+        email = None
     if not email:
         return jsonify(detail="Authentication required"), 401
 
@@ -5658,25 +5937,62 @@ DESCRIPTION (Kullanıcının talimatları):
                     return jsonify(detail="User not found"), 404
                 user_id = user_row["user_id"]
 
-                # Insert artifact with binary content
+                # Save content to file system (mimic upload_artifact)
+                safe_title = secure_filename(title)
+                if not safe_title:
+                    safe_title = "ai_generated_artifact"
+                filename = f"{safe_title}.txt"
+
+                # Ensure directories exist
+                os.makedirs(get_user_temp_dir(user_id), exist_ok=True)
+                os.makedirs(get_user_artifacts_dir(user_id), exist_ok=True)
+
+                # Save to temp
+                temp_path = os.path.join(get_user_temp_dir(user_id), filename)
+                with open(temp_path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+
+                # File info
+                file_size = os.path.getsize(temp_path)
+                file_hash = get_file_hash(temp_path)
+
+                # Move to permanent location
+                permanent_path = save_artifact_file(temp_path, filename, user_id)
+
+                # PDF conversion
+                pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
+                success, msg = convert_to_pdf(permanent_path, pdf_path)
+                if not (success and os.path.isfile(pdf_path)):
+                    pdf_path = None
+
+                # Insert artifact with filesystem storage
                 cur.execute("""
                     INSERT INTO evalify_schema.artifacts (
-                        title, description, type, file_data, file_path, file_size,
-                        mime_type, file_hash, programming_language, generation_method,
-                        author, uploaded_by, is_public, created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                        title, description, type, 
+                        file_path, pdf_path, storage_type,
+                        file_size, file_hash, mime_type,
+                        programming_language, generation_method,
+                        author, uploaded_by, is_public, 
+                        created_at, updated_at
+                    ) VALUES (%s, %s, %s, 
+                              %s, %s, %s,
+                              %s, %s, %s,
+                              %s, %s,
+                              %s, %s, %s, 
+                              NOW(), NOW())
                     RETURNING id, created_at, updated_at
                 """, (
                     title,
                     desc,
-                    "source_code",  # Valid artifact_type enum
-                    content.encode('utf-8'),  # Store as binary in file_data
-                    None,  # NULL for file_path
-                    len(content),
+                    "source_code",
+                    permanent_path,
+                    pdf_path,
+                    "filesystem",
+                    file_size,
+                    file_hash,
                     "text/plain",
-                    hashlib.sha256(content.encode()).hexdigest(),
-                    "",
-                    "ai_generated",  # Valid generation_method enum
+                    None, # programming_language could be inferred, but leaving null for now
+                    "ai_generated",
                     "AI Assistant",
                     user_id,
                     False
@@ -5708,7 +6024,41 @@ DESCRIPTION (Kullanıcının talimatları):
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["GET"])
 def get_quiz(quiz_id: int):
-    """Return quiz metadata and questions"""
+    """
+    Return quiz metadata and questions.
+    
+    Input: 
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "quiz": {
+            "id": int,
+            "title": str,
+            "description": str,
+            "type": str,
+            "created_by": int,
+            "created_at": ISO8601,
+            "updated_at": ISO8601,
+            "time_limit_minutes": int,
+            "passing_threshold": float
+        },
+        "questions": [
+            {
+                "id": int,
+                "question_text": str,
+                "question_type": str,
+                "correct_answer": any,
+                "answer_options": dict | list,
+                "display_order": int
+            }
+        ]
+    }
+    
+    Errors:
+        404: Quiz not found
+        500: Database error
+    """
     conn = get_conn()
     try:
         with conn:
@@ -5749,7 +6099,32 @@ def get_quiz(quiz_id: int):
 
 @app.route("/api/studies/<int:study_id>/quizzes/", methods=["GET"])
 def list_study_quizzes(study_id: int):
-    """Return quizzes linked to a study (id, title, description, created_by, created_at)."""
+    """
+    Return quizzes linked to a study.
+    
+    Input: 
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "quizzes": [
+            {
+                "id": int,
+                "title": str,
+                "description": str,
+                "type": str,
+                "passing_threshold": float,
+                "time_limit_minutes": int,
+                "created_by": int,
+                "created_at": ISO8601,
+                "question_count": int
+            }
+        ]
+    }
+    
+    Errors:
+        500: Database error
+    """
     conn = get_conn()
     try:
         with conn:
@@ -5788,15 +6163,48 @@ def list_study_quizzes(study_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["GET"])
 def list_quiz_attempts(quiz_id: int):
-    """List quiz attempts with participant info and statistics for researchers/admins.
-
-    Returns: { ok: True, attempts: [{id, user_id, name, email, score, total_possible_score, percentage_score, passed, time_taken_seconds, started_at, completed_at}, ...], stats: {count, avg_percentage, pass_rate} }
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    List quiz attempts with participant info and statistics.
+    
+    Input: 
+    URL param: quiz_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": bool,
+        "attempts": [
+            {
+                "id": int,
+                "user_id": int,
+                "name": str,
+                "email": str,
+                "score": float,
+                "total_possible_score": float,
+                "percentage_score": float,
+                "passed": bool,
+                "time_taken_seconds": int,
+                "started_at": ISO8601,
+                "completed_at": ISO8601
+            }
+        ],
+        "stats": {
+            "count": int,
+            "avg_percentage": float,
+            "pass_rate_percent": float,
+            "passing_threshold": float
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not researcher/admin)
+        404: Quiz not found
+        500: Database error
+    """
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, _ = TOKEN_STORE['user']
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -5885,15 +6293,43 @@ def list_quiz_attempts(quiz_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/details/", methods=["GET"])
 def get_attempt_details(quiz_id: int, attempt_id: int):
-    """Get detailed question responses for an attempt (researcher/admin only).
-    
-    Returns: { ok: True, attempt_id, participant_name, participant_email, questions: [{id, text, type, answer_options, correct_answer, participant_response, is_correct, points_earned, ai_explanation}, ...] }
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    Get detailed question responses for an attempt.
+    
+    Input: 
+    URL params: quiz_id (int), attempt_id (int)
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": bool,
+        "attempt_id": int,
+        "participant_name": str,
+        "participant_email": str,
+        "questions": [
+            {
+                "id": int,
+                "text": str,
+                "type": str,
+                "answer_options": any,
+                "correct_answer": any,
+                "participant_response": any,
+                "is_correct": bool,
+                "points_earned": float,
+                "ai_explanation": str
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden (not researcher/admin)
+        404: Attempt not found
+        500: Database error
+    """
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, _ = TOKEN_STORE['user']
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn:
@@ -6010,16 +6446,35 @@ def get_attempt_details(quiz_id: int, attempt_id: int):
 
 @app.route("/api/quizzes/<int:quiz_id>/attempts/", methods=["POST"])
 def submit_quiz_attempt(quiz_id: int):
-    """Participant submits quiz responses; server saves attempt and question_responses.
-
-    Input JSON:
-    {
-      "study_id": int (optional),
-      "responses": [ { "question_id": int, "response_text": str (optional), "selected_option": any (optional) }, ... ],
-      "time_spent_seconds": int (optional)
+    """
+    Submit quiz responses and calculate score.
+    
+    Input: {
+        "study_id": int (optional),
+        "responses": [
+            {
+                "question_id": int,
+                "response_text": str (optional),
+                "selected_option": any (optional)
+            }
+        ],
+        "time_spent_seconds": int (optional)
     }
-
-    Returns: { ok: True, attempt_id, score?, total_possible? }
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "ok": bool,
+        "attempt_id": int,
+        "score": float,
+        "total_possible": float
+    }
+    
+    Errors:
+        400: Invalid JSON
+        401: Authentication required
+        404: User not found
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
@@ -6033,11 +6488,10 @@ def submit_quiz_attempt(quiz_id: int):
     # Log received parameters for debugging
     logging.info(f"Quiz submission received: quiz_id={quiz_id}, study_id={study_id}, responses_count={len(responses)}")
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     conn = get_conn()
     try:
@@ -6364,13 +6818,53 @@ def send_email():
 
 @app.route("/api/evaluation-tasks/", methods=["GET"])
 def get_evaluation_tasks():
-    """Get all evaluation tasks for the authenticated user"""
+    """
+    Get all evaluation tasks for the authenticated user.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": int,
+            "study_id": int,
+            "study_title": str,
+            "study_status": str,
+            "title": str,
+            "description": str,
+            "task_type": str,
+            "comparison_mode": str,
+            "max_artifacts": int,
+            "blinded": bool,
+            "rating_scale": str,
+            "rating_questions": list,
+            "time_limit": int,
+            "instructions": str,
+            "artifacts": [
+                {
+                    "id": int,
+                    "title": str,
+                    "filename": str,
+                    "type": str,
+                    "description": str,
+                    "file_size": int
+                }
+            ],
+            "created_at": ISO8601,
+            "updated_at": ISO8601
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -6460,13 +6954,53 @@ def get_evaluation_tasks():
 
 @app.route("/api/evaluation-tasks/", methods=["POST"])
 def create_evaluation_task():
-    """Create a new evaluation task"""
+    """
+    Create a new evaluation task.
+    
+    Input: {
+        "title": str (required),
+        "description": str (required),
+        "taskType": str (required),
+        "comparisonMode": str (required),
+        "study_id": int (optional),
+        "artifacts": int[] (optional),
+        "maxArtifacts": int (optional),
+        "blinded": bool (optional),
+        "ratingScale": str (optional),
+        "ratingQuestions": list (optional),
+        "timeLimit": int (optional),
+        "instructions": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": int,
+        "study_id": int,
+        "title": str,
+        "description": str,
+        "task_type": str,
+        "comparison_mode": str,
+        "max_artifacts": int,
+        "blinded": bool,
+        "rating_scale": str,
+        "rating_questions": list,
+        "time_limit": int,
+        "instructions": str,
+        "created_at": ISO8601,
+        "updated_at": ISO8601
+    }
+    
+    Errors:
+        400: Missing required fields
+        401: Authentication required
+        404: User or study not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -6594,13 +7128,47 @@ def create_evaluation_task():
 
 @app.route("/api/evaluation-tasks/<int:task_id>/", methods=["PUT", "PATCH"])
 def update_evaluation_task(task_id):
-    """Update an existing evaluation task"""
+    """
+    Update an existing evaluation task.
+    
+    Input: {
+        "title": str (optional),
+        "description": str (optional),
+        "taskType": str (optional),
+        "comparisonMode": str (optional),
+        "artifacts": int[] (optional),
+        "maxArtifacts": int (optional),
+        "blinded": bool (optional),
+        "ratingScale": str (optional),
+        "ratingQuestions": list (optional),
+        "timeLimit": int (optional),
+        "instructions": str (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "id": int,
+        "title": str,
+        "description": str,
+        "task_type": str,
+        "comparison_mode": str,
+        "artifacts": list (if updated),
+        "created_at": ISO8601,
+        "updated_at": ISO8601
+    }
+    
+    Errors:
+        400: No data provided
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -6788,13 +7356,27 @@ def update_evaluation_task(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/", methods=["DELETE"])
 def delete_evaluation_task(task_id):
-    """Delete an evaluation task"""
+    """
+    Delete an evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "detail": "Task deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -6832,13 +7414,32 @@ def delete_evaluation_task(task_id):
 
 @app.route("/api/studies/<int:study_id>/add-task/", methods=["POST"])
 def add_task_to_study(study_id):
-    """Add an existing evaluation task to a study"""
+    """
+    Add an existing evaluation task to a study.
+    
+    Input: {
+        "task_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Task added to study successfully",
+        "study_id": int,
+        "task_id": int
+    }
+    
+    Errors:
+        400: task_id required
+        401: Authentication required
+        404: Study or task not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "task_id" not in data:
@@ -6903,13 +7504,32 @@ def add_task_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/add-quiz/", methods=["POST"])
 def add_quiz_to_study(study_id):
-    """Add an existing quiz to a study"""
+    """
+    Add an existing quiz to a study.
+    
+    Input: {
+        "quiz_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz added to study successfully",
+        "study_id": int,
+        "quiz_id": int
+    }
+    
+    Errors:
+        400: quiz_id required
+        401: Authentication required
+        404: Study or quiz not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "quiz_id" not in data:
@@ -6989,13 +7609,32 @@ def add_quiz_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/remove-quiz/", methods=["POST"])
 def remove_quiz_from_study(study_id):
-    """Remove a quiz from a study"""
+    """
+    Remove a quiz from a study.
+    
+    Input: {
+        "quiz_id": int (required)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz removed from study successfully",
+        "study_id": int,
+        "quiz_id": int
+    }
+    
+    Errors:
+        400: quiz_id required
+        401: Authentication required
+        404: Study or quiz not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data or "quiz_id" not in data:
@@ -7058,13 +7697,34 @@ def remove_quiz_from_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/activate/", methods=["POST"])
 def activate_study(study_id):
-    """Activate a study - transition from draft to active status"""
+    """
+    Activate a study - transition from draft to active status.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study activated successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not in draft or missing requirements (tasks/quiz)
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7154,13 +7814,34 @@ def activate_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/pause/", methods=["POST"])
 def pause_study(study_id):
-    """Pause an active or in_progress study"""
+    """
+    Pause an active or in_progress study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study paused successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not active/in_progress
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7224,13 +7905,34 @@ def pause_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/resume/", methods=["POST"])
 def resume_study(study_id):
-    """Resume a paused study to its previous state (active or in_progress)"""
+    """
+    Resume a paused study to its previous state.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study resumed successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not paused
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7296,13 +7998,34 @@ def resume_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/complete/", methods=["POST"])
 def complete_study(study_id):
-    """Mark a study as completed"""
+    """
+    Mark a study as completed.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study completed successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Invalid status transition
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7363,13 +8086,34 @@ def complete_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/archive/", methods=["POST"])
 def archive_study(study_id):
-    """Archive a completed study"""
+    """
+    Archive a completed study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study archived successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not completed
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7430,13 +8174,34 @@ def archive_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/reopen/", methods=["POST"])
 def reopen_study(study_id):
-    """Reopen an archived or completed study to draft status for editing"""
+    """
+    Reopen an archived or completed study to draft status.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study reopened to draft status for editing",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601
+        }
+    }
+    
+    Errors:
+        400: Study not completed/archived
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7499,15 +8264,33 @@ def reopen_study(study_id):
 def start_study(study_id):
     """
     Start a study - transition from active to in_progress status.
-    This is called when the researcher has approved participants and wants to begin the evaluation phase.
-    Requires at least one approved participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Study started successfully",
+        "study": {
+            "id": int,
+            "name": str,
+            "status": str,
+            "updated_at": ISO8601,
+            "active_participants": int
+        }
+    }
+    
+    Errors:
+        400: Study not active or insufficient participants
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7591,13 +8374,35 @@ def start_study(study_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
 def get_evaluation_task_artifacts_for_edit(task_id):
-    """Get artifacts associated with an evaluation task for editing"""
+    """
+    Get artifacts associated with an evaluation task for editing.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": int,
+            "title": str,
+            "filename": str,
+            "type": str,
+            "description": str,
+            "file_size": int,
+            "generation_method": str
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -7663,20 +8468,38 @@ def get_evaluation_task_artifacts_for_edit(task_id):
 def update_evaluation_task_artifacts(task_id):
     """
     Update artifacts associated with an evaluation task.
-
-    Supports two input formats:
-    1. Simple: {"artifacts": [1, 2, 3]} - List of artifact IDs
-    2. Advanced: {"artifacts": [
-         {"id": 1, "display_position": 0, "group_id": 1, "is_control": false},
-         {"id": 2, "display_position": 1, "group_id": 1, "is_control": false}
-       ]}
+    
+    Input: {
+        "artifacts": [
+            int | {
+                "id": int,
+                "display_position": int (optional),
+                "group_id": int (optional),
+                "is_control": bool (optional)
+            }
+        ]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): {
+        "detail": "Artifacts updated successfully",
+        "task_id": int,
+        "artifact_count": int,
+        "requested_count": int
+    }
+    
+    Errors:
+        400: No artifacts data provided
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data or "artifacts" not in data:
@@ -7773,13 +8596,38 @@ def update_evaluation_task_artifacts(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["GET"])
 def get_rating_criteria(task_id):
-    """Get all rating criteria for an evaluation task"""
+    """
+    Get all rating criteria for an evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": int,
+            "criterion_name": str,
+            "description": str,
+            "scale_type": str,
+            "scale_min": int,
+            "scale_max": int,
+            "scale_labels": dict,
+            "weight": float,
+            "is_required": bool,
+            "display_order": int
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
@@ -7847,13 +8695,48 @@ def get_rating_criteria(task_id):
 
 @app.route("/api/evaluation-tasks/<int:task_id>/criteria/", methods=["POST"])
 def create_rating_criterion(task_id):
-    """Add a rating criterion to an evaluation task"""
+    """
+    Add a rating criterion to an evaluation task.
+    
+    Input: {
+        "criterion_name": str (required),
+        "description": str (optional),
+        "scale_type": str (optional),
+        "scale_min": int (optional),
+        "scale_max": int (optional),
+        "scale_labels": dict (optional),
+        "weight": float (optional),
+        "is_required": bool (optional),
+        "display_order": int (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (201): {
+        "id": int,
+        "task_id": int,
+        "criterion_name": str,
+        "description": str,
+        "scale_type": str,
+        "scale_min": int,
+        "scale_max": int,
+        "scale_labels": dict,
+        "weight": float,
+        "is_required": bool,
+        "display_order": int
+    }
+    
+    Errors:
+        400: Missing required fields
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         if not data:
             return jsonify({"detail": "No data provided"}), 400
@@ -7936,13 +8819,39 @@ def create_rating_criterion(task_id):
 
 @app.route("/api/rating-criteria/<int:criterion_id>/", methods=["PATCH"])
 def update_rating_criterion(criterion_id):
-    """Update a rating criterion"""
+    """
+    Update a rating criterion.
+    
+    Input: {
+        "criterion_name": str (optional),
+        "description": str (optional),
+        "scale_type": str (optional),
+        "scale_min": int (optional),
+        "scale_max": int (optional),
+        "scale_labels": dict (optional),
+        "weight": float (optional),
+        "is_required": bool (optional),
+        "display_order": int (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: criterion_id (int)
+    
+    Returns (200): {
+        "detail": "Criterion updated successfully",
+        "id": int
+    }
+    
+    Errors:
+        400: No data provided or no fields to update
+        401: Authentication required
+        404: Criterion not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         if not data:
             return jsonify({"detail": "No data provided"}), 400
@@ -8032,13 +8941,27 @@ def update_rating_criterion(criterion_id):
 
 @app.route("/api/rating-criteria/<int:criterion_id>/", methods=["DELETE"])
 def delete_rating_criterion(criterion_id):
-    """Delete a rating criterion"""
+    """
+    Delete a rating criterion.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: criterion_id (int)
+    
+    Returns (200): {
+        "detail": "Criterion deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Criterion not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         conn = get_conn()
         try:
             with conn.cursor() as cursor:
@@ -8086,15 +9009,325 @@ def delete_rating_criterion(criterion_id):
 # Start of Participant Evaluation Endpoints
 #================================================================
 
-@app.route("/api/participant/evaluation-tasks/", methods=["GET"])
-def get_participant_evaluation_tasks():
-    """Get all evaluation tasks available for the authenticated participant"""
+@app.route("/api/participant/dashboard/", methods=["GET"])
+def get_participant_dashboard():
+    """
+    Get comprehensive dashboard data for participant including studies, tasks, progress, and history.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "user": {
+            "id": 1,
+            "name": "John Doe",
+            "email": "john@example.com"
+        },
+        "statistics": {
+            "active_studies": 2,
+            "completed_studies": 1,
+            "pending_invitations": 0,
+            "total_tasks": 10,
+            "completed_tasks": 5,
+            "in_progress_tasks": 1,
+            "completion_rate": 50.0
+        },
+        "active_studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Study Description",
+                "study_status": "active",
+                "enrollment_status": "active",
+                "enrolled_at": "2023-01-01T00:00:00",
+                "total_tasks": 5,
+                "completed_tasks": 2,
+                "in_progress_tasks": 1,
+                "progress_percentage": 40.0,
+                "researcher": "Jane Smith"
+            }
+        ],
+        "pending_tasks": [
+            {
+                "id": 1,
+                "title": "Task Title",
+                "description": "Task Description",
+                "task_type": "annotation",
+                "time_limit_minutes": 30,
+                "instructions": "Instructions...",
+                "is_required": true,
+                "study_id": 1,
+                "study_title": "Study Title",
+                "evaluation_id": 1,
+                "evaluation_status": "in_progress",
+                "started_at": "2023-01-01T00:00:00",
+                "has_deadline": true
+            }
+        ],
+        "completed_studies": [
+            {
+                "id": 2,
+                "title": "Completed Study",
+                "description": "Description",
+                "study_status": "completed",
+                "enrollment_status": "completed",
+                "enrolled_at": "2023-01-01T00:00:00",
+                "total_tasks": 5,
+                "completed_tasks": 5,
+                "last_completed_at": "2023-01-02T00:00:00",
+                "researcher": "Jane Smith"
+            }
+        ],
+        "recent_activity": [
+            {
+                "id": 1,
+                "task_title": "Task Title",
+                "study_title": "Study Title",
+                "completed_at": "2023-01-02T00:00:00"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, first_name, last_name FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+                user_name = f"{user_row['first_name'] or ''} {user_row['last_name'] or ''}".strip() or email
+
+                # 1. Active Studies (user is enrolled and active)
+                cursor.execute("""
+                    SELECT s.id, s.title, s.description, s.status as study_status,
+                           sp.enrollment_status, sp.enrolled_at,
+                           COUNT(DISTINCT et.id) as total_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.id END) as in_progress_tasks,
+                           u.first_name as researcher_first_name, u.last_name as researcher_last_name, u.email as researcher_email
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    LEFT JOIN evalify_schema.evaluation_tasks et ON et.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                    GROUP BY s.id, s.title, s.description, s.status, sp.enrollment_status, sp.enrolled_at,
+                             u.first_name, u.last_name, u.email
+                    ORDER BY sp.enrolled_at DESC
+                """, (current_user_id, current_user_id))
+                active_studies = cursor.fetchall()
+
+                # 2. Pending Tasks (tasks not yet completed across all active studies)
+                # Use a subquery to get the latest evaluation status for each task
+                cursor.execute("""
+                    SELECT et.id, et.title, et.description, et.task_type, et.time_limit_minutes,
+                           et.instructions, et.is_required,
+                           s.id as study_id, s.title as study_title,
+                           latest_eval.evaluation_id, latest_eval.evaluation_status, latest_eval.started_at,
+                           CASE WHEN et.time_limit_minutes > 0 THEN true ELSE false END as has_deadline
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN LATERAL (
+                        SELECT e.id as evaluation_id, e.status as evaluation_status, e.started_at
+                        FROM evalify_schema.evaluations e
+                        WHERE e.task_id = et.id AND e.participant_id = %s
+                        ORDER BY e.created_at DESC
+                        LIMIT 1
+                    ) latest_eval ON true
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                      AND (latest_eval.evaluation_status IS NULL OR latest_eval.evaluation_status NOT IN ('completed'))
+                    ORDER BY et.is_required DESC, et.created_at ASC
+                """, (current_user_id, current_user_id))
+                pending_tasks = cursor.fetchall()
+
+                # 3. Completed Studies (study is completed or user has completed all tasks)
+                cursor.execute("""
+                    SELECT s.id, s.title, s.description, s.status as study_status,
+                           sp.enrollment_status, sp.enrolled_at,
+                           COUNT(DISTINCT et.id) as total_tasks,
+                           COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                           MAX(e.completed_at) as last_completed_at,
+                           u.first_name as researcher_first_name, u.last_name as researcher_last_name
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = s.id
+                    LEFT JOIN evalify_schema.users u ON s.created_by = u.user_id
+                    LEFT JOIN evalify_schema.evaluation_tasks et ON et.study_id = s.id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s 
+                      AND (sp.enrollment_status = 'completed' OR s.status = 'completed')
+                    GROUP BY s.id, s.title, s.description, s.status, sp.enrollment_status, sp.enrolled_at,
+                             u.first_name, u.last_name
+                    ORDER BY last_completed_at DESC NULLS LAST
+                """, (current_user_id, current_user_id))
+                completed_studies = cursor.fetchall()
+
+                # 4. Overall Statistics
+                cursor.execute("""
+                    SELECT 
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'active' THEN s.id END) as active_studies_count,
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'completed' OR s.status = 'completed' THEN s.id END) as completed_studies_count,
+                        COUNT(DISTINCT CASE WHEN sp.enrollment_status = 'invited' THEN s.id END) as pending_invitations_count
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.studies s ON sp.study_id = s.id
+                    WHERE sp.user_id = %s
+                """, (current_user_id,))
+                study_stats = cursor.fetchone()
+
+                cursor.execute("""
+                    SELECT 
+                        COUNT(DISTINCT et.id) as total_tasks,
+                        COUNT(DISTINCT CASE WHEN e.status = 'completed' THEN e.id END) as completed_tasks,
+                        COUNT(DISTINCT CASE WHEN e.status = 'in_progress' THEN e.id END) as in_progress_tasks
+                    FROM evalify_schema.evaluation_tasks et
+                    JOIN evalify_schema.study_participants sp ON sp.study_id = et.study_id
+                    LEFT JOIN evalify_schema.evaluations e ON e.task_id = et.id AND e.participant_id = %s
+                    WHERE sp.user_id = %s AND sp.enrollment_status = 'active'
+                """, (current_user_id, current_user_id))
+                task_stats = cursor.fetchone()
+
+                # 5. Recent Activity (last 10 completed evaluations)
+                cursor.execute("""
+                    SELECT e.id, e.completed_at, et.title as task_title, s.title as study_title
+                    FROM evalify_schema.evaluations e
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    JOIN evalify_schema.studies s ON et.study_id = s.id
+                    WHERE e.participant_id = %s AND e.status = 'completed'
+                    ORDER BY e.completed_at DESC
+                    LIMIT 10
+                """, (current_user_id,))
+                recent_activity = cursor.fetchall()
+
+                # Format response
+                result = {
+                    "user": {
+                        "id": current_user_id,
+                        "name": user_name,
+                        "email": email
+                    },
+                    "statistics": {
+                        "active_studies": study_stats["active_studies_count"] or 0,
+                        "completed_studies": study_stats["completed_studies_count"] or 0,
+                        "pending_invitations": study_stats["pending_invitations_count"] or 0,
+                        "total_tasks": task_stats["total_tasks"] or 0,
+                        "completed_tasks": task_stats["completed_tasks"] or 0,
+                        "in_progress_tasks": task_stats["in_progress_tasks"] or 0,
+                        "completion_rate": round((task_stats["completed_tasks"] or 0) / max(task_stats["total_tasks"] or 1, 1) * 100, 1)
+                    },
+                    "active_studies": [{
+                        "id": s["id"],
+                        "title": s["title"],
+                        "description": s["description"],
+                        "study_status": s["study_status"],
+                        "enrollment_status": s["enrollment_status"],
+                        "enrolled_at": s["enrolled_at"].isoformat() if s.get("enrolled_at") else None,
+                        "total_tasks": s["total_tasks"] or 0,
+                        "completed_tasks": s["completed_tasks"] or 0,
+                        "in_progress_tasks": s["in_progress_tasks"] or 0,
+                        "progress_percentage": round((s["completed_tasks"] or 0) / max(s["total_tasks"] or 1, 1) * 100, 1),
+                        "researcher": f"{s['researcher_first_name'] or ''} {s['researcher_last_name'] or ''}".strip() or s.get("researcher_email", "Unknown")
+                    } for s in active_studies],
+                    "pending_tasks": [{
+                        "id": t["id"],
+                        "title": t["title"],
+                        "description": t["description"],
+                        "task_type": t["task_type"],
+                        "time_limit_minutes": t["time_limit_minutes"],
+                        "instructions": t["instructions"],
+                        "is_required": t["is_required"],
+                        "study_id": t["study_id"],
+                        "study_title": t["study_title"],
+                        "evaluation_id": t["evaluation_id"],
+                        "evaluation_status": t["evaluation_status"],
+                        "started_at": t["started_at"].isoformat() if t.get("started_at") else None,
+                        "has_deadline": t["has_deadline"]
+                    } for t in pending_tasks],
+                    "completed_studies": [{
+                        "id": s["id"],
+                        "title": s["title"],
+                        "description": s["description"],
+                        "study_status": s["study_status"],
+                        "enrollment_status": s["enrollment_status"],
+                        "enrolled_at": s["enrolled_at"].isoformat() if s.get("enrolled_at") else None,
+                        "total_tasks": s["total_tasks"] or 0,
+                        "completed_tasks": s["completed_tasks"] or 0,
+                        "last_completed_at": s["last_completed_at"].isoformat() if s.get("last_completed_at") else None,
+                        "researcher": f"{s['researcher_first_name'] or ''} {s['researcher_last_name'] or ''}".strip() or "Unknown"
+                    } for s in completed_studies],
+                    "recent_activity": [{
+                        "id": a["id"],
+                        "task_title": a["task_title"],
+                        "study_title": a["study_title"],
+                        "completed_at": a["completed_at"].isoformat() if a.get("completed_at") else None
+                    } for a in recent_activity]
+                }
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching participant dashboard: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching participant dashboard: %s", str(e))
+        return jsonify({"detail": "Failed to fetch dashboard data"}), 500
+
+
+@app.route("/api/participant/evaluation-tasks/", methods=["GET"])
+def get_participant_evaluation_tasks():
+    """
+    Get all evaluation tasks available for the authenticated participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "study_id": 1,
+            "study_title": "Study Title",
+            "study_description": "Study Description",
+            "title": "Task Title",
+            "description": "Task Description",
+            "task_type": "annotation",
+            "evaluation_method": "heuristic",
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "rating_criteria": {...},
+            "is_required": true,
+            "evaluation_id": 1,
+            "evaluation_status": "in_progress",
+            "started_at": "2023-01-01T00:00:00",
+            "completed_at": null,
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8159,13 +9392,39 @@ def get_participant_evaluation_tasks():
 
 @app.route("/api/participant/evaluation-tasks/<int:task_id>/artifacts/", methods=["GET"])
 def get_evaluation_task_artifacts(task_id):
-    """Get artifacts for a specific evaluation task"""
+    """
+    Get artifacts for a specific evaluation task.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: task_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Artifact Title",
+            "description": "Artifact Description",
+            "filename": "file.pdf",
+            "file_path": "/uploads/file.pdf",
+            "file_size": 1024,
+            "mime_type": "application/pdf",
+            "artifact_type": "document",
+            "display_position": 1,
+            "group_id": null,
+            "is_control": false
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8233,13 +9492,32 @@ def get_evaluation_task_artifacts(task_id):
 
 @app.route("/api/evaluations/", methods=["POST"])
 def start_evaluation():
-    """Start or create an evaluation for a participant"""
+    """
+    Start or create an evaluation for a participant.
+    
+    Input: {
+        "task_id": 1
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201/200): {
+        "id": 1,
+        "task_id": 1,
+        "status": "in_progress",
+        "started_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: task_id is required
+        401: Authentication required
+        404: Task not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         task_id = data.get("task_id")
 
@@ -8334,13 +9612,45 @@ def start_evaluation():
 
 @app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["POST"])
 def create_annotation(evaluation_id):
-    """Create an annotation for an artifact in an evaluation"""
+    """
+    Create an annotation for an artifact in an evaluation.
+    
+    Input: {
+        "artifact_id": 1,
+        "annotation_text": "This is a comment",
+        "highlighted_text": "highlighted section",
+        "start_position": 10,
+        "end_position": 20,
+        "line_number": 5,
+        "annotation_type": "comment"
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (201): {
+        "id": 1,
+        "evaluation_id": 1,
+        "artifact_id": 1,
+        "annotation_text": "This is a comment",
+        "highlighted_text": "highlighted section",
+        "start_position": 10,
+        "end_position": 20,
+        "line_number": 5,
+        "annotation_type": "comment",
+        "created_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: artifact_id and annotation_text are required
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         artifact_id = data.get("artifact_id")
@@ -8412,13 +9722,38 @@ def create_annotation(evaluation_id):
 
 @app.route("/api/evaluations/<int:evaluation_id>/annotations/", methods=["GET"])
 def get_annotations(evaluation_id):
-    """Get all annotations for an evaluation"""
+    """
+    Get all annotations for an evaluation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "evaluation_id": 1,
+            "artifact_id": 1,
+            "annotation_text": "This is a comment",
+            "highlighted_text": "highlighted section",
+            "start_position": 10,
+            "end_position": 20,
+            "line_number": 5,
+            "annotation_type": "comment",
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8478,13 +9813,29 @@ def get_annotations(evaluation_id):
 
 @app.route("/api/evaluations/<int:evaluation_id>/complete/", methods=["POST"])
 def complete_evaluation(evaluation_id):
-    """Mark an evaluation as completed"""
+    """
+    Mark an evaluation as completed.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: evaluation_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "status": "completed",
+        "completed_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Evaluation not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8570,13 +9921,36 @@ def complete_evaluation(evaluation_id):
 
 @app.route("/api/notifications/", methods=["GET"])
 def get_notifications():
-    """Get all notifications for the authenticated user"""
+    """
+    Get all notifications for the authenticated user.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "type": "evaluation_completed",
+            "title": "Evaluation Completed",
+            "message": "Participant completed task...",
+            "action_url": "/researcher/home?study=1",
+            "is_read": false,
+            "read_at": null,
+            "metadata": {...},
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8629,13 +10003,27 @@ def get_notifications():
 
 @app.route("/api/notifications/<int:notification_id>/read/", methods=["POST"])
 def mark_notification_read(notification_id):
-    """Mark a notification as read"""
+    """
+    Mark a notification as read.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: notification_id (int)
+    
+    Returns (200): {
+        "detail": "Notification marked as read"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Notification not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8675,10 +10063,30 @@ def mark_notification_read(notification_id):
 
 @app.route("/api/users/participants/", methods=["GET"])
 def get_all_participants():
-    """Get all users with participant role"""
+    """
+    Get all users with participant role.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "email": "participant@example.com",
+            "first_name": "John",
+            "last_name": "Doe",
+            "full_name": "John Doe",
+            "role": "participant",
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
         conn = get_conn()
@@ -8724,25 +10132,72 @@ def get_all_participants():
 def get_study_progress(study_id):
     """
     Get comprehensive study progress metrics for researcher monitoring dashboard.
-    Returns aggregated completion data, participant progress, task breakdowns, and evaluation quality metrics.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
     
     Returns (200): {
-        "study": { id, title, status, start_date, end_date },
-        "summary": { 
-            total_participants, active_participants, total_tasks, 
-            total_evaluations, completed_evaluations, completion_percentage 
+        "study": {
+            "id": 1,
+            "title": "Study Title",
+            "status": "active",
+            "start_date": "2023-01-01T00:00:00",
+            "end_date": "2023-02-01T00:00:00"
         },
-        "participants": [{ user_id, name, email, status, tasks_completed, tasks_total, completion_pct }],
-        "tasks": [{ id, title, type, method, total_evaluations, completed, in_progress, not_started, completion_pct }],
-        "recent_activity": [{ type, description, timestamp, user_name }]
+        "summary": {
+            "total_participants": 10,
+            "active_participants": 5,
+            "total_tasks": 20,
+            "total_evaluations": 50,
+            "completed_evaluations": 25,
+            "completion_percentage": 50.0
+        },
+        "participants": [
+            {
+                "user_id": 1,
+                "name": "John Doe",
+                "email": "john@example.com",
+                "status": "active",
+                "tasks_completed": 5,
+                "tasks_total": 10,
+                "completion_pct": 50.0
+            }
+        ],
+        "tasks": [
+            {
+                "id": 1,
+                "title": "Task Title",
+                "type": "annotation",
+                "method": "heuristic",
+                "total_evaluations": 10,
+                "completed": 5,
+                "in_progress": 2,
+                "not_started": 3,
+                "completion_pct": 50.0
+            }
+        ],
+        "recent_activity": [
+            {
+                "type": "evaluation_completed",
+                "description": "Completed evaluation...",
+                "timestamp": "2023-01-01T00:00:00",
+                "user_name": "John Doe"
+            }
+        ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Study not found or User not found
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8931,13 +10386,46 @@ def get_study_progress(study_id):
 
 @app.route("/api/studies/<int:study_id>/participants/", methods=["GET"])
 def get_study_participants(study_id):
-    """Get participants for a study. Accessible to study owner (researcher) or participants themselves."""
+    """
+    Get participants for a study. Accessible to study owner (researcher) or participants themselves.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "participant_id": 1,
+            "email": "participant@example.com",
+            "first_name": "John",
+            "last_name": "Doe",
+            "full_name": "John Doe",
+            "enrollment_status": "active",
+            "enrolled_at": "2023-01-01T00:00:00",
+            "quiz_score": 85.0,
+            "approved_by": 2,
+            "approved_at": "2023-01-02T00:00:00",
+            "approver_name": "Jane Smith",
+            "invitation_sent_at": "2022-12-31T00:00:00",
+            "created_at": "2022-12-31T00:00:00",
+            "updated_at": "2023-01-02T00:00:00",
+            "quiz_attempt_id": 1,
+            "quiz_id": 1
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Study not found or User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -8966,6 +10454,7 @@ def get_study_participants(study_id):
                     else:
                         return jsonify({"detail": "Access denied"}), 403
 
+                # Fetch participants with quiz scores and approval details
                 # Fetch participants with quiz scores and approval details
                 cursor.execute("""
                     SELECT sp.id as participant_id, sp.user_id, sp.enrollment_status, sp.enrolled_at,
@@ -9023,28 +10512,31 @@ def get_study_participants(study_id):
 def approve_participant(study_id, participant_id):
     """
     Approve a participant who has completed the quiz.
-    Changes enrollment_status from 'quiz_completed' to 'approved'.
-    Only accessible by the study owner (researcher) or admin.
-
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int), participant_id (int)
+    
     Returns (200): {
         "message": "Participant approved successfully",
-        "participant_id": int,
-        "enrollment_status": "approved"
+        "participant_id": 1,
+        "enrollment_status": "approved",
+        "participant_email": "participant@example.com",
+        "participant_name": "John Doe"
     }
-
+    
     Errors:
-        401: Authentication required
-        403: Access denied (not study owner)
-        404: Study or participant not found
         400: Invalid status transition
+        401: Authentication required
+        403: Access denied
+        404: Study or participant not found
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -9161,32 +10653,31 @@ def approve_participant(study_id, participant_id):
 def reject_participant(study_id, participant_id):
     """
     Reject a participant who has completed the quiz.
-    Changes enrollment_status from 'quiz_completed' to 'rejected'.
-    Only accessible by the study owner (researcher) or admin.
-
-    Optional body: {
-        "reason": str (optional rejection reason)
+    
+    Input: {
+        "reason": "Rejection reason"
     }
-
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int), participant_id (int)
+    
     Returns (200): {
         "message": "Participant rejected",
-        "participant_id": int,
+        "participant_id": 1,
         "enrollment_status": "rejected"
     }
-
+    
     Errors:
-        401: Authentication required
-        403: Access denied (not study owner)
-        404: Study or participant not found
         400: Invalid status transition
+        401: Authentication required
+        403: Access denied
+        404: Study or participant not found
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get optional rejection reason from body
         rejection_reason = None
@@ -9318,21 +10809,54 @@ def reject_participant(study_id, participant_id):
 def get_potential_participants(study_id):
     """
     Get list of potential participants who can be invited to a study.
-    Shows top 10 best participants by default (sorted by quiz score).
-    Supports search by name/email.
-
-    Query parameters:
-    - search: Search by name or email
-    - limit: Maximum number of results (default: 10, use 0 for all)
-    - exclude_enrolled: Exclude already enrolled participants (default: true)
-    - exclude_invited: Exclude already invited participants (default: false)
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    Query params:
+        search (str): Search by name or email
+        limit (int): Maximum number of results (default: 10, use 0 for all)
+        exclude_enrolled (bool): Exclude already enrolled participants (default: true)
+        exclude_invited (bool): Exclude already invited participants (default: false)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "participants": [
+            {
+                "user_id": 1,
+                "email": "participant@example.com",
+                "first_name": "John",
+                "last_name": "Doe",
+                "full_name": "John Doe",
+                "role": "participant",
+                "avg_quiz_score": 85.0,
+                "is_enrolled": false,
+                "is_invited": false,
+                "invitation_status": "not_invited",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "showing_top": 10,
+        "filters_applied": {
+            "search": "",
+            "limit": 10,
+            "exclude_enrolled": true,
+            "exclude_invited": false
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get query parameters
         search_query = request.args.get("search", "").strip()
@@ -9484,13 +11008,33 @@ def get_potential_participants(study_id):
 @app.route("/api/studies/<int:study_id>/invite/", methods=["POST"])
 @app.route("/api/projects/<int:study_id>/invite/", methods=["POST"])
 def invite_participants_to_study(study_id):
-    """Invite participants to a study"""
+    """
+    Invite participants to a study.
+    
+    Input: {
+        "participant_emails": ["email1@example.com", "email2@example.com"]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "message": "Invitations sent successfully",
+        "invited_count": 2,
+        "already_invited": [],
+        "not_found": []
+    }
+    
+    Errors:
+        400: No data provided or missing email(s) or study has no quiz
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data:
@@ -9652,13 +11196,55 @@ def invite_participants_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/potential-reviewers/", methods=["GET"])
 def get_potential_reviewers(study_id):
-    """Get list of potential reviewers to invite to a study"""
+    """
+    Get list of potential reviewers to invite to a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    Query params:
+        search (str): Search by name or email
+        limit (int): Maximum number of results (default: 10)
+        exclude_assigned (bool): Exclude already assigned reviewers (default: true)
+        exclude_invited (bool): Exclude already invited reviewers (default: false)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "reviewers": [
+            {
+                "user_id": 1,
+                "email": "reviewer@example.com",
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "full_name": "Jane Smith",
+                "role": "reviewer",
+                "is_assigned": false,
+                "is_invited": false,
+                "invitation_status": "not_invited",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "showing_top": 10,
+        "filters_applied": {
+            "search": "",
+            "limit": 10,
+            "exclude_assigned": true,
+            "exclude_invited": false
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Get optional filters from query params
         search_query = request.args.get("search", "").strip()
@@ -9801,13 +11387,33 @@ def get_potential_reviewers(study_id):
 
 @app.route("/api/studies/<int:study_id>/invite-reviewers/", methods=["POST"])
 def invite_reviewers_to_study(study_id):
-    """Invite reviewers to a study"""
+    """
+    Invite reviewers to a study.
+    
+    Input: {
+        "reviewer_emails": ["email1@example.com", "email2@example.com"]
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Reviewer invitations sent successfully",
+        "invited_count": 2,
+        "already_invited": [],
+        "not_found": []
+    }
+    
+    Errors:
+        400: No data provided or missing email(s)
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
         
         if not data:
@@ -9958,13 +11564,47 @@ def invite_reviewers_to_study(study_id):
 
 @app.route("/api/studies/<int:study_id>/reviewers/", methods=["GET"])
 def get_study_reviewers(study_id):
-    """Get list of reviewers assigned to a study"""
+    """
+    Get list of reviewers assigned to a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "study_id": 1,
+        "study_title": "Study Title",
+        "reviewers": [
+            {
+                "assignment_id": 1,
+                "user_id": 1,
+                "email": "reviewer@example.com",
+                "first_name": "Jane",
+                "last_name": "Smith",
+                "full_name": "Jane Smith",
+                "status": "active",
+                "invitation_sent_at": "2023-01-01T00:00:00",
+                "accepted_at": "2023-01-02T00:00:00",
+                "notes": "Notes...",
+                "created_at": "2023-01-01T00:00:00"
+            }
+        ],
+        "total_count": 1,
+        "status_counts": {
+            "active": 1
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10050,13 +11690,26 @@ def get_study_reviewers(study_id):
 
 @app.route("/api/notifications/unread-count/", methods=["GET"])
 def get_unread_notification_count():
-    """Get count of unread notifications"""
+    """
+    Get count of unread notifications.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "unread_count": 5
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10093,13 +11746,31 @@ def get_unread_notification_count():
 @app.route("/api/projects/<int:study_id>/accept-invitation/", methods=["POST"])
 @app.route("/api/studies/<int:study_id>/accept-invitation/", methods=["POST"])
 def accept_study_invitation(study_id):
-    """Accept a study invitation and join the study"""
+    """
+    Accept a study invitation and join the study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully joined study 'Study Title'",
+        "study_id": 1,
+        "quiz_id": 1
+    }
+    
+    Errors:
+        400: Already participating or invalid status
+        401: Authentication required
+        403: Application not approved
+        404: Study not found or User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10225,13 +11896,29 @@ def accept_study_invitation(study_id):
 
 @app.route("/api/studies/<int:study_id>/decline-invitation/", methods=["POST"])
 def decline_study_invitation(study_id):
-    """Decline a study invitation"""
+    """
+    Decline a study invitation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "detail": "Invitation declined",
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Cannot decline invitation: you are already participating in this study
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10288,13 +11975,43 @@ def decline_study_invitation(study_id):
 
 @app.route("/api/participant/quizzes/", methods=["GET"])
 def get_participant_quizzes():
-    """Get all quizzes available for the authenticated participant"""
+    """
+    Get all quizzes available for the authenticated participant.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Quiz Title",
+            "description": "Quiz Description",
+            "type": "custom",
+            "study_id": 1,
+            "study_title": "Study Title",
+            "study_description": "Study Description",
+            "question_count": 10,
+            "passing_threshold": 80.0,
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "enrollment_status": "active",
+            "quiz_score": 85.0,
+            "completed_at": "2023-01-01T00:00:00",
+            "is_active": true,
+            "created_at": "2023-01-01T00:00:00"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10370,13 +12087,47 @@ def get_participant_quizzes():
 
 @app.route("/api/quizzes/", methods=["POST"])
 def create_quiz():
-    """Create a new quiz with questions"""
+    """
+    Create a new quiz with questions.
+    
+    Input: {
+        "title": "Quiz Title",
+        "description": "Quiz Description",
+        "questions": [
+            {
+                "question_text": "Question 1",
+                "question_type": "multiple_choice",
+                "options": ["Option 1", "Option 2"],
+                "correct_answer": "Option 1",
+                "points": 1
+            }
+        ],
+        "study_id": 1,
+        "passing_threshold": 80.0,
+        "time_limit_minutes": 30,
+        "instructions": "Instructions..."
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": 1,
+        "title": "Quiz Title",
+        "description": "Quiz Description",
+        "question_count": 1,
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Missing required field or invalid data
+        401: Authentication required
+        404: Study not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -10518,13 +12269,48 @@ def create_quiz():
 
 @app.route("/api/quizzes/", methods=["GET"])
 def get_researcher_quizzes():
-    """Get all quizzes created by the authenticated researcher"""
+    """
+    Get all quizzes created by the authenticated researcher.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "title": "Quiz Title",
+            "description": "Quiz Description",
+            "type": "custom",
+            "linked_studies": [
+                {
+                    "id": 1,
+                    "title": "Study Title",
+                    "description": "Study Description"
+                }
+            ],
+            "question_count": 10,
+            "passing_threshold": 80.0,
+            "time_limit_minutes": 30,
+            "instructions": "Instructions...",
+            "is_active": true,
+            "created_at": "2023-01-01T00:00:00",
+            "total_participants": 10,
+            "completed_count": 5,
+            "completion_rate": 50.0,
+            "avg_score": 85.0
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10629,13 +12415,27 @@ def get_researcher_quizzes():
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["DELETE"])
 def delete_quiz(quiz_id):
-    """Delete a quiz created by the authenticated researcher"""
+    """
+    Delete a quiz created by the authenticated researcher.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "detail": "Quiz deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10684,13 +12484,37 @@ def delete_quiz(quiz_id):
 
 @app.route("/api/quizzes/<int:quiz_id>/", methods=["PUT"])
 def update_quiz(quiz_id):
-    """Update quiz fields (title, description, passing_threshold, time_limit_minutes)"""
+    """
+    Update quiz fields (title, description, passing_threshold, time_limit_minutes).
+    
+    Input: {
+        "title": "New Title",
+        "description": "New Description",
+        "passing_threshold": 85.0,
+        "time_limit_minutes": 45
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "title": "New Title",
+        "description": "New Description",
+        "passing_threshold": 85.0,
+        "time_limit_minutes": 45
+    }
+    
+    Errors:
+        400: No data provided
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -10755,13 +12579,33 @@ def update_quiz(quiz_id):
 
 @app.route("/api/quizzes/<int:quiz_id>/questions/", methods=["GET"])
 def get_quiz_questions(quiz_id):
-    """Get questions for a specific quiz"""
+    """
+    Get questions for a specific quiz.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: quiz_id (int)
+    
+    Returns (200): [
+        {
+            "id": "q-1",
+            "question": "Question Text",
+            "type": "multiple-choice",
+            "options": ["Option 1", "Option 2"],
+            "correctAnswer": "Option 1"
+        }
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: Quiz not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -10896,11 +12740,42 @@ def _user_has_access_to_artifact(conn, artifact_id: int, user_id: int) -> Dict[s
 @app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["GET"])
 def list_artifact_annotations(artifact_id: int):
     """
-    GET /api/artifacts/<id>/annotations?page=X
-    Returns: { annotations: [ {id, artifact_id, user_id, page_number, type, data, created_at, updated_at, author?}, ... ] }
+    Get annotations for an artifact.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    Query params:
+        page (int): Page number filter (optional)
+    
+    Returns (200): {
+        "annotations": [
+            {
+                "id": 1,
+                "artifact_id": 1,
+                "user_id": 1,
+                "page_number": 1,
+                "type": "comment",
+                "data": {...},
+                "created_at": "2023-01-01T00:00:00",
+                "updated_at": "2023-01-01T00:00:00",
+                "author": {
+                    "id": 1,
+                    "email": "user@example.com",
+                    "name": "User Name"
+                }
+            }
+        ]
+    }
+    
+    Errors:
+        400: Invalid page parameter
+        401: Authentication required
+        403: Forbidden: you don't have access to this artifact
+        404: User not found
+        500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     # page filter optional
@@ -10912,7 +12787,7 @@ def list_artifact_annotations(artifact_id: int):
         except Exception:
             return jsonify(detail="Invalid page parameter"), 400
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -10979,12 +12854,35 @@ def list_artifact_annotations(artifact_id: int):
 @app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["POST"])
 def create_artifact_annotation(artifact_id: int):
     """
-    POST /api/artifacts/<id>/annotations
-    Body: { page_number?: int, type: str, data: object }
-    Returns created annotation (201).
+    Create an annotation for an artifact.
+    
+    Input: {
+        "page_number": 1,
+        "type": "comment",
+        "data": {...}
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: artifact_id (int)
+    
+    Returns (201): {
+        "id": 1,
+        "artifact_id": 1,
+        "user_id": 1,
+        "page_number": 1,
+        "type": "comment",
+        "data": {...},
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: Invalid JSON or missing required fields or invalid page_number
+        401: Authentication required
+        403: Forbidden: you don't have access to annotate this artifact
+        404: User not found
+        500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
     try:
@@ -11006,7 +12904,7 @@ def create_artifact_annotation(artifact_id: int):
     except Exception:
         return jsonify(detail="Invalid page_number"), 400
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -11050,14 +12948,27 @@ def create_artifact_annotation(artifact_id: int):
 @app.route("/api/annotations/<int:annotation_id>", methods=["DELETE"])
 def delete_artifact_annotation(annotation_id: int):
     """
-    DELETE /api/annotations/<annotation_id>
+    Delete an annotation.
     Allowed: annotation author, study creator(s) for studies linked to artifact, admin.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: annotation_id (int)
+    
+    Returns (200): {
+        "detail": "Annotation deleted"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Forbidden: cannot delete this annotation
+        404: User not found or Annotation not found
+        500: Database error
     """
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify(detail="Authentication required"), 401
 
-    email, _ = TOKEN_STORE["user"]
+    email = g.current_user["email"]
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -11112,19 +13023,27 @@ def get_admin_users():
     """
     Get all users. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
     Returns (200): {
         "users": [
             {
-                "id": int,
-                "email": str,
-                "first_name": str,
-                "last_name": str,
-                "role": str,
-                "is_active": bool,
-                "created_at": str
+                "id": 1,
+                "email": "user@example.com",
+                "first_name": "John",
+                "last_name": "Doe",
+                "role": "researcher",
+                "is_active": true,
+                "created_at": "2023-01-01T00:00:00"
             }
         ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11165,11 +13084,24 @@ def update_admin_user(user_id):
     Update a user. Admin only.
     
     Input: {
-        "first_name": str (optional),
-        "last_name": str (optional),
-        "role": str (optional),
-        "is_active": bool (optional)
+        "first_name": "New Name",
+        "last_name": "New Last Name",
+        "role": "researcher",
+        "is_active": true
     }
+    Headers: Authorization: Bearer <token>
+    URL param: user_id (int)
+    
+    Returns (200): {
+        "detail": "User updated"
+    }
+    
+    Errors:
+        400: No fields to update
+        401: Authentication required
+        403: Admin access required
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11231,6 +13163,21 @@ def update_admin_user(user_id):
 def delete_admin_user(user_id):
     """
     Delete a user. Admin only.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: user_id (int)
+    
+    Returns (200): {
+        "detail": "User deleted"
+    }
+    
+    Errors:
+        400: Cannot delete your own account or user has associated data
+        401: Authentication required
+        403: Admin access required
+        404: User not found
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11280,41 +13227,49 @@ def get_admin_dashboard():
     """
     Get system dashboard data. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
     Returns (200): {
         "metrics": {
-            "total_users": int,
-            "active_users": int,
-            "total_studies": int,
-            "ongoing_studies": int,
-            "total_participants": int,
-            "completed_evaluations": int
+            "total_users": 100,
+            "active_users": 80,
+            "total_studies": 20,
+            "ongoing_studies": 5,
+            "total_participants": 150,
+            "completed_evaluations": 500
         },
         "studies": [
             {
-                "id": int,
-                "title": str,
-                "status": str,
-                "created_at": str,
-                "start_date": str | null,
-                "end_date": str | null,
-                "max_participants": int | null,
-                "min_participants": int | null,
-                "creator_email": str,
-                "enrolled_participants": int,
-                "completed_participants": int,
-                "completion_rate": float
+                "id": 1,
+                "title": "Study Title",
+                "status": "active",
+                "created_at": "2023-01-01T00:00:00",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-02-01T00:00:00",
+                "max_participants": 50,
+                "min_participants": 10,
+                "creator_email": "researcher@example.com",
+                "enrolled_participants": 20,
+                "completed_participants": 5,
+                "completion_rate": 25.0
             }
         ],
         "recent_notifications": [
             {
-                "id": int,
-                "type": str,
-                "title": str,
-                "message": str,
-                "created_at": str
+                "id": 1,
+                "type": "study_created",
+                "title": "New Study",
+                "message": "Study created...",
+                "created_at": "2023-01-01T00:00:00"
             }
         ]
     }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11400,10 +13355,37 @@ def get_admin_studies():
     """
     Get all studies with detailed stats. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - status: filter by status
-    - limit: limit results (default 50)
-    - offset: pagination offset (default 0)
+        status (str): Filter by status (optional)
+        limit (int): Limit results (default 50)
+        offset (int): Pagination offset (default 0)
+    
+    Returns (200): {
+        "studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Description",
+                "status": "active",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-02-01T00:00:00",
+                "max_participants": 50,
+                "min_participants": 10,
+                "created_at": "2023-01-01T00:00:00",
+                "creator_email": "researcher@example.com",
+                "enrolled_participants": 20,
+                "completed_participants": 5,
+                "completion_rate": 25.0
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11472,9 +13454,31 @@ def get_admin_notifications():
     """
     Get system notifications. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - type: filter by notification type
-    - limit: limit results (default 50)
+        type (str): Filter by notification type (optional)
+        limit (int): Limit results (default 50)
+    
+    Returns (200): {
+        "notifications": [
+            {
+                "id": 1,
+                "type": "study_created",
+                "title": "New Study",
+                "message": "Study created...",
+                "action_url": "/admin/studies/1",
+                "is_read": false,
+                "created_at": "2023-01-01T00:00:00",
+                "user_email": "user@example.com"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11526,10 +13530,19 @@ def get_admin_notifications():
 @app.route("/api/admin/export/studies/", methods=["GET"])
 def export_admin_studies():
     """
-    Export studies data as CSV. Admin only.
+    Export studies data as CSV or JSON. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - format: 'csv' or 'json' (default: csv)
+        format (str): 'csv' or 'json' (default: csv)
+    
+    Returns (200): CSV file download or JSON data
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11646,11 +13659,35 @@ def get_study_audit_logs():
     """
     Get study audit logs. Admin only.
     
+    Input: 
+    Headers: Authorization: Bearer <token>
     Query params:
-    - study_id: filter by specific study
-    - user_id: filter by specific user
-    - action: filter by action type
-    - limit: limit results (default 100)
+        study_id (int): Filter by specific study (optional)
+        user_id (int): Filter by specific user (optional)
+        action (str): Filter by action type (optional)
+        limit (int): Limit results (default 100)
+    
+    Returns (200): {
+        "audit_logs": [
+            {
+                "id": 1,
+                "study_id": 1,
+                "user_id": 1,
+                "action": "study_created",
+                "old_values": null,
+                "new_values": {...},
+                "metadata": {...},
+                "created_at": "2023-01-01T00:00:00",
+                "study_title": "Study Title",
+                "user_email": "user@example.com"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Admin access required
+        500: Database error
     """
     try:
         token = _extract_token(request)
@@ -11719,7 +13756,35 @@ def get_study_audit_logs():
 
 @app.route('/api/reviewer/invitations/', methods=['GET'])
 def get_reviewer_invitations():
-    """Get all pending study invitations for the current reviewer"""
+    """
+    Get all pending study invitations for the current reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "invitations": [
+            {
+                "id": 1,
+                "study_id": 1,
+                "study_title": "Study Title",
+                "study_description": "Description",
+                "objectives": "Objectives",
+                "study_status": "active",
+                "researcher_email": "researcher@example.com",
+                "researcher_name": "Researcher Name",
+                "status": "invited",
+                "invitation_sent_at": "2023-01-01T00:00:00",
+                "notes": "Notes"
+            }
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -11786,7 +13851,25 @@ def get_reviewer_invitations():
 
 @app.route('/api/reviewer/invitations/<int:invitation_id>/accept/', methods=['POST'])
 def accept_reviewer_invitation(invitation_id):
-    """Accept a study invitation as a reviewer"""
+    """
+    Accept a study invitation as a reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: invitation_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully accepted invitation to review 'Study Title'",
+        "study_id": 1
+    }
+    
+    Errors:
+        400: Cannot accept invitation with current status
+        401: Authentication required
+        403: Reviewer access required
+        404: Invitation not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -11865,7 +13948,24 @@ def accept_reviewer_invitation(invitation_id):
 
 @app.route('/api/reviewer/invitations/<int:invitation_id>/decline/', methods=['POST'])
 def decline_reviewer_invitation(invitation_id):
-    """Decline a study invitation as a reviewer"""
+    """
+    Decline a study invitation as a reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: invitation_id (int)
+    
+    Returns (200): {
+        "detail": "Successfully declined invitation"
+    }
+    
+    Errors:
+        400: Cannot decline invitation with current status
+        401: Authentication required
+        403: Reviewer access required
+        404: Invitation not found
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -11926,7 +14026,39 @@ def decline_reviewer_invitation(invitation_id):
 
 @app.route('/api/reviewer/studies/', methods=['GET'])
 def get_reviewer_studies():
-    """Get all studies where the reviewer has been accepted"""
+    """
+    Get all studies where the reviewer has been accepted.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "studies": [
+            {
+                "id": 1,
+                "title": "Study Title",
+                "description": "Study Description",
+                "objectives": "Study Objectives",
+                "status": "active",
+                "start_date": "2023-01-01T00:00:00",
+                "end_date": "2023-12-31T00:00:00",
+                "created_at": "2023-01-01T00:00:00",
+                "accepted_at": "2023-01-02T00:00:00",
+                "reviewer_status": "accepted",
+                "researcher_email": "researcher@example.com",
+                "researcher_name": "Researcher Name",
+                "completed_evaluations": 10,
+                "my_reviews": 2
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12001,7 +14133,36 @@ def get_reviewer_studies():
 
 @app.route('/api/reviewer/studies/<int:study_id>/evaluations/', methods=['GET'])
 def get_reviewer_study_evaluations(study_id):
-    """Get all completed evaluations for a study that the reviewer can review (anonymized)"""
+    """
+    Get all completed evaluations for a study that the reviewer can review (anonymized).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "evaluations": [
+            {
+                "id": 1,
+                "task_id": 1,
+                "task_title": "Task Title",
+                "task_description": "Task Description",
+                "status": "completed",
+                "completed_at": "2023-01-01T00:00:00",
+                "time_spent_seconds": 120,
+                "participant_label": "Anonymous Participant #1",
+                "my_review_id": 1,
+                "my_review_status": "completed"
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required or Access denied to this study
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12075,7 +14236,40 @@ def get_reviewer_study_evaluations(study_id):
 
 @app.route('/api/reviewer/reviews/', methods=['GET'])
 def get_reviewer_reviews():
-    """Get all reviews assigned to the current reviewer"""
+    """
+    Get all reviews assigned to the current reviewer.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "reviews": [
+            {
+                "id": 1,
+                "evaluation_id": 1,
+                "status": "completed",
+                "quality_score": 8.5,
+                "consistency_score": 9.0,
+                "completeness_score": 8.0,
+                "review_notes": "Good evaluation",
+                "reviewed_at": "2023-01-01T00:00:00",
+                "created_at": "2023-01-01T00:00:00",
+                "evaluation": {
+                    "id": 1,
+                    "title": "Task Title",
+                    "study_title": "Study Title",
+                    "participant_name": "Anonymous Participant"
+                }
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Reviewer access required
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12147,7 +14341,30 @@ def get_reviewer_reviews():
 
 @app.route('/api/reviewer/reviews/<int:review_id>/', methods=['PATCH'])
 def update_reviewer_review(review_id):
-    """Update a review assigned to the current reviewer"""
+    """
+    Update a review assigned to the current reviewer.
+    
+    Input: {
+        "status": "completed",
+        "quality_score": 8.5,
+        "consistency_score": 9.0,
+        "completeness_score": 8.0,
+        "review_notes": "Good evaluation"
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: review_id (int)
+    
+    Returns (200): {
+        "detail": "Review updated"
+    }
+    
+    Errors:
+        400: No data provided, No valid fields to update, Invalid status, or Invalid score
+        401: Authentication required
+        403: Reviewer access required
+        404: Review not found or access denied
+        500: Database error
+    """
     try:
         token = _extract_token(request)
         if not token:
@@ -12608,16 +14825,160 @@ def submit_reviewer_review(review_id):
 # End of Reviewer Endpoints
 #================================================================
 
+# End of duplicated earlier bulk-task endpoints
+@app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["GET"])
+def get_bulk_task_creation_history(study_id):
+    """
+    Get bulk task creation history for a study.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "study_id": 1,
+            "template_id": 1,
+            "template_name": "Template Name",
+            "collection_id": 1,
+            "collection_name": "Collection Name",
+            "zip_filename": "file.zip",
+            "csv_filename": "file.csv",
+            "total_csv_rows": 10,
+            "total_artifacts_uploaded": 10,
+            "successful_tasks": 10,
+            "failed_tasks": 0,
+            "status": "completed",
+            "error_log": null,
+            "created_at": "2023-01-01T00:00:00",
+            "completed_at": "2023-01-01T00:00:00"
+        },
+        ...
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found or Study not found or access denied
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify study exists and user owns it
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.studies
+                    WHERE id = %s AND created_by = %s
+                """, (study_id, current_user_id))
+
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get bulk creation records
+                cursor.execute("""
+                    SELECT
+                        bc.id, bc.study_id, bc.user_id, bc.template_id, bc.collection_id,
+                        bc.zip_filename, bc.csv_filename, bc.total_csv_rows,
+                        bc.total_artifacts_uploaded, bc.successful_tasks, bc.failed_tasks,
+                        bc.status, bc.error_log, bc.created_at, bc.completed_at,
+                        t.name as template_name,
+                        c.name as collection_name
+                    FROM evalify_schema.bulk_task_creations bc
+                    LEFT JOIN evalify_schema.task_templates t ON bc.template_id = t.id
+                    LEFT JOIN evalify_schema.artifact_collections c ON bc.collection_id = c.id
+                    WHERE bc.study_id = %s
+                    ORDER BY bc.created_at DESC
+                """, (study_id,))
+
+                records = cursor.fetchall()
+
+                result = []
+                for r in records:
+                    result.append({
+                        "id": r["id"],
+                        "study_id": r["study_id"],
+                        "template_id": r["template_id"],
+                        "template_name": r["template_name"],
+                        "collection_id": r["collection_id"],
+                        "collection_name": r["collection_name"],
+                        "zip_filename": r["zip_filename"],
+                        "csv_filename": r["csv_filename"],
+                        "total_csv_rows": r["total_csv_rows"],
+                        "total_artifacts_uploaded": r["total_artifacts_uploaded"],
+                        "successful_tasks": r["successful_tasks"],
+                        "failed_tasks": r["failed_tasks"],
+                        "status": r["status"],
+                        "error_log": r["error_log"],
+                        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+                        "completed_at": r["completed_at"].isoformat() if r.get("completed_at") else None
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching bulk creations: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching bulk creations: %s", str(e))
+        return jsonify({"detail": "Failed to fetch bulk creations"}), 500
+
 
 @app.route("/api/bulk-tasks/<int:bulk_creation_id>/", methods=["GET"])
 def get_bulk_task_creation_details(bulk_creation_id):
-    """Get details of a specific bulk task creation"""
+    """
+    Get details of a specific bulk task creation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: bulk_creation_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "study_id": 1,
+        "study_title": "Study Title",
+        "template_id": 1,
+        "template_name": "Template Name",
+        "collection_id": 1,
+        "collection_name": "Collection Name",
+        "zip_filename": "file.zip",
+        "csv_filename": "file.csv",
+        "total_csv_rows": 10,
+        "total_artifacts_uploaded": 10,
+        "successful_tasks": 10,
+        "failed_tasks": 0,
+        "status": "completed",
+        "error_log": null,
+        "created_at": "2023-01-01T00:00:00",
+        "completed_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: User not found or Bulk creation not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12696,13 +15057,46 @@ def get_bulk_task_creation_details(bulk_creation_id):
 
 @app.route("/api/task-templates/", methods=["GET"])
 def get_task_templates():
-    """Get all task templates (user's own + public templates)"""
+    """
+    Get all task templates (user's own + public templates).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [
+        {
+            "id": 1,
+            "name": "Template Name",
+            "description": "Template Description",
+            "task_type": "survey",
+            "evaluation_method": "likert",
+            "instructions_template": "Instructions...",
+            "time_limit_minutes": 30,
+            "is_required": true,
+            "randomize_artifacts": false,
+            "allow_skip": false,
+            "rating_criteria": [...],
+            "is_public": false,
+            "usage_count": 5,
+            "created_by": 1,
+            "creator_name": "John Doe",
+            "is_owner": true,
+            "created_at": "2023-01-01T00:00:00",
+            "updated_at": "2023-01-01T00:00:00"
+        },
+        ...
+    ]
+    
+    Errors:
+        401: Authentication required
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12769,13 +15163,54 @@ def get_task_templates():
 
 @app.route("/api/task-templates/", methods=["POST"])
 def create_task_template():
-    """Create a new task template"""
+    """
+    Create a new task template.
+    
+    Input: {
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (201): {
+        "id": 1,
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false,
+        "usage_count": 0,
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        400: No data provided or Missing required fields
+        401: Authentication required
+        403: Only researchers can create task templates
+        404: User not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -12860,13 +15295,44 @@ def create_task_template():
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["GET"])
 def get_task_template(template_id):
-    """Get a specific task template"""
+    """
+    Get a specific task template.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "name": "Template Name",
+        "description": "Template Description",
+        "task_type": "survey",
+        "evaluation_method": "likert",
+        "instructions_template": "Instructions...",
+        "time_limit_minutes": 30,
+        "is_required": true,
+        "randomize_artifacts": false,
+        "allow_skip": false,
+        "rating_criteria": [...],
+        "is_public": false,
+        "usage_count": 5,
+        "created_by": 1,
+        "creator_name": "John Doe",
+        "is_owner": true,
+        "created_at": "2023-01-01T00:00:00",
+        "updated_at": "2023-01-01T00:00:00"
+    }
+    
+    Errors:
+        401: Authentication required
+        404: User not found or Template not found or access denied
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -12930,13 +15396,35 @@ def get_task_template(template_id):
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["PATCH"])
 def update_task_template(template_id):
-    """Update a task template (only owner can update)"""
+    """
+    Update a task template (only owner can update).
+    
+    Input: {
+        "name": "New Name",
+        "description": "New Description",
+        ...
+    }
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "id": 1,
+        "updated_at": "2023-01-01T00:00:00",
+        "detail": "Template updated successfully"
+    }
+    
+    Errors:
+        400: No data provided or No valid fields to update
+        401: Authentication required
+        403: Access denied: you can only update your own templates
+        404: User not found or Template not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
         data = request.get_json()
 
         if not data:
@@ -13021,13 +15509,28 @@ def update_task_template(template_id):
 
 @app.route("/api/task-templates/<int:template_id>/", methods=["DELETE"])
 def delete_task_template(template_id):
-    """Delete a task template (only owner can delete)"""
+    """
+    Delete a task template (only owner can delete).
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: template_id (int)
+    
+    Returns (200): {
+        "detail": "Template deleted successfully"
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied: you can only delete your own templates
+        404: User not found or Template not found
+        500: Database error
+    """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -13086,18 +15589,39 @@ def create_bulk_tasks(study_id):
     """
     Create multiple tasks from ZIP + CSV + template.
 
-    Expects multipart/form-data with:
-    - zip_file: ZIP file containing artifacts
-    - csv_file: CSV file with task mappings
-    - template_id: Task template ID (as form field)
-    - collection_name: Optional collection name (as form field)
+    Input: Multipart/form-data
+        - zip_file: ZIP file containing artifacts
+        - csv_file: CSV file with task mappings
+        - template_id: Task template ID (as form field)
+        - collection_name: Optional collection name (as form field)
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (201): {
+        "detail": "Bulk task creation completed",
+        "bulk_creation_id": 1,
+        "collection_id": 1,
+        "collection_name": "Collection Name",
+        "total_artifacts": 10,
+        "total_csv_rows": 10,
+        "successful_tasks": 10,
+        "failed_tasks": 0,
+        "errors": [],
+        "csv_summary": {}
+    }
+    
+    Errors:
+        400: Missing files, Invalid file type, Invalid template_id, or Bulk task creation failed
+        401: Authentication required
+        403: Only researchers can create bulk tasks
+        404: User not found or Study not found or access denied
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         # Validate multipart form
         if 'zip_file' not in request.files:
@@ -13238,13 +15762,38 @@ def get_study_participants_with_results(study_id):
     """
     Get all participants enrolled/invited to a study with their quiz results.
     Returns pending, enrolled, and rejected participants with full quiz response data.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    URL param: study_id (int)
+    
+    Returns (200): {
+        "participants": [
+            {
+                "user_id": 1,
+                "email": "participant@example.com",
+                "name": "Participant Name",
+                "enrollment_status": "enrolled",
+                "notes": "Notes",
+                "quiz_score": 85.0,
+                "quiz_attempt_id": 1,
+                "quiz_responses": [...]
+            },
+            ...
+        ]
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Study not found or access denied
+        404: User not found
+        500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token or "user" not in TOKEN_STORE:
+        if not g.current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        email, password = TOKEN_STORE["user"]
+        email = g.current_user["email"]
 
         conn = get_conn()
         try:
@@ -13402,19 +15951,44 @@ Respond ONLY with valid JSON, no other text."""
 def grade_open_ended_question():
     """
     Manually trigger AI grading for open-ended question responses in an attempt.
-    Input: { "attempt_id": int, "question_response_id": int }
-    or trigger all open-ended in attempt: { "attempt_id": int, "grade_all": true }
+    
+    Input: { 
+        "attempt_id": int, 
+        "question_response_id": int (optional),
+        "grade_all": boolean (optional)
+    }
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "ok": true,
+        "graded": 1,
+        "results": [
+            {
+                "response_id": 1,
+                "is_correct": true,
+                "score": 1.0,
+                "confidence": 95.0,
+                "feedback": "Correct answer"
+            }
+        ]
+    }
+    
+    Errors:
+        400: Invalid JSON
+        401: Authentication required
+        403: Only researchers can grade responses or Access denied
+        404: User not found, Attempt not found, or No open-ended responses to grade
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     attempt_id = body.get('attempt_id')
     question_response_id = body.get('question_response_id')
@@ -13538,22 +16112,36 @@ def grade_open_ended_question():
 def approve_grade(response_id: int):
     """
     Researcher approves or rejects AI grade and optionally provides their own grade.
+    
     Input: {
         "action": "approve" | "reject" | "override",
         "researcher_score": float (optional, for override),
         "researcher_feedback": str (optional)
     }
+    Headers: Authorization: Bearer <token>
+    URL param: response_id (int)
+    
+    Returns (200): {
+        "ok": true,
+        "detail": "Grade approved"
+    }
+    
+    Errors:
+        400: Invalid JSON or Invalid action
+        401: Authentication required
+        403: Only researchers can approve grades or Access denied
+        404: User not found or Response not found
+        500: Database error
     """
     try:
         body = request.get_json(force=True, silent=False)
     except Exception:
         return jsonify(detail="Invalid JSON"), 400
 
-    token = _extract_token(request)
-    if not token or "user" not in TOKEN_STORE:
+    if not g.current_user:
         return jsonify({"detail": "Authentication required"}), 401
 
-    email, password = TOKEN_STORE['user']
+    email = g.current_user["email"]
 
     action = body.get('action', 'approve')
     researcher_score = body.get('researcher_score')

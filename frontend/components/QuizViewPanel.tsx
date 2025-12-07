@@ -17,7 +17,7 @@ type Question = {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const QuizViewPanel: React.FC<{ quizId: number | string; onClose?: () => void }> = ({ quizId, onClose }) => {
@@ -34,7 +34,7 @@ const QuizViewPanel: React.FC<{ quizId: number | string; onClose?: () => void }>
       try {
         const token = getAuthToken()
         const res = await fetch(`${API}/api/quizzes/${quizId}/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (!res.ok) {
           const data = await res.json().catch(() => ({}))

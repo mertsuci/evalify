@@ -43,6 +43,62 @@ interface Artifact {
   artifact_type: string;
 }
 
+interface DashboardData {
+  user: { id: number; name: string; email: string };
+  statistics: {
+    active_studies: number;
+    completed_studies: number;
+    pending_invitations: number;
+    total_tasks: number;
+    completed_tasks: number;
+    in_progress_tasks: number;
+    completion_rate: number;
+  };
+  active_studies: Array<{
+    id: number;
+    title: string;
+    description: string;
+    study_status: string;
+    enrollment_status: string;
+    enrolled_at: string;
+    total_tasks: number;
+    completed_tasks: number;
+    in_progress_tasks: number;
+    progress_percentage: number;
+    researcher: string;
+  }>;
+  pending_tasks: Array<{
+    id: number;
+    title: string;
+    description: string;
+    task_type: string;
+    time_limit_minutes: number;
+    instructions: string;
+    is_required: boolean;
+    study_id: number;
+    study_title: string;
+    evaluation_id: number | null;
+    evaluation_status: string | null;
+    started_at: string | null;
+    has_deadline: boolean;
+  }>;
+  completed_studies: Array<{
+    id: number;
+    title: string;
+    description: string;
+    total_tasks: number;
+    completed_tasks: number;
+    last_completed_at: string;
+    researcher: string;
+  }>;
+  recent_activity: Array<{
+    id: number;
+    task_title: string;
+    study_title: string;
+    completed_at: string;
+  }>;
+}
+
 export default function ParticipantHome() {
   const router = useRouter()
   const { user, clearUser } = useAuth()
@@ -70,6 +126,10 @@ export default function ParticipantHome() {
   const [invitations, setInvitations] = useState<any[]>([])
   const [myStudies, setMyStudies] = useState<any[]>([])
   
+  // Dashboard data state
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
+  const [dashboardLoading, setDashboardLoading] = useState(false)
+  
   // Evaluation tasks state
   const [selectedTask, setSelectedTask] = useState<EvaluationTask | null>(null)
   const [taskArtifacts, setTaskArtifacts] = useState<Artifact[]>([])
@@ -82,7 +142,7 @@ export default function ParticipantHome() {
 
   // Helper to read auth token
   const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   }
 
   // Fetch notifications
@@ -90,7 +150,7 @@ export default function ParticipantHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -108,7 +168,7 @@ export default function ParticipantHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/notifications/${notificationId}/read/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         // Refresh notifications to remove the read one
@@ -135,7 +195,7 @@ export default function ParticipantHome() {
         
         // Fetch Invitations
         const invRes = await fetch(`${API}/api/projects/?role=participant&statuses=invited`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (invRes.ok) {
             const invData = await invRes.json()
@@ -144,15 +204,27 @@ export default function ParticipantHome() {
 
         // Fetch My Studies
         const myRes = await fetch(`${API}/api/projects/?role=participant&statuses=active,approved,completed,dropped,quiz_completed`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { 'X-User-Id': token } : {},
         })
         if (myRes.ok) {
             const myData = await myRes.json()
             setMyStudies(myData)
             setStudies(myData)
         }
+        
+        // Fetch Dashboard Data
+        setDashboardLoading(true)
+        const dashRes = await fetch(`${API}/api/participant/dashboard/`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        })
+        if (dashRes.ok) {
+            const dashData = await dashRes.json()
+            setDashboardData(dashData)
+        }
+        setDashboardLoading(false)
       } catch (e: any) {
         setError(e.message || 'Failed to load studies')
+        setDashboardLoading(false)
       } finally {
         setLoading(false)
       }
@@ -182,7 +254,7 @@ export default function ParticipantHome() {
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/projects/${study.id}/tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       if (res.ok) {
         const data = await res.json()
@@ -204,7 +276,7 @@ export default function ParticipantHome() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ task_id: task.id })
       })
@@ -218,7 +290,7 @@ export default function ParticipantHome() {
       
       // Fetch task artifacts
       const artifactsRes = await fetch(`${API}/api/participant/evaluation-tasks/${task.id}/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       
       if (artifactsRes.ok) {
@@ -244,7 +316,7 @@ export default function ParticipantHome() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         }
       })
       
@@ -274,7 +346,7 @@ export default function ParticipantHome() {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/projects/${studyId}/accept-invitation/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
       
       if (res.ok) {
@@ -470,7 +542,7 @@ export default function ParticipantHome() {
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>📊</span>
-                <span>Welcome & Statistics</span>
+                <span>Dashboard</span>
               </span>
               <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['welcome'] ? '▼' : '▶'}</span>
             </div>
@@ -633,7 +705,7 @@ export default function ParticipantHome() {
                   }}
                   onClick={() => {
                     try {
-                      localStorage.removeItem('authToken');
+                      localStorage.removeItem('userId');
                       localStorage.removeItem('refreshToken');
                       localStorage.removeItem('userEmail');
                     } catch {}
@@ -649,7 +721,7 @@ export default function ParticipantHome() {
         <section style={mainStyles.content}>
           <div style={contentStyles.headerRow}>
             <h2 style={{ margin: 0 }}>
-              {selectedPanel === 'welcome' ? 'Welcome!' :
+              {selectedPanel === 'welcome' ? 'Dashboard' :
                 selectedPanel === 'invitations' ? 'Invitations' :
                 selectedPanel === 'studies' ? 'My Studies' :
                 selectedPanel === 'account' ? 'Account' :
@@ -663,18 +735,508 @@ export default function ParticipantHome() {
 
             {selectedPanel === 'welcome' && (
               <div style={contentStyles.panelCard}>
-                <h3>Welcome{user?.first_name ? `, ${user.first_name}` : user?.email ? `, ${user.email}` : ''}!</h3>
-                <p>Welcome back to Evalify. Here's a quick overview of your workspace.</p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{invitations.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Invitations</div>
-                  </div>
-                  <div style={{ padding: 12, background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{myStudies.length}</div>
-                    <div style={{ color: 'var(--muted)' }}>Active Studies</div>
+                {/* Dashboard Header */}
+                <div style={{ 
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+                  margin: -16,
+                  marginBottom: 24,
+                  padding: '28px 24px',
+                  borderRadius: '8px 8px 0 0',
+                  color: 'white',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 16
+                }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 26, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span>📊</span> Participant Dashboard
+                    </h2>
+                    <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: 15 }}>
+                      Welcome back{dashboardData?.user?.name ? `, ${dashboardData.user.name}` : user?.first_name ? `, ${user.first_name}` : ''}! Track your study progress and assignments.
+                    </p>
                   </div>
                 </div>
+
+                {dashboardLoading ? (
+                  <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 40, marginBottom: 16 }}>⏳</div>
+                    Loading dashboard data...
+                  </div>
+                ) : (
+                  <>
+                    {/* Overview Statistics Cards */}
+                    <div style={{ marginBottom: 28 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        📈 Overview
+                      </h4>
+                      <div style={{ 
+                        display: 'grid', 
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', 
+                        gap: 14
+                      }}>
+                        {/* Active Studies */}
+                        <div style={{ 
+                          padding: 18, 
+                          background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                          borderRadius: 12, 
+                          border: '1px solid #bbf7d0',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}>
+                          <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📚</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#15803d' }}>{dashboardData?.statistics?.active_studies || 0}</div>
+                          <div style={{ fontSize: 12, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Active Studies</div>
+                        </div>
+
+                        {/* Pending Tasks */}
+                        <div style={{ 
+                          padding: 18, 
+                          background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+                          borderRadius: 12, 
+                          border: '1px solid #fed7aa',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}>
+                          <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📝</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#c2410c' }}>
+                            {(dashboardData?.statistics?.total_tasks || 0) - (dashboardData?.statistics?.completed_tasks || 0)}
+                          </div>
+                          <div style={{ fontSize: 12, color: '#7c2d12', fontWeight: 600, marginTop: 4 }}>Pending Tasks</div>
+                        </div>
+
+                        {/* Completion Rate */}
+                        <div style={{ 
+                          padding: 18, 
+                          background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                          borderRadius: 12, 
+                          border: '1px solid #bfdbfe',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}>
+                          <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📈</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#1d4ed8' }}>{dashboardData?.statistics?.completion_rate || 0}%</div>
+                          <div style={{ fontSize: 12, color: '#1e3a8a', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
+                        </div>
+
+                        {/* Invitations */}
+                        <div style={{ 
+                          padding: 18, 
+                          background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                          borderRadius: 12, 
+                          border: '1px solid #e9d5ff',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}>
+                          <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📩</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#7e22ce' }}>{dashboardData?.statistics?.pending_invitations || invitations.length || 0}</div>
+                          <div style={{ fontSize: 12, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Pending Invitations</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Task Progress Tracker */}
+                    <div style={{ marginBottom: 28 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        ✅ Task Progress Tracker
+                      </h4>
+                      <div style={{ 
+                        padding: 20, 
+                        background: 'var(--bg)', 
+                        borderRadius: 12, 
+                        border: '1px solid var(--border)'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                          <span style={{ fontSize: 14, fontWeight: 600 }}>Overall Progress</span>
+                          <span style={{ fontSize: 14, fontWeight: 700, color: '#10b981' }}>
+                            {dashboardData?.statistics?.completed_tasks || 0} / {dashboardData?.statistics?.total_tasks || 0} completed
+                          </span>
+                        </div>
+                        <div style={{ height: 12, background: '#e5e7eb', borderRadius: 6, overflow: 'hidden' }}>
+                          <div style={{ 
+                            height: '100%', 
+                            background: 'linear-gradient(90deg, #10b981 0%, #059669 100%)', 
+                            width: `${dashboardData?.statistics?.completion_rate || 0}%`,
+                            borderRadius: 6,
+                            transition: 'width 0.5s ease'
+                          }} />
+                        </div>
+                        <div style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 13 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ width: 10, height: 10, background: '#10b981', borderRadius: '50%' }}></span>
+                            <span>Completed: {dashboardData?.statistics?.completed_tasks || 0}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: '50%' }}></span>
+                            <span>In Progress: {dashboardData?.statistics?.in_progress_tasks || 0}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ width: 10, height: 10, background: '#e5e7eb', borderRadius: '50%' }}></span>
+                            <span>Not Started: {(dashboardData?.statistics?.total_tasks || 0) - (dashboardData?.statistics?.completed_tasks || 0) - (dashboardData?.statistics?.in_progress_tasks || 0)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Assigned Studies with Progress */}
+                    <div style={{ marginBottom: 28 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        📚 Assigned Studies
+                      </h4>
+                      {dashboardData?.active_studies && dashboardData.active_studies.length > 0 ? (
+                        <div style={{ display: 'grid', gap: 12 }}>
+                          {dashboardData.active_studies.map((study) => (
+                            <div 
+                              key={study.id} 
+                              style={{ 
+                                padding: 18, 
+                                background: 'var(--bg)', 
+                                borderRadius: 12, 
+                                border: '1px solid var(--border)',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease'
+                              }}
+                              onClick={() => {
+                                const fullStudy = myStudies.find(s => s.id === study.id) || study;
+                                openStudyPanel(fullStudy);
+                              }}
+                              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.15)'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = 'none'; }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 12 }}>
+                                <div>
+                                  <h5 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{study.title}</h5>
+                                  <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+                                    By: {study.researcher}
+                                  </p>
+                                </div>
+                                <span style={{ 
+                                  fontSize: 12, 
+                                  padding: '4px 10px', 
+                                  borderRadius: 20, 
+                                  background: study.progress_percentage >= 100 ? '#dcfce7' : study.progress_percentage > 0 ? '#fef3c7' : '#f3f4f6',
+                                  color: study.progress_percentage >= 100 ? '#166534' : study.progress_percentage > 0 ? '#92400e' : '#4b5563',
+                                  fontWeight: 600
+                                }}>
+                                  {study.progress_percentage >= 100 ? '✓ Complete' : `${study.progress_percentage}%`}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                <div style={{ flex: 1, height: 6, background: '#e5e7eb', borderRadius: 3, overflow: 'hidden' }}>
+                                  <div style={{ 
+                                    height: '100%', 
+                                    background: study.progress_percentage >= 100 ? '#10b981' : '#f59e0b', 
+                                    width: `${study.progress_percentage}%`,
+                                    borderRadius: 3
+                                  }} />
+                                </div>
+                                <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                                  {study.completed_tasks}/{study.total_tasks} tasks
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ 
+                          padding: 32, 
+                          textAlign: 'center', 
+                          background: 'var(--bg)', 
+                          borderRadius: 12, 
+                          border: '1px dashed var(--border)', 
+                          color: 'var(--muted)' 
+                        }}>
+                          <div style={{ fontSize: 40, marginBottom: 12 }}>📚</div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>No Active Studies</div>
+                          <div style={{ fontSize: 13 }}>Check your invitations to join new studies!</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pending Tasks - Quick Actions */}
+                    <div style={{ marginBottom: 28 }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        📝 Pending Tasks
+                        {dashboardData?.pending_tasks && dashboardData.pending_tasks.length > 0 && (
+                          <span style={{ 
+                            fontSize: 12, 
+                            padding: '2px 8px', 
+                            background: '#fef3c7', 
+                            color: '#92400e', 
+                            borderRadius: 10,
+                            fontWeight: 600
+                          }}>
+                            {dashboardData.pending_tasks.length} tasks
+                          </span>
+                        )}
+                      </h4>
+                      {dashboardData?.pending_tasks && dashboardData.pending_tasks.length > 0 ? (
+                        <div style={{ display: 'grid', gap: 10 }}>
+                          {dashboardData.pending_tasks.slice(0, 5).map((task) => (
+                            <div 
+                              key={task.id} 
+                              style={{ 
+                                padding: 16, 
+                                background: 'var(--bg)', 
+                                borderRadius: 10, 
+                                border: '1px solid var(--border)',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 16
+                              }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                                  <span style={{ fontSize: 14, fontWeight: 600 }}>{task.title}</span>
+                                  {task.is_required && (
+                                    <span style={{ fontSize: 10, padding: '2px 6px', background: '#fee2e2', color: '#991b1b', borderRadius: 4, fontWeight: 600 }}>Required</span>
+                                  )}
+                                  {task.evaluation_status === 'in_progress' && (
+                                    <span style={{ fontSize: 10, padding: '2px 6px', background: '#fef3c7', color: '#92400e', borderRadius: 4, fontWeight: 600 }}>In Progress</span>
+                                  )}
+                                </div>
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                  {task.study_title}
+                                  {task.time_limit_minutes > 0 && (
+                                    <span style={{ marginLeft: 8 }}>⏱️ {task.time_limit_minutes} min</span>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  const fullStudy = myStudies.find(s => s.id === task.study_id);
+                                  if (fullStudy) {
+                                    openStudyPanel(fullStudy);
+                                  }
+                                }}
+                                style={{
+                                  padding: '8px 16px',
+                                  background: task.evaluation_status === 'in_progress' ? '#f59e0b' : '#10b981',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: 8,
+                                  cursor: 'pointer',
+                                  fontWeight: 600,
+                                  fontSize: 13,
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {task.evaluation_status === 'in_progress' ? 'Continue' : 'Start'}
+                              </button>
+                            </div>
+                          ))}
+                          {dashboardData.pending_tasks.length > 5 && (
+                            <div style={{ textAlign: 'center', padding: 8 }}>
+                              <button 
+                                onClick={() => setSelectedPanel('studies')}
+                                style={{ 
+                                  background: 'none', 
+                                  border: 'none', 
+                                  color: '#10b981', 
+                                  cursor: 'pointer', 
+                                  fontWeight: 600,
+                                  fontSize: 13
+                                }}
+                              >
+                                View all {dashboardData.pending_tasks.length} tasks →
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div style={{ 
+                          padding: 32, 
+                          textAlign: 'center', 
+                          background: '#f0fdf4', 
+                          borderRadius: 12, 
+                          border: '1px solid #bbf7d0', 
+                          color: '#166534' 
+                        }}>
+                          <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>All Tasks Complete!</div>
+                          <div style={{ fontSize: 13, color: '#15803d' }}>Great job! You've completed all your assigned tasks.</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Recent Activity & Study History */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+                      {/* Recent Activity */}
+                      <div>
+                        <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                          🕐 Recent Activity
+                        </h4>
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--bg)', 
+                          borderRadius: 12, 
+                          border: '1px solid var(--border)',
+                          maxHeight: 280,
+                          overflowY: 'auto'
+                        }}>
+                          {dashboardData?.recent_activity && dashboardData.recent_activity.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                              {dashboardData.recent_activity.map((activity) => (
+                                <div key={activity.id} style={{ 
+                                  display: 'flex', 
+                                  alignItems: 'start', 
+                                  gap: 10,
+                                  padding: '8px 0',
+                                  borderBottom: '1px solid var(--border)'
+                                }}>
+                                  <span style={{ fontSize: 18, marginTop: 2 }}>✅</span>
+                                  <div style={{ flex: 1 }}>
+                                    <div style={{ fontSize: 13, fontWeight: 600 }}>{activity.task_title}</div>
+                                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{activity.study_title}</div>
+                                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                                      {activity.completed_at ? new Date(activity.completed_at).toLocaleDateString('en-US', { 
+                                        month: 'short', 
+                                        day: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit'
+                                      }) : 'Recently'}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>
+                              <div style={{ fontSize: 32, marginBottom: 8 }}>📭</div>
+                              <div style={{ fontSize: 13 }}>No recent activity yet</div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Completed Studies (History) */}
+                      <div>
+                        <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                          📜 Study History
+                        </h4>
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--bg)', 
+                          borderRadius: 12, 
+                          border: '1px solid var(--border)',
+                          maxHeight: 280,
+                          overflowY: 'auto'
+                        }}>
+                          {dashboardData?.completed_studies && dashboardData.completed_studies.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                              {dashboardData.completed_studies.map((study) => (
+                                <div key={study.id} style={{ 
+                                  padding: 12,
+                                  background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                                  borderRadius: 8,
+                                  border: '1px solid #bbf7d0'
+                                }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                                    <div>
+                                      <div style={{ fontSize: 14, fontWeight: 600, color: '#166534' }}>{study.title}</div>
+                                      <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>
+                                        {study.completed_tasks}/{study.total_tasks} tasks completed
+                                      </div>
+                                    </div>
+                                    <span style={{ 
+                                      fontSize: 11, 
+                                      padding: '2px 8px', 
+                                      background: '#dcfce7', 
+                                      color: '#166534', 
+                                      borderRadius: 10,
+                                      fontWeight: 600
+                                    }}>
+                                      ✓ Done
+                                    </span>
+                                  </div>
+                                  {study.last_completed_at && (
+                                    <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                                      Completed: {new Date(study.last_completed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>
+                              <div style={{ fontSize: 32, marginBottom: 8 }}>📋</div>
+                              <div style={{ fontSize: 13 }}>No completed studies yet</div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Quick Actions */}
+                    <div style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
+                      <h4 style={{ margin: '0 0 16px 0', fontSize: 16, fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        ⚡ Quick Actions
+                      </h4>
+                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => setSelectedPanel('studies')}
+                          style={{
+                            padding: '12px 20px',
+                            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 10,
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            fontSize: 14,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                          }}
+                        >
+                          <span>📚</span> View My Studies
+                        </button>
+                        {invitations.length > 0 && (
+                          <button
+                            onClick={() => setSelectedPanel('invitations')}
+                            style={{
+                              padding: '12px 20px',
+                              background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: 10,
+                              cursor: 'pointer',
+                              fontWeight: 600,
+                              fontSize: 14,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)'
+                            }}
+                          >
+                            <span>📩</span> View Invitations ({invitations.length})
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setSelectedPanel('profile')}
+                          style={{
+                            padding: '12px 20px',
+                            background: 'var(--bg)',
+                            color: 'var(--text)',
+                            border: '1px solid var(--border)',
+                            borderRadius: 10,
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            fontSize: 14,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8
+                          }}
+                        >
+                          <span>👤</span> Update Profile
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

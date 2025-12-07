@@ -32,7 +32,7 @@ interface QuizTakingPanelProps {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 const formatTime = (seconds: number): string => {
@@ -115,7 +115,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
+          ...(token ? { 'X-User-Id': token } : {})
         },
         body: JSON.stringify(payload)
       })

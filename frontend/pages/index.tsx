@@ -66,11 +66,11 @@ const decodeJwt = (token: string): any | null => {
   }
 };
 
-const fetchMe = async (apiBase: string, accessToken: string) => {
+const fetchMe = async (apiBase: string, userId: string) => {
   try {
     const res = await fetch(`${apiBase}/api/auth/users/me/`, {
       method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { 'X-User-Id': userId },
       // credentials: 'include', // sadece cookie/sessiyon kullanıyorsanız açın
     });
     if (!res.ok) return null;            // 401 ise null döner
@@ -116,27 +116,17 @@ const handleLogin = async (e: React.FormEvent) => {
       return;
     }
 
-    // 3) Tokenları sakla
-    const access = data.access || data.token || '';
-    const refresh = data.refresh || '';
-    try { localStorage.setItem('authToken', access); } catch {}
-    try { localStorage.setItem('refreshToken', refresh); } catch {}
+    // 3) Tokenları sakla (access is now user_id)
+    const userId = data.access || data.token || '';
+    try { localStorage.setItem('userId', userId); } catch {}
     try { localStorage.setItem('userEmail', username); } catch {}
 
-    // 4) Rolü tespit et: response → jwt
-    let role: string | undefined =
-      data.role ||
-      data.user?.role ||
-      data.user_role;
-
-    if (!role && access) {
-      const decoded = decodeJwt(access);
-      role = decoded?.role || decoded?.user_role;
-    }
+    // 4) Rolü tespit et
+    let role: string | undefined = data.role;
 
     // 5) /me çağır (profil)
     let me: any = null;
-    if (access) me = await fetchMe(API, access);
+    if (userId) me = await fetchMe(API, userId);
 
     // 6) Rol yoksa /me'den al
     if (!role && me) role = me.role || me.user?.role || me.user_role;
@@ -176,9 +166,9 @@ const handleLogin = async (e: React.FormEvent) => {
 
     // 9) Oturum içeriğini doldur (studies/artifacts)
     try {
-      if (access) {
+      if (userId) {
         const resProjects = await fetch(`${API}/api/projects/`, {
-          headers: { Authorization: `Bearer ${access}` },
+          headers: { 'X-User-Id': userId },
         })
         if (resProjects.ok) {
           const projects = await resProjects.json()

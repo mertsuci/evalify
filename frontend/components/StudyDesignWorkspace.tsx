@@ -30,7 +30,7 @@ export type { StudyStatus, Artifact, Task, Quiz, Participant, StudyData, StudyDe
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || ''; } catch { return ''; }
+  try { return localStorage.getItem('userId') || ''; } catch { return ''; }
 };
 
 // CSS Keyframes for spinner animation (injected once)
@@ -188,7 +188,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/studies/${study.id}/participants/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (res.ok) {
         const data = await res.json();
@@ -212,7 +212,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/studies/${study.id}/artifacts/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (res.ok) {
         const data = await res.json();
@@ -231,7 +231,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/studies/${study.id}/reviewers/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (res.ok) {
         const data = await res.json();
@@ -252,7 +252,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/studies/${study.id}/progress/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (res.ok) {
         const data = await res.json();
@@ -300,7 +300,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
       });
       
@@ -348,7 +348,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({ reason: rejectionReason || undefined }),
       });
@@ -410,7 +410,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(token ? { 'X-User-Id': token } : {}),
           },
         });
         
@@ -2743,7 +2743,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     try {
       const token = getAuthToken();
       const res = await fetch(`${API}/api/quizzes/${quizId}/attempts/${attemptId}/details/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       });
       if (res.ok) {
         const data = await res.json();

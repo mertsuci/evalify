@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react'
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
-  try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  try { return localStorage.getItem('userId') || '' } catch { return '' }
 }
 
 type BulkUploadResult = {
@@ -130,7 +130,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
 
       const res = await fetch(`${API}/api/artifacts/bulk-upload`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-User-Id': token },
         body: formData,
       })
 

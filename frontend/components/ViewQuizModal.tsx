@@ -28,7 +28,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const getAuthToken = () => {
   try {
-    return localStorage.getItem('authToken') || ''
+    return localStorage.getItem('userId') || ''
   } catch {
     return ''
   }
@@ -52,7 +52,7 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/studies/${studyId}/quizzes/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
 
       if (res.ok) {
@@ -78,7 +78,7 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
     try {
       const token = getAuthToken()
       const res = await fetch(`${API}/api/quizzes/${quiz.id}/questions/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: token ? { 'X-User-Id': token } : {},
       })
 
       if (res.ok) {
