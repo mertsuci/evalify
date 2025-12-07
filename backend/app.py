@@ -10339,12 +10339,12 @@ def get_notifications():
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Get current user id
-                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                # Get current user id (use id, not user_id - notifications.user_id references users.id)
+                cursor.execute("SELECT id FROM evalify_schema.users WHERE email = %s", (email,))
                 user_row = cursor.fetchone()
                 if not user_row:
                     return jsonify({"detail": "User not found"}), 404
-                current_user_id = user_row["user_id"]
+                current_user_id = user_row["id"]
 
                 # Get notifications (recent 50, both read and unread)
                 cursor.execute("""
@@ -11947,7 +11947,7 @@ def invite_reviewers_to_study(study_id):
                 for reviewer_email in reviewer_emails:
                     # Check if user exists as a reviewer
                     cursor.execute("""
-                        SELECT user_id FROM evalify_schema.users 
+                        SELECT id, user_id FROM evalify_schema.users 
                         WHERE email = %s AND role = 'reviewer'
                     """, (reviewer_email,))
                     
@@ -11956,7 +11956,7 @@ def invite_reviewers_to_study(study_id):
                         not_found.append(reviewer_email)
                         continue
                     
-                    reviewer_id = reviewer["user_id"]
+                    reviewer_id = reviewer["id"]  # Use users.id for FK references
                     
                     # Ensure there is a study_reviewers row for this user with status 'invited'
                     cursor.execute(
@@ -13531,12 +13531,11 @@ def get_admin_users():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         conn = get_conn()
@@ -13589,12 +13588,11 @@ def update_admin_user(user_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         body = request.get_json(force=True, silent=False)
@@ -13665,12 +13663,11 @@ def delete_admin_user(user_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         if user_id == current_user["id"]:
@@ -13757,12 +13754,11 @@ def get_admin_dashboard():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         conn = get_conn()
@@ -13873,12 +13869,11 @@ def get_admin_studies():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         status_filter = request.args.get('status')
@@ -13966,12 +13961,11 @@ def get_admin_notifications():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         type_filter = request.args.get('type')
@@ -14030,12 +14024,11 @@ def export_admin_studies():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         format_type = request.args.get('format', 'csv')
@@ -14175,12 +14168,11 @@ def get_study_audit_logs():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "admin":
+        if current_user["role"] != "admin":
             return jsonify({"detail": "Admin access required"}), 403
 
         study_id = request.args.get('study_id')
@@ -14271,12 +14263,11 @@ def get_reviewer_invitations():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14356,12 +14347,11 @@ def accept_reviewer_invitation(invitation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14400,7 +14390,7 @@ def accept_reviewer_invitation(invitation_id):
                 cursor.execute("""
                     INSERT INTO evalify_schema.notifications 
                     (user_id, type, title, message, action_url, metadata)
-                    VALUES (%s, 'system', %s, %s, %s, %s)
+                    VALUES (%s, 'review_feedback', %s, %s, %s, %s)
                 """, (
                     invitation["created_by"],
                     f"Reviewer accepted invitation",
@@ -14452,12 +14442,11 @@ def decline_reviewer_invitation(invitation_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14545,12 +14534,11 @@ def get_reviewer_studies():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14649,12 +14637,11 @@ def get_reviewer_study_evaluations(study_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14756,12 +14743,11 @@ def get_reviewer_reviews():
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -14851,12 +14837,11 @@ def update_reviewer_review(review_id):
         500: Database error
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         data = request.get_json()
@@ -14940,12 +14925,11 @@ def get_reviewer_evaluation_details(evaluation_id):
     Participant identity is anonymized.
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -15135,12 +15119,11 @@ def start_reviewer_review(evaluation_id):
     Start a new review for an evaluation. Creates an evaluation_reviews record.
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         conn = get_conn()
@@ -15214,12 +15197,11 @@ def submit_reviewer_review(review_id):
     Submit a completed review with scores.
     """
     try:
-        token = _extract_token(request)
-        if not token:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
             return jsonify({"detail": "Authentication required"}), 401
 
-        current_user = _get_current_user(token)
-        if not current_user or current_user["role"] != "reviewer":
+        if current_user["role"] != "reviewer":
             return jsonify({"detail": "Reviewer access required"}), 403
 
         data = request.get_json()
@@ -15306,25 +15288,9 @@ def submit_reviewer_review(review_id):
         return jsonify({"detail": "Failed to submit review"}), 500
 
 
-
 #================================================================    
 # End of Reviewer Endpoints
 #================================================================
-
-
-
-
-
-
-
-
-#================================================================
-# End of Task Template Endpoints
-#================================================================
-
-
-
-
 
 # End of duplicated earlier bulk-task endpoints
 @app.route("/api/studies/<int:study_id>/bulk-tasks/", methods=["GET"])

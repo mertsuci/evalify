@@ -79,7 +79,7 @@ BEGIN
     CREATE TYPE notification_type AS ENUM (
       'study_invitation','task_assigned','task_reminder','quiz_result','enrollment_approved',
       'enrollment_rejected','deadline_approaching','study_completed','review_feedback','study_created',
-      'reviewer_invitation','quiz_completed','evaluation_completed'
+      'reviewer_invitation','quiz_completed','evaluation_completed','system'
     );
   END IF;
 END$$;
