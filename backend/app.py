@@ -5937,25 +5937,62 @@ DESCRIPTION (Kullanıcının talimatları):
                     return jsonify(detail="User not found"), 404
                 user_id = user_row["user_id"]
 
-                # Insert artifact with binary content
+                # Save content to file system (mimic upload_artifact)
+                safe_title = secure_filename(title)
+                if not safe_title:
+                    safe_title = "ai_generated_artifact"
+                filename = f"{safe_title}.txt"
+
+                # Ensure directories exist
+                os.makedirs(get_user_temp_dir(user_id), exist_ok=True)
+                os.makedirs(get_user_artifacts_dir(user_id), exist_ok=True)
+
+                # Save to temp
+                temp_path = os.path.join(get_user_temp_dir(user_id), filename)
+                with open(temp_path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+
+                # File info
+                file_size = os.path.getsize(temp_path)
+                file_hash = get_file_hash(temp_path)
+
+                # Move to permanent location
+                permanent_path = save_artifact_file(temp_path, filename, user_id)
+
+                # PDF conversion
+                pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
+                success, msg = convert_to_pdf(permanent_path, pdf_path)
+                if not (success and os.path.isfile(pdf_path)):
+                    pdf_path = None
+
+                # Insert artifact with filesystem storage
                 cur.execute("""
                     INSERT INTO evalify_schema.artifacts (
-                        title, description, type, file_data, file_path, file_size,
-                        mime_type, file_hash, programming_language, generation_method,
-                        author, uploaded_by, is_public, created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())
+                        title, description, type, 
+                        file_path, pdf_path, storage_type,
+                        file_size, file_hash, mime_type,
+                        programming_language, generation_method,
+                        author, uploaded_by, is_public, 
+                        created_at, updated_at
+                    ) VALUES (%s, %s, %s, 
+                              %s, %s, %s,
+                              %s, %s, %s,
+                              %s, %s,
+                              %s, %s, %s, 
+                              NOW(), NOW())
                     RETURNING id, created_at, updated_at
                 """, (
                     title,
                     desc,
-                    "source_code",  # Valid artifact_type enum
-                    content.encode('utf-8'),  # Store as binary in file_data
-                    None,  # NULL for file_path
-                    len(content),
+                    "source_code",
+                    permanent_path,
+                    pdf_path,
+                    "filesystem",
+                    file_size,
+                    file_hash,
                     "text/plain",
-                    hashlib.sha256(content.encode()).hexdigest(),
-                    "",
-                    "ai_generated",  # Valid generation_method enum
+                    None, # programming_language could be inferred, but leaving null for now
+                    "ai_generated",
                     "AI Assistant",
                     user_id,
                     False
