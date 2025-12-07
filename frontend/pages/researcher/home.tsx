@@ -3812,12 +3812,30 @@ const clearAuth = () => {
                     <BulkUploadModal
                       onClose={() => setShowBulkUploadModal(false)}
                       onUploaded={async (result) => {
-                        // Refresh all artifacts
+                        // Immediately add new artifacts to the list for instant UI update
+                        if (result.artifacts && result.artifacts.length > 0) {
+                          const newArtifacts = result.artifacts.map((artifact: any) => ({
+                            ...artifact,
+                            studyTitle: 'Standalone', // Assuming new uploads are standalone
+                            studyId: null
+                          }));
+                          setAllArtifacts(prev => [...newArtifacts, ...prev]);
+                        }
+                        // Refresh all artifacts in background
                         await refreshArtifacts();
+                        await refreshAllArtifacts();
                         // Refresh collections sidebar
                         setCollectionsRefreshKey(prev => prev + 1);
-                        // If viewing a collection, reload that collection
+                        // If viewing a collection, add new artifacts immediately and reload
                         if (selectedCollectionId !== null) {
+                          if (result.artifacts && result.artifacts.length > 0) {
+                            const newArtifacts = result.artifacts.map((artifact: any) => ({
+                              ...artifact,
+                              studyTitle: artifact.studies?.[0]?.title || 'Standalone',
+                              studyId: artifact.studies?.[0]?.id || null
+                            }));
+                            setCollectionArtifacts(prev => [...newArtifacts, ...prev]);
+                          }
                           const data = await getCollectionArtifacts(selectedCollectionId, {
                             page: 1,
                             page_size: 1000
