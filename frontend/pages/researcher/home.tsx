@@ -2219,7 +2219,7 @@ const clearAuth = () => {
                     {/* Summary Row */}
                     <div style={{ 
                       display: 'grid', 
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', 
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', 
                       gap: 12,
                       marginBottom: 20,
                       padding: 16,
@@ -2233,20 +2233,26 @@ const clearAuth = () => {
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
-                          {studies.reduce((t, s) => t + (s.pending_participants || 0), 0)}
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#8b5cf6' }}>
+                          {studies.reduce((t, s) => t + (s.not_started_participants || 0), 0)}
                         </div>
-                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏳ In Progress</div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏸️ Not Started</div>
+                      </div>
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
+                          {studies.reduce((t, s) => t + (s.in_progress_participants || 0), 0)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>🔄 In Progress</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
-                          {studies.reduce((t, s) => t + (s.approved_participants || 0), 0)}
+                          {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
-                          {studies.reduce((t, s) => t + (s.rejected_participants || 0), 0)}
+                          {studies.reduce((t, s) => t + (s.dropped_participants || s.rejected_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>❌ Dropped</div>
                       </div>
@@ -2255,19 +2261,20 @@ const clearAuth = () => {
                     {/* Study Progress Bars */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                       {studies.slice(0, 6).map((study) => {
-                        const total = study.total_participants || 0;
-                        const approved = study.approved_participants || 0;
-                        const pending = study.pending_participants || 0;
-                        const invited = study.invited_participants || Math.max(0, total - approved - pending - (study.rejected_participants || 0));
-                        const rejected = study.rejected_participants || 0;
+                        const completed = (study as any).completed_participants || 0;
+                        const inProgress = (study as any).in_progress_participants || 0;
+                        const notStarted = (study as any).not_started_participants || 0;
+                        const invited = study.invited_participants || 0;
+                        const dropped = (study as any).dropped_participants || study.rejected_participants || 0;
                         
-                        const maxP = Math.max(...studies.map(s => s.total_participants || 0), 1);
-                        const barWidth = (total / maxP) * 100;
+                        const total = completed + inProgress + notStarted + invited + dropped;
+                        if (total === 0) return null;
                         
-                        const approvedPct = total > 0 ? (approved / total) * 100 : 0;
-                        const pendingPct = total > 0 ? (pending / total) * 100 : 0;
-                        const invitedPct = total > 0 ? (invited / total) * 100 : 0;
-                        const rejectedPct = total > 0 ? (rejected / total) * 100 : 0;
+                        const completedPct = (completed / total) * 100;
+                        const inProgressPct = (inProgress / total) * 100;
+                        const notStartedPct = (notStarted / total) * 100;
+                        const invitedPct = (invited / total) * 100;
+                        const droppedPct = (dropped / total) * 100;
 
                         return (
                           <div key={study.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -2275,10 +2282,11 @@ const clearAuth = () => {
                               {study.title}
                             </div>
                             <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
-                              {approvedPct > 0 && <div style={{ width: `${approvedPct}%`, background: '#10b981' }} title={`Completed: ${approved}`} />}
-                              {pendingPct > 0 && <div style={{ width: `${pendingPct}%`, background: '#f59e0b' }} title={`In Progress: ${pending}`} />}
+                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#10b981' }} title={`Completed: ${completed}`} />}
+                              {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: '#f59e0b' }} title={`In Progress: ${inProgress}`} />}
+                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#8b5cf6' }} title={`Not Started: ${notStarted}`} />}
                               {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#3b82f6' }} title={`Invited: ${invited}`} />}
-                              {rejectedPct > 0 && <div style={{ width: `${rejectedPct}%`, background: '#ef4444' }} title={`Dropped: ${rejected}`} />}
+                              {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: '#ef4444' }} title={`Dropped: ${dropped}`} />}
                             </div>
                             <div style={{ minWidth: 50, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{total}</div>
                           </div>
@@ -2292,9 +2300,10 @@ const clearAuth = () => {
                     </div>
                     
                     {/* Legend */}
-                    <div style={{ display: 'flex', gap: 16, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <div style={{ display: 'flex', gap: 12, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#8b5cf6', borderRadius: 2 }}></span> Not Started</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Invited</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
                     </div>
