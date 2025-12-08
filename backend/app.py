@@ -3049,15 +3049,21 @@ def download_artifact(artifact_id):
                 # Add artifact file
                 try:
                     artifact_filename = secure_filename(artifact["title"])
+                    if not artifact_filename:
+                        artifact_filename = f"artifact_{artifact_id}"
                     
-                    # Try file-based first (uploaded files)
-                    if artifact["file_path"]:
-                        zip_file.write(artifact["file_path"], artifact_filename)
-                    # Try content-based (AI-generated artifacts)
-                    elif artifact["file_data"]:
-                        zip_file.writestr(artifact_filename, artifact["file_data"])
+                    # Try file-based first (uploaded files) - check if file actually exists
+                    file_path = artifact.get("file_path")
+                    if file_path and os.path.isfile(file_path):
+                        zip_file.write(file_path, artifact_filename)
+                    # Try content-based (AI-generated artifacts stored in DB)
+                    elif artifact.get("file_data"):
+                        file_data = artifact["file_data"]
+                        if isinstance(file_data, memoryview):
+                            file_data = bytes(file_data)
+                        zip_file.writestr(artifact_filename, file_data)
                     else:
-                        return jsonify(detail="Artifact has no content"), 404
+                        return jsonify(detail="Artifact has no accessible content. The file may have been moved or deleted."), 404
                 except FileNotFoundError:
                     return jsonify(detail="Artifact file not found"), 404
                 
@@ -3102,11 +3108,23 @@ def preview_artifact(artifact_id):
         404: Artifact not found or file missing
         500: Database error
     """
+    # Code file extensions that should be shown in Monaco Editor (not PDF)
+    # These get line-based annotations, so they need text content
+    CODE_EXTENSIONS = {
+        'py', 'js', 'jsx', 'ts', 'tsx', 'java', 'c', 'cpp', 'cc', 'h', 'hpp',
+        'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt', 'scala', 'r', 'sql',
+        'html', 'css', 'scss', 'less', 'json', 'xml', 'yaml', 'yml',
+        'sh', 'bash', 'zsh'
+    }
+    # Note: txt, md, log, ini, cfg, conf, toml are NOT in CODE_EXTENSIONS
+    # They will be converted to PDF for annotation support
+    
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Also fetch file_data for content-based artifacts (e.g., AI-generated stored in DB)
             cur.execute("""
-                SELECT id, title, file_path, mime_type, pdf_path
+                SELECT id, title, file_path, mime_type, pdf_path, file_data, generation_method
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
@@ -3114,33 +3132,90 @@ def preview_artifact(artifact_id):
             if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
-            # 1. Serve converted PDF
+            # Determine file extension
+            file_path = artifact.get("file_path") or ""
+            title = artifact.get("title") or ""
+            file_ext = ""
+            if file_path:
+                file_ext = file_path.rsplit(".", 1)[-1].lower() if "." in file_path else ""
+            elif title:
+                file_ext = title.rsplit(".", 1)[-1].lower() if "." in title else ""
+            
+            is_code_file = file_ext in CODE_EXTENSIONS
+            
+            # For CODE FILES: Always serve original content (not PDF) for Monaco Editor
+            if is_code_file:
+                # Try file_path first
+                if file_path and os.path.isfile(file_path):
+                    mime = artifact.get("mime_type") or "text/plain"
+                    # Force text/plain for code files to ensure Monaco Editor handles them
+                    if mime.startswith("application/"):
+                        mime = "text/plain"
+                    logging.info(f"Serving code file {artifact_id} from file_path: {file_path}")
+                    return send_file(file_path, mimetype=mime, as_attachment=False)
+                
+                # Fallback to file_data
+                file_data = artifact.get("file_data")
+                if file_data:
+                    if isinstance(file_data, memoryview):
+                        file_data = bytes(file_data)
+                    logging.info(f"Serving code file {artifact_id} from file_data")
+                    from io import BytesIO
+                    return send_file(
+                        BytesIO(file_data),
+                        mimetype="text/plain",
+                        as_attachment=False
+                    )
+            
+            # For NON-CODE FILES: Use PDF if available
+            
+            # 1. Serve converted PDF if available and valid
             if artifact.get("pdf_path") and os.path.isfile(artifact["pdf_path"]):
                 if _is_valid_pdf(artifact["pdf_path"]):
-                    if artifact.get("pdf_path"):
-                        print("=== USING PDF PATH:", artifact["pdf_path"], "===")
-                        print("=== FILE EXISTS:", os.path.isfile(artifact["pdf_path"]), "===")
-                        print("=== FIRST BYTES ===")
-                        with open(artifact["pdf_path"], "rb") as f:
-                            print(f.read(20))
-                        return _serve_pdf_file(artifact["pdf_path"])
-
+                    logging.info(f"Serving PDF from pdf_path: {artifact['pdf_path']}")
                     return _serve_pdf_file(artifact["pdf_path"])
                 else:
                     logging.warning("Invalid PDF at pdf_path — falling back to original file.")
 
+            # 2. Serve from file_path if it exists
+            if file_path and os.path.isfile(file_path):
+                # If it's a PDF file
+                if artifact["mime_type"] == "application/pdf":
+                    return _serve_pdf_file(file_path)
+                
+                # For other files (images, text, etc.)
+                mime = artifact["mime_type"] or "application/octet-stream"
+                return send_file(
+                    file_path,
+                    mimetype=mime,
+                    as_attachment=False
+                )
 
-            # 2. Fallback to original PDF only if it really is PDF
-            if artifact["mime_type"] == "application/pdf":
-                return _serve_pdf_file(artifact["file_path"])
+            # 3. Fallback: Serve from file_data (binary content stored in DB)
+            file_data = artifact.get("file_data")
+            if file_data:
+                # file_data is bytes (or memoryview in psycopg2)
+                if isinstance(file_data, memoryview):
+                    file_data = bytes(file_data)
+                
+                mime = artifact["mime_type"] or "text/plain"
+                logging.info(f"Serving artifact {artifact_id} from file_data (DB), mime: {mime}")
+                
+                from io import BytesIO
+                return send_file(
+                    BytesIO(file_data),
+                    mimetype=mime,
+                    as_attachment=False,
+                    download_name=f"{artifact.get('title', 'artifact')}.txt"
+                )
 
-            # 3. Non-pdf → return as text/image/etc
-            return send_file(
-                artifact["file_path"],
-                mimetype=artifact["mime_type"] or "application/octet-stream",
-                as_attachment=False
-            )
+            # 4. No content available
+            logging.error(f"Artifact {artifact_id} has no accessible content: file_path={file_path}, pdf_path={artifact.get('pdf_path')}, file_data={'present' if file_data else 'null'}")
+            return jsonify(detail="Artifact content not found. The file may have been moved or deleted."), 404
 
+    except Exception as e:
+        logging.exception(f"Error previewing artifact {artifact_id}: {e}")
+        return jsonify(detail="Error loading artifact preview"), 500
     finally:
         put_conn(conn)
 
@@ -3226,32 +3301,54 @@ def get_artifact_content(artifact_id):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # Get artifact details
+            # Get artifact details including file_data for DB-stored content
             cur.execute("""
-                SELECT id, title, file_path, mime_type, file_size
+                SELECT id, title, file_path, mime_type, file_size, file_data, generation_method
                 FROM evalify_schema.artifacts
                 WHERE id = %s
             """, (artifact_id,))
             artifact = cur.fetchone()
             
-            if not artifact or not artifact["file_path"]:
+            if not artifact:
                 return jsonify(detail="Artifact not found"), 404
 
-            # Check if file exists
-            if not os.path.isfile(artifact["file_path"]):
-                return jsonify(detail="Artifact file not found"), 404
+            # 1. Try file_path first
+            file_path = artifact.get("file_path")
+            if file_path and os.path.isfile(file_path):
+                mime_type = artifact.get("mime_type") or "text/plain"
+                return send_file(
+                    file_path,
+                    mimetype=mime_type,
+                    as_attachment=False
+                )
 
-            # Return file content
-            mime_type = artifact.get("mime_type") or "application/octet-stream"
-            return send_file(
-                artifact["file_path"],
-                mimetype=mime_type,
-                as_attachment=False  # Do not force download
-            )
+            # 2. Fallback to file_data (DB-stored content, e.g., AI-generated)
+            file_data = artifact.get("file_data")
+            if file_data:
+                if isinstance(file_data, memoryview):
+                    file_data = bytes(file_data)
+                
+                mime_type = artifact.get("mime_type") or "text/plain"
+                logging.info(f"Serving artifact {artifact_id} content from file_data, mime: {mime_type}")
+                
+                from io import BytesIO
+                return send_file(
+                    BytesIO(file_data),
+                    mimetype=mime_type,
+                    as_attachment=False,
+                    download_name=f"{artifact.get('title', 'artifact')}.txt"
+                )
+
+            # No content available
+            logging.error(f"Artifact {artifact_id} has no accessible content")
+            return jsonify(detail="Artifact content not found. The file may have been moved or deleted."), 404
 
     except psycopg2.Error as e:
         logging.exception("Database error getting artifact content: %s", getattr(e, "pgerror", str(e)))
         return jsonify(detail="Database error"), 500
+    except Exception as e:
+        logging.exception(f"Error getting artifact content: {e}")
+        return jsonify(detail="Error loading content"), 500
     finally:
         put_conn(conn)
 
@@ -8427,7 +8524,7 @@ def get_evaluation_task_artifacts_for_edit(task_id):
                 # Get artifacts for this task
                 cursor.execute("""
                     SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
-                           a.description, a.file_size, a.generation_method,
+                           a.description, a.file_size, a.generation_method, a.file_data,
                            ta.display_position
                     FROM evalify_schema.artifacts a
                     JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
@@ -8439,8 +8536,15 @@ def get_evaluation_task_artifacts_for_edit(task_id):
                 
                 result = []
                 for artifact in artifacts:
-                    # Extract filename from file_path
-                    filename = artifact["file_path"].split('/')[-1] if artifact.get("file_path") else "unknown"
+                    # Extract filename from file_path or use title for AI-generated
+                    file_path = artifact.get("file_path")
+                    if file_path:
+                        filename = file_path.split('/')[-1]
+                    elif artifact.get("title"):
+                        filename = f"{artifact['title']}.txt"
+                    else:
+                        filename = f"artifact_{artifact['id']}"
+                    
                     result.append({
                         "id": artifact["id"],
                         "title": artifact["title"],
@@ -8448,7 +8552,8 @@ def get_evaluation_task_artifacts_for_edit(task_id):
                         "type": artifact["artifact_type"],
                         "description": artifact["description"],
                         "file_size": artifact["file_size"],
-                        "generation_method": artifact.get("generation_method", "human")
+                        "generation_method": artifact.get("generation_method", "human"),
+                        "has_content": bool(artifact.get("file_path") or artifact.get("file_data"))
                     })
                 
                 return jsonify(result), 200
@@ -9845,8 +9950,15 @@ def get_evaluation_task_artifacts(task_id):
                 
                 result = []
                 for artifact in artifacts:
-                    # Extract filename from file_path
-                    filename = artifact["file_path"].split('/')[-1] if artifact.get("file_path") else "unknown"
+                    # Extract filename from file_path or use title for AI-generated
+                    file_path = artifact.get("file_path")
+                    if file_path:
+                        filename = file_path.split('/')[-1]
+                    elif artifact.get("title"):
+                        filename = f"{artifact['title']}.txt"
+                    else:
+                        filename = f"artifact_{artifact['id']}"
+                    
                     result.append({
                         "id": artifact["id"],
                         "title": artifact["title"],
@@ -9854,11 +9966,13 @@ def get_evaluation_task_artifacts(task_id):
                         "filename": filename,
                         "file_path": artifact["file_path"],
                         "file_size": artifact["file_size"],
-                        "mime_type": artifact["mime_type"],
+                        "mime_type": artifact["mime_type"] or "text/plain",
                         "artifact_type": artifact["type"],
                         "display_position": artifact["display_position"],
                         "group_id": artifact["group_id"],
-                        "is_control": artifact["is_control"]
+                        "is_control": artifact["is_control"],
+                        "generation_method": artifact.get("generation_method", "human"),
+                        "has_content": bool(artifact.get("file_path") or artifact.get("file_data"))
                     })
                 
                 return jsonify(result), 200
@@ -10293,6 +10407,336 @@ def complete_evaluation(evaluation_id):
     except Exception as e:
         logging.exception("Error completing evaluation: %s", str(e))
         return jsonify({"detail": "Failed to complete evaluation"}), 500
+
+
+#================================================================    
+# Code Edits Endpoints - Participants can edit code and save changes
+#================================================================
+
+@app.route("/api/evaluations/<int:evaluation_id>/code-edits/", methods=["POST"])
+def save_code_edit(evaluation_id):
+    """
+    Save or update a code edit for an artifact in an evaluation.
+    Participants can edit code files and save their changes.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    Body: {
+        "artifact_id": 123,
+        "original_content": "original code...",
+        "edited_content": "edited code...",
+        "edit_summary": "optional summary of changes"
+    }
+    
+    Returns (200/201): {
+        "id": 1,
+        "evaluation_id": 1,
+        "artifact_id": 123,
+        "lines_added": 5,
+        "lines_removed": 2,
+        "created_at": "...",
+        "updated_at": "..."
+    }
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({"detail": "Request body is required"}), 400
+            
+        artifact_id = data.get("artifact_id")
+        original_content = data.get("original_content", "")
+        edited_content = data.get("edited_content", "")
+        edit_summary = data.get("edit_summary", "")
+        
+        if not artifact_id:
+            return jsonify({"detail": "artifact_id is required"}), 400
+
+        # Calculate lines added/removed
+        original_lines = original_content.split('\n') if original_content else []
+        edited_lines = edited_content.split('\n') if edited_content else []
+        
+        # Simple diff calculation
+        lines_added = 0
+        lines_removed = 0
+        original_set = set(original_lines)
+        edited_set = set(edited_lines)
+        
+        for line in edited_lines:
+            if line not in original_set:
+                lines_added += 1
+        for line in original_lines:
+            if line not in edited_set:
+                lines_removed += 1
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify user owns this evaluation
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.evaluations 
+                    WHERE id = %s AND participant_id = %s
+                """, (evaluation_id, current_user_id))
+                if not cursor.fetchone():
+                    return jsonify({"detail": "Evaluation not found or access denied"}), 404
+
+                # Check if edit already exists (upsert)
+                cursor.execute("""
+                    SELECT id FROM evalify_schema.code_edits 
+                    WHERE evaluation_id = %s AND artifact_id = %s
+                """, (evaluation_id, artifact_id))
+                existing = cursor.fetchone()
+                
+                if existing:
+                    # Update existing edit
+                    cursor.execute("""
+                        UPDATE evalify_schema.code_edits 
+                        SET edited_content = %s, 
+                            edit_summary = %s,
+                            lines_added = %s,
+                            lines_removed = %s,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                        RETURNING id, evaluation_id, artifact_id, lines_added, lines_removed, created_at, updated_at
+                    """, (edited_content, edit_summary, lines_added, lines_removed, existing['id']))
+                    result = cursor.fetchone()
+                    conn.commit()
+                    
+                    return jsonify({
+                        "id": result["id"],
+                        "evaluation_id": result["evaluation_id"],
+                        "artifact_id": result["artifact_id"],
+                        "lines_added": result["lines_added"],
+                        "lines_removed": result["lines_removed"],
+                        "created_at": result["created_at"].isoformat() if result["created_at"] else None,
+                        "updated_at": result["updated_at"].isoformat() if result["updated_at"] else None
+                    }), 200
+                else:
+                    # Insert new edit
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.code_edits 
+                        (evaluation_id, artifact_id, participant_id, original_content, edited_content, edit_summary, lines_added, lines_removed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id, evaluation_id, artifact_id, lines_added, lines_removed, created_at, updated_at
+                    """, (evaluation_id, artifact_id, current_user_id, original_content, edited_content, edit_summary, lines_added, lines_removed))
+                    result = cursor.fetchone()
+                    conn.commit()
+                    
+                    return jsonify({
+                        "id": result["id"],
+                        "evaluation_id": result["evaluation_id"],
+                        "artifact_id": result["artifact_id"],
+                        "lines_added": result["lines_added"],
+                        "lines_removed": result["lines_removed"],
+                        "created_at": result["created_at"].isoformat() if result["created_at"] else None,
+                        "updated_at": result["updated_at"].isoformat() if result["updated_at"] else None
+                    }), 201
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error saving code edit: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error saving code edit: %s", str(e))
+        return jsonify({"detail": "Failed to save code edit"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/code-edits/", methods=["GET"])
+def get_code_edits(evaluation_id):
+    """
+    Get all code edits for an evaluation.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    Query params: artifact_id (optional)
+    
+    Returns (200): [{
+        "id": 1,
+        "artifact_id": 123,
+        "original_content": "...",
+        "edited_content": "...",
+        "edit_summary": "...",
+        "lines_added": 5,
+        "lines_removed": 2,
+        "created_at": "...",
+        "updated_at": "..."
+    }]
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        artifact_id = request.args.get("artifact_id", type=int)
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+                user_role = user_row["role"]
+
+                # Check access - participant can view own, researcher/reviewer can view all
+                if user_role == 'participant':
+                    cursor.execute("""
+                        SELECT id FROM evalify_schema.evaluations 
+                        WHERE id = %s AND participant_id = %s
+                    """, (evaluation_id, current_user_id))
+                    if not cursor.fetchone():
+                        return jsonify({"detail": "Evaluation not found or access denied"}), 404
+
+                # Build query
+                query = """
+                    SELECT id, artifact_id, original_content, edited_content, 
+                           edit_summary, lines_added, lines_removed, created_at, updated_at
+                    FROM evalify_schema.code_edits 
+                    WHERE evaluation_id = %s
+                """
+                params = [evaluation_id]
+                
+                if artifact_id:
+                    query += " AND artifact_id = %s"
+                    params.append(artifact_id)
+                
+                query += " ORDER BY created_at DESC"
+                
+                cursor.execute(query, tuple(params))
+                edits = cursor.fetchall()
+                
+                result = []
+                for edit in edits:
+                    result.append({
+                        "id": edit["id"],
+                        "artifact_id": edit["artifact_id"],
+                        "original_content": edit["original_content"],
+                        "edited_content": edit["edited_content"],
+                        "edit_summary": edit["edit_summary"],
+                        "lines_added": edit["lines_added"],
+                        "lines_removed": edit["lines_removed"],
+                        "created_at": edit["created_at"].isoformat() if edit["created_at"] else None,
+                        "updated_at": edit["updated_at"].isoformat() if edit["updated_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching code edits: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching code edits: %s", str(e))
+        return jsonify({"detail": "Failed to fetch code edits"}), 500
+
+
+@app.route("/api/reviewer/evaluations/<int:evaluation_id>/code-edits/", methods=["GET"])
+def get_code_edits_for_reviewer(evaluation_id):
+    """
+    Get all code edits for an evaluation - reviewer endpoint.
+    Includes participant info and full diff data.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): [{
+        "id": 1,
+        "artifact_id": 123,
+        "artifact_title": "example.py",
+        "original_content": "...",
+        "edited_content": "...",
+        "edit_summary": "...",
+        "lines_added": 5,
+        "lines_removed": 2,
+        "participant_name": "John Doe",
+        "created_at": "...",
+        "updated_at": "..."
+    }]
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user and verify role
+                cursor.execute("SELECT user_id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                
+                if user_row["role"] not in ['researcher', 'reviewer', 'admin']:
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get code edits with artifact and participant info
+                cursor.execute("""
+                    SELECT ce.id, ce.artifact_id, ce.original_content, ce.edited_content,
+                           ce.edit_summary, ce.lines_added, ce.lines_removed, 
+                           ce.created_at, ce.updated_at,
+                           a.title as artifact_title, a.file_path as artifact_filepath,
+                           COALESCE(u.first_name || ' ' || u.last_name, u.email) as participant_name
+                    FROM evalify_schema.code_edits ce
+                    JOIN evalify_schema.artifacts a ON a.id = ce.artifact_id
+                    JOIN evalify_schema.users u ON u.user_id = ce.participant_id
+                    WHERE ce.evaluation_id = %s
+                    ORDER BY ce.created_at DESC
+                """, (evaluation_id,))
+                edits = cursor.fetchall()
+                
+                result = []
+                for edit in edits:
+                    # Extract filename from file_path
+                    filepath = edit["artifact_filepath"] or ""
+                    filename = filepath.split("/")[-1] if filepath else edit["artifact_title"]
+                    
+                    result.append({
+                        "id": edit["id"],
+                        "artifact_id": edit["artifact_id"],
+                        "artifact_title": edit["artifact_title"],
+                        "artifact_filename": filename,
+                        "original_content": edit["original_content"],
+                        "edited_content": edit["edited_content"],
+                        "edit_summary": edit["edit_summary"],
+                        "lines_added": edit["lines_added"],
+                        "lines_removed": edit["lines_removed"],
+                        "participant_name": edit["participant_name"],
+                        "created_at": edit["created_at"].isoformat() if edit["created_at"] else None,
+                        "updated_at": edit["updated_at"].isoformat() if edit["updated_at"] else None
+                    })
+                
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching code edits for reviewer: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching code edits for reviewer: %s", str(e))
+        return jsonify({"detail": "Failed to fetch code edits"}), 500
+
 
 #================================================================    
 # End of Participant Evaluation Endpoints

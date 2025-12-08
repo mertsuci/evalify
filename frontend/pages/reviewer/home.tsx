@@ -542,7 +542,7 @@ export default function ReviewerHome() {
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>📊</span>
-                <span>Welcome & Statistics</span>
+                <span>Dashboard</span>
               </span>
             </div>
 
@@ -682,25 +682,421 @@ export default function ReviewerHome() {
 
         <div style={mainStyles.content}>
           {selectedPanel === 'welcome' && (
-            <div style={contentStyles.panelCard}>
-              <h2>Welcome to Reviewer Dashboard</h2>
-              <p>As a reviewer, you can review evaluation submissions from participants in studies you've been invited to.</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20, marginTop: 20 }}>
-                <div style={{ padding: 20, background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', borderRadius: 12, border: '1px solid #f59e0b' }}>
-                    <div style={{ fontSize: 28, fontWeight: 'bold', color: '#92400e' }}>{invitations.length}</div>
-                    <div style={{ color: '#b45309', fontWeight: 500 }}>Pending Invitations</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+              {/* Welcome Header */}
+              <div style={{
+                ...contentStyles.panelCard,
+                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                color: 'white',
+                border: 'none'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <h1 style={{ margin: '0 0 8px', fontSize: 28, fontWeight: 700 }}>
+                      👋 Welcome back, {user?.first_name || user?.email?.split('@')[0] || 'Reviewer'}!
+                    </h1>
+                    <p style={{ margin: 0, opacity: 0.9, fontSize: 15 }}>
+                      Here's your review activity overview
+                    </p>
+                  </div>
+                  <div style={{ fontSize: 48, opacity: 0.3 }}>📊</div>
                 </div>
-                <div style={{ padding: 20, background: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)', borderRadius: 12, border: '1px solid #3b82f6' }}>
-                    <div style={{ fontSize: 28, fontWeight: 'bold', color: '#1e40af' }}>{studies.length}</div>
-                    <div style={{ color: '#1d4ed8', fontWeight: 500 }}>Active Studies</div>
+              </div>
+
+              {/* Stats Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+                <div 
+                  style={{ 
+                    padding: 24, 
+                    background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', 
+                    borderRadius: 16, 
+                    border: '1px solid #f59e0b',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onClick={() => setSelectedPanel('invitations')}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(245, 158, 11, 0.3)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#92400e' }}>{invitations.length}</div>
+                      <div style={{ color: '#b45309', fontWeight: 600, fontSize: 14 }}>Pending Invitations</div>
+                    </div>
+                    <div style={{ fontSize: 32, opacity: 0.5 }}>📬</div>
+                  </div>
+                  {invitations.length > 0 && (
+                    <div style={{ marginTop: 12, padding: '6px 12px', background: 'rgba(146, 64, 14, 0.1)', borderRadius: 8, fontSize: 12, color: '#92400e' }}>
+                      Action required
+                    </div>
+                  )}
                 </div>
-                <div style={{ padding: 20, background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)', borderRadius: 12, border: '1px solid #10b981' }}>
-                    <div style={{ fontSize: 28, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'completed').length}</div>
-                    <div style={{ color: '#047857', fontWeight: 500 }}>Completed Reviews</div>
+
+                <div 
+                  style={{ 
+                    padding: 24, 
+                    background: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)', 
+                    borderRadius: 16, 
+                    border: '1px solid #3b82f6',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onClick={() => setSelectedPanel('studies')}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(59, 130, 246, 0.3)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#1e40af' }}>{studies.length}</div>
+                      <div style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 14 }}>Active Studies</div>
+                    </div>
+                    <div style={{ fontSize: 32, opacity: 0.5 }}>📚</div>
+                  </div>
                 </div>
-                <div style={{ padding: 20, background: 'linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%)', borderRadius: 12, border: '1px solid #ec4899' }}>
-                    <div style={{ fontSize: 28, fontWeight: 'bold', color: '#9d174d' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress').length}</div>
-                    <div style={{ color: '#be185d', fontWeight: 500 }}>Pending Reviews</div>
+
+                <div 
+                  style={{ 
+                    padding: 24, 
+                    background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)', 
+                    borderRadius: 16, 
+                    border: '1px solid #10b981',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onClick={() => setSelectedPanel('reviews')}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(16, 185, 129, 0.3)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'approved').length}</div>
+                      <div style={{ color: '#047857', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
+                    </div>
+                    <div style={{ fontSize: 32, opacity: 0.5 }}>✅</div>
+                  </div>
+                </div>
+
+                <div 
+                  style={{ 
+                    padding: 24, 
+                    background: 'linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%)', 
+                    borderRadius: 16, 
+                    border: '1px solid #ec4899',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onClick={() => setSelectedPanel('reviews')}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(236, 72, 153, 0.3)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#9d174d' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress').length}</div>
+                      <div style={{ color: '#be185d', fontWeight: 600, fontSize: 14 }}>Pending Reviews</div>
+                    </div>
+                    <div style={{ fontSize: 32, opacity: 0.5 }}>⏳</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Two Column Layout */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 24 }}>
+                {/* Recent Invitations */}
+                <div style={contentStyles.panelCard}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>📬 Recent Invitations</h3>
+                    <button 
+                      onClick={() => setSelectedPanel('invitations')}
+                      style={{ 
+                        background: 'none', 
+                        border: 'none', 
+                        color: 'var(--accent)', 
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        fontWeight: 500
+                      }}
+                    >
+                      View All →
+                    </button>
+                  </div>
+                  {invitations.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
+                      <span style={{ fontSize: 40, display: 'block', marginBottom: 8 }}>📭</span>
+                      <p style={{ margin: 0 }}>No pending invitations</p>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {invitations.slice(0, 3).map(inv => (
+                        <div 
+                          key={inv.id}
+                          style={{
+                            padding: 16,
+                            background: 'var(--bg)',
+                            borderRadius: 10,
+                            border: '1px solid var(--border)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <div>
+                            <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600 }}>{inv.study_title}</h4>
+                            <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                              From: {inv.researcher_name || inv.researcher_email}
+                            </p>
+                          </div>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button 
+                              onClick={() => acceptInvitation(inv.id)}
+                              style={{
+                                padding: '6px 12px',
+                                background: '#10b981',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 500
+                              }}
+                            >
+                              Accept
+                            </button>
+                            <button 
+                              onClick={() => declineInvitation(inv.id)}
+                              style={{
+                                padding: '6px 12px',
+                                background: 'transparent',
+                                color: '#ef4444',
+                                border: '1px solid #ef4444',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 500
+                              }}
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* My Studies Quick Access */}
+                <div style={contentStyles.panelCard}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>📚 My Studies</h3>
+                    <button 
+                      onClick={() => setSelectedPanel('studies')}
+                      style={{ 
+                        background: 'none', 
+                        border: 'none', 
+                        color: 'var(--accent)', 
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        fontWeight: 500
+                      }}
+                    >
+                      View All →
+                    </button>
+                  </div>
+                  {studies.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
+                      <span style={{ fontSize: 40, display: 'block', marginBottom: 8 }}>📋</span>
+                      <p style={{ margin: 0 }}>No studies yet. Accept invitations to start!</p>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {studies.slice(0, 3).map(study => (
+                        <div 
+                          key={study.id}
+                          onClick={() => openStudyDetail(study)}
+                          style={{
+                            padding: 16,
+                            background: 'var(--bg)',
+                            borderRadius: 10,
+                            border: '1px solid var(--border)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease'
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <div>
+                              <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600 }}>{study.title}</h4>
+                              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                                {study.completed_evaluations} evaluations • {study.my_reviews || 0} reviewed
+                              </p>
+                            </div>
+                            <span style={{ 
+                              padding: '4px 10px', 
+                              borderRadius: 20, 
+                              background: study.status === 'active' ? '#d1fae5' : '#e5e7eb',
+                              color: study.status === 'active' ? '#065f46' : '#6b7280',
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              {study.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div style={contentStyles.panelCard}>
+                <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 600 }}>⚡ Quick Actions</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                  <button
+                    onClick={() => setSelectedPanel('invitations')}
+                    style={{
+                      padding: 20,
+                      background: 'var(--bg)',
+                      border: '2px dashed var(--border)',
+                      borderRadius: 12,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>📬</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Check Invitations</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Review pending study invitations</div>
+                  </button>
+                  
+                  <button
+                    onClick={() => setSelectedPanel('studies')}
+                    style={{
+                      padding: 20,
+                      background: 'var(--bg)',
+                      border: '2px dashed var(--border)',
+                      borderRadius: 12,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>🔍</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Browse Studies</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>View and review study evaluations</div>
+                  </button>
+                  
+                  <button
+                    onClick={() => setSelectedPanel('reviews')}
+                    style={{
+                      padding: 20,
+                      background: 'var(--bg)',
+                      border: '2px dashed var(--border)',
+                      borderRadius: 12,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>📝</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>My Reviews</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>View your completed reviews</div>
+                  </button>
+                  
+                  <button
+                    onClick={() => setSelectedPanel('profile')}
+                    style={{
+                      padding: 20,
+                      background: 'var(--bg)',
+                      border: '2px dashed var(--border)',
+                      borderRadius: 12,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
+                  >
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>👤</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Update Profile</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Manage your account settings</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Tips Section */}
+              <div style={{
+                ...contentStyles.panelCard,
+                background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, rgba(147, 51, 234, 0.05) 100%)',
+                border: '1px solid rgba(59, 130, 246, 0.2)'
+              }}>
+                <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  💡 Reviewer Tips
+                </h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <div style={{ 
+                      width: 32, 
+                      height: 32, 
+                      borderRadius: '50%', 
+                      background: 'rgba(59, 130, 246, 0.1)', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      fontSize: 14
+                    }}>1</div>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600 }}>Blind Review Process</h4>
+                      <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
+                        Participant identities are hidden to ensure unbiased evaluation.
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <div style={{ 
+                      width: 32, 
+                      height: 32, 
+                      borderRadius: '50%', 
+                      background: 'rgba(59, 130, 246, 0.1)', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      fontSize: 14
+                    }}>2</div>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600 }}>Scoring Criteria</h4>
+                      <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
+                        Rate quality, consistency, and completeness on a scale of 0-10.
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <div style={{ 
+                      width: 32, 
+                      height: 32, 
+                      borderRadius: '50%', 
+                      background: 'rgba(59, 130, 246, 0.1)', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      fontSize: 14
+                    }}>3</div>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600 }}>Code Edits</h4>
+                      <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
+                        View participant code changes with side-by-side diff view.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -841,111 +1237,264 @@ export default function ReviewerHome() {
             </div>
           )}
 
-          {/* Study Detail Panel */}
+          {/* Study Detail Panel - Improved UX */}
           {selectedPanel === 'study-detail' && selectedStudy && (
             <div style={contentStyles.panelCard}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              {/* Header with Back Button */}
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'flex-start', 
+                marginBottom: 24,
+                paddingBottom: 20,
+                borderBottom: '1px solid var(--border)'
+              }}>
                 <div>
                   <button 
                     onClick={() => setSelectedPanel('studies')} 
-                    style={{ background: 'none', border: 'none', color: 'var(--link)', cursor: 'pointer', marginBottom: 8, fontSize: 14 }}
+                    style={{ 
+                      background: 'none', 
+                      border: 'none', 
+                      color: 'var(--accent)', 
+                      cursor: 'pointer', 
+                      marginBottom: 12, 
+                      fontSize: 14,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: 0
+                    }}
                   >
-                    ← Back to Studies
+                    <span style={{ fontSize: 18 }}>←</span> Back to Studies
                   </button>
-                  <h2 style={{ margin: 0 }}>{selectedStudy.title}</h2>
+                  <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>{selectedStudy.title}</h2>
+                  <p style={{ margin: '8px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+                    {selectedStudy.description}
+                  </p>
                 </div>
-                <button onClick={() => fetchStudyEvaluations(selectedStudy.id)} style={contentStyles.secondaryBtn}>Refresh</button>
+                <button 
+                  onClick={() => fetchStudyEvaluations(selectedStudy.id)} 
+                  style={{
+                    ...contentStyles.secondaryBtn,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  🔄 Refresh
+                </button>
               </div>
 
-              <div style={{ background: 'var(--bg)', padding: 16, borderRadius: 8, marginBottom: 20 }}>
-                <p style={{ margin: '0 0 8px 0' }}>{selectedStudy.description}</p>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                  <span>Researcher: <strong>{selectedStudy.researcher_name || selectedStudy.researcher_email}</strong></span>
-                  <span style={{ marginLeft: 20 }}>Status: <strong>{selectedStudy.status}</strong></span>
+              {/* Study Stats Cards */}
+              <div style={{ 
+                display: 'grid', 
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
+                gap: 16, 
+                marginBottom: 28 
+              }}>
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.05) 100%)',
+                  border: '1px solid rgba(245, 158, 11, 0.2)',
+                  borderRadius: 12,
+                  padding: 20,
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: '#f59e0b' }}>
+                    {studyEvaluations.length}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Evaluations</div>
+                </div>
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.05) 100%)',
+                  border: '1px solid rgba(16, 185, 129, 0.2)',
+                  borderRadius: 12,
+                  padding: 20,
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: '#10b981' }}>
+                    {studyEvaluations.filter(e => e.my_review_status === 'approved').length}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Reviewed</div>
+                </div>
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(37, 99, 235, 0.05) 100%)',
+                  border: '1px solid rgba(59, 130, 246, 0.2)',
+                  borderRadius: 12,
+                  padding: 20,
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6' }}>
+                    {studyEvaluations.filter(e => !e.my_review_id).length}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Pending Review</div>
+                </div>
+                <div style={{
+                  background: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
+                    {selectedStudy.researcher_name || selectedStudy.researcher_email}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Researcher</div>
                 </div>
               </div>
 
-              <h3>Completed Evaluations (Anonymized)</h3>
-              <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16 }}>
-                Review completed evaluations. Participant identities are hidden for blind review.
-              </p>
+              {/* Section Title */}
+              <div style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center',
+                marginBottom: 16 
+              }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>📋 Evaluations to Review</h3>
+                  <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4, marginBottom: 0 }}>
+                    Participant identities are hidden for blind review
+                  </p>
+                </div>
+              </div>
 
               {loading ? (
-                <div>Loading evaluations...</div>
+                <div style={{ textAlign: 'center', padding: 40 }}>
+                  <div style={{ 
+                    width: 40, 
+                    height: 40, 
+                    border: '3px solid var(--border)',
+                    borderTopColor: 'var(--accent)',
+                    borderRadius: '50%',
+                    margin: '0 auto 12px',
+                    animation: 'spin 1s linear infinite'
+                  }} />
+                  <p style={{ color: 'var(--muted)' }}>Loading evaluations...</p>
+                </div>
               ) : studyEvaluations.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
-                  <span style={{ fontSize: 48 }}>📋</span>
-                  <p>No completed evaluations yet</p>
+                <div style={{ 
+                  textAlign: 'center', 
+                  padding: 60, 
+                  color: 'var(--muted)',
+                  background: 'var(--bg)',
+                  borderRadius: 12,
+                  border: '1px solid var(--border)'
+                }}>
+                  <span style={{ fontSize: 56, display: 'block', marginBottom: 16 }}>📋</span>
+                  <h3 style={{ margin: '0 0 8px', fontWeight: 600 }}>No Evaluations Yet</h3>
+                  <p style={{ margin: 0 }}>Completed evaluations will appear here for review</p>
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '2px solid var(--border)', textAlign: 'left' }}>
-                        <th style={{ padding: 12 }}>Participant</th>
-                        <th style={{ padding: 12 }}>Task</th>
-                        <th style={{ padding: 12 }}>Completed</th>
-                        <th style={{ padding: 12 }}>Time Spent</th>
-                        <th style={{ padding: 12 }}>Review Status</th>
-                        <th style={{ padding: 12 }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {studyEvaluations.map(ev => (
-                        <tr key={ev.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                          <td style={{ padding: 12 }}>
-                            <span style={{ 
-                              background: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)', 
-                              padding: '4px 10px', 
-                              borderRadius: 6,
-                              fontSize: 13 
-                            }}>
-                              🎭 {ev.participant_label}
-                            </span>
-                          </td>
-                          <td style={{ padding: 12 }}>{ev.task_title}</td>
-                          <td style={{ padding: 12 }}>
-                            {ev.completed_at ? new Date(ev.completed_at).toLocaleDateString() : '-'}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {ev.time_spent_seconds ? `${Math.round(ev.time_spent_seconds / 60)} min` : '-'}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            {ev.my_review_status ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {studyEvaluations.map(ev => {
+                    const isReviewed = ev.my_review_status === 'approved';
+                    const isPending = !ev.my_review_id;
+                    
+                    return (
+                      <div 
+                        key={ev.id} 
+                        style={{ 
+                          background: 'var(--bg)',
+                          border: `1px solid ${isPending ? 'rgba(245, 158, 11, 0.3)' : 'var(--border)'}`,
+                          borderRadius: 12,
+                          padding: 20,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          transition: 'all 0.2s ease',
+                          cursor: 'pointer'
+                        }}
+                        onClick={() => setViewingEvaluationId(ev.id)}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.transform = 'translateY(-2px)';
+                          e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.transform = 'translateY(0)';
+                          e.currentTarget.style.boxShadow = 'none';
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                          {/* Status Icon */}
+                          <div style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: '50%',
+                            background: isReviewed 
+                              ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                              : isPending
+                                ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                                : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: 'white',
+                            fontSize: 20
+                          }}>
+                            {isReviewed ? '✓' : isPending ? '!' : '⏳'}
+                          </div>
+                          
+                          {/* Info */}
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                              <span style={{ 
+                                background: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)', 
+                                padding: '4px 12px', 
+                                borderRadius: 20,
+                                fontSize: 13,
+                                fontWeight: 500
+                              }}>
+                                🎭 {ev.participant_label}
+                              </span>
                               <span style={{ 
                                 padding: '4px 10px', 
                                 borderRadius: 20, 
-                                background: ev.my_review_status === 'approved' ? '#d1fae5' : '#fef3c7',
-                                color: ev.my_review_status === 'approved' ? '#065f46' : '#92400e',
-                                fontSize: 12,
-                                fontWeight: 500
+                                background: isReviewed ? '#d1fae5' : isPending ? '#fef3c7' : '#dbeafe',
+                                color: isReviewed ? '#065f46' : isPending ? '#92400e' : '#1e40af',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.5px'
                               }}>
-                                {ev.my_review_status === 'approved' ? 'Completed' : ev.my_review_status}
+                                {isReviewed ? '✓ Reviewed' : isPending ? 'Pending' : 'In Progress'}
                               </span>
-                            ) : (
-                              <span style={{ color: 'var(--muted)', fontSize: 13 }}>Not reviewed</span>
-                            )}
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            <button 
-                              onClick={() => setViewingEvaluationId(ev.id)}
-                              style={{ 
-                                padding: '6px 12px', 
-                                background: ev.my_review_id ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
-                                color: ev.my_review_id ? 'var(--text)' : 'white', 
-                                border: ev.my_review_id ? '1px solid var(--border)' : 'none',
-                                borderRadius: 6, 
-                                cursor: 'pointer',
-                                fontSize: 13
-                              }}
-                            >
-                              {ev.my_review_id ? 'View Review' : 'Start Review'}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                            </div>
+                            <h4 style={{ margin: '0 0 4px', fontWeight: 600, fontSize: 15 }}>{ev.task_title}</h4>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 16 }}>
+                              <span>📅 {ev.completed_at ? new Date(ev.completed_at).toLocaleDateString() : 'N/A'}</span>
+                              <span>⏱️ {ev.time_spent_seconds ? `${Math.round(ev.time_spent_seconds / 60)} min` : 'N/A'}</span>
+                            </div>
+                          </div>
+                        </div>
+                        
+                        {/* Action Button */}
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setViewingEvaluationId(ev.id); }}
+                          style={{ 
+                            padding: '10px 20px', 
+                            background: isPending 
+                              ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                              : 'var(--panel-bg)', 
+                            color: isPending ? 'white' : 'var(--text)', 
+                            border: isPending ? 'none' : '1px solid var(--border)',
+                            borderRadius: 8, 
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            fontSize: 13,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          {isPending ? (
+                            <>🔍 Start Review</>
+                          ) : (
+                            <>📄 View Details</>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

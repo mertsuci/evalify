@@ -99,6 +99,4 @@ CREATE TRIGGER trg_participant_background_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_participant_background_updated_at();
 
--- Grant permissions
-GRANT SELECT, INSERT, UPDATE, DELETE ON participant_background_info TO evalify_user;
-GRANT USAGE, SELECT ON SEQUENCE participant_background_info_id_seq TO evalify_user;
+-- Note: Permissions are granted in 16_grants.sql

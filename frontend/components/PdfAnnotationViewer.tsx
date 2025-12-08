@@ -61,6 +61,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   const [undoStack, setUndoStack] = useState<any[]>([]);
   const [redoStack, setRedoStack] = useState<any[]>([]);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<number | string | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(0.75); // Default zoom level - 75% for better fit
 
   // react-konva module (loaded dynamically on client only)
   const [KonvaModule, setKonvaModule] = useState<any | null>(null);
@@ -125,7 +126,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
       try {
         const page = await pdfDoc.getPage(num);
-        const scale = 1.5; // base zoom
+        const scale = zoomLevel; // Use dynamic zoom level
         const viewport = page.getViewport({ scale });
         const canvas = canvasRef.current;
 
@@ -161,13 +162,18 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         console.error("renderPage error", err);
       }
     },
-    [pdfDoc]
+    [pdfDoc, zoomLevel]
   );
 
-  // Re-render when pdf or page changes
+  // Re-render when pdf, page, or zoom changes
   useEffect(() => {
     if (pdfDoc) renderPage(pageNum);
-  }, [pdfDoc, pageNum, renderPage]);
+  }, [pdfDoc, pageNum, zoomLevel, renderPage]);
+
+  // Zoom controls
+  const handleZoomIn = () => setZoomLevel(prev => Math.min(prev + 0.25, 4));
+  const handleZoomOut = () => setZoomLevel(prev => Math.max(prev - 0.25, 0.25));
+  const handleZoomReset = () => setZoomLevel(0.75); // Reset to 75%
 
   // Fetch annotations from backend for a page
   const fetchAnnotations = async (page: number) => {
@@ -720,25 +726,58 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     padding: 8,
     borderRadius: 6,
     zIndex: 10000,
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
   }}
 >
-
+        {/* Page Navigation */}
         <button
           onClick={() => setPageNum((p) => Math.max(1, p - 1))}
-          style={{ marginRight: 8 }}
+          style={{ padding: "4px 8px", cursor: "pointer", borderRadius: 4, border: "none", background: "#444", color: "#fff" }}
+          disabled={pageNum <= 1}
         >
-          ◀ Prev
+          ◀
         </button>
-        <span style={{ margin: "0 8px" }}>
+        <span style={{ margin: "0 4px", fontSize: 13 }}>
           {pageNum} / {pdfDoc ? pdfDoc.numPages : "?"}
         </span>
         <button
           onClick={() =>
             setPageNum((p) => Math.min(pdfDoc?.numPages || 1, p + 1))
           }
-          style={{ marginLeft: 8 }}
+          style={{ padding: "4px 8px", cursor: "pointer", borderRadius: 4, border: "none", background: "#444", color: "#fff" }}
+          disabled={pageNum >= (pdfDoc?.numPages || 1)}
         >
-          Next ▶
+          ▶
+        </button>
+        
+        {/* Zoom Controls Separator */}
+        <div style={{ width: 1, height: 20, background: "rgba(255,255,255,0.3)", margin: "0 4px" }} />
+        
+        {/* Zoom Controls */}
+        <button
+          onClick={handleZoomOut}
+          style={{ padding: "4px 8px", cursor: "pointer", borderRadius: 4, border: "none", background: "#444", color: "#fff", fontWeight: "bold" }}
+          disabled={zoomLevel <= 0.25}
+          title="Zoom Out"
+        >
+          −
+        </button>
+        <span 
+          style={{ margin: "0 4px", fontSize: 12, minWidth: 45, textAlign: "center", cursor: "pointer" }}
+          onClick={handleZoomReset}
+          title="Click to reset zoom"
+        >
+          {Math.round(zoomLevel * 100)}%
+        </span>
+        <button
+          onClick={handleZoomIn}
+          style={{ padding: "4px 8px", cursor: "pointer", borderRadius: 4, border: "none", background: "#444", color: "#fff", fontWeight: "bold" }}
+          disabled={zoomLevel >= 4}
+          title="Zoom In"
+        >
+          +
         </button>
       </div>
     </div>

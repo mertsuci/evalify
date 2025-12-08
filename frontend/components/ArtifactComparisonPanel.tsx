@@ -1,6 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
+import dynamic from 'next/dynamic';
+
+// Dynamically import Monaco Editor
+const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
+
+// Language detection based on file extension
+const getLanguageFromFilename = (filename: string): string => {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  const languageMap: { [key: string]: string } = {
+    'js': 'javascript', 'jsx': 'javascript', 'ts': 'typescript', 'tsx': 'typescript',
+    'py': 'python', 'java': 'java', 'c': 'c', 'cpp': 'cpp', 'cc': 'cpp',
+    'h': 'c', 'hpp': 'cpp', 'cs': 'csharp', 'go': 'go', 'rs': 'rust',
+    'rb': 'ruby', 'php': 'php', 'swift': 'swift', 'kt': 'kotlin',
+    'scala': 'scala', 'r': 'r', 'sql': 'sql', 'html': 'html', 'css': 'css',
+    'scss': 'scss', 'json': 'json', 'xml': 'xml', 'yaml': 'yaml', 'yml': 'yaml',
+    'md': 'markdown', 'sh': 'shell', 'bash': 'shell', 'txt': 'plaintext',
+  };
+  return languageMap[ext] || 'plaintext';
+};
+
+// Only programming languages should use Monaco Editor
+// Text files like txt, md should remain as PDF for annotation support
+const isCodeFile = (filename: string): boolean => {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  const codeExtensions = [
+    'py', 'js', 'jsx', 'ts', 'tsx', 'java', 'c', 'cpp', 'cc', 'h', 'hpp',
+    'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt', 'scala'
+  ];
+  return codeExtensions.includes(ext);
+};
 
 interface Artifact {
   id: number;
@@ -147,6 +177,8 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
     const filename = artifact.filename || artifact.title || '';
     const fileExt = filename.split('.').pop()?.toLowerCase() || '';
     const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
+    const isCode = isCodeFile(filename);
+    const language = getLanguageFromFilename(filename);
     const content = artifactContents[artifact.id];
 
     if (isImage) {
@@ -162,20 +194,64 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
       );
     }
 
-      if (content && typeof content === 'string' && content.startsWith('blob:')) {
-        // Blob URL from server (likely a PDF) — render with PDF viewer
-        return (
-          <div style={{ width: '100%' }}>
-            <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
-          </div>
-        );
-      }
+    if (content && typeof content === 'string' && content.startsWith('blob:')) {
+      // Blob URL from server (likely a PDF) — render with PDF viewer
+      return (
+        <div style={{ width: '100%', minHeight: 400 }}>
+          <PdfAnnotationViewer artifactId={artifact.id} fileUrl={content} initialPage={1} />
+        </div>
+      );
+    }
 
-      if (content) {
-        return <pre className="whitespace-pre-wrap break-words">{content}</pre>;
-      }
+    // Code file - use Monaco Editor
+    if (content && isCode) {
+      return (
+        <div style={{ height: '100%', minHeight: '400px' }}>
+          <MonacoEditor
+            height="100%"
+            language={language}
+            value={content}
+            theme="vs-dark"
+            options={{
+              readOnly: true,
+              minimap: { enabled: true },
+              fontSize: 13,
+              lineNumbers: 'on',
+              scrollBeyondLastLine: false,
+              wordWrap: 'on',
+              automaticLayout: true,
+              folding: true,
+            }}
+          />
+        </div>
+      );
+    }
 
-    return <p>Content not available or not a text-based file.</p>;
+    // Plain text content
+    if (content) {
+      return (
+        <pre style={{
+          margin: 0,
+          fontSize: '13px',
+          fontFamily: 'Monaco, Menlo, "Courier New", monospace',
+          background: '#1e1e1e',
+          color: '#d4d4d4',
+          padding: '16px',
+          borderRadius: '4px',
+          overflow: 'auto',
+          whiteSpace: 'pre-wrap',
+          lineHeight: '1.5'
+        }}>
+          {content}
+        </pre>
+      );
+    }
+
+    return (
+      <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontSize: '14px' }}>
+        ⏳ Loading content...
+      </div>
+    );
   };
 
   // Handle form input changes
