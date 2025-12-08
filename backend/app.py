@@ -17154,6 +17154,688 @@ def approve_grade(response_id: int):
         put_conn(conn)
 
 
+#================================================================    
+# Project Manager Endpoints
+#================================================================
+
+@app.route("/api/project-manager/dashboard/", methods=["GET"])
+def get_project_manager_dashboard():
+    """
+    Get project manager dashboard with statistics and overview.
+    
+    Returns metrics, recent activities, managed researchers, and study overview.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get metrics for PM's managed researchers
+                cursor.execute("""
+                    SELECT 
+                        (SELECT COUNT(*) FROM evalify_schema.project_researchers 
+                         WHERE project_manager_id = %s AND status = 'accepted') as total_researchers,
+                        (SELECT COUNT(*) FROM evalify_schema.project_researchers 
+                         WHERE project_manager_id = %s AND status = 'pending') as pending_invitations,
+                        (SELECT COUNT(DISTINCT s.id) 
+                         FROM evalify_schema.studies s
+                         JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                         WHERE pr.project_manager_id = %s AND pr.status = 'accepted') as total_studies,
+                        (SELECT COUNT(DISTINCT s.id) 
+                         FROM evalify_schema.studies s
+                         JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                         WHERE pr.project_manager_id = %s AND pr.status = 'accepted' AND s.status = 'active') as active_studies,
+                        (SELECT COUNT(DISTINCT a.id) 
+                         FROM evalify_schema.artifacts a
+                         JOIN evalify_schema.project_researchers pr ON a.uploaded_by = pr.researcher_id
+                         WHERE pr.project_manager_id = %s AND pr.status = 'accepted') as total_artifacts,
+                        (SELECT COUNT(DISTINCT sp.user_id) 
+                         FROM evalify_schema.study_participants sp
+                         JOIN evalify_schema.studies s ON sp.study_id = s.id
+                         JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                         WHERE pr.project_manager_id = %s AND pr.status = 'accepted') as total_participants
+                """, (pm_id, pm_id, pm_id, pm_id, pm_id, pm_id))
+                metrics = cursor.fetchone()
+
+                # Get managed researchers list
+                cursor.execute("""
+                    SELECT 
+                        u.user_id as id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        u.organization,
+                        pr.status as invitation_status,
+                        pr.invited_at,
+                        pr.responded_at,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = u.id) as study_count,
+                        (SELECT COUNT(*) FROM evalify_schema.artifacts WHERE uploaded_by = u.id) as artifact_count
+                    FROM evalify_schema.project_researchers pr
+                    JOIN evalify_schema.users u ON pr.researcher_id = u.id
+                    WHERE pr.project_manager_id = %s
+                    ORDER BY pr.invited_at DESC
+                """, (pm_id,))
+                researchers = cursor.fetchall()
+
+                # Get recent studies from managed researchers
+                cursor.execute("""
+                    SELECT 
+                        s.id, s.title, s.description, s.status, s.created_at, s.start_date, s.end_date,
+                        s.max_participants, s.min_participants,
+                        u.email as researcher_email,
+                        u.first_name || ' ' || u.last_name as researcher_name,
+                        (SELECT COUNT(*) FROM evalify_schema.study_participants sp 
+                         WHERE sp.study_id = s.id AND sp.enrollment_status = 'active') as participant_count,
+                        (SELECT COUNT(*) FROM evalify_schema.study_artifacts sa WHERE sa.study_id = s.id) as artifact_count
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                    WHERE pr.project_manager_id = %s AND pr.status = 'accepted'
+                    ORDER BY s.created_at DESC
+                    LIMIT 10
+                """, (pm_id,))
+                recent_studies = cursor.fetchall()
+
+                # Get recent activities
+                cursor.execute("""
+                    SELECT 
+                        'study_created' as activity_type,
+                        s.title as title,
+                        u.first_name || ' ' || u.last_name as actor_name,
+                        s.created_at as timestamp
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                    WHERE pr.project_manager_id = %s AND pr.status = 'accepted'
+                    
+                    UNION ALL
+                    
+                    SELECT 
+                        'artifact_uploaded' as activity_type,
+                        a.title as title,
+                        u.first_name || ' ' || u.last_name as actor_name,
+                        a.created_at as timestamp
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.users u ON a.uploaded_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON a.uploaded_by = pr.researcher_id
+                    WHERE pr.project_manager_id = %s AND pr.status = 'accepted'
+                    
+                    ORDER BY timestamp DESC
+                    LIMIT 20
+                """, (pm_id, pm_id))
+                recent_activities = cursor.fetchall()
+
+                return jsonify({
+                    "metrics": dict(metrics) if metrics else {},
+                    "researchers": [dict(r) for r in researchers],
+                    "recent_studies": [dict(s) for s in recent_studies],
+                    "recent_activities": [dict(a) for a in recent_activities]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting PM dashboard: %s", str(e))
+        return jsonify({"detail": "Failed to get dashboard data"}), 500
+
+
+@app.route("/api/project-manager/studies/", methods=["GET"])
+def get_project_manager_studies():
+    """
+    Get all studies from researchers managed by this project manager.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        status_filter = request.args.get('status')
+        researcher_id = request.args.get('researcher_id')
+        
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                query = """
+                    SELECT 
+                        s.id, s.title, s.description, s.objectives, s.status, 
+                        s.created_at, s.start_date, s.end_date,
+                        s.max_participants, s.min_participants, s.blind_evaluation,
+                        s.instructions,
+                        u.user_id as researcher_id,
+                        u.email as researcher_email,
+                        u.first_name || ' ' || u.last_name as researcher_name,
+                        u.organization as researcher_organization,
+                        (SELECT COUNT(*) FROM evalify_schema.study_participants sp 
+                         WHERE sp.study_id = s.id AND sp.enrollment_status = 'active') as participant_count,
+                        (SELECT COUNT(*) FROM evalify_schema.study_participants sp 
+                         WHERE sp.study_id = s.id AND sp.completed_at IS NOT NULL) as completed_participants,
+                        (SELECT COUNT(*) FROM evalify_schema.study_artifacts sa WHERE sa.study_id = s.id) as artifact_count,
+                        (SELECT COUNT(*) FROM evalify_schema.evaluation_tasks et WHERE et.study_id = s.id) as task_count,
+                        (SELECT COUNT(*) FROM evalify_schema.study_reviewers sr WHERE sr.study_id = s.id) as reviewer_count
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                    WHERE pr.project_manager_id = %s AND pr.status = 'accepted'
+                """
+                params = [pm_id]
+                
+                if status_filter:
+                    query += " AND s.status = %s"
+                    params.append(status_filter)
+                
+                if researcher_id:
+                    query += " AND u.user_id = %s"
+                    params.append(researcher_id)
+                
+                query += " ORDER BY s.created_at DESC"
+                
+                cursor.execute(query, params)
+                studies = cursor.fetchall()
+
+                return jsonify({
+                    "studies": [dict(s) for s in studies],
+                    "total": len(studies)
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting PM studies: %s", str(e))
+        return jsonify({"detail": "Failed to get studies"}), 500
+
+
+@app.route("/api/project-manager/studies/<int:study_id>/", methods=["GET"])
+def get_project_manager_study_detail(study_id):
+    """
+    Get detailed study information for PM viewing.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Verify PM has access to this study's researcher
+                cursor.execute("""
+                    SELECT s.*, 
+                           u.email as researcher_email,
+                           u.first_name || ' ' || u.last_name as researcher_name,
+                           u.organization as researcher_organization
+                    FROM evalify_schema.studies s
+                    JOIN evalify_schema.users u ON s.created_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON s.created_by = pr.researcher_id
+                    WHERE s.id = %s AND pr.project_manager_id = %s AND pr.status = 'accepted'
+                """, (study_id, pm_id))
+                study = cursor.fetchone()
+                
+                if not study:
+                    return jsonify({"detail": "Study not found or access denied"}), 404
+
+                # Get participants
+                cursor.execute("""
+                    SELECT 
+                        u.user_id as id, u.email, u.first_name, u.last_name,
+                        sp.enrollment_status, sp.enrolled_at, sp.completed_at
+                    FROM evalify_schema.study_participants sp
+                    JOIN evalify_schema.users u ON sp.user_id = u.id
+                    WHERE sp.study_id = %s
+                    ORDER BY sp.enrolled_at DESC
+                """, (study_id,))
+                participants = cursor.fetchall()
+
+                # Get artifacts
+                cursor.execute("""
+                    SELECT a.id, a.title, a.artifact_type, a.file_size, a.created_at
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.study_artifacts sa ON a.id = sa.artifact_id
+                    WHERE sa.study_id = %s
+                """, (study_id,))
+                artifacts = cursor.fetchall()
+
+                # Get evaluation tasks
+                cursor.execute("""
+                    SELECT et.id, et.title, et.description, et.status, et.created_at
+                    FROM evalify_schema.evaluation_tasks et
+                    WHERE et.study_id = %s
+                """, (study_id,))
+                tasks = cursor.fetchall()
+
+                # Get reviewers
+                cursor.execute("""
+                    SELECT u.user_id as id, u.email, u.first_name, u.last_name, sr.status
+                    FROM evalify_schema.study_reviewers sr
+                    JOIN evalify_schema.users u ON sr.reviewer_id = u.id
+                    WHERE sr.study_id = %s
+                """, (study_id,))
+                reviewers = cursor.fetchall()
+
+                return jsonify({
+                    "study": dict(study),
+                    "participants": [dict(p) for p in participants],
+                    "artifacts": [dict(a) for a in artifacts],
+                    "tasks": [dict(t) for t in tasks],
+                    "reviewers": [dict(r) for r in reviewers]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting study detail: %s", str(e))
+        return jsonify({"detail": "Failed to get study detail"}), 500
+
+
+@app.route("/api/project-manager/artifacts/", methods=["GET"])
+def get_project_manager_artifacts():
+    """
+    Get all artifacts from researchers managed by this project manager.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT 
+                        a.id, a.title, a.description, a.file_path, a.file_size, 
+                        a.mime_type, a.artifact_type, a.created_at, a.updated_at,
+                        u.user_id as uploader_id,
+                        u.email as uploader_email,
+                        u.first_name || ' ' || u.last_name as uploader_name,
+                        u.role as uploader_role,
+                        COALESCE(
+                            (SELECT json_agg(json_build_object('id', s.id, 'title', s.title))
+                             FROM evalify_schema.studies s
+                             JOIN evalify_schema.study_artifacts sa ON s.id = sa.study_id
+                             WHERE sa.artifact_id = a.id),
+                            '[]'::json
+                        ) as studies,
+                        (SELECT COUNT(DISTINCT e.participant_id) 
+                         FROM evalify_schema.evaluations e 
+                         WHERE e.artifact_id = a.id) as participant_count,
+                        (SELECT COUNT(*) 
+                         FROM evalify_schema.code_edits ce 
+                         WHERE ce.artifact_id = a.id) as reviewer_modifications
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.users u ON a.uploaded_by = u.id
+                    JOIN evalify_schema.project_researchers pr ON a.uploaded_by = pr.researcher_id
+                    WHERE pr.project_manager_id = %s AND pr.status = 'accepted'
+                    ORDER BY a.created_at DESC
+                """, (pm_id,))
+                artifacts = cursor.fetchall()
+
+                # Format response
+                formatted_artifacts = []
+                for a in artifacts:
+                    artifact_dict = dict(a)
+                    # Extract filename from file_path
+                    artifact_dict['filename'] = artifact_dict['file_path'].split('/')[-1] if artifact_dict.get('file_path') else ''
+                    artifact_dict['uploaded_by'] = {
+                        'id': artifact_dict.pop('uploader_id'),
+                        'email': artifact_dict.pop('uploader_email'),
+                        'name': artifact_dict.pop('uploader_name'),
+                        'role': artifact_dict.pop('uploader_role')
+                    }
+                    formatted_artifacts.append(artifact_dict)
+
+                return jsonify({
+                    "artifacts": formatted_artifacts,
+                    "total": len(formatted_artifacts)
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting PM artifacts: %s", str(e))
+        return jsonify({"detail": "Failed to get artifacts"}), 500
+
+
+@app.route("/api/project-manager/researchers/", methods=["GET"])
+def get_project_manager_researchers():
+    """
+    Get list of all researchers (for inviting) and managed researchers.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get all researchers this PM manages
+                cursor.execute("""
+                    SELECT 
+                        u.user_id as id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        u.organization,
+                        u.is_active,
+                        pr.status as invitation_status,
+                        pr.invited_at,
+                        pr.responded_at,
+                        pr.notes,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = u.id) as study_count,
+                        (SELECT COUNT(*) FROM evalify_schema.artifacts WHERE uploaded_by = u.id) as artifact_count,
+                        (SELECT COUNT(DISTINCT sp.user_id) 
+                         FROM evalify_schema.study_participants sp 
+                         JOIN evalify_schema.studies s ON sp.study_id = s.id 
+                         WHERE s.created_by = u.id) as total_participants
+                    FROM evalify_schema.project_researchers pr
+                    JOIN evalify_schema.users u ON pr.researcher_id = u.id
+                    WHERE pr.project_manager_id = %s
+                    ORDER BY pr.status, pr.invited_at DESC
+                """, (pm_id,))
+                managed_researchers = cursor.fetchall()
+
+                # Get available researchers (not yet invited by this PM)
+                cursor.execute("""
+                    SELECT 
+                        u.user_id as id,
+                        u.email,
+                        u.first_name,
+                        u.last_name,
+                        u.organization,
+                        u.is_active,
+                        (SELECT COUNT(*) FROM evalify_schema.studies WHERE created_by = u.id) as study_count,
+                        (SELECT COUNT(*) FROM evalify_schema.artifacts WHERE uploaded_by = u.id) as artifact_count
+                    FROM evalify_schema.users u
+                    WHERE u.role = 'researcher' AND u.is_active = true
+                    AND u.id NOT IN (
+                        SELECT researcher_id FROM evalify_schema.project_researchers 
+                        WHERE project_manager_id = %s
+                    )
+                    ORDER BY u.first_name, u.last_name
+                """, (pm_id,))
+                available_researchers = cursor.fetchall()
+
+                return jsonify({
+                    "managed_researchers": [dict(r) for r in managed_researchers],
+                    "available_researchers": [dict(r) for r in available_researchers]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting researchers: %s", str(e))
+        return jsonify({"detail": "Failed to get researchers"}), 500
+
+
+@app.route("/api/project-manager/researchers/invite/", methods=["POST"])
+def invite_researcher_to_pm():
+    """
+    Invite a researcher to be managed by this project manager.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        data = request.get_json() or {}
+        researcher_id = data.get('researcher_id')
+        notes = data.get('notes', '')
+        
+        if not researcher_id:
+            return jsonify({"detail": "researcher_id is required"}), 400
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Verify researcher exists and is a researcher
+                cursor.execute("""
+                    SELECT id, email, first_name, last_name FROM evalify_schema.users 
+                    WHERE user_id = %s AND role = 'researcher' AND is_active = true
+                """, (researcher_id,))
+                researcher = cursor.fetchone()
+                
+                if not researcher:
+                    return jsonify({"detail": "Researcher not found"}), 404
+
+                # Check if already invited
+                cursor.execute("""
+                    SELECT id, status FROM evalify_schema.project_researchers 
+                    WHERE project_manager_id = %s AND researcher_id = %s
+                """, (pm_id, researcher['id']))
+                existing = cursor.fetchone()
+                
+                if existing:
+                    if existing['status'] in ('pending', 'accepted'):
+                        return jsonify({"detail": "Researcher already invited"}), 400
+                    # Re-invite if previously rejected/removed
+                    cursor.execute("""
+                        UPDATE evalify_schema.project_researchers 
+                        SET status = 'pending', invited_at = CURRENT_TIMESTAMP, 
+                            responded_at = NULL, notes = %s
+                        WHERE id = %s
+                    """, (notes, existing['id']))
+                else:
+                    cursor.execute("""
+                        INSERT INTO evalify_schema.project_researchers 
+                        (project_manager_id, researcher_id, status, notes)
+                        VALUES (%s, %s, 'pending', %s)
+                    """, (pm_id, researcher['id'], notes))
+                
+                conn.commit()
+
+                return jsonify({
+                    "detail": "Invitation sent successfully",
+                    "researcher": dict(researcher)
+                }), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error inviting researcher: %s", str(e))
+        return jsonify({"detail": "Failed to invite researcher"}), 500
+
+
+@app.route("/api/project-manager/researchers/<int:researcher_id>/remove/", methods=["POST"])
+def remove_researcher_from_pm(researcher_id):
+    """
+    Remove a researcher from PM's managed list.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "project_manager":
+            return jsonify({"detail": "Project Manager access required"}), 403
+
+        pm_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get internal id from user_id
+                cursor.execute("SELECT id FROM evalify_schema.users WHERE user_id = %s", (researcher_id,))
+                researcher = cursor.fetchone()
+                if not researcher:
+                    return jsonify({"detail": "Researcher not found"}), 404
+
+                cursor.execute("""
+                    UPDATE evalify_schema.project_researchers 
+                    SET status = 'removed', responded_at = CURRENT_TIMESTAMP
+                    WHERE project_manager_id = %s AND researcher_id = %s
+                """, (pm_id, researcher['id']))
+                
+                if cursor.rowcount == 0:
+                    return jsonify({"detail": "Researcher not in your managed list"}), 404
+                
+                conn.commit()
+                return jsonify({"detail": "Researcher removed successfully"}), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error removing researcher: %s", str(e))
+        return jsonify({"detail": "Failed to remove researcher"}), 500
+
+
+@app.route("/api/researcher/pm-invitations/", methods=["GET"])
+def get_researcher_pm_invitations():
+    """
+    Get PM invitations for a researcher.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "researcher":
+            return jsonify({"detail": "Researcher access required"}), 403
+
+        researcher_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT 
+                        pr.id as invitation_id,
+                        pr.status,
+                        pr.invited_at,
+                        pr.notes,
+                        u.user_id as pm_id,
+                        u.email as pm_email,
+                        u.first_name || ' ' || u.last_name as pm_name,
+                        u.organization as pm_organization
+                    FROM evalify_schema.project_researchers pr
+                    JOIN evalify_schema.users u ON pr.project_manager_id = u.id
+                    WHERE pr.researcher_id = %s
+                    ORDER BY pr.invited_at DESC
+                """, (researcher_id,))
+                invitations = cursor.fetchall()
+
+                return jsonify({
+                    "invitations": [dict(i) for i in invitations]
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting PM invitations: %s", str(e))
+        return jsonify({"detail": "Failed to get invitations"}), 500
+
+
+@app.route("/api/researcher/pm-invitations/<int:invitation_id>/respond/", methods=["POST"])
+def respond_to_pm_invitation(invitation_id):
+    """
+    Accept or reject a PM invitation.
+    """
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] != "researcher":
+            return jsonify({"detail": "Researcher access required"}), 403
+
+        data = request.get_json() or {}
+        action = data.get('action')  # 'accept' or 'reject'
+        
+        if action not in ('accept', 'reject'):
+            return jsonify({"detail": "Action must be 'accept' or 'reject'"}), 400
+
+        researcher_id = current_user["id"]
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    UPDATE evalify_schema.project_researchers 
+                    SET status = %s, responded_at = CURRENT_TIMESTAMP
+                    WHERE id = %s AND researcher_id = %s AND status = 'pending'
+                    RETURNING id
+                """, ('accepted' if action == 'accept' else 'rejected', invitation_id, researcher_id))
+                
+                result = cursor.fetchone()
+                if not result:
+                    return jsonify({"detail": "Invitation not found or already responded"}), 404
+                
+                conn.commit()
+                return jsonify({"detail": f"Invitation {action}ed successfully"}), 200
+
+        except psycopg2.Error as e:
+            conn.rollback()
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error responding to invitation: %s", str(e))
+        return jsonify({"detail": "Failed to respond to invitation"}), 500
+
+
+#================================================================    
+# End of Project Manager Endpoints
+#================================================================
+
+
 if __name__ == "__main__":
     # Wait for expected tables (migrations should create them via entrypoint)
     """ if not wait_for_required_tables():
