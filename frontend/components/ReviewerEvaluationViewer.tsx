@@ -108,8 +108,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const getAuthToken = () => {
-    try { return localStorage.getItem('authToken') || '' } catch { return '' }
+  const getUserId = () => {
+    try { return localStorage.getItem('userId') || '' } catch { return '' }
   };
 
   // Fetch evaluation details
@@ -117,9 +117,9 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     const fetchDetails = async () => {
       setLoading(true);
       try {
-        const token = getAuthToken();
+        const userId = getUserId();
         const res = await fetch(`${API}/api/reviewer/evaluations/${evaluationId}/details/`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: userId ? { 'X-User-Id': userId } : {},
         });
         
         if (res.ok) {
@@ -159,7 +159,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     if (artifactContents[artifact.id] !== undefined) return;
 
     try {
-      const token = getAuthToken();
+      const userId = getUserId();
       const filename = artifact.filename || artifact.title || '';
       const fileExt = filename.split('.').pop()?.toLowerCase() || '';
 
@@ -172,7 +172,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       // For PDF files
       if (fileExt === 'pdf') {
         const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: userId ? { 'X-User-Id': userId } : {},
         });
         if (res.ok) {
           const blob = await res.blob();
@@ -188,7 +188,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
       if (textExtensions.includes(fileExt)) {
         const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: userId ? { 'X-User-Id': userId } : {},
         });
         if (res.ok) {
           const text = await res.text();
@@ -215,10 +215,10 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
   // Start review
   const startReview = async () => {
     try {
-      const token = getAuthToken();
+      const userId = getUserId();
       const res = await fetch(`${API}/api/reviewer/evaluations/${evaluationId}/start-review/`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: userId ? { 'X-User-Id': userId } : {},
       });
       
       if (res.ok) {
@@ -244,12 +244,12 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
     setSubmitting(true);
     try {
-      const token = getAuthToken();
+      const userId = getUserId();
       const res = await fetch(`${API}/api/reviewer/reviews/${reviewId}/submit/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(userId ? { 'X-User-Id': userId } : {}),
         },
         body: JSON.stringify({
           quality_score: qualityScore,
@@ -315,7 +315,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     }
 
     if (content === 'IMAGE_FILE') {
-      const token = getAuthToken();
+      const userId = getUserId();
       return (
         <div style={{ position: 'relative' }}>
           <img
