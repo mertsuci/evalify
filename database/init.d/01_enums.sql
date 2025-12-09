@@ -79,7 +79,19 @@ BEGIN
     CREATE TYPE notification_type AS ENUM (
       'study_invitation','task_assigned','task_reminder','quiz_result','enrollment_approved',
       'enrollment_rejected','deadline_approaching','study_completed','review_feedback','study_created',
-      'reviewer_invitation','quiz_completed','evaluation_completed','system'
+      'reviewer_invitation','quiz_completed','evaluation_completed','system','pm_invitation'
     );
+  END IF;
+END$$;
+
+-- Add pm_invitation if notification_type already exists
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_enum 
+    WHERE enumtypid = 'evalify_schema.notification_type'::regtype 
+    AND enumlabel = 'pm_invitation'
+  ) THEN
+    ALTER TYPE evalify_schema.notification_type ADD VALUE 'pm_invitation';
   END IF;
 END$$;

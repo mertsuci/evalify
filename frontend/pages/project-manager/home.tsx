@@ -152,6 +152,8 @@ export default function ProjectManagerHome() {
   const [availableResearchers, setAvailableResearchers] = useState<Researcher[]>([])
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [inviteNotes, setInviteNotes] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteMethod, setInviteMethod] = useState<'select' | 'email'>('select')
   const [selectedResearcherToInvite, setSelectedResearcherToInvite] = useState<Researcher | null>(null)
 
   // Artifacts state
@@ -288,25 +290,41 @@ export default function ProjectManagerHome() {
   }, [getAuthToken, addNotification])
 
   const inviteResearcher = async () => {
-    if (!selectedResearcherToInvite) return
+    if (inviteMethod === 'select' && !selectedResearcherToInvite) {
+      addNotification('Please select a researcher', 'error')
+      return
+    }
+    if (inviteMethod === 'email' && !inviteEmail.trim()) {
+      addNotification('Please enter an email address', 'error')
+      return
+    }
+    
     try {
       const token = getAuthToken()
+      const body: any = { notes: inviteNotes }
+      
+      if (inviteMethod === 'email') {
+        body.researcher_email = inviteEmail.trim().toLowerCase()
+      } else {
+        body.researcher_id = selectedResearcherToInvite!.id
+      }
+      
       const res = await fetch(`${API}/api/project-manager/researchers/invite/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { 'X-User-Id': token } : {}),
         },
-        body: JSON.stringify({
-          researcher_id: selectedResearcherToInvite.id,
-          notes: inviteNotes,
-        }),
+        body: JSON.stringify(body),
       })
+      
       if (res.ok) {
         addNotification('Invitation sent successfully', 'success')
         setShowInviteModal(false)
         setSelectedResearcherToInvite(null)
         setInviteNotes('')
+        setInviteEmail('')
+        setInviteMethod('select')
         fetchResearchers()
       } else {
         const errData = await res.json().catch(() => ({}))
@@ -426,17 +444,20 @@ export default function ProjectManagerHome() {
   const navItemStyle = (panel: PanelType): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'flex-start',
     gap: 10,
-    padding: '10px 12px',
+    padding: '12px 16px',
     width: '100%',
-    border: 'none',
-    borderRadius: 6,
-    background: isActive(panel) ? 'var(--accent)' : 'transparent',
-    color: isActive(panel) ? 'var(--panel-bg)' : 'var(--text)',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    background: 'var(--bg)',
+    color: 'var(--text)',
     cursor: 'pointer',
     textAlign: 'left',
     fontSize: 14,
-    marginBottom: 4,
+    fontWeight: 500,
+    marginBottom: 8,
+    transition: 'all 0.2s ease',
   })
 
   return (
@@ -446,56 +467,193 @@ export default function ProjectManagerHome() {
       </Head>
 
       {/* Header */}
-      <header style={styles.header}>
+      <header style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '12px 24px',
+        background: 'var(--menu-bg)',
+        color: 'var(--menu-text)',
+        borderBottom: '2px solid var(--border)',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+      }}>
         <div style={styles.headerLeft} onClick={() => { setSelectedPanel('dashboard'); router.push('/project-manager/home') }}>
           <Image src={logo} alt="Evalify" width={90} height={45} />
-          <span style={{ marginLeft: 12, fontWeight: 'bold', fontSize: 18 }}>Project Manager</span>
+          <span style={{ 
+            marginLeft: 12, 
+            fontWeight: 700, 
+            fontSize: 20,
+            background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+          }}>
+            Project Manager
+          </span>
         </div>
         <div style={styles.headerRight}>
-          <button onClick={toggleTheme} style={styles.themeBtn}>
+          <button onClick={toggleTheme} style={{
+            padding: '8px 16px',
+            borderRadius: 8,
+            border: 'none',
+            background: 'var(--panel-bg)',
+            color: 'var(--text)',
+            cursor: 'pointer',
+            fontSize: 18,
+            boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
+          }}>
             {theme === 'light' ? '🌙' : '☀️'}
           </button>
-          <span style={{ color: 'var(--muted)' }}>{user?.email}</span>
+          <span style={{ color: 'var(--text)', fontWeight: 500 }}>{user?.email}</span>
         </div>
       </header>
 
       <main style={styles.main}>
         {/* Sidebar */}
         <aside style={styles.sidebar}>
-          <nav style={styles.navCard}>
-            <div style={{ fontWeight: 700, marginBottom: 16, fontSize: 14 }}>NAVIGATION</div>
+          <nav style={{
+            background: 'var(--panel-bg)',
+            padding: 20,
+            borderRadius: 12,
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+          }}>
+            {/* Header with gradient */}
+            <div style={{ 
+              fontWeight: 700, 
+              marginBottom: 20,
+              fontSize: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              paddingBottom: 16,
+              borderBottom: '1px solid var(--border)',
+            }}>
+              <span style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 16,
+              }}>👔</span>
+              <span>Menu</span>
+            </div>
 
-            <button style={navItemStyle('dashboard')} onClick={() => setSelectedPanel('dashboard')}>
-              <span>📊</span> Dashboard
+            <button 
+              style={{
+                ...navItemStyle('dashboard'),
+                ...(selectedPanel === 'dashboard' ? {
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                } : {}),
+              }}
+              onClick={() => setSelectedPanel('dashboard')}
+              onMouseEnter={(e) => { if (selectedPanel !== 'dashboard') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'dashboard') e.currentTarget.style.background = 'var(--bg)'; }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📊</span> <span>Dashboard</span>
+              </span>
             </button>
 
-            <button style={navItemStyle('researchers')} onClick={() => setSelectedPanel('researchers')}>
-              <span>👥</span> Researchers
+            <button 
+              style={{
+                ...navItemStyle('researchers'),
+                ...(selectedPanel === 'researchers' ? {
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                } : {}),
+              }}
+              onClick={() => setSelectedPanel('researchers')}
+              onMouseEnter={(e) => { if (selectedPanel !== 'researchers') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'researchers') e.currentTarget.style.background = 'var(--bg)'; }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>👥</span> <span>Researchers</span>
+              </span>
             </button>
 
-            <button style={navItemStyle('studies')} onClick={() => setSelectedPanel('studies')}>
-              <span>📚</span> Studies
+            <button 
+              style={{
+                ...navItemStyle('studies'),
+                ...(selectedPanel === 'studies' || selectedPanel === 'study-detail' ? {
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                } : {}),
+              }}
+              onClick={() => setSelectedPanel('studies')}
+              onMouseEnter={(e) => { if (selectedPanel !== 'studies' && selectedPanel !== 'study-detail') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'studies' && selectedPanel !== 'study-detail') e.currentTarget.style.background = 'var(--bg)'; }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📚</span> <span>Studies</span>
+              </span>
             </button>
 
-            <button style={navItemStyle('artifacts')} onClick={() => setSelectedPanel('artifacts')}>
-              <span>📁</span> Artifacts
+            <button 
+              style={{
+                ...navItemStyle('artifacts'),
+                ...(selectedPanel === 'artifacts' ? {
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  color: 'white',
+                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                } : {}),
+              }}
+              onClick={() => setSelectedPanel('artifacts')}
+              onMouseEnter={(e) => { if (selectedPanel !== 'artifacts') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'artifacts') e.currentTarget.style.background = 'var(--bg)'; }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>📁</span> <span>Artifacts</span>
+              </span>
             </button>
 
             <div style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 16 }}>
-              <div style={styles.sectionTitle} onClick={() => toggleSection('account')}>
-                <span>⚙️ Account</span>
-                <span>{expanded['account'] ? '▾' : '▸'}</span>
+              <div style={{
+                ...styles.sectionTitle,
+                ...(expanded['account'] ? { 
+                  background: 'rgba(139, 92, 246, 0.08)',
+                  borderColor: 'rgba(139, 92, 246, 0.2)',
+                } : {}),
+              }} 
+              onClick={() => toggleSection('account')}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(139, 92, 246, 0.08)' : 'transparent'; }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>⚙️</span> <span>Account</span>
+                </span>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
               </div>
               {expanded['account'] && (
-                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button onClick={() => setSelectedPanel('profile')} style={styles.subItem}>
-                    Update Profile
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                  <button 
+                    onClick={() => setSelectedPanel('profile')} 
+                    style={{
+                      ...styles.subItem,
+                      ...(selectedPanel === 'profile' ? { 
+                        background: 'rgba(139, 92, 246, 0.2)',
+                        borderColor: 'rgba(139, 92, 246, 0.5)',
+                      } : {}),
+                    }}
+                  >
+                    ✏️ Update Profile
                   </button>
                   <button
                     onClick={() => { clearUser(); router.push('/?logged_out=1') }}
-                    style={{ ...styles.subItem, background: '#dc2626', color: 'white' }}
+                    style={{ 
+                      ...styles.subItem, 
+                      background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                      color: 'white',
+                      border: 'none',
+                      boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+                    }}
                   >
-                    Logout
+                    🚪 Logout
                   </button>
                 </div>
               )}
@@ -512,27 +670,63 @@ export default function ProjectManagerHome() {
 
               {/* Metrics Cards */}
               <div style={styles.metricsGrid}>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #3b82f6' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #3b82f6',
+                  boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>👥</div>
                   <div style={styles.metricValue}>{metrics?.total_researchers || 0}</div>
                   <div style={styles.metricLabel}>Managed Researchers</div>
                 </div>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #f59e0b' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #f59e0b',
+                  boxShadow: '0 4px 12px rgba(245, 158, 11, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>⏳</div>
                   <div style={styles.metricValue}>{metrics?.pending_invitations || 0}</div>
                   <div style={styles.metricLabel}>Pending Invitations</div>
                 </div>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #10b981' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #10b981',
+                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>📚</div>
                   <div style={styles.metricValue}>{metrics?.total_studies || 0}</div>
                   <div style={styles.metricLabel}>Total Studies</div>
                 </div>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #8b5cf6' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #8b5cf6',
+                  boxShadow: '0 4px 12px rgba(139, 92, 246, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>✅</div>
                   <div style={styles.metricValue}>{metrics?.active_studies || 0}</div>
                   <div style={styles.metricLabel}>Active Studies</div>
                 </div>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #ec4899' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #ec4899',
+                  boxShadow: '0 4px 12px rgba(236, 72, 153, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>📁</div>
                   <div style={styles.metricValue}>{metrics?.total_artifacts || 0}</div>
                   <div style={styles.metricLabel}>Total Artifacts</div>
                 </div>
-                <div style={{ ...styles.metricCard, borderLeft: '4px solid #06b6d4' }}>
+                <div style={{ 
+                  ...styles.metricCard, 
+                  borderLeft: '4px solid #06b6d4',
+                  boxShadow: '0 4px 12px rgba(6, 182, 212, 0.15)',
+                  transition: 'transform 0.2s',
+                }}>
+                  <div style={{ fontSize: 20, marginBottom: 8 }}>👤</div>
                   <div style={styles.metricValue}>{metrics?.total_participants || 0}</div>
                   <div style={styles.metricLabel}>Total Participants</div>
                 </div>
@@ -1002,6 +1196,8 @@ export default function ProjectManagerHome() {
                   setShowInviteModal(false)
                   setSelectedResearcherToInvite(null)
                   setInviteNotes('')
+                  setInviteEmail('')
+                  setInviteMethod('select')
                 }}
                 style={styles.closeBtn}
               >
@@ -1009,38 +1205,117 @@ export default function ProjectManagerHome() {
               </button>
             </div>
             <div style={styles.modalBody}>
-              <div style={{ marginBottom: 16 }}>
-                <label style={styles.label}>Select Researcher</label>
-                <select
-                  value={selectedResearcherToInvite?.id || ''}
-                  onChange={(e) => {
-                    const researcher = availableResearchers.find((r) => r.id === parseInt(e.target.value))
-                    setSelectedResearcherToInvite(researcher || null)
-                  }}
-                  style={{ ...styles.select, width: '100%' }}
-                >
-                  <option value="">-- Select a researcher --</option>
-                  {availableResearchers.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.first_name} {r.last_name} ({r.email}) - {r.study_count} studies
-                    </option>
-                  ))}
-                </select>
+              {/* Invite Method Toggle */}
+              <div style={{ marginBottom: 20 }}>
+                <label style={styles.label}>Invite Method</label>
+                <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+                  <button
+                    onClick={() => setInviteMethod('select')}
+                    style={{
+                      flex: 1,
+                      padding: '10px 16px',
+                      borderRadius: 8,
+                      border: inviteMethod === 'select' ? '2px solid #8b5cf6' : '1px solid var(--border)',
+                      background: inviteMethod === 'select' ? 'rgba(139, 92, 246, 0.1)' : 'var(--bg)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      fontWeight: inviteMethod === 'select' ? 600 : 400,
+                      fontSize: 14,
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    📋 Select from List
+                  </button>
+                  <button
+                    onClick={() => setInviteMethod('email')}
+                    style={{
+                      flex: 1,
+                      padding: '10px 16px',
+                      borderRadius: 8,
+                      border: inviteMethod === 'email' ? '2px solid #8b5cf6' : '1px solid var(--border)',
+                      background: inviteMethod === 'email' ? 'rgba(139, 92, 246, 0.1)' : 'var(--bg)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      fontWeight: inviteMethod === 'email' ? 600 : 400,
+                      fontSize: 14,
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    ✉️ Enter Email
+                  </button>
+                </div>
               </div>
+
+              {/* Select Researcher (when method is 'select') */}
+              {inviteMethod === 'select' && (
+                <div style={{ marginBottom: 16 }}>
+                  <label style={styles.label}>Select Researcher</label>
+                  <select
+                    value={selectedResearcherToInvite?.id || ''}
+                    onChange={(e) => {
+                      const researcher = availableResearchers.find((r) => r.id === parseInt(e.target.value))
+                      setSelectedResearcherToInvite(researcher || null)
+                    }}
+                    style={{ ...styles.select, width: '100%' }}
+                  >
+                    <option value="">-- Select a researcher --</option>
+                    {availableResearchers.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.first_name} {r.last_name} ({r.email}) - {r.study_count} studies
+                      </option>
+                    ))}
+                  </select>
+                  {availableResearchers.length === 0 && (
+                    <div style={{ 
+                      padding: 12, 
+                      marginTop: 8,
+                      color: 'var(--muted)', 
+                      fontSize: 13,
+                      background: 'var(--bg)', 
+                      borderRadius: 8,
+                      border: '1px solid var(--border)',
+                    }}>
+                      💡 No available researchers in the list. Try using email method instead.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Email Input (when method is 'email') */}
+              {inviteMethod === 'email' && (
+                <div style={{ marginBottom: 16 }}>
+                  <label style={styles.label}>Researcher Email</label>
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="researcher@example.com"
+                    style={{ 
+                      ...styles.select, 
+                      width: '100%',
+                      padding: '12px 16px',
+                    }}
+                  />
+                  <div style={{ 
+                    fontSize: 12, 
+                    color: 'var(--muted)', 
+                    marginTop: 6 
+                  }}>
+                    Enter the email of an existing researcher account
+                  </div>
+                </div>
+              )}
+
+              {/* Notes */}
               <div style={{ marginBottom: 16 }}>
                 <label style={styles.label}>Notes (optional)</label>
                 <textarea
                   value={inviteNotes}
                   onChange={(e) => setInviteNotes(e.target.value)}
                   placeholder="Add a note to your invitation..."
-                  style={{ ...styles.select, width: '100%', minHeight: 100, resize: 'vertical' }}
+                  style={{ ...styles.select, width: '100%', minHeight: 100, resize: 'vertical', padding: '12px 16px' }}
                 />
               </div>
-              {availableResearchers.length === 0 && (
-                <div style={{ padding: 20, color: 'var(--muted)', textAlign: 'center', background: 'var(--bg)', borderRadius: 8 }}>
-                  No available researchers to invite. All researchers have already been invited.
-                </div>
-              )}
             </div>
             <div style={styles.modalFooter}>
               <button
@@ -1048,6 +1323,8 @@ export default function ProjectManagerHome() {
                   setShowInviteModal(false)
                   setSelectedResearcherToInvite(null)
                   setInviteNotes('')
+                  setInviteEmail('')
+                  setInviteMethod('select')
                 }}
                 style={styles.secondaryBtn}
               >
@@ -1055,8 +1332,21 @@ export default function ProjectManagerHome() {
               </button>
               <button
                 onClick={inviteResearcher}
-                disabled={!selectedResearcherToInvite}
-                style={{ ...styles.primaryBtn, opacity: selectedResearcherToInvite ? 1 : 0.5 }}
+                disabled={
+                  (inviteMethod === 'select' && !selectedResearcherToInvite) ||
+                  (inviteMethod === 'email' && !inviteEmail.trim())
+                }
+                style={{ 
+                  ...styles.primaryBtn, 
+                  opacity: (
+                    (inviteMethod === 'select' && selectedResearcherToInvite) ||
+                    (inviteMethod === 'email' && inviteEmail.trim())
+                  ) ? 1 : 0.5,
+                  cursor: (
+                    (inviteMethod === 'select' && selectedResearcherToInvite) ||
+                    (inviteMethod === 'email' && inviteEmail.trim())
+                  ) ? 'pointer' : 'not-allowed',
+                }}
               >
                 Send Invitation
               </button>
@@ -1208,92 +1498,113 @@ const styles: Record<string, React.CSSProperties> = {
   },
   panelCard: {
     background: 'var(--panel-bg)',
-    padding: 20,
-    borderRadius: 8,
-    boxShadow: 'var(--card-shadow)',
+    padding: 24,
+    borderRadius: 12,
+    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+    border: '1px solid var(--border)',
   },
   metricsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-    gap: 16,
+    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+    gap: 20,
   },
   metricCard: {
     background: 'var(--panel-bg)',
-    padding: 20,
-    borderRadius: 8,
-    boxShadow: 'var(--card-shadow)',
+    padding: 24,
+    borderRadius: 12,
+    border: '1px solid var(--border)',
   },
   metricValue: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: 36,
+    fontWeight: 700,
+    marginBottom: 8,
+    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent',
   },
   metricLabel: {
     color: 'var(--muted)',
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: 500,
   },
   linkBtn: {
     background: 'none',
     border: 'none',
-    color: 'var(--link)',
+    color: '#8b5cf6',
     cursor: 'pointer',
     fontSize: 14,
+    fontWeight: 600,
+    transition: 'color 0.2s',
   },
   primaryBtn: {
-    padding: '10px 20px',
-    background: 'var(--accent)',
+    padding: '12px 24px',
+    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
     color: 'white',
     border: 'none',
     borderRadius: 8,
     cursor: 'pointer',
     fontWeight: 600,
+    fontSize: 14,
+    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+    transition: 'transform 0.2s, box-shadow 0.2s',
   },
   secondaryBtn: {
-    padding: '8px 14px',
+    padding: '10px 16px',
     background: 'var(--bg)',
     color: 'var(--text)',
     border: '1px solid var(--border)',
-    borderRadius: 6,
+    borderRadius: 8,
     cursor: 'pointer',
+    fontSize: 14,
+    fontWeight: 500,
+    transition: 'all 0.2s',
   },
   dangerBtn: {
-    padding: '6px 12px',
-    background: '#dc2626',
+    padding: '8px 16px',
+    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
     color: 'white',
     border: 'none',
-    borderRadius: 6,
+    borderRadius: 8,
     cursor: 'pointer',
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: 600,
+    boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+    transition: 'transform 0.2s',
   },
   listItem: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 12,
+    padding: 14,
     background: 'var(--bg)',
-    borderRadius: 8,
+    borderRadius: 10,
     cursor: 'pointer',
+    border: '1px solid var(--border)',
+    transition: 'all 0.2s',
   },
   badge: {
-    padding: '4px 10px',
-    borderRadius: 12,
+    padding: '4px 12px',
+    borderRadius: 16,
     color: 'white',
     fontSize: 12,
-    fontWeight: 500,
+    fontWeight: 600,
   },
   researcherCard: {
-    padding: 16,
+    padding: 20,
     background: 'var(--bg)',
-    borderRadius: 8,
+    borderRadius: 12,
     border: '1px solid var(--border)',
+    transition: 'all 0.2s',
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.05)',
   },
   studyCard: {
-    padding: 20,
+    padding: 24,
     background: 'var(--panel-bg)',
-    borderRadius: 8,
-    boxShadow: 'var(--card-shadow)',
+    borderRadius: 12,
+    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
     cursor: 'pointer',
-    transition: 'transform 0.2s',
+    transition: 'all 0.2s',
+    border: '1px solid var(--border)',
   },
   statBox: {
     padding: 16,

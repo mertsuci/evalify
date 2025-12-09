@@ -17624,24 +17624,31 @@ def invite_researcher_to_pm():
 
         data = request.get_json() or {}
         researcher_id = data.get('researcher_id')
+        researcher_email = data.get('researcher_email')
         notes = data.get('notes', '')
         
-        if not researcher_id:
-            return jsonify({"detail": "researcher_id is required"}), 400
+        if not researcher_id and not researcher_email:
+            return jsonify({"detail": "researcher_id or researcher_email is required"}), 400
 
         pm_id = current_user["id"]
         conn = get_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
                 # Verify researcher exists and is a researcher
-                cursor.execute("""
-                    SELECT id, email, first_name, last_name FROM evalify_schema.users 
-                    WHERE user_id = %s AND role = 'researcher' AND is_active = true
-                """, (researcher_id,))
+                if researcher_email:
+                    cursor.execute("""
+                        SELECT id, user_id, email, first_name, last_name FROM evalify_schema.users 
+                        WHERE email = %s AND role = 'researcher' AND is_active = true
+                    """, (researcher_email.lower().strip(),))
+                else:
+                    cursor.execute("""
+                        SELECT id, user_id, email, first_name, last_name FROM evalify_schema.users 
+                        WHERE user_id = %s AND role = 'researcher' AND is_active = true
+                    """, (researcher_id,))
                 researcher = cursor.fetchone()
                 
                 if not researcher:
-                    return jsonify({"detail": "Researcher not found"}), 404
+                    return jsonify({"detail": "Researcher not found or not active"}), 404
 
                 # Check if already invited
                 cursor.execute("""
@@ -17652,20 +17659,46 @@ def invite_researcher_to_pm():
                 
                 if existing:
                     if existing['status'] in ('pending', 'accepted'):
-                        return jsonify({"detail": "Researcher already invited"}), 400
+                        return jsonify({"detail": "Researcher already invited or accepted"}), 400
                     # Re-invite if previously rejected/removed
                     cursor.execute("""
                         UPDATE evalify_schema.project_researchers 
                         SET status = 'pending', invited_at = CURRENT_TIMESTAMP, 
                             responded_at = NULL, notes = %s
                         WHERE id = %s
+                        RETURNING id
                     """, (notes, existing['id']))
+                    invitation_id = cursor.fetchone()['id']
                 else:
                     cursor.execute("""
                         INSERT INTO evalify_schema.project_researchers 
                         (project_manager_id, researcher_id, status, notes)
                         VALUES (%s, %s, 'pending', %s)
+                        RETURNING id
                     """, (pm_id, researcher['id'], notes))
+                    invitation_id = cursor.fetchone()['id']
+                
+                # Get PM info for notification
+                cursor.execute("""
+                    SELECT email, first_name, last_name 
+                    FROM evalify_schema.users 
+                    WHERE id = %s
+                """, (pm_id,))
+                pm_info = cursor.fetchone()
+                pm_name = f"{pm_info['first_name']} {pm_info['last_name']}"
+                
+                # Create notification for researcher
+                cursor.execute("""
+                    INSERT INTO evalify_schema.notifications 
+                    (user_id, title, message, type, metadata)
+                    VALUES (%s, %s, %s, %s, %s)
+                """, (
+                    researcher['id'],
+                    f"🎯 Project Manager Invitation",
+                    f"{pm_name} ({pm_info['email']}) has invited you to join their research team. {notes if notes else ''}",
+                    'pm_invitation',
+                    json.dumps({'invitation_id': invitation_id, 'pm_id': pm_id})
+                ))
                 
                 conn.commit()
 
@@ -17815,6 +17848,15 @@ def respond_to_pm_invitation(invitation_id):
                 result = cursor.fetchone()
                 if not result:
                     return jsonify({"detail": "Invitation not found or already responded"}), 404
+                
+                # Mark related notification as read
+                cursor.execute("""
+                    UPDATE evalify_schema.notifications 
+                    SET is_read = true, read_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s 
+                    AND type = 'pm_invitation' 
+                    AND metadata->>'invitation_id' = %s
+                """, (researcher_id, str(invitation_id)))
                 
                 conn.commit()
                 return jsonify({"detail": f"Invitation {action}ed successfully"}), 200
