@@ -48,8 +48,23 @@ END$$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'task_type') THEN
-    CREATE TYPE task_type AS ENUM ('side_by_side','three_way','single_artifact','sequential','comparative');
+    CREATE TYPE task_type AS ENUM ('side_by_side','three_way','single_artifact','sequential','comparative','four_way');
   END IF;
+END$$;
+
+-- Add four_way if task_type already exists (for existing databases)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_enum 
+    WHERE enumtypid = 'evalify_schema.task_type'::regtype 
+    AND enumlabel = 'four_way'
+  ) THEN
+    ALTER TYPE evalify_schema.task_type ADD VALUE 'four_way';
+  END IF;
+EXCEPTION
+  WHEN invalid_schema_name THEN NULL;
+  WHEN undefined_object THEN NULL;
 END$$;
 
 DO $$

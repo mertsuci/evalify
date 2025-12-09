@@ -28,13 +28,15 @@ class CSVParser:
     # No required columns - CSV is just filenames separated by commas
     # Example: artifact1.cpp,artifact2.cpp
     # Or: artifact1.java,artifact2.java,artifact3.java (for three-way)
+    # Or: artifact1.java,artifact2.java,artifact3.java,artifact4.java (for four-way)
 
     TASK_TYPE_ARTIFACT_REQUIREMENTS = {
         'side_by_side': {'min': 2, 'max': 2, 'columns': ['artifact_1', 'artifact_2']},
         'three_way': {'min': 3, 'max': 3, 'columns': ['artifact_1', 'artifact_2', 'artifact_3']},
+        'four_way': {'min': 4, 'max': 4, 'columns': ['artifact_1', 'artifact_2', 'artifact_3', 'artifact_4']},
         'single_artifact': {'min': 1, 'max': 1, 'columns': ['artifact_1']},
-        'sequential': {'min': 1, 'max': 3, 'columns': ['artifact_1']},  # At least 1
-        'comparative': {'min': 2, 'max': 3, 'columns': ['artifact_1', 'artifact_2']}  # At least 2
+        'sequential': {'min': 1, 'max': 4, 'columns': ['artifact_1']},  # At least 1, up to 4
+        'comparative': {'min': 2, 'max': 4, 'columns': ['artifact_1', 'artifact_2']}  # At least 2, up to 4
     }
 
     def __init__(self, csv_content: str, task_type: str):
@@ -104,8 +106,8 @@ class CSVParser:
                     '_row_number': row_num
                 }
 
-                # Map artifacts to artifact_1, artifact_2, artifact_3
-                for i, artifact in enumerate(artifacts[:3], start=1):
+                # Map artifacts to artifact_1, artifact_2, artifact_3, artifact_4
+                for i, artifact in enumerate(artifacts[:4], start=1):
                     normalized_row[f'artifact_{i}'] = artifact
 
                 self.rows.append(normalized_row)
@@ -146,7 +148,7 @@ class CSVParser:
 
             # Count non-empty artifacts
             artifacts = []
-            for i in range(1, 4):  # artifact_1, artifact_2, artifact_3
+            for i in range(1, 5):  # artifact_1, artifact_2, artifact_3, artifact_4
                 artifact = row.get(f'artifact_{i}', '').strip()
                 if artifact:
                     artifacts.append(artifact)
@@ -179,7 +181,7 @@ class CSVParser:
             row_num = row['_row_number']
 
             artifacts = []
-            for i in range(1, 4):
+            for i in range(1, 5):  # artifact_1 through artifact_4
                 artifact = row.get(f'artifact_{i}', '').strip()
                 if artifact:
                     if artifact in artifacts:
@@ -194,7 +196,7 @@ class CSVParser:
         artifacts = set()
 
         for row in self.rows:
-            for i in range(1, 4):
+            for i in range(1, 5):  # artifact_1 through artifact_4
                 artifact = row.get(f'artifact_{i}', '').strip()
                 if artifact:
                     artifacts.add(artifact)

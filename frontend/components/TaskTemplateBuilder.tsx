@@ -127,6 +127,15 @@ export default function TaskTemplateBuilder({
       example: 'Rank {artifact1}, {artifact2}, and {artifact3} by quality'
     },
     {
+      value: 'four_way',
+      label: 'Four-Way Comparison',
+      icon: '🔲',
+      description: 'Compare 4 artifacts simultaneously',
+      requiredArtifacts: 'Exactly 4',
+      color: '#8b5cf6',
+      example: 'Compare {artifact1}, {artifact2}, {artifact3}, and {artifact4}'
+    },
+    {
       value: 'single_artifact',
       label: 'Single Evaluation',
       icon: '📄',

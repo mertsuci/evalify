@@ -473,28 +473,42 @@ class BulkTaskCreationService:
             try:
                 row_num = row.get('_row_number', '?')
 
-                # Get artifact IDs from CSV filenames
+                # Get artifact IDs and filenames from CSV
                 artifact_ids = []
-                for i in range(1, 4):
+                artifact_filenames = {}
+                for i in range(1, 5):  # Support up to 4 artifacts
                     filename = row.get(f'artifact_{i}', '').strip()
                     if filename:
                         artifact_id = self.artifact_map.get(filename)
                         if artifact_id:
                             artifact_ids.append(artifact_id)
+                            artifact_filenames[f'artifact{i}'] = filename
                         else:
                             raise ValueError(f"Artifact {filename} not found in uploaded files")
 
                 if not artifact_ids:
                     raise ValueError("No artifacts found for this row")
 
-                # Use template's instructions (no question override in simplified CSV)
-                question = template['instructions_template']
+                # Use template's instructions and apply placeholder substitution
+                instructions = self._substitute_placeholders(
+                    template['instructions_template'],
+                    artifact_filenames
+                )
+
+                # Apply placeholder substitution to rating_criteria question prompts if present
+                rating_criteria = template.get('rating_criteria', [])
+                if rating_criteria:
+                    rating_criteria = self._substitute_placeholders_in_criteria(
+                        rating_criteria,
+                        artifact_filenames
+                    )
 
                 # Create task
                 task_id = self._create_task(
                     template,
-                    question,
-                    artifact_ids
+                    instructions,
+                    artifact_ids,
+                    rating_criteria
                 )
 
                 successful += 1
@@ -510,13 +524,77 @@ class BulkTaskCreationService:
 
         return successful, failed
 
+    def _substitute_placeholders(self, text: str, artifact_filenames: Dict[str, str]) -> str:
+        """
+        Replace placeholders like {artifact1}, {artifact2}, etc. with actual artifact filenames.
+        
+        Args:
+            text: Text containing placeholders
+            artifact_filenames: Dict mapping 'artifact1', 'artifact2', etc. to actual filenames
+        
+        Returns:
+            Text with placeholders replaced
+        """
+        if not text:
+            return text
+        
+        result = text
+        for placeholder, filename in artifact_filenames.items():
+            # Replace both {artifact1} and {artifact_1} formats
+            result = result.replace(f'{{{placeholder}}}', filename)
+            result = result.replace(f'{{{placeholder.replace("artifact", "artifact_")}}}', filename)
+        
+        return result
+
+    def _substitute_placeholders_in_criteria(
+        self,
+        criteria: List[Dict],
+        artifact_filenames: Dict[str, str]
+    ) -> List[Dict]:
+        """
+        Apply placeholder substitution to rating criteria prompts and descriptions.
+        
+        Args:
+            criteria: List of rating criteria dicts
+            artifact_filenames: Dict mapping 'artifact1', 'artifact2', etc. to actual filenames
+        
+        Returns:
+            Updated criteria with placeholders replaced
+        """
+        if not criteria:
+            return criteria
+        
+        updated_criteria = []
+        for criterion in criteria:
+            updated = dict(criterion)
+            
+            # Substitute in various text fields
+            for field in ['prompt', 'description', 'criterion_name', 'annotation_hint', 'placeholder']:
+                if field in updated and updated[field]:
+                    updated[field] = self._substitute_placeholders(updated[field], artifact_filenames)
+            
+            # Handle options array for multiple choice questions
+            if 'options' in updated and isinstance(updated['options'], list):
+                updated['options'] = [
+                    self._substitute_placeholders(opt, artifact_filenames) if isinstance(opt, str) else opt
+                    for opt in updated['options']
+                ]
+            
+            updated_criteria.append(updated)
+        
+        return updated_criteria
+
     def _create_task(
         self,
         template: Dict,
         instructions: str,
-        artifact_ids: List[int]
+        artifact_ids: List[int],
+        rating_criteria: List[Dict] = None
     ) -> int:
         """Create a single evaluation task"""
+        # Use provided rating_criteria (with substitutions) or fall back to template's original
+        criteria_to_use = rating_criteria if rating_criteria is not None else template.get('rating_criteria', [])
+        
         with self.conn.cursor() as cur:
             # Create evaluation task
             cur.execute("""
@@ -542,7 +620,7 @@ class BulkTaskCreationService:
                 template.get('is_required', True),
                 template.get('randomize_artifacts', False),
                 template.get('allow_skip', False),
-                Json(template.get('rating_criteria', []))
+                Json(criteria_to_use)
             ))
 
             task_id = cur.fetchone()[0]

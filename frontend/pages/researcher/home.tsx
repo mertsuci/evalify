@@ -38,6 +38,7 @@ import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ConfigureEvaluationTasksPanel from '../../components/ConfigureEvaluationTasksPanel'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
+import TaskPreviewModal from '../../components/TaskPreviewModal'
 import PdfAnnotationViewer from '../../components/PdfAnnotationViewer'
 import MinimalCollectionsSidebar from '../../components/MinimalCollectionsSidebar'
 import AddToCollectionModal from '../../components/AddToCollectionModal'
@@ -1920,6 +1921,34 @@ const clearAuth = () => {
                   <span>My Tasks</span>
                 </span>
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['tasks'] ? '▼' : '▶'}</span>
+              </div>
+            </div>
+
+            <div style={{ height: 10 }} />
+
+            {/* Template Lab - Task template builder */}
+            <div>
+              <div
+                style={{
+                  ...sideStyles.sectionTitle,
+                  cursor: 'pointer',
+                }}
+                onClick={() => router.push('/researcher/template-lab')}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>🧪</span>
+                  <span>Template Lab</span>
+                </span>
+                <span style={{ 
+                  fontSize: 9, 
+                  background: 'linear-gradient(135deg, #8b5cf6, #a855f7)', 
+                  color: 'white', 
+                  padding: '2px 6px', 
+                  borderRadius: 4,
+                  fontWeight: 600,
+                }}>NEW</span>
               </div>
             </div>
 
@@ -5189,20 +5218,13 @@ const clearAuth = () => {
         </div>
       )}
 
-      {/* Evaluation Task Preview Panel */}
+      {/* Task Preview Modal - with Participant Preview */}
       {showPreviewPanel && previewTask && (
-        <EvaluationTaskPreview
+        <TaskPreviewModal
           task={previewTask}
           onClose={() => {
             setShowPreviewPanel(false);
             setPreviewTask(null);
-          }}
-          onUpdate={(updatedTask) => {
-            setPreviewTask(updatedTask);
-            // Update the task in the evaluationTasks list
-            setEvaluationTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
-            // Also update in myTasks list
-            setMyTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
           }}
           onEdit={(task) => {
             // Advanced Edit: Switch to the old ConfigureEvaluationTasksPanel

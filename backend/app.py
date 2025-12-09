@@ -7032,6 +7032,7 @@ def get_evaluation_tasks():
                         "blinded": False,  # Default for now
                         "rating_scale": "1-5",  # Default for now
                         "rating_questions": [],
+                        "rating_criteria": task.get("rating_criteria", []),  # Include rating criteria from templates
                         "time_limit": task["time_limit_minutes"] or 0,
                         "instructions": task["instructions"],
                         "artifacts": artifacts,
