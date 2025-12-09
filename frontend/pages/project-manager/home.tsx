@@ -279,15 +279,20 @@ export default function ProjectManagerHome() {
         const data = await res.json()
         setArtifacts(data.artifacts || [])
       } else {
-        addNotification('Failed to fetch artifacts', 'error')
+        // Don't show error if just no data - backend may return empty
+        const errData = await res.json().catch(() => ({}))
+        if (res.status !== 404) {
+          console.log('Artifacts response:', errData)
+        }
+        setArtifacts([])
       }
     } catch (e) {
-      console.error(e)
-      addNotification('Error fetching artifacts', 'error')
+      console.error('Artifacts fetch error:', e)
+      setArtifacts([])
     } finally {
       setLoading(false)
     }
-  }, [getAuthToken, addNotification])
+  }, [getAuthToken])
 
   const inviteResearcher = async () => {
     if (inviteMethod === 'select' && !selectedResearcherToInvite) {

@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks' | 'pm-invitations';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -264,10 +264,6 @@ export default function ResearcherHome() {
   // Reviewer invitation modal states
   const [showReviewerInviteModal, setShowReviewerInviteModal] = useState(false)
   const [studyToInviteReviewers, setStudyToInviteReviewers] = useState<any | null>(null)
-
-  // Project Manager invitations state
-  const [pmInvitations, setPmInvitations] = useState<any[]>([])
-  const [pmInvitationsLoading, setPmInvitationsLoading] = useState(false)
 
   // View Participants state
   const [viewingParticipants, setViewingParticipants] = useState<any | null>(null)
@@ -634,13 +630,6 @@ const clearAuth = () => {
     }
   }, [selectedPanel]);
 
-  // Fetch PM invitations when pm-invitations panel is opened
-  useEffect(() => {
-    if (selectedPanel === 'pm-invitations') {
-      fetchPMInvitations();
-    }
-  }, [selectedPanel]);
-
   const fetchMyTasks = async () => {
     setTasksLoading(true);
     try {
@@ -807,29 +796,7 @@ const clearAuth = () => {
     }
   };
 
-  // Fetch PM invitations
-  const fetchPMInvitations = async () => {
-    setPmInvitationsLoading(true)
-    try {
-      const token = getAuthToken()
-      const res = await fetch(`${API}/api/researcher/pm-invitations/`, {
-        headers: token ? { 'X-User-Id': token } : {},
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setPmInvitations(data.invitations || [])
-      } else {
-        addNotification('Failed to fetch PM invitations', 'error')
-      }
-    } catch (e) {
-      console.error(e)
-      addNotification('Error fetching PM invitations', 'error')
-    } finally {
-      setPmInvitationsLoading(false)
-    }
-  }
-
-  // Respond to PM invitation
+  // Respond to PM invitation (only from notifications)
   const respondToPMInvitation = async (invitationId: number, action: 'accept' | 'reject') => {
     try {
       const token = getAuthToken()
@@ -843,7 +810,6 @@ const clearAuth = () => {
       })
       if (res.ok) {
         addNotification(`Invitation ${action}ed successfully`, 'success')
-        fetchPMInvitations()
         fetchNotifications() // Refresh notifications to update badge
       } else {
         const errData = await res.json().catch(() => ({}))
@@ -1753,10 +1719,6 @@ const clearAuth = () => {
                         }}
                         onClick={() => {
                           markNotificationRead(notif.id)
-                          if (notif.type === 'pm_invitation') {
-                            setSelectedPanel('pm-invitations')
-                            setShowNotifications(false)
-                          }
                         }}
                       >
                         <div style={{ 
@@ -1958,43 +1920,6 @@ const clearAuth = () => {
                   <span>My Tasks</span>
                 </span>
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['tasks'] ? '▼' : '▶'}</span>
-              </div>
-            </div>
-
-            <div style={{ height: 10 }} />
-
-            {/* PM Invitations section */}
-            <div>
-              <div
-                style={{
-                  ...sideStyles.sectionTitle,
-                  ...(isActive('pm-invitations') ? { 
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
-                    color: 'white',
-                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-                  } : {}),
-                }}
-                onClick={() => { toggleSection('pm-invitations'); setSelectedPanel('pm-invitations') }}
-                onMouseEnter={(e) => { if (!isActive('pm-invitations')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
-                onMouseLeave={(e) => { if (!isActive('pm-invitations')) e.currentTarget.style.background = 'var(--bg)'; }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span>👔</span>
-                  <span>PM Invitations</span>
-                  {pmInvitations.length > 0 && (
-                    <span style={{
-                      background: '#ef4444',
-                      color: 'white',
-                      fontSize: 11,
-                      padding: '2px 6px',
-                      borderRadius: 10,
-                      fontWeight: 700
-                    }}>
-                      {pmInvitations.length}
-                    </span>
-                  )}
-                </span>
-                <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['pm-invitations'] ? '▼' : '▶'}</span>
               </div>
             </div>
 
@@ -4558,110 +4483,6 @@ const clearAuth = () => {
                         </div>
                       </>
                     )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {selectedPanel === 'pm-invitations' && (
-              <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
-                <h2 style={{ marginBottom: 24, fontSize: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
-                  👔 Project Manager Invitations
-                </h2>
-
-                {pmInvitationsLoading ? (
-                  <div style={{ textAlign: 'center', padding: 40 }}>
-                    <div style={{ fontSize: 18, color: 'var(--muted)' }}>Loading invitations...</div>
-                  </div>
-                ) : pmInvitations.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: 40 }}>
-                    <div style={{ fontSize: 18, color: 'var(--muted)', marginBottom: 16 }}>No pending invitations</div>
-                    <p style={{ color: 'var(--muted)' }}>
-                      You don't have any project manager invitations at the moment.
-                    </p>
-                  </div>
-                ) : (
-                  <div style={{ display: 'grid', gap: 16 }}>
-                    {pmInvitations.map((inv: any) => (
-                      <div
-                        key={inv.id}
-                        style={{
-                          background: 'var(--panel-bg)',
-                          border: '1px solid var(--border)',
-                          borderRadius: 12,
-                          padding: 24,
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'flex-start',
-                          gap: 20
-                        }}
-                      >
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                            <span style={{ fontSize: 28 }}>👔</span>
-                            <h3 style={{ margin: 0, fontSize: 18 }}>
-                              Invitation from {inv.pm_name || 'Project Manager'}
-                            </h3>
-                          </div>
-                          <p style={{ color: 'var(--muted)', marginBottom: 8, fontSize: 14 }}>
-                            📧 {inv.pm_email}
-                          </p>
-                          {inv.notes && (
-                            <p style={{ 
-                              color: 'var(--text)', 
-                              marginBottom: 12,
-                              padding: 12,
-                              background: 'var(--bg)',
-                              borderRadius: 8,
-                              fontSize: 14
-                            }}>
-                              💬 <strong>Message:</strong> {inv.notes}
-                            </p>
-                          )}
-                          <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-                            📅 Invited {new Date(inv.invited_at).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <div style={{ display: 'flex', gap: 12 }}>
-                          <button
-                            onClick={() => respondToPMInvitation(inv.id, 'accept')}
-                            style={{
-                              padding: '10px 20px',
-                              borderRadius: 8,
-                              background: '#10b981',
-                              color: 'white',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: 14,
-                              fontWeight: 600,
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6
-                            }}
-                          >
-                            ✓ Accept
-                          </button>
-                          <button
-                            onClick={() => respondToPMInvitation(inv.id, 'reject')}
-                            style={{
-                              padding: '10px 20px',
-                              borderRadius: 8,
-                              background: '#ef4444',
-                              color: 'white',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: 14,
-                              fontWeight: 600,
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6
-                            }}
-                          >
-                            ✕ Reject
-                          </button>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 )}
               </div>

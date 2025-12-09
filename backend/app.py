@@ -17795,7 +17795,7 @@ def get_researcher_pm_invitations():
                         u.organization as pm_organization
                     FROM evalify_schema.project_researchers pr
                     JOIN evalify_schema.users u ON pr.project_manager_id = u.id
-                    WHERE pr.researcher_id = %s
+                    WHERE pr.researcher_id = %s AND pr.status = 'pending'
                     ORDER BY pr.invited_at DESC
                 """, (researcher_id,))
                 invitations = cursor.fetchall()
