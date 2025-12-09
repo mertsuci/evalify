@@ -57,15 +57,15 @@ const QuizAttemptDetailsModal: React.FC<{
 
   const renderAnswer = (question: Question) => {
     const isCorrect = question.is_correct
-    const bgColor = isCorrect ? '#dcfce7' : '#fee2e2' // light green or light red
-    const textColor = isCorrect ? '#15803d' : '#991b1b'
+    const bgColor = isCorrect ? '#dbeafe' : '#fee2e2' // light green or light red
+    const textColor = isCorrect ? '#1e40af' : '#991b1b'
     const borderColor = isCorrect ? '#22c55e' : '#ef4444'
 
     if (question.type === 'multiple_choice') {
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            <strong style={{ color: '#15803d' }}>✓ Correct Answer:</strong> {question.correct_answer}
+            <strong style={{ color: '#1e40af' }}>✓ Correct Answer:</strong> {question.correct_answer}
           </div>
           <div
             style={{
@@ -85,7 +85,7 @@ const QuizAttemptDetailsModal: React.FC<{
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            <strong style={{ color: '#15803d' }}>✓ Correct Answer:</strong> {String(question.correct_answer).toUpperCase()}
+            <strong style={{ color: '#1e40af' }}>✓ Correct Answer:</strong> {String(question.correct_answer).toUpperCase()}
           </div>
           <div
             style={{
@@ -105,7 +105,7 @@ const QuizAttemptDetailsModal: React.FC<{
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
-            <strong style={{ color: '#15803d' }}>✓ Expected Answer:</strong> {question.correct_answer}
+            <strong style={{ color: '#1e40af' }}>✓ Expected Answer:</strong> {question.correct_answer}
           </div>
           <div
             style={{
@@ -196,7 +196,7 @@ const QuizAttemptDetailsModal: React.FC<{
         {!loading && details && (
           <div style={{ display: 'grid', gap: 16 }}>
             {details.questions.map((q, idx) => {
-              const bgColor = q.is_correct ? '#dcfce7' : '#fee2e2'
+              const bgColor = q.is_correct ? '#dbeafe' : '#fee2e2'
               const borderColor = q.is_correct ? '#22c55e' : '#ef4444'
 
               return (
@@ -220,7 +220,7 @@ const QuizAttemptDetailsModal: React.FC<{
                       style={{
                         padding: '6px 10px',
                         borderRadius: 4,
-                        background: q.is_correct ? '#15803d' : '#991b1b',
+                        background: q.is_correct ? '#1e40af' : '#991b1b',
                         color: 'white',
                         fontSize: 12,
                         fontWeight: 600,

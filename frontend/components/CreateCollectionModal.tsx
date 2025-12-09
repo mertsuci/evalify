@@ -331,7 +331,7 @@ export default function CreateCollectionModal({
                           border: '1px solid transparent',
                           marginBottom: 6,
                           background: selectedArtifactIds.includes(artifact.id)
-                            ? 'rgba(99, 102, 241, 0.1)'
+                            ? 'rgba(59, 130, 246, 0.1)'
                             : 'transparent',
                           transition: 'all 0.15s',
                         }}

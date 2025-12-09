@@ -366,7 +366,7 @@ export default function ReviewerHome() {
     switch (status) {
       case 'pending': return '#fbbf24'
       case 'in_progress': return '#3b82f6'
-      case 'completed': return '#10b981'
+      case 'completed': return '#3b82f6'
       case 'rejected': return '#ef4444'
       default: return '#6b7280'
     }
@@ -759,18 +759,18 @@ export default function ReviewerHome() {
                     padding: 24, 
                     background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)', 
                     borderRadius: 16, 
-                    border: '1px solid #10b981',
+                    border: '1px solid #3b82f6',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
                   }}
                   onClick={() => setSelectedPanel('reviews')}
-                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(16, 185, 129, 0.3)'; }}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(59, 130, 246, 0.3)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
                       <div style={{ fontSize: 36, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'approved').length}</div>
-                      <div style={{ color: '#047857', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
+                      <div style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>✅</div>
                   </div>
@@ -850,7 +850,7 @@ export default function ReviewerHome() {
                               onClick={() => acceptInvitation(inv.id)}
                               style={{
                                 padding: '6px 12px',
-                                background: '#10b981',
+                                background: '#3b82f6',
                                 color: 'white',
                                 border: 'none',
                                 borderRadius: 6,
@@ -1145,13 +1145,13 @@ export default function ReviewerHome() {
                             onClick={() => acceptInvitation(inv.id)}
                             style={{ 
                               padding: '10px 20px', 
-                              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                               color: 'white', 
                               border: 'none', 
                               borderRadius: 8, 
                               cursor: 'pointer',
                               fontWeight: 500,
-                              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                              boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
                             }}
                           >
                             ✓ Accept
@@ -1305,13 +1305,13 @@ export default function ReviewerHome() {
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Evaluations</div>
                 </div>
                 <div style={{
-                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.05) 100%)',
-                  border: '1px solid rgba(16, 185, 129, 0.2)',
+                  background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(5, 150, 105, 0.05) 100%)',
+                  border: '1px solid rgba(59, 130, 246, 0.2)',
                   borderRadius: 12,
                   padding: 20,
                   textAlign: 'center'
                 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700, color: '#10b981' }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6' }}>
                     {studyEvaluations.filter(e => e.my_review_status === 'approved').length}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Reviewed</div>
@@ -1420,7 +1420,7 @@ export default function ReviewerHome() {
                             height: 48,
                             borderRadius: '50%',
                             background: isReviewed 
-                              ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                              ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
                               : isPending
                                 ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
                                 : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
@@ -1557,7 +1557,7 @@ export default function ReviewerHome() {
                                   style={{ 
                                       padding: '4px 10px', 
                                       borderRadius: 12, 
-                                      background: r.status === 'approved' ? '#10b981' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
+                                      background: r.status === 'approved' ? '#3b82f6' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
                                       color: 'white',
                                       fontSize: 12,
                                       fontWeight: 500
@@ -1569,7 +1569,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.quality_score !== null && r.quality_score !== undefined ? (r.quality_score >= 7 ? '#10b981' : r.quality_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.quality_score !== null && r.quality_score !== undefined ? (r.quality_score >= 7 ? '#3b82f6' : r.quality_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
                               }}>
                                 {r.quality_score !== null && r.quality_score !== undefined ? r.quality_score : '-'}
                               </span>
@@ -1577,7 +1577,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.consistency_score !== null && r.consistency_score !== undefined ? (r.consistency_score >= 7 ? '#10b981' : r.consistency_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.consistency_score !== null && r.consistency_score !== undefined ? (r.consistency_score >= 7 ? '#3b82f6' : r.consistency_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
                               }}>
                                 {r.consistency_score !== null && r.consistency_score !== undefined ? r.consistency_score : '-'}
                               </span>
@@ -1585,7 +1585,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.completeness_score !== null && r.completeness_score !== undefined ? (r.completeness_score >= 7 ? '#10b981' : r.completeness_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.completeness_score !== null && r.completeness_score !== undefined ? (r.completeness_score >= 7 ? '#3b82f6' : r.completeness_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
                               }}>
                                 {r.completeness_score !== null && r.completeness_score !== undefined ? r.completeness_score : '-'}
                               </span>
@@ -1594,7 +1594,7 @@ export default function ReviewerHome() {
                               <span style={{ 
                                 fontWeight: 700, 
                                 fontSize: 15,
-                                color: avgScore !== '-' ? (parseFloat(avgScore as string) >= 7 ? '#10b981' : parseFloat(avgScore as string) >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: avgScore !== '-' ? (parseFloat(avgScore as string) >= 7 ? '#3b82f6' : parseFloat(avgScore as string) >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
                               }}>
                                 {avgScore}
                               </span>

@@ -93,7 +93,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
     const s = status?.toLowerCase() || ''
     if (s.includes('invited') || s.includes('pending')) return '#fbbf24'
     if (s.includes('enrolled') || s.includes('approved')) return '#60a5fa'
-    if (s.includes('completed')) return '#10b981'
+    if (s.includes('completed')) return '#3b82f6'
     if (s.includes('rejected')) return '#ef4444'
     return '#6b7280'
   }
@@ -252,7 +252,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                             {resp.selected_option !== null && (
                               <div>
                                 <strong>Q{idx + 1}:</strong> {resp.selected_option}
-                                {resp.is_correct === true && <span style={{ color: '#10b981', marginLeft: 8 }}>✔ Correct</span>}
+                                {resp.is_correct === true && <span style={{ color: '#3b82f6', marginLeft: 8 }}>✔ Correct</span>}
                                 {resp.is_correct === false && <span style={{ color: '#ef4444', marginLeft: 8 }}>✖ Incorrect</span>}
                               </div>
                             )}
@@ -308,7 +308,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                             style={{
                                               flex: 1,
                                               padding: '4px 8px',
-                                              background: '#10b981',
+                                              background: '#3b82f6',
                                               color: 'white',
                                               border: 'none',
                                               borderRadius: 4,
@@ -403,7 +403,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                           style={{
                             flex: 1,
                             padding: '8px 16px',
-                            background: '#10b981',
+                            background: '#3b82f6',
                             color: 'white',
                             border: 'none',
                             borderRadius: 6,
@@ -439,11 +439,11 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                   {p.enrollment_status === 'enrolled' && (
                     <div style={{
                       padding: 12,
-                      background: '#dcfce7',
+                      background: '#dbeafe',
                       border: '1px solid #86efac',
                       borderRadius: 6
                     }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#166534' }}>✔ Approved</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#1e40af' }}>✔ Approved</div>
                     </div>
                   )}
 

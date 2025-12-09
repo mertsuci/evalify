@@ -542,7 +542,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: zipFile ? '#f0fdf4' : 'white'
+          backgroundColor: zipFile ? '#eff6ff' : 'white'
         }}>
           <input
             type="file"
@@ -561,7 +561,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             {zipFile ? (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>✅</div>
-                <div style={{ fontWeight: '600', color: '#059669', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: '#2563eb', marginBottom: '4px' }}>
                   {zipFile.name}
                 </div>
                 <div style={{ fontSize: '13px', color: '#6b7280' }}>
@@ -596,7 +596,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: csvFile ? '#f0fdf4' : 'white'
+          backgroundColor: csvFile ? '#eff6ff' : 'white'
         }}>
           <input
             type="file"
@@ -615,7 +615,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             {csvFile ? (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>✅</div>
-                <div style={{ fontWeight: '600', color: '#059669', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: '#2563eb', marginBottom: '4px' }}>
                   {csvFile.name}
                 </div>
                 <div style={{ fontSize: '13px', color: '#6b7280' }}>
@@ -793,7 +793,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           disabled={uploading}
           style={{
             padding: '10px 20px',
-            backgroundColor: uploading ? '#d1d5db' : '#10b981',
+            backgroundColor: uploading ? '#d1d5db' : '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -817,13 +817,13 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           {/* Success summary */}
           <div style={{
             padding: '24px',
-            backgroundColor: '#f0fdf4',
+            backgroundColor: '#eff6ff',
             borderRadius: '8px',
             marginBottom: '24px',
             border: '1px solid #86efac'
           }}>
             <div style={{ fontSize: '48px', textAlign: 'center', marginBottom: '16px' }}>🎉</div>
-            <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: '600', color: '#059669', marginBottom: '8px' }}>
+            <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: '600', color: '#2563eb', marginBottom: '8px' }}>
               Successfully created {result.successful_tasks} task{result.successful_tasks !== 1 ? 's' : ''}!
             </div>
             <div style={{ textAlign: 'center', fontSize: '14px', color: '#6b7280' }}>
@@ -854,7 +854,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#6b7280' }}>Successful Tasks:</span>
-                <span style={{ fontWeight: '600', color: '#10b981' }}>{result.successful_tasks}</span>
+                <span style={{ fontWeight: '600', color: '#3b82f6' }}>{result.successful_tasks}</span>
               </div>
 
               {result.failed_tasks > 0 && (

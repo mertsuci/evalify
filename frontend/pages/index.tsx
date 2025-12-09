@@ -276,7 +276,7 @@ const handleLogin = async (e: React.FormEvent) => {
             {error && <p style={styles.error}>{error}</p>}
             
             {/* Login Button */}
-            <button type="submit" disabled={loading} style={buttonStyles.primary}>
+            <button type="submit" disabled={loading} style={buttonStyles.primary} className="btn-primary btn-ripple">
               {loading ? 'Signing In...' : 'Sign In'}
             </button>
 
@@ -286,6 +286,7 @@ const handleLogin = async (e: React.FormEvent) => {
                 onClick={handleCreateAccount} 
                 disabled={loading} 
                 style={buttonStyles.secondary}
+                className="btn-secondary btn-ripple"
             >
               Create New Account
             </button>
@@ -296,6 +297,7 @@ const handleLogin = async (e: React.FormEvent) => {
               onClick={() => router.push('/forgot-password')}
               disabled={loading}
               style={buttonStyles.forgot}
+              className="btn-subtle"
             >
               Forgot password
             </button>
@@ -391,7 +393,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     forgotLink: {
         display: 'block',
         marginTop: '15px',
-        color: '#B0003A',
+        color: '#3b82f6',
         fontSize: '14px',
         textAlign: 'center',
         textDecoration: 'none',
@@ -404,9 +406,9 @@ const buttonStyles = {
     primary: {
         width: '100%',
         padding: '12px',
-    backgroundColor: '#6366f1', // Login button white per spec
+    backgroundColor: '#3b82f6', // Login button white per spec
         color: 'white',
-        border: '1px solid #B0003A',
+        border: '1px solid #3b82f6',
         borderRadius: '8px',
         cursor: 'pointer',
         fontSize: '16px',
@@ -418,8 +420,8 @@ const buttonStyles = {
         width: '100%',
         padding: '12px',
         backgroundColor: 'transparent',
-        color: '#B0003A',
-        border: '1px solid #B0003A',
+        color: '#3b82f6',
+        border: '1px solid #3b82f6',
         borderRadius: '8px',
         cursor: 'pointer',
         fontSize: '16px',
@@ -431,12 +433,12 @@ const buttonStyles = {
       width: '100%',
       padding: '12px',
       backgroundColor: 'transparent',
-      color: '#B0003A',
-      border: '1px solid #B0003A',
+      color: '#3b82f6',
+      border: 'none',
       borderRadius: '8px',
       cursor: 'pointer',
-      fontSize: '16px',
-      fontWeight: '600',
+      fontSize: '14px',
+      fontWeight: '500',
       marginTop: '10px',
       textAlign: 'center',
     } as React.CSSProperties,

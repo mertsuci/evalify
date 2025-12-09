@@ -304,7 +304,7 @@ export function buildStudyNavItems(progressData: {
         icon: task.completion_pct >= 100 ? '✅' : task.completion_pct > 0 ? '🔄' : '⭕',
         type: 'item' as const,
         badge: task.completion_pct >= 100 
-          ? { text: 'Done', color: '#10b981' }
+          ? { text: 'Done', color: '#3b82f6' }
           : task.completion_pct > 0 
             ? { text: `${Math.round(task.completion_pct)}%`, color: '#f59e0b' }
             : undefined,

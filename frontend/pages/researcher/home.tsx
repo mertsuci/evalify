@@ -1714,7 +1714,7 @@ const clearAuth = () => {
                         style={{
                           padding: 12,
                           borderBottom: '1px solid var(--border)',
-                          background: notif.is_read ? 'transparent' : 'rgba(139, 92, 246, 0.05)',
+                          background: notif.is_read ? 'transparent' : 'rgba(59, 130, 246, 0.05)',
                           cursor: 'pointer',
                         }}
                         onClick={() => {
@@ -1734,7 +1734,7 @@ const clearAuth = () => {
                               width: 8,
                               height: 8,
                               borderRadius: '50%',
-                              background: '#8b5cf6',
+                              background: '#3b82f6',
                               display: 'inline-block'
                             }} />
                           )}
@@ -1757,7 +1757,7 @@ const clearAuth = () => {
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: 6,
-                                background: '#10b981',
+                                background: '#3b82f6',
                                 color: 'white',
                                 border: 'none',
                                 cursor: 'pointer',
@@ -1816,7 +1816,7 @@ const clearAuth = () => {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1831,13 +1831,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('welcome') ? { 
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
                     color: 'white',
-                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
                 }}
                 onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
-                onMouseEnter={(e) => { if (!isActive('welcome')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseEnter={(e) => { if (!isActive('welcome')) e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                 onMouseLeave={(e) => { if (!isActive('welcome')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1856,13 +1856,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('artifacts') ? { 
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
                     color: 'white',
-                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
                 }}
                 onClick={() => { toggleSection('artifacts'); setSelectedPanel('artifacts') }}
-                onMouseEnter={(e) => { if (!isActive('artifacts')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseEnter={(e) => { if (!isActive('artifacts')) e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                 onMouseLeave={(e) => { if (!isActive('artifacts')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1881,13 +1881,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('quizzes') ? { 
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
                     color: 'white',
-                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
                 }}
                 onClick={() => { toggleSection('quizzes'); setSelectedPanel('quizzes') }}
-                onMouseEnter={(e) => { if (!isActive('quizzes')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseEnter={(e) => { if (!isActive('quizzes')) e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                 onMouseLeave={(e) => { if (!isActive('quizzes')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1906,13 +1906,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('tasks') ? { 
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)', 
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
                     color: 'white',
-                    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
                 }}
                 onClick={() => { toggleSection('tasks'); setSelectedPanel('tasks') }}
-                onMouseEnter={(e) => { if (!isActive('tasks')) e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                onMouseEnter={(e) => { if (!isActive('tasks')) e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                 onMouseLeave={(e) => { if (!isActive('tasks')) e.currentTarget.style.background = 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1931,13 +1931,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(expanded['studies'] ? { 
-                    background: 'rgba(139, 92, 246, 0.08)',
-                    borderColor: 'rgba(139, 92, 246, 0.2)',
+                    background: 'rgba(59, 130, 246, 0.08)',
+                    borderColor: 'rgba(59, 130, 246, 0.2)',
                   } : {}),
                 }} 
                 onClick={() => toggleSection('studies')}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['studies'] ? 'rgba(139, 92, 246, 0.08)' : 'var(--bg)'; }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['studies'] ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>📚</span>
@@ -1946,7 +1946,7 @@ const clearAuth = () => {
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['studies'] ? '▼' : '▶'}</span>
               </div>
               {expanded['studies'] && (
-                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                   <button onClick={() => setSelectedPanel('create')} style={{...subItemStyle('create'), display: 'flex', alignItems: 'center', gap: 8}}>
                     <span>➕</span> Create Study
                   </button>
@@ -1968,13 +1968,13 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(expanded['account'] ? { 
-                    background: 'rgba(139, 92, 246, 0.08)',
-                    borderColor: 'rgba(139, 92, 246, 0.2)',
+                    background: 'rgba(59, 130, 246, 0.08)',
+                    borderColor: 'rgba(59, 130, 246, 0.2)',
                   } : {}),
                 }} 
                 onClick={() => toggleSection('account')}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(139, 92, 246, 0.08)' : 'var(--bg)'; }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg)'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>👤</span>
@@ -1983,7 +1983,7 @@ const clearAuth = () => {
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
               </div>
               {expanded['account'] && (
-                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={{...subItemStyle('profile'), display: 'flex', alignItems: 'center', gap: 8}}>
                     <span>✏️</span> Update profile
                   </button>
@@ -2024,8 +2024,8 @@ const clearAuth = () => {
                   fontSize: 11,
                   padding: '2px 8px',
                   borderRadius: 10,
-                  background: 'rgba(139, 92, 246, 0.1)',
-                  color: '#8b5cf6',
+                  background: 'rgba(59, 130, 246, 0.1)',
+                  color: '#3b82f6',
                   fontWeight: 500,
                 }}>{projects.length}</span>
               </div>
@@ -2044,10 +2044,10 @@ const clearAuth = () => {
                       alignItems: 'center',
                       gap: 8,
                     }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
                   >
-                    <span style={{ fontSize: 10, color: '#8b5cf6' }}>●</span>
+                    <span style={{ fontSize: 10, color: '#3b82f6' }}>●</span>
                     {r.title}
                   </div>
                 ))}
@@ -2107,7 +2107,7 @@ const clearAuth = () => {
                 <button
                   aria-label="Bulk Upload Artifacts"
                   title="Bulk Upload Artifacts from ZIP"
-                  style={{ padding: '8px 16px', background: '#6366f1', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, marginLeft: '8px' }}
+                  style={{ padding: '8px 16px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, marginLeft: '8px' }}
                   onClick={() => setShowBulkUploadModal(true)}
                 >
                   📦 Bulk Upload
@@ -2163,7 +2163,7 @@ const clearAuth = () => {
               <div style={contentStyles.panelCard}>
                 {/* Dashboard Header */}
                 <div style={{ 
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 50%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 50%, #3b82f6 100%)',
                   margin: -24,
                   marginBottom: 24,
                   padding: '32px 24px',
@@ -2297,18 +2297,18 @@ const clearAuth = () => {
                     {/* Total Participants */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                      background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #bbf7d0',
+                      border: '1px solid #93c5fd',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>👥</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#15803d' }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#1e40af' }}>
                         {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Total Participants</div>
-                      <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                      <div style={{ fontSize: 11, color: '#1e40af', marginTop: 6 }}>
                         ✅ {studies.reduce((total, study) => total + (study.approved_participants || 0), 0)} approved
                       </div>
                     </div>
@@ -2316,14 +2316,14 @@ const clearAuth = () => {
                     {/* Completion Rate */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                      background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #e9d5ff',
+                      border: '1px solid #c7d2fe',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📈</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#7e22ce' }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: '#3b82f6' }}>
                         {(() => {
                           const totalP = studies.reduce((t, s) => t + (s.total_participants || 0), 0);
                           const completedP = studies.reduce((t, s) => t + (s.completed_participants || 0), 0);
@@ -2331,7 +2331,7 @@ const clearAuth = () => {
                         })()}%
                       </div>
                       <div style={{ fontSize: 13, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
-                      <div style={{ fontSize: 11, color: '#7e22ce', marginTop: 6 }}>
+                      <div style={{ fontSize: 11, color: '#3b82f6', marginTop: 6 }}>
                         {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)} completed
                       </div>
                     </div>
@@ -2400,7 +2400,7 @@ const clearAuth = () => {
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#8b5cf6' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
                           {studies.reduce((t, s) => t + (s.not_started_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏸️ Not Started</div>
@@ -2412,7 +2412,7 @@ const clearAuth = () => {
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>🔄 In Progress</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
                           {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
@@ -2449,9 +2449,9 @@ const clearAuth = () => {
                               {study.title}
                             </div>
                             <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
-                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#10b981' }} title={`Completed: ${completed}`} />}
+                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#3b82f6' }} title={`Completed: ${completed}`} />}
                               {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: '#f59e0b' }} title={`In Progress: ${inProgress}`} />}
-                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#8b5cf6' }} title={`Not Started: ${notStarted}`} />}
+                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#3b82f6' }} title={`Not Started: ${notStarted}`} />}
                               {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#3b82f6' }} title={`Invited: ${invited}`} />}
                               {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: '#ef4444' }} title={`Dropped: ${dropped}`} />}
                             </div>
@@ -2468,9 +2468,9 @@ const clearAuth = () => {
                     
                     {/* Legend */}
                     <div style={{ display: 'flex', gap: 12, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Completed</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#8b5cf6', borderRadius: 2 }}></span> Not Started</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Not Started</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Invited</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
                     </div>
@@ -2495,7 +2495,7 @@ const clearAuth = () => {
                           });
                           const sorted = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
                           const max = Math.max(...sorted.map(([_, c]) => c), 1);
-                          const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
+                          const colors = ['#3b82f6', '#3b82f6', '#f59e0b', '#3b82f6', '#ef4444'];
                           return sorted.map(([type, count], i) => (
                             <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                               <div style={{ minWidth: 100, fontSize: 12, fontWeight: 500 }}>{type.replace(/_/g, ' ')}</div>
@@ -2516,7 +2516,7 @@ const clearAuth = () => {
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ 
                             width: 80, height: 80, borderRadius: '50%', 
-                            background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                            background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
                           }}>
@@ -2527,7 +2527,7 @@ const clearAuth = () => {
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ 
                             width: 80, height: 80, borderRadius: '50%', 
-                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
                           }}>
@@ -2587,8 +2587,8 @@ const clearAuth = () => {
                             <Bar dataKey="participants" fill="url(#greenGradient)" radius={[4, 4, 0, 0]} />
                             <defs>
                               <linearGradient id="greenGradient" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#34d399" />
-                                <stop offset="100%" stopColor="#10b981" />
+                                <stop offset="0%" stopColor="#60a5fa" />
+                                <stop offset="100%" stopColor="#3b82f6" />
                               </linearGradient>
                             </defs>
                           </BarChart>
@@ -2608,7 +2608,7 @@ const clearAuth = () => {
                       onClick={() => setSelectedPanel('create')}
                       style={{
                         padding: '12px 20px',
-                        background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                        background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
                         color: 'white',
                         border: 'none',
                         borderRadius: 8,
@@ -2859,7 +2859,7 @@ const clearAuth = () => {
                                 ) : isCompleted ? (
                                   // Completed: Results button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#10b981', color: 'white', flex: 1 }} 
+                                    style={{ ...contentStyles.secondaryBtn, background: '#3b82f6', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="View study results"
                                   >📈 Results</button>
@@ -2928,13 +2928,13 @@ const clearAuth = () => {
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>📝 Total Questions</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
                         {quizzes.reduce((sum, q) => sum + (q.total_participants || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>👥 Total Participants</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#2563eb' }}>
                         {quizzes.reduce((sum, q) => sum + (q.completed_count || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Completed Assessments</div>
@@ -3015,7 +3015,7 @@ const clearAuth = () => {
                                       console.log('Settings button clicked, quiz:', quiz)
                                       setQuizToEdit(quiz)
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Edit Quiz Settings"
                                   >
                                     ⚙️ Settings
@@ -3040,7 +3040,7 @@ const clearAuth = () => {
                                         alert('Failed to load quiz questions: ' + (error.message || error));
                                       }
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#7c3aed', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: '#2563eb', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Edit Questions"
                                   >
                                     ✏️ Questions
@@ -3459,7 +3459,7 @@ const clearAuth = () => {
                                 borderRadius: 8,
                                 color: 'white',
                                 border: 'none',
-                                background: '#6366f1',
+                                background: '#3b82f6',
                                 cursor: 'pointer',
                                 fontSize: 14,
                                 fontWeight: 600
@@ -3490,13 +3490,13 @@ const clearAuth = () => {
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>💻 Source Code</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
                         {displayArtifacts.filter(a => a.type === 'test_case').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Test Cases</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#7c3aed' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#2563eb' }}>
                         {displayArtifacts.filter(a => a.generation_method === 'ai_generated').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>🤖 AI Generated</div>
@@ -3766,7 +3766,7 @@ const clearAuth = () => {
                               const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
                               const isSelected = selectedArtifactIds.includes(artifact.id)
                               return (
-                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)', background: isSelected ? 'rgba(99, 102, 241, 0.05)' : 'transparent' }}>
+                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)', background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'transparent' }}>
                                 <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                                   <input
                                     type="checkbox"
@@ -3868,14 +3868,14 @@ const clearAuth = () => {
                                   <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
                                     <button
                                       onClick={() => handlePreviewArtifact(artifact)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="View Details"
                                     >
                                       👁️ View
                                     </button>
                                     <button
                                       onClick={() => setEditingArtifact(artifact)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#10b981', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="Edit"
                                     >
                                       ✏️ Edit
@@ -3892,7 +3892,7 @@ const clearAuth = () => {
                                         setSelectedArtifactIds([artifact.id]);
                                         setShowAddToCollectionModal(true);
                                       }}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#6366f1', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                       title="Add to Collection"
                                     >
                                       📁
@@ -4394,15 +4394,15 @@ const clearAuth = () => {
                                           fontSize: 11,
                                           fontWeight: 600,
                                           background: task.study_status === 'draft' ? '#f3f4f6' :
-                                                      task.study_status === 'active' ? '#dcfce7' :
+                                                      task.study_status === 'active' ? '#dbeafe' :
                                                       task.study_status === 'in_progress' ? '#dbeafe' :
                                                       task.study_status === 'paused' ? '#fef3c7' :
-                                                      task.study_status === 'completed' ? '#d1fae5' : '#f3e8ff',
+                                                      task.study_status === 'completed' ? '#d1fae5' : '#e0e7ff',
                                           color: task.study_status === 'draft' ? '#374151' :
-                                                 task.study_status === 'active' ? '#166534' :
+                                                 task.study_status === 'active' ? '#1e40af' :
                                                  task.study_status === 'in_progress' ? '#1e40af' :
                                                  task.study_status === 'paused' ? '#92400e' :
-                                                 task.study_status === 'completed' ? '#065f46' : '#7c3aed'
+                                                 task.study_status === 'completed' ? '#065f46' : '#2563eb'
                                         }}>
                                           {task.study_status === 'in_progress' ? 'In Progress' : 
                                            task.study_status.charAt(0).toUpperCase() + task.study_status.slice(1)}
@@ -4426,11 +4426,11 @@ const clearAuth = () => {
                                       background: task.task_type === 'side_by_side' ? '#dbeafe' :
                                                  task.task_type === 'three_way' ? '#fef3c7' :
                                                  task.task_type === 'single_artifact' ? '#d1fae5' :
-                                                 task.task_type === 'comparative' ? '#f3e8ff' : '#e0e7ff',
+                                                 task.task_type === 'comparative' ? '#e0e7ff' : '#e0e7ff',
                                       color: task.task_type === 'side_by_side' ? '#1e40af' :
                                              task.task_type === 'three_way' ? '#92400e' :
                                              task.task_type === 'single_artifact' ? '#065f46' :
-                                             task.task_type === 'comparative' ? '#7c3aed' : '#4338ca',
+                                             task.task_type === 'comparative' ? '#2563eb' : '#4338ca',
                                       fontSize: 12,
                                       fontWeight: 600
                                     }}
@@ -4745,7 +4745,7 @@ const clearAuth = () => {
                 }}
                 style={{
                   padding: '8px 16px',
-                  background: '#10b981',
+                  background: '#3b82f6',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -4905,7 +4905,7 @@ const clearAuth = () => {
                 disabled={!selectedStudyForTask}
                 style={{
                   padding: '8px 16px',
-                  background: selectedStudyForTask ? '#10b981' : '#d1d5db',
+                  background: selectedStudyForTask ? '#3b82f6' : '#d1d5db',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5013,7 +5013,7 @@ const clearAuth = () => {
                 disabled={!selectedStudyForQuiz}
                 style={{
                   padding: '8px 16px',
-                  background: selectedStudyForQuiz ? '#10b981' : '#d1d5db',
+                  background: selectedStudyForQuiz ? '#3b82f6' : '#d1d5db',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5137,7 +5137,7 @@ const clearAuth = () => {
                 disabled={!selectedQuizIdForStudy}
                 style={{
                   padding: '8px 16px',
-                  background: selectedQuizIdForStudy ? '#10b981' : '#d1d5db',
+                  background: selectedQuizIdForStudy ? '#3b82f6' : '#d1d5db',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5559,7 +5559,7 @@ const notificationStyles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.05) 0%, rgba(99, 102, 241, 0.05) 100%)',
+    background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
   } as React.CSSProperties,
   body: { 
     maxHeight: 540,

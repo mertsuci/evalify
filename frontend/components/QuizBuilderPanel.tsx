@@ -83,7 +83,7 @@ const QuizBuilderPanel: React.FC<QuizBuilderPanelProps> = ({
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={handleSave}
-              style={{ background: '#10b981', color: 'white', border: 'none', borderRadius: 6, padding: '10px 20px', cursor: 'pointer', fontWeight: 600 }}
+              style={{ background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, padding: '10px 20px', cursor: 'pointer', fontWeight: 600 }}
             >
               Save Quiz
             </button>

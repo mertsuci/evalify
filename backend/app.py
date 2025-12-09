@@ -9489,6 +9489,262 @@ def get_background_info_status():
         return jsonify({"detail": "Failed to check background info status"}), 500
 
 
+@app.route("/api/participant/parse-cv/", methods=["POST"])
+def parse_cv_with_ai():
+    """
+    Parse uploaded CV/Resume using AI to extract background information.
+    Supports PDF and text files.
+    
+    Input: FormData with 'cv_file' field
+    
+    Returns (200): {
+        "ok": true,
+        "parsed_data": {
+            "education_level": str,
+            "field_of_study": str,
+            "institution": str,
+            "graduation_year": int,
+            "programming_languages": [{"language": str, "level": str, "years": int}],
+            "frameworks_tools": [{"name": str, "level": str}],
+            "years_of_programming_experience": int,
+            "expertise_areas": [str],
+            "spoken_languages": [{"language": str, "proficiency": str}],
+            "current_occupation": str,
+            "industry": str,
+            "years_of_professional_experience": int,
+            "has_research_experience": bool,
+            "research_areas": [str],
+            "publications_count": int,
+            "interests": [str],
+            "bio": str
+        }
+    }
+    
+    Errors:
+        400: No file provided or invalid file type
+        401: Authentication required
+        500: AI parsing failed
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        # Check if file was uploaded
+        if 'cv_file' not in request.files:
+            return jsonify({"detail": "No CV file provided"}), 400
+        
+        cv_file = request.files['cv_file']
+        if not cv_file or cv_file.filename == '':
+            return jsonify({"detail": "No file selected"}), 400
+        
+        # Get filename and extension
+        filename = cv_file.filename.lower()
+        allowed_extensions = ['.pdf', '.txt', '.doc', '.docx']
+        
+        if not any(filename.endswith(ext) for ext in allowed_extensions):
+            return jsonify({"detail": f"Invalid file type. Allowed: {', '.join(allowed_extensions)}"}), 400
+        
+        # Read file content
+        try:
+            file_content = cv_file.read()
+            
+            # For PDF files, try to extract text
+            if filename.endswith('.pdf'):
+                try:
+                    import io
+                    # Try PyPDF2 if available
+                    try:
+                        import PyPDF2
+                        pdf_reader = PyPDF2.PdfReader(io.BytesIO(file_content))
+                        text_content = ""
+                        for page in pdf_reader.pages:
+                            text_content += page.extract_text() + "\n"
+                    except ImportError:
+                        # Fallback: try pdfplumber
+                        try:
+                            import pdfplumber
+                            with pdfplumber.open(io.BytesIO(file_content)) as pdf:
+                                text_content = ""
+                                for page in pdf.pages:
+                                    text_content += page.extract_text() or "" + "\n"
+                        except ImportError:
+                            # Last resort: send raw text representation
+                            text_content = file_content.decode('utf-8', errors='ignore')
+                except Exception as e:
+                    logging.warning(f"PDF extraction failed: {e}")
+                    text_content = file_content.decode('utf-8', errors='ignore')
+            else:
+                # For text/doc files
+                text_content = file_content.decode('utf-8', errors='ignore')
+            
+            if not text_content or len(text_content.strip()) < 50:
+                return jsonify({"detail": "Could not extract enough text from CV. Please ensure the file is readable."}), 400
+            
+        except Exception as e:
+            logging.error(f"Error reading CV file: {e}")
+            return jsonify({"detail": "Failed to read CV file"}), 400
+        
+        # Create AI prompt for CV parsing
+        cv_parse_prompt = f"""You are an expert CV/Resume parser. Extract structured information from the following CV text.
+
+CV CONTENT:
+{text_content[:8000]}
+
+Extract the following information and return it as a JSON object. Use null for fields you cannot determine.
+Be conservative - only include information that is clearly stated in the CV.
+
+REQUIRED JSON FORMAT:
+{{
+    "education_level": "high_school" | "associate_degree" | "bachelor_degree" | "master_degree" | "doctorate" | "postdoctoral" | "other" | null,
+    "field_of_study": "Computer Science, Engineering, etc." | null,
+    "institution": "University/School name" | null,
+    "graduation_year": 2023 | null,
+    "programming_languages": [
+        {{"language": "Python", "level": "beginner|intermediate|advanced|expert", "years": 3}},
+        ...
+    ],
+    "frameworks_tools": [
+        {{"name": "React", "level": "beginner|intermediate|advanced|expert"}},
+        ...
+    ],
+    "years_of_programming_experience": 5 | null,
+    "expertise_areas": ["Web Development", "Machine Learning", ...],
+    "spoken_languages": [
+        {{"language": "English", "proficiency": "native|fluent|advanced|intermediate|basic"}},
+        {{"language": "Turkish", "proficiency": "native|fluent|advanced|intermediate|basic"}},
+        ...
+    ],
+    "current_occupation": "Software Developer" | null,
+    "industry": "Technology" | null,
+    "years_of_professional_experience": 3 | null,
+    "has_research_experience": true | false,
+    "research_areas": ["Machine Learning", "NLP", ...],
+    "publications_count": 2 | 0,
+    "interests": ["Open Source", "AI", ...],
+    "bio": "Brief professional summary based on CV content" | null
+}}
+
+IMPORTANT GUIDELINES:
+1. For programming_languages, estimate years based on experience dates if available
+2. For education_level, map to the closest option (e.g., "BS" -> "bachelor_degree", "MS" -> "master_degree", "PhD" -> "doctorate")
+3. For spoken_languages, always include at least one language if CV is written in that language
+4. Set has_research_experience to true if CV mentions publications, research projects, or academic work
+5. Extract only clearly stated information, don't guess
+
+Return ONLY the JSON object, no other text."""
+
+        # Call AI to parse CV
+        ai_result = ai_generate(cv_parse_prompt)
+        
+        if not ai_result:
+            logging.error("AI CV parsing returned None")
+            return jsonify({"detail": "AI parsing failed. Please try again or fill the form manually."}), 500
+        
+        # Parse AI response as JSON
+        try:
+            # Clean up the response
+            ai_result = ai_result.strip()
+            if ai_result.startswith('```json'):
+                ai_result = ai_result[7:]
+            if ai_result.startswith('```'):
+                ai_result = ai_result[3:]
+            if ai_result.endswith('```'):
+                ai_result = ai_result[:-3]
+            ai_result = ai_result.strip()
+            
+            parsed_data = json.loads(ai_result)
+            
+            # Validate and clean parsed data
+            valid_education_levels = ['high_school', 'associate_degree', 'bachelor_degree', 'master_degree', 'doctorate', 'postdoctoral', 'other']
+            valid_experience_levels = ['beginner', 'intermediate', 'advanced', 'expert']
+            valid_language_proficiency = ['native', 'fluent', 'advanced', 'intermediate', 'basic']
+            
+            # Normalize education level
+            if parsed_data.get('education_level') and parsed_data['education_level'] not in valid_education_levels:
+                parsed_data['education_level'] = 'other'
+            
+            # Normalize programming languages
+            if parsed_data.get('programming_languages'):
+                normalized_langs = []
+                for lang in parsed_data['programming_languages']:
+                    if isinstance(lang, dict) and lang.get('language'):
+                        level = lang.get('level', 'intermediate').lower()
+                        if level not in valid_experience_levels:
+                            level = 'intermediate'
+                        normalized_langs.append({
+                            'language': lang['language'],
+                            'level': level,
+                            'years': int(lang.get('years', 1)) if lang.get('years') else 1
+                        })
+                parsed_data['programming_languages'] = normalized_langs
+            else:
+                parsed_data['programming_languages'] = []
+            
+            # Normalize frameworks/tools
+            if parsed_data.get('frameworks_tools'):
+                normalized_tools = []
+                for tool in parsed_data['frameworks_tools']:
+                    if isinstance(tool, dict) and tool.get('name'):
+                        level = tool.get('level', 'intermediate').lower()
+                        if level not in valid_experience_levels:
+                            level = 'intermediate'
+                        normalized_tools.append({
+                            'name': tool['name'],
+                            'level': level
+                        })
+                parsed_data['frameworks_tools'] = normalized_tools
+            else:
+                parsed_data['frameworks_tools'] = []
+            
+            # Normalize spoken languages
+            if parsed_data.get('spoken_languages'):
+                normalized_spoken = []
+                for lang in parsed_data['spoken_languages']:
+                    if isinstance(lang, dict) and lang.get('language'):
+                        proficiency = lang.get('proficiency', 'intermediate').lower()
+                        if proficiency not in valid_language_proficiency:
+                            proficiency = 'intermediate'
+                        normalized_spoken.append({
+                            'language': lang['language'],
+                            'proficiency': proficiency
+                        })
+                parsed_data['spoken_languages'] = normalized_spoken
+            else:
+                parsed_data['spoken_languages'] = []
+            
+            # Ensure arrays are arrays
+            for field in ['expertise_areas', 'research_areas', 'interests']:
+                if not isinstance(parsed_data.get(field), list):
+                    parsed_data[field] = []
+            
+            # Ensure numeric fields
+            for field in ['years_of_programming_experience', 'years_of_professional_experience', 'publications_count', 'graduation_year']:
+                if parsed_data.get(field):
+                    try:
+                        parsed_data[field] = int(parsed_data[field])
+                    except (ValueError, TypeError):
+                        parsed_data[field] = None
+            
+            # Ensure boolean
+            parsed_data['has_research_experience'] = bool(parsed_data.get('has_research_experience', False))
+            
+            logging.info(f"Successfully parsed CV for user: {g.current_user['email']}")
+            
+            return jsonify({
+                "ok": True,
+                "parsed_data": parsed_data,
+                "message": "CV parsed successfully. Please review and edit the extracted information."
+            }), 200
+            
+        except json.JSONDecodeError as e:
+            logging.error(f"Failed to parse AI response as JSON: {ai_result[:500]}, error: {e}")
+            return jsonify({"detail": "Failed to parse CV data. Please fill the form manually."}), 500
+        
+    except Exception as e:
+        logging.exception(f"Error parsing CV: {e}")
+        return jsonify({"detail": "Failed to parse CV"}), 500
+
+
 #================================================================    
 # End of Participant Background Information Endpoints
 #================================================================

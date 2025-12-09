@@ -310,7 +310,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
         <div style={{ marginBottom: 16 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-            Task Title <span style={{ color: '#B0003A' }}>*</span>
+            Task Title <span style={{ color: '#3b82f6' }}>*</span>
           </label>
           <input
             value={title}
@@ -322,7 +322,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
 
         <div style={{ marginBottom: 16 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-            Description <span style={{ color: '#B0003A' }}>*</span>
+            Description <span style={{ color: '#3b82f6' }}>*</span>
           </label>
           <textarea
             value={description}
@@ -438,7 +438,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
                   onClick={() => handleToggleArtifact(artifact.id)}
                   style={{
                     padding: 12,
-                    border: `2px solid ${isSelected ? '#B0003A' : 'var(--menu-bg)'}`,
+                    border: `2px solid ${isSelected ? '#3b82f6' : 'var(--menu-bg)'}`,
                     borderRadius: 8,
                     cursor: 'pointer',
                     background: isSelected ? 'rgba(176, 0, 58, 0.05)' : 'var(--menu-bg)',
@@ -454,7 +454,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
                       width: 20,
                       height: 20,
                       borderRadius: '50%',
-                      background: '#B0003A',
+                      background: '#3b82f6',
                       color: 'white',
                       display: 'flex',
                       alignItems: 'center',
@@ -503,7 +503,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
           <button
             type="button"
             onClick={() => setShowCriteriaForm(!showCriteriaForm)}
-            style={{ padding: '6px 12px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, fontSize: 14, cursor: 'pointer' }}
+            style={{ padding: '6px 12px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, fontSize: 14, cursor: 'pointer' }}
           >
             {showCriteriaForm ? 'Cancel' : '+ Add Criterion'}
           </button>
@@ -631,7 +631,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
               <button
                 type="button"
                 onClick={handleAddCriterion}
-                style={{ padding: '8px 16px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 4, fontSize: 14, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: 4, fontSize: 14, cursor: 'pointer' }}
               >
                 {editingCriterionIndex !== null ? 'Update Criterion' : 'Add Criterion'}
               </button>
@@ -655,7 +655,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
           disabled={saving}
           style={{
             padding: '10px 20px',
-            background: '#B0003A',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 8,

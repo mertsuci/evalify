@@ -59,8 +59,8 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
 
   const renderQuestion = (question: Question, showParticipantResponse: boolean = false) => {
     const isCorrect = question.is_correct
-    const bgColor = isCorrect ? '#dcfce7' : '#fee2e2'
-    const textColor = isCorrect ? '#15803d' : '#991b1b'
+    const bgColor = isCorrect ? '#dbeafe' : '#fee2e2'
+    const textColor = isCorrect ? '#1e40af' : '#991b1b'
     const borderColor = isCorrect ? '#22c55e' : '#ef4444'
 
     return (
@@ -82,7 +82,7 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
               style={{
                 padding: '6px 10px',
                 borderRadius: 4,
-                background: isCorrect ? '#15803d' : '#991b1b',
+                background: isCorrect ? '#1e40af' : '#991b1b',
                 color: 'white',
                 fontSize: 12,
                 fontWeight: 600,
@@ -96,8 +96,8 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
 
         {/* Show correct answer */}
         <div style={{ marginTop: 8, fontSize: 12 }}>
-          <div style={{ color: '#15803d', fontWeight: 600, marginBottom: 4 }}>✓ Expected Answer:</div>
-          <div style={{ padding: 8, background: '#f0fdf4', borderRadius: 4, color: '#166534' }}>
+          <div style={{ color: '#1e40af', fontWeight: 600, marginBottom: 4 }}>✓ Expected Answer:</div>
+          <div style={{ padding: 8, background: '#eff6ff', borderRadius: 4, color: '#1e40af' }}>
             {question.correct_answer || 'N/A'}
           </div>
         </div>

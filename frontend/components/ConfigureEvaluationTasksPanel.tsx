@@ -142,7 +142,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           }}
           style={{
             padding: '10px 20px',
-            background: '#8b5cf6',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: '8px',
@@ -179,7 +179,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             }}
             style={{
               padding: '12px 24px',
-              background: '#8b5cf6',
+              background: '#3b82f6',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -277,8 +277,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 </span>
                 <span style={{
                   padding: '4px 8px',
-                  background: '#dcfce7',
-                  color: '#166534',
+                  background: '#dbeafe',
+                  color: '#1e40af',
                   borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: '500'
@@ -397,7 +397,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             }}
             style={{
                 padding: '10px 20px',
-                background: '#10b981',
+                background: '#3b82f6',
                 color: 'white',
                 border: 'none',
                 borderRadius: '8px',
@@ -433,7 +433,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                   transition: 'all 0.2s'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#10b981'
+                  e.currentTarget.style.borderColor = '#3b82f6'
                   e.currentTarget.style.transform = 'translateY(-2px)'
                 }}
                 onMouseLeave={(e) => {
@@ -501,7 +501,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           onClick={() => setActiveTab('individual')}
           style={{
             padding: '12px 24px',
-            background: activeTab === 'individual' ? '#10b981' : 'transparent',
+            background: activeTab === 'individual' ? '#3b82f6' : 'transparent',
             color: activeTab === 'individual' ? 'white' : 'var(--text)',
             border: 'none',
             borderRadius: '8px 8px 0 0',
@@ -509,7 +509,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             fontWeight: '600',
             fontSize: '14px',
             marginBottom: '-2px',
-            borderBottom: activeTab === 'individual' ? '2px solid #10b981' : '2px solid transparent'
+            borderBottom: activeTab === 'individual' ? '2px solid #3b82f6' : '2px solid transparent'
           }}
         >
           ➕ Individual Task

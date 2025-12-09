@@ -123,7 +123,7 @@ export default function TaskTemplateBuilder({
       icon: '🔱',
       description: 'Compare 3 artifacts simultaneously',
       requiredArtifacts: 'Exactly 3',
-      color: '#8b5cf6',
+      color: '#3b82f6',
       example: 'Rank {artifact1}, {artifact2}, and {artifact3} by quality'
     },
     {
@@ -132,7 +132,7 @@ export default function TaskTemplateBuilder({
       icon: '📄',
       description: 'Evaluate one artifact independently',
       requiredArtifacts: 'Exactly 1',
-      color: '#10b981',
+      color: '#3b82f6',
       example: 'Rate the quality of {artifact1}'
     },
     {
@@ -454,7 +454,7 @@ export default function TaskTemplateBuilder({
           <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '4px' }}>
             💡 Example: {currentTaskTypeInfo.example}
           </div>
-          <div style={{ fontSize: '11px', color: '#6366f1', marginTop: '4px' }}>
+          <div style={{ fontSize: '11px', color: '#3b82f6', marginTop: '4px' }}>
             📎 CSV will need: {currentTaskTypeInfo.requiredArtifacts} artifact references per row
           </div>
         </div>
@@ -607,7 +607,7 @@ export default function TaskTemplateBuilder({
               onClick={() => setShowCriteriaForm(true)}
               style={{
                 padding: '10px 16px',
-                backgroundColor: '#10b981',
+                backgroundColor: '#3b82f6',
                 color: 'white',
                 border: 'none',
                 borderRadius: '6px',

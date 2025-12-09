@@ -78,7 +78,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
           style={{
             width: '100%',
             padding: '8px 12px',
-            background: '#6366f1',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -119,8 +119,8 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                 marginBottom: 4,
                 borderRadius: 6,
                 cursor: 'pointer',
-                background: selectedCollectionId === null ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                borderLeft: selectedCollectionId === null ? '3px solid #6366f1' : '3px solid transparent',
+                background: selectedCollectionId === null ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
+                borderLeft: selectedCollectionId === null ? '3px solid #3b82f6' : '3px solid transparent',
                 transition: 'all 0.2s',
                 fontSize: 13,
                 fontWeight: selectedCollectionId === null ? 600 : 400,
@@ -155,8 +155,8 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                     marginBottom: 4,
                     borderRadius: 6,
                     cursor: 'pointer',
-                    background: selectedCollectionId === collection.id ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                    borderLeft: selectedCollectionId === collection.id ? '3px solid #6366f1' : '3px solid transparent',
+                    background: selectedCollectionId === collection.id ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
+                    borderLeft: selectedCollectionId === collection.id ? '3px solid #3b82f6' : '3px solid transparent',
                     transition: 'all 0.2s',
                     fontSize: 13,
                     fontWeight: selectedCollectionId === collection.id ? 600 : 400,
@@ -168,7 +168,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                   }}
                   onMouseEnter={(e) => {
                     if (selectedCollectionId !== collection.id) {
-                      e.currentTarget.style.background = 'rgba(99, 102, 241, 0.05)';
+                      e.currentTarget.style.background = 'rgba(59, 130, 246, 0.05)';
                     }
                   }}
                   onMouseLeave={(e) => {

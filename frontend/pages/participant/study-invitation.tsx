@@ -248,10 +248,10 @@ export default function StudyInvitation() {
               <div style={{
                 textAlign: 'center',
                 padding: 20,
-                background: 'var(--success-bg, #f0fdf4)',
-                color: 'var(--success-text, #166534)',
+                background: 'var(--success-bg, #eff6ff)',
+                color: 'var(--success-text, #1e40af)',
                 borderRadius: 8,
-                border: '1px solid var(--success-border, #bbf7d0)'
+                border: '1px solid var(--success-border, #93c5fd)'
               }}>
                 You are already participating in this study.
               </div>
@@ -291,7 +291,7 @@ export default function StudyInvitation() {
                   disabled={processing}
                   style={{
                     padding: '12px 24px',
-                    background: 'var(--success, #10b981)',
+                    background: 'var(--success, #3b82f6)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,

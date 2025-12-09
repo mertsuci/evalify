@@ -144,7 +144,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
     await submitAnswers(answers)
   }
 
-  const timeColor = timeRemaining < 300 ? '#ef4444' : timeRemaining < 900 ? '#f59e0b' : '#10b981'
+  const timeColor = timeRemaining < 300 ? '#ef4444' : timeRemaining < 900 ? '#f59e0b' : '#3b82f6'
   const isTimeExpired = timeRemaining === 0
 
   return (
@@ -292,7 +292,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
               onClick={handleSubmit}
               disabled={isSubmitting || isTimeExpired}
               style={{
-                background: '#10b981',
+                background: '#3b82f6',
                 color: 'white',
                 border: 'none',
                 borderRadius: 6,

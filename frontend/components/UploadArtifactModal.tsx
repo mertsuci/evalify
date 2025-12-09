@@ -291,7 +291,7 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
               borderRadius: 8,
               padding: 32,
               textAlign: 'center',
-              background: dragActive ? 'rgba(99, 102, 241, 0.05)' : 'var(--bg)',
+              background: dragActive ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
               cursor: 'pointer',
               transition: 'all 0.2s',
             }}

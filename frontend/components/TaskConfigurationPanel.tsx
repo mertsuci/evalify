@@ -126,7 +126,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '🔱',
       description: 'Compare 3 artifacts simultaneously',
       requiredArtifacts: 3,
-      color: '#8b5cf6',
+      color: '#3b82f6',
       example: 'Rank these three implementations by quality'
     },
     {
@@ -135,7 +135,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '📄',
       description: 'Evaluate one artifact independently',
       requiredArtifacts: 1,
-      color: '#10b981',
+      color: '#3b82f6',
       example: 'Rate the quality of this design document'
     },
     {
@@ -690,13 +690,13 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           marginBottom: 16,
           padding: 12,
           background: selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
-            ? '#dcfce7'
+            ? '#dbeafe'
             : selectedArtifactIds.length > 0
             ? '#fef3c7'
             : '#fee2e2',
           border: `2px solid ${
             selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
-              ? '#10b981'
+              ? '#3b82f6'
               : selectedArtifactIds.length > 0
               ? '#fbbf24'
               : '#ef4444'

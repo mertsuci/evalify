@@ -165,16 +165,16 @@ export default function TakeQuiz() {
       return (
         <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ background: '#10b981', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Evaluated</div>
+            <div style={{ background: '#3b82f6', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Evaluated</div>
             <h2 style={{ margin: 0 }}>Quiz complete</h2>
           </div>
 
           {studyInfo && (
-            <div style={{ marginTop: 16, padding: 16, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 16, color: '#166534', marginBottom: 8 }}>
+            <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 16, color: '#1e40af', marginBottom: 8 }}>
                 Study Application: {studyInfo.title}
               </div>
-              <div style={{ fontSize: 14, color: '#166534', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
                 Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
                 Check your "My Studies" page to track the approval status.
               </div>
@@ -242,16 +242,16 @@ export default function TakeQuiz() {
     return (
       <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ background: '#10b981', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Submitted</div>
+          <div style={{ background: '#3b82f6', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Submitted</div>
           <h2 style={{ margin: 0 }}>Quiz submitted successfully</h2>
         </div>
 
         {studyInfo && (
-          <div style={{ marginTop: 16, padding: 16, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
-            <div style={{ fontWeight: 600, fontSize: 16, color: '#166534', marginBottom: 8 }}>
+          <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 8 }}>
+            <div style={{ fontWeight: 600, fontSize: 16, color: '#1e40af', marginBottom: 8 }}>
               Study Application: {studyInfo.title}
             </div>
-            <div style={{ fontSize: 14, color: '#166534', lineHeight: 1.6 }}>
+            <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
               Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
               The researcher will review your responses and decide whether to approve your participation.
             </div>
@@ -326,7 +326,7 @@ export default function TakeQuiz() {
       {quiz?.description && <p style={{ color: '#666' }}>{quiz.description}</p>}
       
       {timeRemaining >= 0 && !result && (
-        <div style={{ marginTop: 16, marginBottom: 16, padding: 12, background: timeRemaining < 300 ? '#fef2f2' : timeRemaining < 900 ? '#fefce8' : '#f0fdf4', borderRadius: 8, border: `1px solid ${timeRemaining < 300 ? '#fecaca' : timeRemaining < 900 ? '#fde047' : '#bbf7d0'}` }}>
+        <div style={{ marginTop: 16, marginBottom: 16, padding: 12, background: timeRemaining < 300 ? '#fef2f2' : timeRemaining < 900 ? '#fefce8' : '#eff6ff', borderRadius: 8, border: `1px solid ${timeRemaining < 300 ? '#fecaca' : timeRemaining < 900 ? '#fde047' : '#93c5fd'}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ fontSize: 14, fontWeight: 600, color: timeRemaining < 300 ? '#dc2626' : timeRemaining < 900 ? '#d97706' : '#16a34a' }}>
               ⏱️ Time Remaining

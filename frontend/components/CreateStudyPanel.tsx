@@ -149,7 +149,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
     }}>
       {/* Header */}
       <div style={{ 
-        background: 'linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%)', 
+        background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
         borderRadius: 12, 
         padding: '20px 24px',
         color: 'white',
@@ -185,7 +185,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
 
         <div style={{ marginBottom: 16 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
-            Title <span style={{ color: '#8b5cf6' }}>*</span>
+            Title <span style={{ color: '#3b82f6' }}>*</span>
           </label>
           <input
             value={title}
@@ -456,7 +456,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
               flex: 1,
               minWidth: 180,
               padding: '14px 24px',
-              background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+              background: 'linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%)',
               color: 'white',
               border: 'none',
               borderRadius: 10,
@@ -469,19 +469,19 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
               justifyContent: 'center',
               gap: 8,
               transition: 'all 0.2s ease',
-              boxShadow: '0 2px 8px rgba(99, 102, 241, 0.3)'
+              boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
             }}
             onMouseEnter={(e) => {
               if (!saving) {
                 e.currentTarget.style.background = 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)'
                 e.currentTarget.style.transform = 'translateY(-1px)'
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(99, 102, 241, 0.4)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.4)'
               }
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+              e.currentTarget.style.background = 'linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%)'
               e.currentTarget.style.transform = 'translateY(0)'
-              e.currentTarget.style.boxShadow = '0 2px 8px rgba(99, 102, 241, 0.3)'
+              e.currentTarget.style.boxShadow = '0 2px 8px rgba(59, 130, 246, 0.3)'
             }}
           >
             {saving ? '⏳ Creating…' : '➕ Create & Add Tasks'}
@@ -492,7 +492,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
             disabled={saving}
             style={{
               padding: '12px 20px',
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -500,19 +500,19 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
               cursor: saving ? 'not-allowed' : 'pointer',
               opacity: saving ? 0.6 : 1,
               transition: 'all 0.2s ease',
-              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+              boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
             }}
             onMouseEnter={(e) => {
               if (!saving) {
-                e.currentTarget.style.background = 'linear-gradient(135deg, #059669 0%, #047857 100%)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)'
                 e.currentTarget.style.transform = 'translateY(-1px)'
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.4)'
               }
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+              e.currentTarget.style.background = 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
               e.currentTarget.style.transform = 'translateY(0)'
-              e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
+              e.currentTarget.style.boxShadow = '0 2px 8px rgba(59, 130, 246, 0.3)'
             }}
           >
             ✓ Create Only

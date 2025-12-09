@@ -194,7 +194,7 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
                         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{a.email}</div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, color: a.passed ? '#15803d' : '#991b1b' }}>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: a.passed ? '#1e40af' : '#991b1b' }}>
                           {formatPct(a.percentage_score)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -235,7 +235,7 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
                             padding: '6px 14px',
                             borderRadius: 6,
                             border: 'none',
-                            background: '#10b981',
+                            background: '#3b82f6',
                             color: 'white',
                             fontSize: 12,
                             fontWeight: 600,
@@ -243,10 +243,10 @@ const QuizResultsPanel: React.FC<{ quizId: number | string; onClose?: () => void
                             transition: 'background 0.2s ease',
                           }}
                           onMouseEnter={(e) => {
-                            (e.currentTarget as HTMLButtonElement).style.background = '#059669'
+                            (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'
                           }}
                           onMouseLeave={(e) => {
-                            (e.currentTarget as HTMLButtonElement).style.background = '#10b981'
+                            (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'
                           }}
                         >
                           View Answers

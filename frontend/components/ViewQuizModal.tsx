@@ -343,7 +343,7 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
                           key={optIdx}
                           style={{
                             padding: '4px 0',
-                            color: q.correct_index === optIdx ? '#10b981' : 'var(--text)',
+                            color: q.correct_index === optIdx ? '#3b82f6' : 'var(--text)',
                             fontWeight: q.correct_index === optIdx ? 600 : 400
                           }}
                         >

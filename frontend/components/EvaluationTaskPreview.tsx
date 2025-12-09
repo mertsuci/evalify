@@ -424,7 +424,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                 onClick={handleSave}
                 style={{
                   padding: '8px 16px',
-                  background: '#10b981',
+                  background: '#3b82f6',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -477,7 +477,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                   onClick={() => onEdit(task)}
                   style={{
                     padding: '8px 16px',
-                    background: '#6366f1',
+                    background: '#3b82f6',
                     color: 'white',
                     border: 'none',
                     borderRadius: 6,
@@ -593,9 +593,9 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             <span style={{
               padding: '4px 8px',
               background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
-                         editingTask.evaluation_method === 'rating' ? '#dcfce7' : '#fef3c7',
+                         editingTask.evaluation_method === 'rating' ? '#dbeafe' : '#fef3c7',
               color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
-                     editingTask.evaluation_method === 'rating' ? '#166534' : '#92400e',
+                     editingTask.evaluation_method === 'rating' ? '#1e40af' : '#92400e',
               borderRadius: 4,
               fontSize: 12,
               fontWeight: 500

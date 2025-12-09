@@ -223,7 +223,7 @@ const buttonStyles = {
   primary: {
     width: '100%',
     padding: '12px',
-    backgroundColor: '#2b6cb0',
+    backgroundColor: '#3b82f6',
     color: 'white',
     border: 'none',
     borderRadius: 8,
@@ -234,8 +234,8 @@ const buttonStyles = {
   secondary: {
     padding: '12px',
     backgroundColor: 'transparent',
-    color: '#2b6cb0',
-    border: '1px solid #2b6cb0',
+    color: '#3b82f6',
+    border: '1px solid #3b82f6',
     borderRadius: 8,
     fontWeight: 700,
     cursor: 'pointer',

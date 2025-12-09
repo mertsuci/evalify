@@ -196,9 +196,9 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               padding: '16px',
               background: 'var(--bg)',
               borderRadius: 8,
-              borderLeft: '4px solid #10b981'
+              borderLeft: '4px solid #3b82f6'
             }}>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+              <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
                 {passedCount} ({Math.round((passedCount / participants.length) * 100)}%)
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Passed</div>
@@ -210,9 +210,9 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               padding: '16px',
               background: 'var(--bg)',
               borderRadius: 8,
-              borderLeft: '4px solid #7c3aed'
+              borderLeft: '4px solid #2563eb'
             }}>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#7c3aed' }}>
+              <div style={{ fontSize: 24, fontWeight: 700, color: '#2563eb' }}>
                 {Math.round(averageScore)}%
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Average Score</div>
@@ -366,7 +366,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                       textAlign: 'center',
                       fontSize: 14,
                       fontWeight: 600,
-                      color: participant.percentage_score && participant.percentage_score >= passingThreshold ? '#10b981' : '#ef4444'
+                      color: participant.percentage_score && participant.percentage_score >= passingThreshold ? '#3b82f6' : '#ef4444'
                     }}>
                       {Math.round(participant.percentage_score || 0)}%
                     </td>
@@ -377,8 +377,8 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                         borderRadius: 4,
                         fontSize: 12,
                         fontWeight: 600,
-                        background: participant.passed ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                        color: participant.passed ? '#10b981' : '#ef4444'
+                        background: participant.passed ? 'rgba(59, 130, 246, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                        color: participant.passed ? '#3b82f6' : '#ef4444'
                       }}>
                         {participant.passed ? '✅ Passed' : '❌ Failed'}
                       </span>
@@ -396,7 +396,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                           padding: '6px 14px',
                           borderRadius: 6,
                           border: 'none',
-                          background: '#10b981',
+                          background: '#3b82f6',
                           color: 'white',
                           fontSize: 12,
                           fontWeight: 600,
@@ -404,10 +404,10 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                           transition: 'background 0.2s ease',
                         }}
                         onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#059669'
+                          (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'
                         }}
                         onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#10b981'
+                          (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'
                         }}
                       >
                         View Answers

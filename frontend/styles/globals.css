@@ -7,15 +7,23 @@
 	--panel-bg: #ffffff;        /* Pure white panels/cards */
 	--contrast-text: #000;   /* White text for colored backgrounds */
 	--muted: #6b7280;           /* Medium gray for secondary text */
-	--accent: #6366f1;          /* Vibrant indigo accent */
+	--accent: #3b82f6;          /* Vibrant indigo accent */
 	--card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); /* Subtle shadow */
 	--border: #e5e7eb;          /* Light border */
 	--menu-bg: #1e293b;         /* Indigo menu bar */
 	--menu-text: #ffffff;       /* White menu text */
-	--success: #10b981;         /* Fresh green for success */
+	--success: #22c55e;         /* Fresh green for success */
 	--danger: #ef4444;          /* Clear red for errors */
 	--link: #3b82f6;            /* Bright blue for links */
 	--hover-bg: #f3f4f6;        /* Subtle hover background */
+	
+	/* Primary action colors (professional blue) */
+	--primary: #3b82f6;         /* Primary blue */
+	--primary-dark: #2563eb;    /* Darker blue for gradients */
+	--primary-light: #60a5fa;   /* Lighter blue */
+	--primary-bg: #eff6ff;      /* Very light blue background */
+	--primary-border: #93c5fd;  /* Blue border */
+	--primary-text: #1e40af;    /* Dark blue text */
 }
 
 html[data-theme="dark"] {
@@ -30,10 +38,18 @@ html[data-theme="dark"] {
 	--border: #334155;          /* Visible but subtle border */
 	--menu-bg: #1e293b;         /* Slate menu bar */
 	--menu-text: #f1f5f9;       /* Soft white menu text */
-	--success: #34d399;         /* Brighter green for dark mode */
+	--success: #4ade80;         /* Brighter green for dark mode */
 	--danger: #f87171;          /* Softer red for dark mode */
 	--link: #60a5fa;            /* Lighter blue for dark mode */
 	--hover-bg: #334155;        /* Subtle hover in dark mode */
+	
+	/* Primary action colors (professional blue - dark mode) */
+	--primary: #60a5fa;         /* Primary blue - lighter for dark mode */
+	--primary-dark: #3b82f6;    /* Darker blue for gradients */
+	--primary-light: #93c5fd;   /* Lighter blue */
+	--primary-bg: #1e3a5f;      /* Dark blue background */
+	--primary-border: #3b82f6;  /* Blue border */
+	--primary-text: #93c5fd;    /* Light blue text for dark mode */
 }
 
 /* Force light mode for authentication pages */
@@ -44,15 +60,17 @@ html[data-theme="dark"] {
 	--panel-bg: #ffffff !important;        /* Pure white panels/cards */
 	--contrast-text: #000 !important;   /* White text for colored backgrounds */
 	--muted: #6b7280 !important;           /* Medium gray for secondary text */
-	--accent: #6366f1 !important;          /* Vibrant indigo accent */
+	--accent: #3b82f6 !important;          /* Vibrant indigo accent */
 	--card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important; /* Subtle shadow */
 	--border: #e5e7eb !important;          /* Light border */
 	--menu-bg: #1e293b !important;         /* Indigo menu bar */
 	--menu-text: #ffffff !important;       /* White menu text */
-	--success: #10b981 !important;         /* Fresh green for success */
+	--success: #22c55e !important;         /* Fresh green for success */
 	--danger: #ef4444 !important;          /* Clear red for errors */
 	--link: #3b82f6 !important;            /* Bright blue for links */
 	--hover-bg: #f3f4f6 !important;        /* Subtle hover background */
+	--primary: #3b82f6 !important;         /* Primary blue */
+	--primary-dark: #2563eb !important;    /* Darker blue */
 }
 
 /* Direct color overrides for auth pages to ensure immediate application */
@@ -204,6 +222,228 @@ input::placeholder, textarea::placeholder {
 
 .hover-bg:hover {
 	background: var(--hover-bg) !important;
+}
+
+/* ========================================
+   MENU BUTTON HOVER ANIMATIONS
+   ======================================== */
+
+/* Primary Button - Blue background, inverts on hover */
+.btn-primary {
+	background: var(--primary) !important;
+	color: white !important;
+	border: 2px solid var(--primary) !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+	position: relative;
+	overflow: hidden;
+}
+
+.btn-primary::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: -100%;
+	width: 100%;
+	height: 100%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+	transition: left 0.5s;
+}
+
+.btn-primary:hover:not(:disabled) {
+	background: transparent !important;
+	color: var(--primary) !important;
+	transform: translateY(-2px);
+	box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.btn-primary:hover::before {
+	left: 100%;
+}
+
+/* Secondary Button - Outline style, fills on hover */
+.btn-secondary {
+	background: transparent !important;
+	color: var(--primary) !important;
+	border: 2px solid var(--primary) !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.btn-secondary:hover:not(:disabled) {
+	background: var(--primary) !important;
+	color: white !important;
+	transform: translateY(-2px);
+	box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+/* Menu Item Button - Sidebar navigation style */
+.menu-item {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	padding: 12px 16px;
+	border-radius: 10px;
+	font-weight: 500;
+	transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+	position: relative;
+	overflow: hidden;
+}
+
+.menu-item::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	height: 100%;
+	width: 3px;
+	background: var(--primary);
+	transform: scaleY(0);
+	transition: transform 0.25s ease;
+}
+
+.menu-item:hover:not(:disabled) {
+	background: var(--primary) !important;
+	color: white !important;
+	border-color: var(--primary) !important;
+	transform: translateX(4px);
+	box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
+}
+
+.menu-item:hover::after {
+	transform: scaleY(1);
+}
+
+.menu-item.active {
+	background: var(--primary) !important;
+	color: white !important;
+	border-color: var(--primary) !important;
+}
+
+/* Card hover effect */
+.card-hover {
+	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.card-hover:hover {
+	transform: translateY(-4px);
+	box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+	border-color: var(--primary) !important;
+}
+
+/* Icon button - circular with glow effect */
+.btn-icon {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.btn-icon:hover:not(:disabled) {
+	background: var(--primary) !important;
+	color: white !important;
+	border-color: var(--primary) !important;
+	transform: scale(1.1);
+	box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+}
+
+/* Subtle hover - for less prominent buttons */
+.btn-subtle {
+	background: transparent !important;
+	color: var(--muted) !important;
+	border: none !important;
+	padding: 8px 12px;
+	border-radius: 6px;
+	transition: all 0.2s ease !important;
+}
+
+.btn-subtle:hover:not(:disabled) {
+	background: var(--hover-bg) !important;
+	color: var(--primary) !important;
+}
+
+/* Gradient button - premium feel */
+.btn-gradient {
+	background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%) !important;
+	color: white !important;
+	border: none !important;
+	padding: 12px 20px;
+	border-radius: 10px;
+	font-weight: 600;
+	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+	position: relative;
+	overflow: hidden;
+}
+
+.btn-gradient::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: -100%;
+	width: 200%;
+	height: 100%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+	transition: left 0.6s;
+}
+
+.btn-gradient:hover:not(:disabled) {
+	transform: translateY(-3px);
+	box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+}
+
+.btn-gradient:hover::before {
+	left: 100%;
+}
+
+/* Pulse animation for notification badges */
+@keyframes pulse {
+	0% { transform: scale(1); }
+	50% { transform: scale(1.1); }
+	100% { transform: scale(1); }
+}
+
+.pulse {
+	animation: pulse 2s infinite;
+}
+
+/* Ripple effect on click */
+@keyframes ripple {
+	to {
+		transform: scale(4);
+		opacity: 0;
+	}
+}
+
+.btn-ripple {
+	position: relative;
+	overflow: hidden;
+}
+
+.btn-ripple::after {
+	content: '';
+	position: absolute;
+	width: 100%;
+	height: 100%;
+	top: 50%;
+	left: 50%;
+	pointer-events: none;
+	background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 60%);
+	transform: translate(-50%, -50%) scale(0);
+	opacity: 1;
+}
+
+.btn-ripple:active::after {
+	animation: ripple 0.6s ease-out;
 }
 
 /* Hide any pdf.js DOM textLayer that may be added by other code inside our viewer.

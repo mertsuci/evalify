@@ -573,7 +573,7 @@ export default function ParticipantHome() {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -586,13 +586,13 @@ export default function ParticipantHome() {
               style={{
                 ...sideStyles.sectionTitle,
                 ...(selectedPanel === 'welcome' ? { 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
               }}
               onClick={() => { toggleSection('welcome'); setSelectedPanel('welcome') }}
-              onMouseEnter={(e) => { if (selectedPanel !== 'welcome') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'welcome') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'welcome') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -609,13 +609,13 @@ export default function ParticipantHome() {
               style={{ 
                 ...sideStyles.sectionTitle, 
                 ...(selectedPanel === 'invitations' ? { 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}) 
               }}
               onClick={() => { toggleSection('invitations'); setSelectedPanel('invitations') }}
-              onMouseEnter={(e) => { if (selectedPanel !== 'invitations') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'invitations') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'invitations') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -626,8 +626,8 @@ export default function ParticipantHome() {
                     fontSize: 11,
                     padding: '2px 8px',
                     borderRadius: 10,
-                    background: selectedPanel === 'invitations' ? 'rgba(255,255,255,0.2)' : 'rgba(16, 185, 129, 0.15)',
-                    color: selectedPanel === 'invitations' ? 'white' : '#10b981',
+                    background: selectedPanel === 'invitations' ? 'rgba(255,255,255,0.2)' : 'rgba(59, 130, 246, 0.15)',
+                    color: selectedPanel === 'invitations' ? 'white' : '#3b82f6',
                     fontWeight: 600,
                   }}>{invitations.length}</span>
                 )}
@@ -635,7 +635,7 @@ export default function ParticipantHome() {
               <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['invitations'] ? '▼' : '▶'}</span>
             </div>
             {expanded['invitations'] && (
-              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                 {invitations && invitations.length > 0 ? invitations.map((s: any) => (
                   <div 
                     key={s.id} 
@@ -652,10 +652,10 @@ export default function ParticipantHome() {
                       color: 'var(--link)',
                     }}
                     onClick={() => router.push(`/participant/study-invitation?study_id=${s.id}`)}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
                   >
-                    <span style={{ fontSize: 10, color: '#10b981' }}>●</span>
+                    <span style={{ fontSize: 10, color: '#3b82f6' }}>●</span>
                     {s.title}
                   </div>
                 )) : (
@@ -671,13 +671,13 @@ export default function ParticipantHome() {
               style={{ 
                 ...sideStyles.sectionTitle, 
                 ...(selectedPanel === 'studies' ? { 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}) 
               }}
               onClick={() => { toggleSection('studies'); setSelectedPanel('studies') }}
-              onMouseEnter={(e) => { if (selectedPanel !== 'studies') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'studies') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'studies') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -687,7 +687,7 @@ export default function ParticipantHome() {
               <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['studies'] ? '▼' : '▶'}</span>
             </div>
             {expanded['studies'] && (
-              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                 {myStudies && myStudies.length > 0 ? myStudies.map((s: any) => (
                   <div 
                     key={s.id} 
@@ -704,10 +704,10 @@ export default function ParticipantHome() {
                       color: 'var(--link)',
                     }}
                     onClick={() => openStudyPanel(s)}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
                   >
-                    <span style={{ fontSize: 10, color: '#10b981' }}>●</span>
+                    <span style={{ fontSize: 10, color: '#3b82f6' }}>●</span>
                     {s.title}
                   </div>
                 )) : (
@@ -723,13 +723,13 @@ export default function ParticipantHome() {
               style={{ 
                 ...sideStyles.sectionTitle, 
                 ...(selectedPanel === 'account' ? { 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', 
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}) 
               }}
               onClick={() => { toggleSection('account'); setSelectedPanel('account') }}
-              onMouseEnter={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -739,7 +739,7 @@ export default function ParticipantHome() {
               <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
             </div>
             {expanded['account'] && (
-              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(16, 185, 129, 0.3)', paddingLeft: 12 }}>
+              <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                 <button 
                   style={{ ...sideStyles.subItem, width: '100%', color: 'var(--contrast-text)', display: 'flex', alignItems: 'center', gap: 8 }} 
                   onClick={() => setSelectedPanel('profile')}
@@ -800,7 +800,7 @@ export default function ParticipantHome() {
               <div style={contentStyles.panelCard}>
                 {/* Dashboard Header */}
                 <div style={{ 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)',
                   margin: -16,
                   marginBottom: 24,
                   padding: '28px 24px',
@@ -842,14 +842,14 @@ export default function ParticipantHome() {
                         {/* Active Studies */}
                         <div style={{ 
                           padding: 18, 
-                          background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                          background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                           borderRadius: 12, 
-                          border: '1px solid #bbf7d0',
+                          border: '1px solid #93c5fd',
                           position: 'relative',
                           overflow: 'hidden'
                         }}>
                           <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📚</div>
-                          <div style={{ fontSize: 28, fontWeight: 800, color: '#15803d' }}>{dashboardData?.statistics?.active_studies || 0}</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#1e40af' }}>{dashboardData?.statistics?.active_studies || 0}</div>
                           <div style={{ fontSize: 12, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Active Studies</div>
                         </div>
 
@@ -886,14 +886,14 @@ export default function ParticipantHome() {
                         {/* Invitations */}
                         <div style={{ 
                           padding: 18, 
-                          background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                          background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
                           borderRadius: 12, 
-                          border: '1px solid #e9d5ff',
+                          border: '1px solid #c7d2fe',
                           position: 'relative',
                           overflow: 'hidden'
                         }}>
                           <div style={{ position: 'absolute', right: -8, top: -8, fontSize: 40, opacity: 0.15 }}>📩</div>
-                          <div style={{ fontSize: 28, fontWeight: 800, color: '#7e22ce' }}>{dashboardData?.statistics?.pending_invitations || invitations.length || 0}</div>
+                          <div style={{ fontSize: 28, fontWeight: 800, color: '#3b82f6' }}>{dashboardData?.statistics?.pending_invitations || invitations.length || 0}</div>
                           <div style={{ fontSize: 12, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Pending Invitations</div>
                         </div>
                       </div>
@@ -912,14 +912,14 @@ export default function ParticipantHome() {
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                           <span style={{ fontSize: 14, fontWeight: 600 }}>Overall Progress</span>
-                          <span style={{ fontSize: 14, fontWeight: 700, color: '#10b981' }}>
+                          <span style={{ fontSize: 14, fontWeight: 700, color: '#3b82f6' }}>
                             {dashboardData?.statistics?.completed_tasks || 0} / {dashboardData?.statistics?.total_tasks || 0} completed
                           </span>
                         </div>
                         <div style={{ height: 12, background: '#e5e7eb', borderRadius: 6, overflow: 'hidden' }}>
                           <div style={{ 
                             height: '100%', 
-                            background: 'linear-gradient(90deg, #10b981 0%, #059669 100%)', 
+                            background: 'linear-gradient(90deg, #3b82f6 0%, #2563eb 100%)', 
                             width: `${dashboardData?.statistics?.completion_rate || 0}%`,
                             borderRadius: 6,
                             transition: 'width 0.5s ease'
@@ -927,7 +927,7 @@ export default function ParticipantHome() {
                         </div>
                         <div style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 13 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ width: 10, height: 10, background: '#10b981', borderRadius: '50%' }}></span>
+                            <span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: '50%' }}></span>
                             <span>Completed: {dashboardData?.statistics?.completed_tasks || 0}</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -964,7 +964,7 @@ export default function ParticipantHome() {
                                 const fullStudy = myStudies.find(s => s.id === study.id) || study;
                                 openStudyPanel(fullStudy);
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.15)'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#3b82f6'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.15)'; }}
                               onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = 'none'; }}
                             >
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 12 }}>
@@ -978,8 +978,8 @@ export default function ParticipantHome() {
                                   fontSize: 12, 
                                   padding: '4px 10px', 
                                   borderRadius: 20, 
-                                  background: study.progress_percentage >= 100 ? '#dcfce7' : study.progress_percentage > 0 ? '#fef3c7' : '#f3f4f6',
-                                  color: study.progress_percentage >= 100 ? '#166534' : study.progress_percentage > 0 ? '#92400e' : '#4b5563',
+                                  background: study.progress_percentage >= 100 ? '#dbeafe' : study.progress_percentage > 0 ? '#fef3c7' : '#f3f4f6',
+                                  color: study.progress_percentage >= 100 ? '#1e40af' : study.progress_percentage > 0 ? '#92400e' : '#4b5563',
                                   fontWeight: 600
                                 }}>
                                   {study.progress_percentage >= 100 ? '✓ Complete' : `${study.progress_percentage}%`}
@@ -989,7 +989,7 @@ export default function ParticipantHome() {
                                 <div style={{ flex: 1, height: 6, background: '#e5e7eb', borderRadius: 3, overflow: 'hidden' }}>
                                   <div style={{ 
                                     height: '100%', 
-                                    background: study.progress_percentage >= 100 ? '#10b981' : '#f59e0b', 
+                                    background: study.progress_percentage >= 100 ? '#3b82f6' : '#f59e0b', 
                                     width: `${study.progress_percentage}%`,
                                     borderRadius: 3
                                   }} />
@@ -1076,7 +1076,7 @@ export default function ParticipantHome() {
                                 }}
                                 style={{
                                   padding: '8px 16px',
-                                  background: task.evaluation_status === 'in_progress' ? '#f59e0b' : '#10b981',
+                                  background: task.evaluation_status === 'in_progress' ? '#f59e0b' : '#3b82f6',
                                   color: 'white',
                                   border: 'none',
                                   borderRadius: 8,
@@ -1097,7 +1097,7 @@ export default function ParticipantHome() {
                                 style={{ 
                                   background: 'none', 
                                   border: 'none', 
-                                  color: '#10b981', 
+                                  color: '#3b82f6', 
                                   cursor: 'pointer', 
                                   fontWeight: 600,
                                   fontSize: 13
@@ -1112,14 +1112,14 @@ export default function ParticipantHome() {
                         <div style={{ 
                           padding: 32, 
                           textAlign: 'center', 
-                          background: '#f0fdf4', 
+                          background: '#eff6ff', 
                           borderRadius: 12, 
-                          border: '1px solid #bbf7d0', 
-                          color: '#166534' 
+                          border: '1px solid #93c5fd', 
+                          color: '#1e40af' 
                         }}>
                           <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
                           <div style={{ fontWeight: 600, marginBottom: 4 }}>All Tasks Complete!</div>
-                          <div style={{ fontSize: 13, color: '#15803d' }}>Great job! You've completed all your assigned tasks.</div>
+                          <div style={{ fontSize: 13, color: '#1e40af' }}>Great job! You've completed all your assigned tasks.</div>
                         </div>
                       )}
                     </div>
@@ -1192,22 +1192,22 @@ export default function ParticipantHome() {
                               {dashboardData.completed_studies.map((study) => (
                                 <div key={study.id} style={{ 
                                   padding: 12,
-                                  background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                                  background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                                   borderRadius: 8,
-                                  border: '1px solid #bbf7d0'
+                                  border: '1px solid #93c5fd'
                                 }}>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
                                     <div>
-                                      <div style={{ fontSize: 14, fontWeight: 600, color: '#166534' }}>{study.title}</div>
-                                      <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>
+                                      <div style={{ fontSize: 14, fontWeight: 600, color: '#1e40af' }}>{study.title}</div>
+                                      <div style={{ fontSize: 12, color: '#1e40af', marginTop: 2 }}>
                                         {study.completed_tasks}/{study.total_tasks} tasks completed
                                       </div>
                                     </div>
                                     <span style={{ 
                                       fontSize: 11, 
                                       padding: '2px 8px', 
-                                      background: '#dcfce7', 
-                                      color: '#166534', 
+                                      background: '#dbeafe', 
+                                      color: '#1e40af', 
                                       borderRadius: 10,
                                       fontWeight: 600
                                     }}>
@@ -1215,7 +1215,7 @@ export default function ParticipantHome() {
                                     </span>
                                   </div>
                                   {study.last_completed_at && (
-                                    <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                                    <div style={{ fontSize: 11, color: '#1e40af', marginTop: 6 }}>
                                       Completed: {new Date(study.last_completed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                                     </div>
                                   )}
@@ -1242,7 +1242,7 @@ export default function ParticipantHome() {
                           onClick={() => setSelectedPanel('studies')}
                           style={{
                             padding: '12px 20px',
-                            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                             color: 'white',
                             border: 'none',
                             borderRadius: 10,
@@ -1252,7 +1252,7 @@ export default function ParticipantHome() {
                             display: 'flex',
                             alignItems: 'center',
                             gap: 8,
-                            boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                            boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
                           }}
                         >
                           <span>📚</span> View My Studies
@@ -1262,7 +1262,7 @@ export default function ParticipantHome() {
                             onClick={() => setSelectedPanel('invitations')}
                             style={{
                               padding: '12px 20px',
-                              background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+                              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                               color: 'white',
                               border: 'none',
                               borderRadius: 10,
@@ -1272,7 +1272,7 @@ export default function ParticipantHome() {
                               display: 'flex',
                               alignItems: 'center',
                               gap: 8,
-                              boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)'
+                              boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
                             }}
                           >
                             <span>📩</span> View Invitations ({invitations.length})
@@ -1370,7 +1370,7 @@ export default function ParticipantHome() {
 
                                         switch(status) {
                                             case 'active':
-                                                badge = { bg: '#dcfce7', color: '#166534', text: 'Active' };
+                                                badge = { bg: '#dbeafe', color: '#1e40af', text: 'Active' };
                                                 break;
                                             case 'approved':
                                                 badge = { bg: '#dbeafe', color: '#1e40af', text: 'Approved - Join Now' };
@@ -1435,7 +1435,7 @@ export default function ParticipantHome() {
               <div style={contentStyles.panelCard}>
                 {/* Background Info Header */}
                 <div style={{ 
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)',
                   margin: -16,
                   marginBottom: 24,
                   padding: '24px',
@@ -1516,12 +1516,12 @@ export default function ParticipantHome() {
                           {backgroundInfo.programming_languages && backgroundInfo.programming_languages.length > 0 ? backgroundInfo.programming_languages.map((pl, i) => (
                             <span key={i} style={{
                               padding: '6px 12px',
-                              background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
-                              border: '1px solid #bbf7d0',
+                              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                              border: '1px solid #93c5fd',
                               borderRadius: 20,
                               fontSize: 13
                             }}>
-                              <strong>{pl.language}</strong> <span style={{ color: '#166534', fontSize: 11 }}>({pl.level}, {pl.years}yr)</span>
+                              <strong>{pl.language}</strong> <span style={{ color: '#1e40af', fontSize: 11 }}>({pl.level}, {pl.years}yr)</span>
                             </span>
                           )) : <span style={{ color: 'var(--muted)' }}>No programming languages added</span>}
                         </div>
@@ -1574,12 +1574,12 @@ export default function ParticipantHome() {
                         {backgroundInfo.spoken_languages && backgroundInfo.spoken_languages.length > 0 ? backgroundInfo.spoken_languages.map((sl, i) => (
                           <span key={i} style={{
                             padding: '6px 12px',
-                            background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
-                            border: '1px solid #e9d5ff',
+                            background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                            border: '1px solid #c7d2fe',
                             borderRadius: 20,
                             fontSize: 13
                           }}>
-                            <strong>{sl.language}</strong> <span style={{ color: '#7e22ce', fontSize: 11 }}>({sl.proficiency})</span>
+                            <strong>{sl.language}</strong> <span style={{ color: '#3b82f6', fontSize: 11 }}>({sl.proficiency})</span>
                           </span>
                         )) : <span style={{ color: 'var(--muted)' }}>No languages added</span>}
                       </div>
@@ -1648,9 +1648,9 @@ export default function ParticipantHome() {
                     {/* Profile Completion Status */}
                     <div style={{ 
                       padding: 16, 
-                      background: backgroundInfo.questionnaire_completed ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', 
+                      background: backgroundInfo.questionnaire_completed ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', 
                       borderRadius: 12,
-                      border: backgroundInfo.questionnaire_completed ? '1px solid #bbf7d0' : '1px solid #fcd34d',
+                      border: backgroundInfo.questionnaire_completed ? '1px solid #93c5fd' : '1px solid #fcd34d',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between'
@@ -1658,11 +1658,11 @@ export default function ParticipantHome() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ fontSize: 24 }}>{backgroundInfo.questionnaire_completed ? '✅' : '⚠️'}</span>
                         <div>
-                          <div style={{ fontWeight: 600, color: backgroundInfo.questionnaire_completed ? '#166534' : '#92400e' }}>
+                          <div style={{ fontWeight: 600, color: backgroundInfo.questionnaire_completed ? '#1e40af' : '#92400e' }}>
                             {backgroundInfo.questionnaire_completed ? 'Profile Complete' : 'Profile Incomplete'}
                           </div>
                           {backgroundInfo.questionnaire_completed_at && (
-                            <div style={{ fontSize: 12, color: backgroundInfo.questionnaire_completed ? '#15803d' : '#b45309' }}>
+                            <div style={{ fontSize: 12, color: backgroundInfo.questionnaire_completed ? '#1e40af' : '#b45309' }}>
                               Completed on {new Date(backgroundInfo.questionnaire_completed_at).toLocaleDateString()}
                             </div>
                           )}
@@ -1681,13 +1681,13 @@ export default function ParticipantHome() {
                       onClick={() => router.push('/participant/background-questionnaire')}
                       style={{
                         padding: '12px 24px',
-                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                         color: 'white',
                         border: 'none',
                         borderRadius: 8,
                         cursor: 'pointer',
                         fontWeight: 600,
-                        boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                        boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
                       }}
                     >
                       Complete Questionnaire →
@@ -1758,7 +1758,7 @@ export default function ParticipantHome() {
                         <div style={{ height: 8, background: '#e5e7eb', borderRadius: 4, overflow: 'hidden' }}>
                           <div style={{ 
                             height: '100%', 
-                            background: '#10b981', 
+                            background: '#3b82f6', 
                             width: `${studyTasks.length > 0 ? (studyTasks.filter(t => t.evaluation_status === 'completed').length / studyTasks.length) * 100 : 0}%`,
                             transition: 'width 0.3s ease'
                           }} />
@@ -1787,7 +1787,7 @@ export default function ParticipantHome() {
                               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
                                 <h4 style={{ margin: 0, fontSize: 16 }}>{task.title}</h4>
                                 {task.evaluation_status === 'completed' ? (
-                                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#dcfce7', color: '#166534', fontWeight: 600 }}>Completed</span>
+                                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#dbeafe', color: '#1e40af', fontWeight: 600 }}>Completed</span>
                                 ) : task.evaluation_status === 'in_progress' ? (
                                   <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>In Progress</span>
                                 ) : (

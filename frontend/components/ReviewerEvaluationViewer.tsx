@@ -551,7 +551,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           {isReviewCompleted && (
             <span style={{ 
-              background: '#10b981', 
+              background: '#3b82f6', 
               color: 'white', 
               padding: '6px 12px', 
               borderRadius: 20,
@@ -928,7 +928,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     border: '1px solid var(--border)',
                     textAlign: 'center'
                   }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                    <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
                       {codeEdits.reduce((sum, e) => sum + e.lines_added, 0)}
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--muted)' }}>Lines Added</div>
@@ -985,8 +985,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                           <span style={{
                             padding: '4px 10px',
-                            background: 'rgba(16, 185, 129, 0.1)',
-                            color: '#10b981',
+                            background: 'rgba(59, 130, 246, 0.1)',
+                            color: '#3b82f6',
                             borderRadius: 6,
                             fontSize: 12,
                             fontWeight: 600
@@ -1077,11 +1077,11 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           }}>
                             <div style={{
                               padding: '8px 12px',
-                              background: 'rgba(16, 185, 129, 0.1)',
+                              background: 'rgba(59, 130, 246, 0.1)',
                               borderBottom: '1px solid rgba(255,255,255,0.1)',
                               fontSize: 12,
                               fontWeight: 600,
-                              color: '#10b981'
+                              color: '#3b82f6'
                             }}>
                               ✏️ Edited Code
                             </div>
@@ -1198,7 +1198,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         textAlign: 'center',
                         fontWeight: 700,
                         fontSize: 20,
-                        color: qualityScore >= 7 ? '#10b981' : qualityScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: qualityScore >= 7 ? '#3b82f6' : qualityScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {qualityScore}
                       </span>
@@ -1229,7 +1229,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         textAlign: 'center',
                         fontWeight: 700,
                         fontSize: 20,
-                        color: consistencyScore >= 7 ? '#10b981' : consistencyScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: consistencyScore >= 7 ? '#3b82f6' : consistencyScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {consistencyScore}
                       </span>
@@ -1260,7 +1260,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         textAlign: 'center',
                         fontWeight: 700,
                         fontSize: 20,
-                        color: completenessScore >= 7 ? '#10b981' : completenessScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: completenessScore >= 7 ? '#3b82f6' : completenessScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {completenessScore}
                       </span>
@@ -1318,14 +1318,14 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         style={{
                           flex: 1,
                           padding: '14px 32px',
-                          background: submitting ? 'var(--muted)' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                          background: submitting ? 'var(--muted)' : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                           color: 'white',
                           border: 'none',
                           borderRadius: 8,
                           cursor: submitting ? 'not-allowed' : 'pointer',
                           fontWeight: 600,
                           fontSize: 16,
-                          boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                          boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
                         }}
                       >
                         {submitting ? 'Submitting...' : isEditMode ? '✓ Update Review' : '✓ Submit Review'}
@@ -1340,13 +1340,13 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       padding: 20,
                       borderRadius: 12,
                       textAlign: 'center',
-                      border: '1px solid #10b981'
+                      border: '1px solid #3b82f6'
                     }}>
                       <span style={{ fontSize: 32 }}>✅</span>
                       <p style={{ margin: '12px 0 0', fontWeight: 600, color: '#065f46' }}>
                         Review submitted successfully!
                       </p>
-                      <p style={{ margin: '8px 0 0', fontSize: 14, color: '#047857' }}>
+                      <p style={{ margin: '8px 0 0', fontSize: 14, color: '#1d4ed8' }}>
                         Average Score: {((qualityScore + consistencyScore + completenessScore) / 3).toFixed(1)}/10
                       </p>
                     </div>

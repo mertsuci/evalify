@@ -36,11 +36,11 @@ export default function ManageStudyPanel({ projects, onDelete, onOpen, onCreate 
             )}
             <div style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 4 }}>
               <button
-                style={{ padding: '4px 10px', background: '#10b981', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                style={{ padding: '4px 10px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
                 onClick={() => onOpen(p)}
               >Open</button>
               <button
-                style={{ padding: '4px 10px', background: '#B0003A', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                style={{ padding: '4px 10px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
                 onClick={() => {
                   if (window.confirm('Delete this study?')) onDelete(p.id);
                 }}

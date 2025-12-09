@@ -498,7 +498,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           label: 'Screening Quiz',
           icon: '❓',
           type: 'item',
-          badge: study.hasQuiz ? { text: 'Set', color: '#10b981' } : { text: 'Not Set', color: '#6b7280' },
+          badge: study.hasQuiz ? { text: 'Set', color: '#3b82f6' } : { text: 'Not Set', color: '#6b7280' },
         },
         {
           id: 'participants',
@@ -547,7 +547,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           label: 'Screening Quiz',
           icon: '❓',
           type: 'item',
-          badge: study.hasQuiz ? { text: 'Set', color: '#10b981' } : { text: 'Required', color: '#ef4444' },
+          badge: study.hasQuiz ? { text: 'Set', color: '#3b82f6' } : { text: 'Required', color: '#ef4444' },
         },
         {
           id: 'participants',
@@ -562,7 +562,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           icon: '👨‍🏫',
           type: 'item',
           count: studyReviewers.length,
-          badge: studyReviewers.length === 0 ? { text: 'Invite', color: '#8b5cf6' } : undefined,
+          badge: studyReviewers.length === 0 ? { text: 'Invite', color: '#3b82f6' } : undefined,
         },
         {
           id: 'settings',
@@ -585,7 +585,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           badge: quizCompletedParticipants.length > 0 
             ? { text: `${quizCompletedParticipants.length} pending`, color: '#f59e0b' } 
             : canStartStudy 
-              ? { text: 'Ready', color: '#10b981' } 
+              ? { text: 'Ready', color: '#3b82f6' } 
               : undefined,
         },
         {
@@ -617,7 +617,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           label: 'Monitor Progress',
           icon: '📈',
           type: 'item',
-          badge: { text: `${monitorData ? Math.round(monitorData.completionPercentage) : completionPercentage}%`, color: (monitorData?.completionPercentage || completionPercentage) >= 75 ? '#10b981' : (monitorData?.completionPercentage || completionPercentage) >= 50 ? '#f59e0b' : '#3b82f6' },
+          badge: { text: `${monitorData ? Math.round(monitorData.completionPercentage) : completionPercentage}%`, color: (monitorData?.completionPercentage || completionPercentage) >= 75 ? '#3b82f6' : (monitorData?.completionPercentage || completionPercentage) >= 50 ? '#f59e0b' : '#3b82f6' },
         },
         {
           id: 'participants',
@@ -681,7 +681,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           label: 'Final Progress',
           icon: '📈',
           type: 'item',
-          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: '#10b981' } : undefined,
+          badge: monitorData ? { text: `${Math.round(monitorData.completionPercentage)}%`, color: '#3b82f6' } : undefined,
         },
         {
           id: 'participants',
@@ -789,7 +789,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             onClick={() => setActiveSection('monitor')}
             style={{
               padding: '10px 20px',
-              background: '#8b5cf6',
+              background: '#3b82f6',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -814,13 +814,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Evaluation Tasks</div>
         </div>
         <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, color: '#10b981', marginBottom: 4 }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
             {study.hasQuiz ? '1' : '0'}
           </div>
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Main Quiz</div>
         </div>
         <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, color: '#8b5cf6', marginBottom: 4 }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
             {studyArtifacts.length}
           </div>
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Artifacts</div>
@@ -853,8 +853,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
-                background: readinessChecks.hasTasks ? '#dcfce7' : '#fee2e2',
-                color: readinessChecks.hasTasks ? '#166534' : '#991b1b',
+                background: readinessChecks.hasTasks ? '#dbeafe' : '#fee2e2',
+                color: readinessChecks.hasTasks ? '#1e40af' : '#991b1b',
                 fontSize: 14
               }}>
                 {readinessChecks.hasTasks ? '✓' : '!'}
@@ -892,8 +892,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
-                background: readinessChecks.hasQuiz ? '#dcfce7' : '#fee2e2',
-                color: readinessChecks.hasQuiz ? '#166534' : '#991b1b',
+                background: readinessChecks.hasQuiz ? '#dbeafe' : '#fee2e2',
+                color: readinessChecks.hasQuiz ? '#1e40af' : '#991b1b',
                 fontSize: 14
               }}>
                 {readinessChecks.hasQuiz ? '✓' : '!'}
@@ -931,8 +931,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
-                background: readinessChecks.hasDescription ? '#dcfce7' : '#fef3c7',
-                color: readinessChecks.hasDescription ? '#166534' : '#92400e',
+                background: readinessChecks.hasDescription ? '#dbeafe' : '#fef3c7',
+                color: readinessChecks.hasDescription ? '#1e40af' : '#92400e',
                 fontSize: 14
               }}>
                 {readinessChecks.hasDescription ? '✓' : '~'}
@@ -951,7 +951,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 disabled={!isReadyToActivate}
                 style={{
                   padding: '12px 24px',
-                  background: isReadyToActivate ? '#10b981' : '#d1d5db',
+                  background: isReadyToActivate ? '#3b82f6' : '#d1d5db',
                   color: isReadyToActivate ? 'white' : '#6b7280',
                   border: 'none',
                   borderRadius: 8,
@@ -978,7 +978,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       {/* Active Study Notice with Actions */}
       {isActive && (
         <div style={{ 
-          background: '#dcfce7', 
+          background: '#dbeafe', 
           borderRadius: 12, 
           padding: 20, 
           border: '1px solid #86efac' 
@@ -986,8 +986,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
             <span style={{ fontSize: 24 }}>🟢</span>
             <div>
-              <div style={{ fontWeight: 700, color: '#166534' }}>Study is Active - Recruiting</div>
-              <div style={{ fontSize: 13, color: '#15803d' }}>
+              <div style={{ fontWeight: 700, color: '#1e40af' }}>Study is Active - Recruiting</div>
+              <div style={{ fontSize: 13, color: '#1e40af' }}>
                 Invite participants, they will take the quiz. Review their scores and approve or reject them.
                 Once you have approved participants, you can start the study.
               </div>
@@ -1005,12 +1005,12 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             flexWrap: 'wrap'
           }}>
             <div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#166534' }}>{quizCompletedParticipants.length}</div>
-              <div style={{ fontSize: 12, color: '#15803d' }}>Awaiting Approval</div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>{quizCompletedParticipants.length}</div>
+              <div style={{ fontSize: 12, color: '#1e40af' }}>Awaiting Approval</div>
             </div>
             <div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#166534' }}>{approvedParticipants.length}</div>
-              <div style={{ fontSize: 12, color: '#15803d' }}>Approved</div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>{approvedParticipants.length}</div>
+              <div style={{ fontSize: 12, color: '#1e40af' }}>Approved</div>
             </div>
           </div>
 
@@ -1023,7 +1023,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                   disabled={!canStartStudy}
                   style={{
                     padding: '10px 20px',
-                    background: canStartStudy ? '#059669' : '#9ca3af',
+                    background: canStartStudy ? '#2563eb' : '#9ca3af',
                     color: 'white',
                     border: 'none',
                     borderRadius: 6,
@@ -1052,7 +1052,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 onClick={() => setActiveSection('monitor')}
                 style={{
                   padding: '8px 16px',
-                  background: '#8b5cf6',
+                  background: '#3b82f6',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -1113,7 +1113,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               onClick={() => setActiveSection('monitor')}
               style={{
                 padding: '8px 16px',
-                background: '#8b5cf6',
+                background: '#3b82f6',
                 color: 'white',
                 border: 'none',
                 borderRadius: 6,
@@ -1194,7 +1194,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 onClick={onResumeStudy}
                 style={{
                   padding: '8px 16px',
-                  background: '#10b981',
+                  background: '#3b82f6',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -1255,7 +1255,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               onClick={() => setActiveSection('monitor')}
               style={{
                 padding: '8px 16px',
-                background: '#8b5cf6',
+                background: '#3b82f6',
                 color: 'white',
                 border: 'none',
                 borderRadius: 6,
@@ -1378,7 +1378,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             onClick={onAddTask}
             style={{
               padding: '10px 20px',
-              background: '#10b981',
+              background: '#3b82f6',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -1762,13 +1762,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     const getReviewerStatusBadge = (status?: string) => {
       switch (status) {
         case 'accepted':
-          return { bg: '#dcfce7', color: '#166534', text: 'Accepted' };
+          return { bg: '#dbeafe', color: '#1e40af', text: 'Accepted' };
         case 'pending':
           return { bg: '#fef3c7', color: '#92400e', text: 'Pending' };
         case 'invited':
           return { bg: '#dbeafe', color: '#1e40af', text: 'Invited' };
         case 'active':
-          return { bg: '#dcfce7', color: '#166534', text: 'Active' };
+          return { bg: '#dbeafe', color: '#1e40af', text: 'Active' };
         case 'declined':
           return { bg: '#fee2e2', color: '#991b1b', text: 'Declined' };
         default:
@@ -1792,7 +1792,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             onClick={() => setShowReviewerInvitePanel(true)}
             style={{
               padding: '10px 20px',
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+              background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -1812,20 +1812,20 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
           <div style={{ 
             padding: 20, 
-            background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(99, 102, 241, 0.1))',
+            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.1))',
             borderRadius: 12,
-            border: '1px solid rgba(139, 92, 246, 0.2)'
+            border: '1px solid rgba(59, 130, 246, 0.2)'
           }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: '#8b5cf6' }}>{studyReviewers.length}</div>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>{studyReviewers.length}</div>
             <div style={{ fontSize: 14, color: '#6b7280' }}>Total Reviewers</div>
           </div>
           <div style={{ 
             padding: 20, 
-            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(5, 150, 105, 0.1))',
+            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(5, 150, 105, 0.1))',
             borderRadius: 12,
-            border: '1px solid rgba(16, 185, 129, 0.2)'
+            border: '1px solid rgba(59, 130, 246, 0.2)'
           }}>
-            <div style={{ fontSize: 28, fontWeight: 700, color: '#10b981' }}>{activeReviewers.length}</div>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>{activeReviewers.length}</div>
             <div style={{ fontSize: 14, color: '#6b7280' }}>Active Reviewers</div>
           </div>
           <div style={{ 
@@ -1861,7 +1861,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               onClick={() => setShowReviewerInvitePanel(true)}
               style={{
                 padding: '12px 24px',
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 8,
@@ -1881,7 +1881,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ background: 'rgba(139, 92, 246, 0.05)' }}>
+                <tr style={{ background: 'rgba(59, 130, 246, 0.05)' }}>
                   <th style={{ padding: '14px 16px', textAlign: 'left', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Reviewer</th>
                   <th style={{ padding: '14px 16px', textAlign: 'left', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Email</th>
                   <th style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 600, color: 'var(--text)', borderBottom: '1px solid var(--border)' }}>Status</th>
@@ -1900,7 +1900,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                         borderBottom: index < studyReviewers.length - 1 ? '1px solid var(--border)' : 'none',
                         transition: 'background 0.2s'
                       }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(139, 92, 246, 0.03)'}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(59, 130, 246, 0.03)'}
                       onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                     >
                       <td style={{ padding: '14px 16px' }}>
@@ -1909,7 +1909,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                             width: 36,
                             height: 36,
                             borderRadius: '50%',
-                            background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                            background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1944,7 +1944,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                       <td style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 500, color: 'var(--text)' }}>
                         {reviewer.assigned_tasks || 0}
                       </td>
-                      <td style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 500, color: '#10b981' }}>
+                      <td style={{ padding: '14px 16px', textAlign: 'center', fontWeight: 500, color: '#3b82f6' }}>
                         {reviewer.completed_tasks || 0}
                       </td>
                       <td style={{ padding: '14px 16px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
@@ -1968,7 +1968,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     const getParticipantStatusBadge = (status?: string) => {
       switch (status) {
         case 'active':
-          return { bg: '#dcfce7', color: '#166534', text: 'Active' };
+          return { bg: '#dbeafe', color: '#1e40af', text: 'Active' };
         case 'approved':
           return { bg: '#dbeafe', color: '#1e40af', text: 'Approved' };
         case 'quiz_completed':
@@ -2061,7 +2061,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                       </td>
                       <td style={{ padding: '14px 16px' }}>
                         {p.quiz_score !== null && p.quiz_score !== undefined ? (
-                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? '#166534' : '#991b1b' }}>
+                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? '#1e40af' : '#991b1b' }}>
                             {p.quiz_score.toFixed(1)}%
                           </span>
                         ) : (
@@ -2192,16 +2192,16 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <div style={{ 
                 width: 44, height: 44, borderRadius: 10, 
-                background: '#dcfce7', 
+                background: '#dbeafe', 
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 20
               }}>✅</div>
               <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: '#166534' }}>{completedCount}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: '#1e40af' }}>{completedCount}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>Completed</div>
               </div>
             </div>
-            <div style={{ fontSize: 12, color: '#166534', fontWeight: 600 }}>Finished all tasks</div>
+            <div style={{ fontSize: 12, color: '#1e40af', fontWeight: 600 }}>Finished all tasks</div>
           </div>
 
           <div style={{ 
@@ -2300,7 +2300,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                       height: 8, 
                       borderRadius: '50%', 
                       background: reviewer.status === 'accepted' || reviewer.status === 'active' 
-                        ? '#10b981' 
+                        ? '#3b82f6' 
                         : reviewer.status === 'invited' || reviewer.status === 'pending'
                         ? '#fbbf24'
                         : '#ef4444'
@@ -2375,7 +2375,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                   }}
                   style={{
                     padding: '12px 20px',
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,
@@ -2384,7 +2384,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
                   }}
                 >
                   📤 Notify Reviewers ({completedCount} ready)
@@ -2457,7 +2457,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
 
         {/* Overall Progress Card */}
         <div style={{ 
-          background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', 
+          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
           borderRadius: 16, 
           padding: 24, 
           marginBottom: 24,
@@ -2532,12 +2532,12 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               <tbody>
                 {monitorParticipants.map((p, idx) => {
                   const statusColor = p.status === 'active' ? { bg: '#dbeafe', color: '#1e40af' }
-                    : p.status === 'completed' ? { bg: '#dcfce7', color: '#166534' }
-                    : p.status === 'approved' ? { bg: '#dcfce7', color: '#166534' }
+                    : p.status === 'completed' ? { bg: '#dbeafe', color: '#1e40af' }
+                    : p.status === 'approved' ? { bg: '#dbeafe', color: '#1e40af' }
                     : { bg: '#f3f4f6', color: '#6b7280' };
                   
                   const completionPct = p.completion_pct || 0;
-                  const progressColor = completionPct >= 100 ? '#10b981' 
+                  const progressColor = completionPct >= 100 ? '#3b82f6' 
                     : completionPct >= 50 ? '#3b82f6' 
                     : '#f59e0b';
 
@@ -2684,7 +2684,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                         height: 8, 
                         borderRadius: '50%', 
                         background: reviewer.status === 'accepted' || reviewer.status === 'active' 
-                          ? '#10b981' 
+                          ? '#3b82f6' 
                           : reviewer.status === 'invited' || reviewer.status === 'pending'
                           ? '#fbbf24'
                           : '#ef4444'
@@ -2802,7 +2802,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       switch (status) {
         case 'invited': return { bg: '#fef3c7', color: '#92400e', text: 'Invited', icon: '✉️' };
         case 'quiz_completed': return { bg: '#dbeafe', color: '#1e40af', text: 'Quiz Done', icon: '📝' };
-        case 'approved': return { bg: '#dcfce7', color: '#166534', text: 'Approved', icon: '✓' };
+        case 'approved': return { bg: '#dbeafe', color: '#1e40af', text: 'Approved', icon: '✓' };
         case 'rejected': return { bg: '#fee2e2', color: '#991b1b', text: 'Rejected', icon: '✗' };
         case 'active': return { bg: '#dbeafe', color: '#1e40af', text: 'Active', icon: '⚡' };
         case 'completed': return { bg: '#f3f4f6', color: '#374151', text: 'Completed', icon: '✓' };
@@ -2818,8 +2818,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         const passed = p.quiz_score >= passingThreshold;
         return { 
           text: `${p.quiz_score.toFixed(0)}%`, 
-          color: passed ? '#166534' : '#991b1b',
-          bg: passed ? '#dcfce7' : '#fee2e2'
+          color: passed ? '#1e40af' : '#991b1b',
+          bg: passed ? '#dbeafe' : '#fee2e2'
         };
       }
       return { text: '-', color: '#6b7280', bg: '#f3f4f6' };
@@ -2829,7 +2829,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       switch (p.enrollment_status) {
         case 'approved':
         case 'active':
-          return { text: 'Approved', color: '#166534', bg: '#dcfce7' };
+          return { text: 'Approved', color: '#1e40af', bg: '#dbeafe' };
         case 'rejected':
           return { text: 'Rejected', color: '#991b1b', bg: '#fee2e2' };
         case 'quiz_completed':
@@ -2884,7 +2884,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             { key: 'all', label: 'Total', count: statusCounts.total, color: '#6b7280', bg: '#f3f4f6' },
             { key: 'invited', label: 'Invited', count: statusCounts.invited, color: '#92400e', bg: '#fef3c7' },
             { key: 'quiz_completed', label: 'Quiz Completed', count: statusCounts.quiz_completed, color: '#1e40af', bg: '#dbeafe' },
-            { key: 'approved', label: 'Approved', count: statusCounts.approved, color: '#166534', bg: '#dcfce7' },
+            { key: 'approved', label: 'Approved', count: statusCounts.approved, color: '#1e40af', bg: '#dbeafe' },
             { key: 'rejected', label: 'Rejected', count: statusCounts.rejected, color: '#991b1b', bg: '#fee2e2' },
           ].map(chip => (
             <button
@@ -2974,7 +2974,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               onClick={handleApproveAllPassing}
               style={{
                 padding: '10px 16px',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 8,
@@ -3120,7 +3120,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                             <span style={{ 
                               fontWeight: 700, 
                               fontSize: 14,
-                              color: p.quiz_score >= passingThreshold ? '#166534' : '#991b1b'
+                              color: p.quiz_score >= passingThreshold ? '#1e40af' : '#991b1b'
                             }}>
                               {p.quiz_score.toFixed(0)}%
                             </span>
@@ -3184,8 +3184,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                                   disabled={actionLoading === p.id}
                                   style={{
                                     padding: '6px 12px',
-                                    background: actionLoading === p.id ? '#f3f4f6' : '#dcfce7',
-                                    color: actionLoading === p.id ? '#9ca3af' : '#166534',
+                                    background: actionLoading === p.id ? '#f3f4f6' : '#dbeafe',
+                                    color: actionLoading === p.id ? '#9ca3af' : '#1e40af',
                                     border: 'none',
                                     borderRadius: 6,
                                     cursor: actionLoading === p.id ? 'not-allowed' : 'pointer',
@@ -3289,7 +3289,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               style={{
                 padding: '12px 24px',
                 background: canStartStudy 
-                  ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' 
+                  ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)' 
                   : '#e5e7eb',
                 color: canStartStudy ? 'white' : '#9ca3af',
                 border: 'none',
@@ -3474,10 +3474,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               style={{
                 padding: '12px 20px',
                 borderRadius: 8,
-                background: toast.type === 'success' ? '#dcfce7' 
+                background: toast.type === 'success' ? '#dbeafe' 
                   : toast.type === 'error' ? '#fee2e2' 
                   : '#dbeafe',
-                color: toast.type === 'success' ? '#166534' 
+                color: toast.type === 'success' ? '#1e40af' 
                   : toast.type === 'error' ? '#991b1b' 
                   : '#1e40af',
                 border: `1px solid ${toast.type === 'success' ? '#86efac' 
@@ -3656,7 +3656,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               alignItems: 'center',
               padding: '16px 20px',
               borderBottom: '1px solid var(--border)',
-              background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(99, 102, 241, 0.1))'
+              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.1))'
             }}>
               <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>
                 Invite Reviewers
@@ -3769,11 +3769,11 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 {viewingQuizParticipant.quiz_score !== undefined && viewingQuizParticipant.quiz_score !== null && (
                   <div style={{ 
                     padding: '8px 16px', 
-                    background: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#dcfce7' : '#fee2e2',
+                    background: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#dbeafe' : '#fee2e2',
                     borderRadius: 8,
                     fontWeight: 700,
                     fontSize: 16,
-                    color: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#166534' : '#991b1b'
+                    color: viewingQuizParticipant.quiz_score >= (study.activeQuiz?.passing_threshold || 70) ? '#1e40af' : '#991b1b'
                   }}>
                     Score: {viewingQuizParticipant.quiz_score.toFixed(0)}%
                   </div>
@@ -3856,8 +3856,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                             <span style={{ 
                               padding: '4px 10px', 
                               borderRadius: 6, 
-                              background: question.is_correct ? '#dcfce7' : '#fee2e2',
-                              color: question.is_correct ? '#166534' : '#991b1b',
+                              background: question.is_correct ? '#dbeafe' : '#fee2e2',
+                              color: question.is_correct ? '#1e40af' : '#991b1b',
                               fontSize: 12,
                               fontWeight: 600
                             }}>
@@ -3872,7 +3872,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                           padding: 12, 
                           background: 'var(--bg)', 
                           borderRadius: 8,
-                          borderLeft: `4px solid ${question.is_correct ? '#10b981' : question.is_correct === false ? '#ef4444' : '#6b7280'}`
+                          borderLeft: `4px solid ${question.is_correct ? '#3b82f6' : question.is_correct === false ? '#ef4444' : '#6b7280'}`
                         }}>
                           <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Response:</div>
                           <div style={{ fontSize: 14 }}>
@@ -3927,12 +3927,12 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                           <div style={{ 
                             marginTop: 12,
                             padding: 12, 
-                            background: '#f0fdf4', 
+                            background: '#eff6ff', 
                             borderRadius: 8,
-                            borderLeft: '4px solid #10b981'
+                            borderLeft: '4px solid #3b82f6'
                           }}>
-                            <div style={{ fontSize: 12, color: '#166534', marginBottom: 4 }}>Correct Answer:</div>
-                            <div style={{ fontSize: 14, color: '#166534' }}>
+                            <div style={{ fontSize: 12, color: '#1e40af', marginBottom: 4 }}>Correct Answer:</div>
+                            <div style={{ fontSize: 14, color: '#1e40af' }}>
                               {(() => {
                                 const ans = question.correct_answer;
                                 const options = question.answer_options;

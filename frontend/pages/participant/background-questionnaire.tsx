@@ -119,10 +119,17 @@ export default function BackgroundQuestionnaire() {
   const router = useRouter()
   const { user } = useAuth()
   const { theme, toggleTheme } = useTheme()
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(0) // Start at step 0 (CV upload option)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  
+  // CV Upload states
+  const [cvFile, setCvFile] = useState<File | null>(null)
+  const [cvParsing, setCvParsing] = useState(false)
+  const [cvError, setCvError] = useState<string | null>(null)
+  const [cvSuccess, setCvSuccess] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
   
   const [formData, setFormData] = useState<BackgroundInfo>({
     education_level: '',
@@ -281,6 +288,119 @@ export default function BackgroundQuestionnaire() {
     }
   }
 
+  // CV Upload handlers
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true)
+    } else if (e.type === "dragleave") {
+      setDragActive(false)
+    }
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragActive(false)
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileSelect(e.dataTransfer.files[0])
+    }
+  }
+
+  const handleFileSelect = (file: File) => {
+    const allowedTypes = ['.pdf', '.txt', '.doc', '.docx']
+    const fileName = file.name.toLowerCase()
+    if (!allowedTypes.some(ext => fileName.endsWith(ext))) {
+      setCvError('Invalid file type. Supported: PDF, TXT, DOC, DOCX')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) { // 10MB limit
+      setCvError('File size too large. Maximum: 10MB')
+      return
+    }
+    setCvFile(file)
+    setCvError(null)
+    setCvSuccess(false)
+  }
+
+  const handleCvUpload = async () => {
+    if (!cvFile) return
+    
+    setCvParsing(true)
+    setCvError(null)
+    setCvSuccess(false)
+    
+    try {
+      const token = getAuthToken()
+      const formDataUpload = new FormData()
+      formDataUpload.append('cv_file', cvFile)
+      
+      const res = await fetch(`${API}/api/participant/parse-cv/`, {
+        method: 'POST',
+        headers: token ? { 'X-User-Id': token } : {},
+        body: formDataUpload
+      })
+      
+      const data = await res.json()
+      
+      if (!res.ok) {
+        throw new Error(data.detail || 'Failed to parse CV')
+      }
+      
+      // Merge parsed data with existing form data
+      const parsed = data.parsed_data
+      setFormData(prev => ({
+        ...prev,
+        education_level: parsed.education_level || prev.education_level,
+        field_of_study: parsed.field_of_study || prev.field_of_study,
+        institution: parsed.institution || prev.institution,
+        graduation_year: parsed.graduation_year || prev.graduation_year,
+        programming_languages: parsed.programming_languages?.length > 0 
+          ? parsed.programming_languages 
+          : prev.programming_languages,
+        frameworks_tools: parsed.frameworks_tools?.length > 0 
+          ? parsed.frameworks_tools 
+          : prev.frameworks_tools,
+        years_of_programming_experience: parsed.years_of_programming_experience || prev.years_of_programming_experience,
+        expertise_areas: parsed.expertise_areas?.length > 0 
+          ? parsed.expertise_areas 
+          : prev.expertise_areas,
+        spoken_languages: parsed.spoken_languages?.length > 0 
+          ? parsed.spoken_languages 
+          : prev.spoken_languages,
+        current_occupation: parsed.current_occupation || prev.current_occupation,
+        industry: parsed.industry || prev.industry,
+        years_of_professional_experience: parsed.years_of_professional_experience || prev.years_of_professional_experience,
+        has_research_experience: parsed.has_research_experience ?? prev.has_research_experience,
+        research_areas: parsed.research_areas?.length > 0 
+          ? parsed.research_areas 
+          : prev.research_areas,
+        publications_count: parsed.publications_count || prev.publications_count,
+        interests: parsed.interests?.length > 0 
+          ? parsed.interests 
+          : prev.interests,
+        bio: parsed.bio || prev.bio
+      }))
+      
+      setCvSuccess(true)
+      // Move to step 1 after successful parsing
+      setTimeout(() => {
+        setStep(1)
+      }, 1500)
+      
+    } catch (e: any) {
+      console.error('CV parse error:', e)
+      setCvError(e.message || 'Failed to parse CV. Please fill the form manually.')
+    } finally {
+      setCvParsing(false)
+    }
+  }
+
+  const skipCvUpload = () => {
+    setStep(1)
+  }
+
   const saveProgress = async (complete: boolean = false) => {
     setSaving(true)
     setError(null)
@@ -319,7 +439,7 @@ export default function BackgroundQuestionnaire() {
   }
 
   const handleBack = () => {
-    setStep(s => Math.max(s - 1, 1))
+    setStep(s => Math.max(s - 1, 0)) // Can go back to step 0 (CV upload)
   }
 
   const handleSubmit = () => {
@@ -347,6 +467,12 @@ export default function BackgroundQuestionnaire() {
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
       <Head>
         <title>Evalify - Complete Your Profile</title>
+        <style>{`
+          @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+          }
+        `}</style>
       </Head>
 
       {/* Header */}
@@ -378,13 +504,14 @@ export default function BackgroundQuestionnaire() {
 
       {/* Main Content */}
       <main style={{ maxWidth: 800, margin: '0 auto', padding: '40px 20px' }}>
-        {/* Progress Indicator */}
+        {/* Progress Indicator - Only show when step > 0 */}
+        {step > 0 && (
         <div style={{ marginBottom: 40 }}>
           <h1 style={{ 
             fontSize: 28, 
             fontWeight: 700, 
             marginBottom: 8,
-            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent'
           }}>
@@ -401,7 +528,7 @@ export default function BackgroundQuestionnaire() {
                 flex: 1,
                 height: 6,
                 borderRadius: 3,
-                background: s <= step ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : '#e5e7eb',
+                background: s <= step ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
                 transition: 'background 0.3s ease'
               }} />
             ))}
@@ -414,6 +541,211 @@ export default function BackgroundQuestionnaire() {
             <span>Preferences</span>
           </div>
         </div>
+        )}
+
+        {/* Step 0: CV Upload Option */}
+        {step === 0 && (
+          <div style={{ marginBottom: 40 }}>
+            <h1 style={{ 
+              fontSize: 32, 
+              fontWeight: 700, 
+              marginBottom: 12,
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              textAlign: 'center'
+            }}>
+              🎯 Quick Profile Setup
+            </h1>
+            <p style={{ color: 'var(--muted)', marginBottom: 32, textAlign: 'center', fontSize: 16 }}>
+              Upload your CV/Resume and let AI automatically extract your information. You can review and edit afterwards.
+            </p>
+
+            {/* CV Upload Card */}
+            <div style={{
+              background: 'var(--panel-bg)',
+              borderRadius: 16,
+              padding: 32,
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.08)',
+              marginBottom: 24
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                <span style={{ fontSize: 32 }}>📄</span>
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Upload CV/Resume</h2>
+                  <p style={{ color: 'var(--muted)', margin: '4px 0 0', fontSize: 14 }}>
+                    PDF, DOC, DOCX or TXT format
+                  </p>
+                </div>
+              </div>
+
+              {/* Drag and Drop Zone */}
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => document.getElementById('cv-file-input')?.click()}
+                style={{
+                  border: `2px dashed ${dragActive ? '#3b82f6' : cvFile ? '#3b82f6' : 'var(--border)'}`,
+                  borderRadius: 12,
+                  padding: 40,
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  background: dragActive ? 'rgba(59, 130, 246, 0.05)' : cvFile ? 'rgba(59, 130, 246, 0.03)' : 'var(--bg)',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <input
+                  id="cv-file-input"
+                  type="file"
+                  accept=".pdf,.txt,.doc,.docx"
+                  onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
+                  style={{ display: 'none' }}
+                />
+                
+                {cvFile ? (
+                  <div>
+                    <div style={{ fontSize: 48, marginBottom: 12 }}>✅</div>
+                    <p style={{ fontWeight: 600, color: '#3b82f6', marginBottom: 4 }}>{cvFile.name}</p>
+                    <p style={{ color: 'var(--muted)', fontSize: 14 }}>
+                      {(cvFile.size / 1024).toFixed(1)} KB • Click to change file
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ fontSize: 48, marginBottom: 12 }}>📤</div>
+                    <p style={{ fontWeight: 600, marginBottom: 4 }}>
+                      Drag and drop your CV here
+                    </p>
+                    <p style={{ color: 'var(--muted)', fontSize: 14 }}>
+                      or click to select a file
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Error Message */}
+              {cvError && (
+                <div style={{
+                  marginTop: 16,
+                  padding: 12,
+                  background: '#fee2e2',
+                  border: '1px solid #fecaca',
+                  borderRadius: 8,
+                  color: '#991b1b',
+                  fontSize: 14
+                }}>
+                  ⚠️ {cvError}
+                </div>
+              )}
+
+              {/* Success Message */}
+              {cvSuccess && (
+                <div style={{
+                  marginTop: 16,
+                  padding: 12,
+                  background: '#dbeafe',
+                  border: '1px solid #93c5fd',
+                  borderRadius: 8,
+                  color: '#1e40af',
+                  fontSize: 14
+                }}>
+                  ✅ CV successfully parsed! Your information has been filled. Redirecting...
+                </div>
+              )}
+
+              {/* Parse Button */}
+              {cvFile && !cvSuccess && (
+                <button
+                  onClick={handleCvUpload}
+                  disabled={cvParsing}
+                  style={{
+                    marginTop: 20,
+                    width: '100%',
+                    padding: '14px 24px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: cvParsing 
+                      ? '#e5e7eb' 
+                      : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                    color: cvParsing ? '#9ca3af' : 'white',
+                    cursor: cvParsing ? 'not-allowed' : 'pointer',
+                    fontWeight: 600,
+                    fontSize: 16,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    boxShadow: cvParsing ? 'none' : '0 4px 12px rgba(59, 130, 246, 0.3)'
+                  }}
+                >
+                  {cvParsing ? (
+                    <>
+                      <span style={{ 
+                        display: 'inline-block',
+                        width: 20,
+                        height: 20,
+                        border: '2px solid #9ca3af',
+                        borderTopColor: 'transparent',
+                        borderRadius: '50%',
+                        animation: 'spin 1s linear infinite'
+                      }} />
+                      AI is analyzing...
+                    </>
+                  ) : (
+                    <>
+                      🤖 Parse CV with AI
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* Or Divider */}
+            <div style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: 16, 
+              marginBottom: 24 
+            }}>
+              <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+              <span style={{ color: 'var(--muted)', fontSize: 14 }}>or</span>
+              <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+            </div>
+
+            {/* Skip Button */}
+            <button
+              onClick={skipCvUpload}
+              style={{
+                width: '100%',
+                padding: '14px 24px',
+                borderRadius: 10,
+                border: '2px solid var(--border)',
+                background: 'transparent',
+                color: 'var(--text)',
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: 16,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8
+              }}
+            >
+              ✍️ Fill Manually
+            </button>
+
+            <p style={{ 
+              textAlign: 'center', 
+              color: 'var(--muted)', 
+              fontSize: 13, 
+              marginTop: 16 
+            }}>
+              CV upload is optional. You can also fill the form manually.
+            </p>
+          </div>
+        )}
 
         {error && (
           <div style={{
@@ -621,7 +953,7 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newProgLang.language ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : '#e5e7eb',
+                        background: newProgLang.language ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
                         color: newProgLang.language ? 'white' : '#9ca3af',
                         cursor: newProgLang.language ? 'pointer' : 'not-allowed',
                         fontWeight: 500
@@ -639,12 +971,12 @@ export default function BackgroundQuestionnaire() {
                         alignItems: 'center',
                         gap: 8,
                         padding: '8px 12px',
-                        background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
-                        border: '1px solid #bbf7d0',
+                        background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                        border: '1px solid #93c5fd',
                         borderRadius: 8
                       }}>
                         <span style={{ fontWeight: 500 }}>{pl.language}</span>
-                        <span style={{ fontSize: 12, color: '#166534' }}>({pl.level}, {pl.years}yr)</span>
+                        <span style={{ fontSize: 12, color: '#1e40af' }}>({pl.level}, {pl.years}yr)</span>
                         <button
                           onClick={() => removeProgrammingLanguage(pl.language)}
                           style={{
@@ -708,7 +1040,7 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newFramework.name ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : '#e5e7eb',
+                        background: newFramework.name ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
                         color: newFramework.name ? 'white' : '#9ca3af',
                         cursor: newFramework.name ? 'pointer' : 'not-allowed',
                         fontWeight: 500
@@ -770,9 +1102,9 @@ export default function BackgroundQuestionnaire() {
                     style={{
                       padding: '10px 16px',
                       borderRadius: 20,
-                      border: formData.expertise_areas.includes(area) ? '2px solid #10b981' : '1px solid var(--border)',
-                      background: formData.expertise_areas.includes(area) ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'var(--bg)',
-                      color: formData.expertise_areas.includes(area) ? '#166534' : 'var(--text)',
+                      border: formData.expertise_areas.includes(area) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: formData.expertise_areas.includes(area) ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'var(--bg)',
+                      color: formData.expertise_areas.includes(area) ? '#1e40af' : 'var(--text)',
                       cursor: 'pointer',
                       fontWeight: formData.expertise_areas.includes(area) ? 600 : 400,
                       transition: 'all 0.2s ease'
@@ -901,7 +1233,7 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newSpokenLang.language ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : '#e5e7eb',
+                        background: newSpokenLang.language ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
                         color: newSpokenLang.language ? 'white' : '#9ca3af',
                         cursor: newSpokenLang.language ? 'pointer' : 'not-allowed',
                         fontWeight: 500
@@ -918,12 +1250,12 @@ export default function BackgroundQuestionnaire() {
                         alignItems: 'center',
                         gap: 8,
                         padding: '8px 12px',
-                        background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
-                        border: '1px solid #e9d5ff',
+                        background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                        border: '1px solid #c7d2fe',
                         borderRadius: 8
                       }}>
                         <span style={{ fontWeight: 500 }}>{sl.language}</span>
-                        <span style={{ fontSize: 12, color: '#7e22ce' }}>({sl.proficiency})</span>
+                        <span style={{ fontSize: 12, color: '#3b82f6' }}>({sl.proficiency})</span>
                         <button
                           onClick={() => removeSpokenLanguage(sl.language)}
                           style={{
@@ -999,9 +1331,9 @@ export default function BackgroundQuestionnaire() {
                         style={{
                           padding: '10px 16px',
                           borderRadius: 20,
-                          border: formData.preferred_study_types.includes(type.value) ? '2px solid #10b981' : '1px solid var(--border)',
-                          background: formData.preferred_study_types.includes(type.value) ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'var(--bg)',
-                          color: formData.preferred_study_types.includes(type.value) ? '#166534' : 'var(--text)',
+                          border: formData.preferred_study_types.includes(type.value) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                          background: formData.preferred_study_types.includes(type.value) ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'var(--bg)',
+                          color: formData.preferred_study_types.includes(type.value) ? '#1e40af' : 'var(--text)',
                           cursor: 'pointer',
                           fontWeight: formData.preferred_study_types.includes(type.value) ? 600 : 400,
                           transition: 'all 0.2s ease'
@@ -1091,11 +1423,11 @@ export default function BackgroundQuestionnaire() {
                     padding: '12px 32px',
                     borderRadius: 8,
                     border: 'none',
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                     color: 'white',
                     cursor: 'pointer',
                     fontWeight: 600,
-                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                    boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
                   }}
                 >
                   Next →
@@ -1110,7 +1442,7 @@ export default function BackgroundQuestionnaire() {
                     border: 'none',
                     background: (saving || formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) 
                       ? '#e5e7eb' 
-                      : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
                     color: (saving || formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) 
                       ? '#9ca3af' 
                       : 'white',
@@ -1118,7 +1450,7 @@ export default function BackgroundQuestionnaire() {
                       ? 'not-allowed' 
                       : 'pointer',
                     fontWeight: 600,
-                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                    boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
                   }}
                 >
                   {saving ? 'Saving...' : '✓ Complete Profile'}

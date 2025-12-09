@@ -246,9 +246,9 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'list' ? '2px solid #6366f1' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'list' ? 'rgba(99, 102, 241, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'list' ? '#6366f1' : 'inherit',
+              border: inviteMode === 'list' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
+              background: inviteMode === 'list' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
+              color: inviteMode === 'list' ? '#3b82f6' : 'inherit',
               fontWeight: inviteMode === 'list' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -262,9 +262,9 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'manual' ? '2px solid #6366f1' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'manual' ? 'rgba(99, 102, 241, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'manual' ? '#6366f1' : 'inherit',
+              border: inviteMode === 'manual' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
+              background: inviteMode === 'manual' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
+              color: inviteMode === 'manual' ? '#3b82f6' : 'inherit',
               fontWeight: inviteMode === 'manual' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -435,10 +435,10 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
                       onClick={() => handleToggleReviewer(reviewer.email)}
                       style={{
                         padding: 12,
-                        border: `2px solid ${isSelected ? '#6366f1' : 'var(--menu-bg)'}`,
+                        border: `2px solid ${isSelected ? '#3b82f6' : 'var(--menu-bg)'}`,
                         borderRadius: 8,
                         cursor: 'pointer',
-                        background: isSelected ? 'rgba(99, 102, 241, 0.05)' : 'var(--menu-bg)',
+                        background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'var(--menu-bg)',
                         transition: 'all 0.2s',
                         position: 'relative',
                         display: 'flex',
@@ -491,7 +491,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
 
       {/* Selection Summary */}
       {emailCount > 0 && (
-        <div style={{ padding: 12, background: 'rgba(99, 102, 241, 0.1)', borderRadius: 8, border: '1px solid #6366f1' }}>
+        <div style={{ padding: 12, background: 'rgba(59, 130, 246, 0.1)', borderRadius: 8, border: '1px solid #3b82f6' }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {emailCount} {inviteMode === 'manual' ? 'email(s) entered' : 'reviewer(s) selected'}
           </div>
@@ -509,7 +509,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
           disabled={sending || emailCount === 0}
           style={{
             padding: '10px 20px',
-            background: '#6366f1',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 8,

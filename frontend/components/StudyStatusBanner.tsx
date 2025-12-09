@@ -33,7 +33,7 @@ const getDaysRemainingColor = (days: number | null): { bg: string; color: string
   if (days < 0) return { bg: '#fef2f2', color: '#dc2626' }; // Overdue - red
   if (days <= 3) return { bg: '#fef2f2', color: '#dc2626' }; // Critical - red
   if (days <= 7) return { bg: '#fffbeb', color: '#d97706' }; // Warning - yellow/orange
-  return { bg: '#f0fdf4', color: '#16a34a' }; // Good - green
+  return { bg: '#eff6ff', color: '#16a34a' }; // Good - green
 };
 
 // Extended status config for banner (adds gradient and icon background)
@@ -46,8 +46,8 @@ const getBannerStatusConfig = (status: StudyStatus) => {
       iconBg: '#fef3c7',
     },
     active: {
-      bg: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)',
-      iconBg: '#dcfce7',
+      bg: 'linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)',
+      iconBg: '#dbeafe',
     },
     in_progress: {
       bg: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)',

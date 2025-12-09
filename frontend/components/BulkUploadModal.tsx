@@ -218,14 +218,14 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           }}>
             <div style={{
               padding: '16px',
-              background: '#f0fdf4',
+              background: '#eff6ff',
               borderRadius: '8px',
               border: '1px solid #86efac',
             }}>
-              <div style={{ fontSize: '14px', color: '#166534', fontWeight: 500 }}>
+              <div style={{ fontSize: '14px', color: '#1e40af', fontWeight: 500 }}>
                 ✅ Successful
               </div>
-              <div style={{ fontSize: '32px', fontWeight: 700, color: '#15803d', marginTop: '8px' }}>
+              <div style={{ fontSize: '32px', fontWeight: 700, color: '#1e40af', marginTop: '8px' }}>
                 {uploadResult.successful_uploads}
               </div>
             </div>
@@ -311,10 +311,10 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           {uploadResult.successful_uploads > 0 && (
             <div style={{
               padding: '12px 16px',
-              background: '#f0fdf4',
+              background: '#eff6ff',
               border: '1px solid #86efac',
               borderRadius: '6px',
-              color: '#166534',
+              color: '#1e40af',
               fontSize: '14px',
               marginBottom: '16px',
             }}>
@@ -328,7 +328,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
               onClick={onClose}
               style={{
                 padding: '10px 24px',
-                background: '#10b981',
+                background: '#3b82f6',
                 color: '#fff',
                 border: 'none',
                 borderRadius: '6px',
@@ -394,7 +394,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           onDragOver={(e) => { e.preventDefault(); setDragActive(true) }}
           onDragLeave={() => setDragActive(false)}
           style={{
-            border: dragActive ? '2px dashed #6366f1' : '2px dashed #d1d5db',
+            border: dragActive ? '2px dashed #3b82f6' : '2px dashed #d1d5db',
             borderRadius: '8px',
             padding: '32px',
             textAlign: 'center',
@@ -595,7 +595,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
               <div
                 style={{
                   height: '100%',
-                  background: '#10b981',
+                  background: '#3b82f6',
                   width: `${uploadProgress}%`,
                   transition: 'width 0.3s',
                 }}
@@ -628,7 +628,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
             disabled={uploading || !file || (!existingCollectionId && !collectionName.trim())}
             style={{
               padding: '10px 24px',
-              background: (uploading || !file || (!existingCollectionId && !collectionName.trim())) ? '#9ca3af' : '#6366f1',
+              background: (uploading || !file || (!existingCollectionId && !collectionName.trim())) ? '#9ca3af' : '#3b82f6',
               color: '#fff',
               border: 'none',
               borderRadius: '6px',

@@ -312,9 +312,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'list' ? '2px solid #B0003A' : '1px solid var(--menu-bg)',
+              border: inviteMode === 'list' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
               background: inviteMode === 'list' ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'list' ? '#B0003A' : 'inherit',
+              color: inviteMode === 'list' ? '#3b82f6' : 'inherit',
               fontWeight: inviteMode === 'list' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -328,9 +328,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'manual' ? '2px solid #B0003A' : '1px solid var(--menu-bg)',
+              border: inviteMode === 'manual' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
               background: inviteMode === 'manual' ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'manual' ? '#B0003A' : 'inherit',
+              color: inviteMode === 'manual' ? '#3b82f6' : 'inherit',
               fontWeight: inviteMode === 'manual' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -457,12 +457,12 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               gap: 8,
               padding: '10px 16px',
               background: showAdvancedFilters ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
-              border: showAdvancedFilters ? '2px solid #B0003A' : '1px solid var(--border)',
+              border: showAdvancedFilters ? '2px solid #3b82f6' : '1px solid var(--border)',
               borderRadius: 8,
               cursor: 'pointer',
               fontWeight: 600,
               fontSize: 14,
-              color: showAdvancedFilters ? '#B0003A' : 'inherit'
+              color: showAdvancedFilters ? '#3b82f6' : 'inherit'
             }}
           >
             🎯 {showAdvancedFilters ? 'Hide' : 'Show'} Advanced Filters (Background Info)
@@ -479,7 +479,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
             borderRadius: 8,
             border: '1px solid var(--border)'
           }}>
-            <h4 style={{ margin: '0 0 16px 0', fontSize: 15, fontWeight: 600, color: '#B0003A' }}>
+            <h4 style={{ margin: '0 0 16px 0', fontSize: 15, fontWeight: 600, color: '#3b82f6' }}>
               🎓 Filter by Background Information
             </h4>
             
@@ -553,9 +553,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: selectedExpertiseAreas.includes(area) ? '2px solid #8b5cf6' : '1px solid var(--border)',
-                      background: selectedExpertiseAreas.includes(area) ? 'rgba(139, 92, 246, 0.15)' : 'transparent',
-                      color: selectedExpertiseAreas.includes(area) ? '#8b5cf6' : 'inherit',
+                      border: selectedExpertiseAreas.includes(area) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: selectedExpertiseAreas.includes(area) ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                      color: selectedExpertiseAreas.includes(area) ? '#3b82f6' : 'inherit',
                       fontSize: 13,
                       cursor: 'pointer',
                       fontWeight: selectedExpertiseAreas.includes(area) ? 600 : 400
@@ -584,9 +584,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: selectedEducationLevels.includes(level) ? '2px solid #10b981' : '1px solid var(--border)',
-                      background: selectedEducationLevels.includes(level) ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
-                      color: selectedEducationLevels.includes(level) ? '#10b981' : 'inherit',
+                      border: selectedEducationLevels.includes(level) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: selectedEducationLevels.includes(level) ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                      color: selectedEducationLevels.includes(level) ? '#3b82f6' : 'inherit',
                       fontSize: 13,
                       cursor: 'pointer',
                       fontWeight: selectedEducationLevels.includes(level) ? 600 : 400
@@ -752,7 +752,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                   onClick={() => handleToggleParticipant(participant.email)}
                   style={{
                     padding: 12,
-                    border: `2px solid ${isSelected ? '#B0003A' : 'var(--menu-bg)'}`,
+                    border: `2px solid ${isSelected ? '#3b82f6' : 'var(--menu-bg)'}`,
                     borderRadius: 8,
                     cursor: 'pointer',
                     background: isSelected ? 'rgba(176, 0, 58, 0.05)' : 'var(--menu-bg)',
@@ -792,8 +792,8 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                             padding: '2px 8px',
                             borderRadius: 10,
                             fontSize: 11,
-                            background: 'rgba(16, 185, 129, 0.15)',
-                            color: '#10b981',
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            color: '#3b82f6',
                             fontWeight: 500
                           }}>
                             🎓 {educationLevelLabels[participant.background_info.education_level] || participant.background_info.education_level}
@@ -842,8 +842,8 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                             padding: '2px 8px',
                             borderRadius: 10,
                             fontSize: 11,
-                            background: 'rgba(139, 92, 246, 0.15)',
-                            color: '#8b5cf6',
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            color: '#3b82f6',
                             fontWeight: 500
                           }}>
                             🎯 {participant.background_info.expertise_areas.slice(0, 2).join(', ')}
@@ -882,7 +882,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
 
       {/* Selection Summary */}
       {emailCount > 0 && (
-        <div style={{ padding: 12, background: 'rgba(176, 0, 58, 0.1)', borderRadius: 8, border: '1px solid #B0003A' }}>
+        <div style={{ padding: 12, background: 'rgba(176, 0, 58, 0.1)', borderRadius: 8, border: '1px solid #3b82f6' }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {emailCount} {inviteMode === 'manual' ? 'email(s) entered' : 'participant(s) selected'}
           </div>
@@ -900,7 +900,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
           disabled={sending || emailCount === 0}
           style={{
             padding: '10px 20px',
-            background: '#B0003A',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 8,

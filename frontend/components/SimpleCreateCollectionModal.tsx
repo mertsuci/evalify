@@ -157,7 +157,7 @@ const SimpleCreateCollectionModal: React.FC<SimpleCreateCollectionModalProps> = 
               padding: '10px 20px',
               borderRadius: 8,
               border: 'none',
-              background: (!name.trim() || submitting) ? '#94a3b8' : '#10b981',
+              background: (!name.trim() || submitting) ? '#94a3b8' : '#3b82f6',
               color: 'white',
               cursor: (!name.trim() || submitting) ? 'not-allowed' : 'pointer',
               fontSize: 14,

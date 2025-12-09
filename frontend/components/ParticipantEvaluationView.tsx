@@ -456,7 +456,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                 {isCodeFile(artifact.filename || artifact.title || '') && codeEdits[artifact.id] && (
                   <span style={{
                     padding: '2px 8px',
-                    background: '#10b981',
+                    background: '#3b82f6',
                     color: 'white',
                     borderRadius: 4,
                     fontSize: 11,
@@ -674,7 +674,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           onClick={onComplete}
           style={{
             padding: '12px 24px',
-            background: '#10b981',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -807,7 +807,7 @@ const ArtifactContent: React.FC<{
         {/* Edit Controls for Code */}
         <div style={{
           padding: '8px 12px',
-          background: isEditMode ? 'rgba(16, 185, 129, 0.1)' : 'var(--panel-bg)',
+          background: isEditMode ? 'rgba(59, 130, 246, 0.1)' : 'var(--panel-bg)',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           justifyContent: 'space-between',
@@ -841,7 +841,7 @@ const ArtifactContent: React.FC<{
                   disabled={isSaving || !hasUnsavedChanges}
                   style={{
                     padding: '6px 12px',
-                    background: isSaving || !hasUnsavedChanges ? 'var(--muted)' : '#10b981',
+                    background: isSaving || !hasUnsavedChanges ? 'var(--muted)' : '#3b82f6',
                     color: 'white',
                     border: 'none',
                     borderRadius: 4,
@@ -886,7 +886,7 @@ const ArtifactContent: React.FC<{
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)' }}>
             {isEditMode ? (
-              <span style={{ color: hasUnsavedChanges ? '#f59e0b' : '#10b981' }}>
+              <span style={{ color: hasUnsavedChanges ? '#f59e0b' : '#3b82f6' }}>
                 {hasUnsavedChanges ? '⚠️ Unsaved changes' : '✓ No changes'}
               </span>
             ) : (

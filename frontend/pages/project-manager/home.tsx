@@ -414,13 +414,13 @@ export default function ProjectManagerHome() {
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
       draft: '#6b7280',
-      active: '#10b981',
+      active: '#3b82f6',
       in_progress: '#3b82f6',
       paused: '#f59e0b',
-      completed: '#8b5cf6',
+      completed: '#3b82f6',
       archived: '#6b7280',
       pending: '#f59e0b',
-      accepted: '#10b981',
+      accepted: '#3b82f6',
       rejected: '#ef4444',
       removed: '#6b7280',
     }
@@ -488,7 +488,7 @@ export default function ProjectManagerHome() {
             marginLeft: 12, 
             fontWeight: 700, 
             fontSize: 20,
-            background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
           }}>
@@ -536,7 +536,7 @@ export default function ProjectManagerHome() {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -549,13 +549,13 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('dashboard'),
                 ...(selectedPanel === 'dashboard' ? {
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
               }}
               onClick={() => setSelectedPanel('dashboard')}
-              onMouseEnter={(e) => { if (selectedPanel !== 'dashboard') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'dashboard') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'dashboard') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -567,13 +567,13 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('researchers'),
                 ...(selectedPanel === 'researchers' ? {
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
               }}
               onClick={() => setSelectedPanel('researchers')}
-              onMouseEnter={(e) => { if (selectedPanel !== 'researchers') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'researchers') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'researchers') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -585,13 +585,13 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('studies'),
                 ...(selectedPanel === 'studies' || selectedPanel === 'study-detail' ? {
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
               }}
               onClick={() => setSelectedPanel('studies')}
-              onMouseEnter={(e) => { if (selectedPanel !== 'studies' && selectedPanel !== 'study-detail') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'studies' && selectedPanel !== 'study-detail') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'studies' && selectedPanel !== 'study-detail') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -603,13 +603,13 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('artifacts'),
                 ...(selectedPanel === 'artifacts' ? {
-                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
                   color: 'white',
-                  boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+                  boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
               }}
               onClick={() => setSelectedPanel('artifacts')}
-              onMouseEnter={(e) => { if (selectedPanel !== 'artifacts') e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'artifacts') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
               onMouseLeave={(e) => { if (selectedPanel !== 'artifacts') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -621,13 +621,13 @@ export default function ProjectManagerHome() {
               <div style={{
                 ...styles.sectionTitle,
                 ...(expanded['account'] ? { 
-                  background: 'rgba(139, 92, 246, 0.08)',
-                  borderColor: 'rgba(139, 92, 246, 0.2)',
+                  background: 'rgba(59, 130, 246, 0.08)',
+                  borderColor: 'rgba(59, 130, 246, 0.2)',
                 } : {}),
               }} 
               onClick={() => toggleSection('account')}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.1)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(139, 92, 246, 0.08)' : 'transparent'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = expanded['account'] ? 'rgba(59, 130, 246, 0.08)' : 'transparent'; }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>⚙️</span> <span>Account</span>
@@ -635,14 +635,14 @@ export default function ProjectManagerHome() {
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
               </div>
               {expanded['account'] && (
-                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '2px solid rgba(139, 92, 246, 0.3)', paddingLeft: 12 }}>
+                <div style={{ marginTop: 8, marginLeft: 12, display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '2px solid rgba(59, 130, 246, 0.3)', paddingLeft: 12 }}>
                   <button 
                     onClick={() => setSelectedPanel('profile')} 
                     style={{
                       ...styles.subItem,
                       ...(selectedPanel === 'profile' ? { 
-                        background: 'rgba(139, 92, 246, 0.2)',
-                        borderColor: 'rgba(139, 92, 246, 0.5)',
+                        background: 'rgba(59, 130, 246, 0.2)',
+                        borderColor: 'rgba(59, 130, 246, 0.5)',
                       } : {}),
                     }}
                   >
@@ -697,8 +697,8 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #10b981',
-                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.15)',
+                  borderLeft: '4px solid #3b82f6',
+                  boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
                   <div style={{ fontSize: 20, marginBottom: 8 }}>📚</div>
@@ -707,8 +707,8 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #8b5cf6',
-                  boxShadow: '0 4px 12px rgba(139, 92, 246, 0.15)',
+                  borderLeft: '4px solid #3b82f6',
+                  boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
                   <div style={{ fontSize: 20, marginBottom: 8 }}>✅</div>
@@ -1220,8 +1220,8 @@ export default function ProjectManagerHome() {
                       flex: 1,
                       padding: '10px 16px',
                       borderRadius: 8,
-                      border: inviteMethod === 'select' ? '2px solid #8b5cf6' : '1px solid var(--border)',
-                      background: inviteMethod === 'select' ? 'rgba(139, 92, 246, 0.1)' : 'var(--bg)',
+                      border: inviteMethod === 'select' ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: inviteMethod === 'select' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg)',
                       color: 'var(--text)',
                       cursor: 'pointer',
                       fontWeight: inviteMethod === 'select' ? 600 : 400,
@@ -1237,8 +1237,8 @@ export default function ProjectManagerHome() {
                       flex: 1,
                       padding: '10px 16px',
                       borderRadius: 8,
-                      border: inviteMethod === 'email' ? '2px solid #8b5cf6' : '1px solid var(--border)',
-                      background: inviteMethod === 'email' ? 'rgba(139, 92, 246, 0.1)' : 'var(--bg)',
+                      border: inviteMethod === 'email' ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: inviteMethod === 'email' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg)',
                       color: 'var(--text)',
                       cursor: 'pointer',
                       fontWeight: inviteMethod === 'email' ? 600 : 400,
@@ -1523,7 +1523,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 36,
     fontWeight: 700,
     marginBottom: 8,
-    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent',
   },
@@ -1535,7 +1535,7 @@ const styles: Record<string, React.CSSProperties> = {
   linkBtn: {
     background: 'none',
     border: 'none',
-    color: '#8b5cf6',
+    color: '#3b82f6',
     cursor: 'pointer',
     fontSize: 14,
     fontWeight: 600,
@@ -1543,14 +1543,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
   primaryBtn: {
     padding: '12px 24px',
-    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
     color: 'white',
     border: 'none',
     borderRadius: 8,
     cursor: 'pointer',
     fontWeight: 600,
     fontSize: 14,
-    boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+    boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
     transition: 'transform 0.2s, box-shadow 0.2s',
   },
   secondaryBtn: {

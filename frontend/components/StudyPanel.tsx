@@ -102,7 +102,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Evaluation Tasks</div>
         </div>
         <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, color: '#10b981', marginBottom: 4 }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
             {study.hasQuiz ? '1' : '0'}
           </div>
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Active Quiz</div>
@@ -171,7 +171,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
     const getStatusBadge = (status?: string) => {
       switch (status) {
         case 'active':
-          return { bg: '#dcfce7', color: '#166534', text: 'Active' };
+          return { bg: '#dbeafe', color: '#1e40af', text: 'Active' };
         case 'approved':
           return { bg: '#dbeafe', color: '#1e40af', text: 'Approved' };
         case 'quiz_completed':
@@ -245,7 +245,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         {p.quiz_score !== null && p.quiz_score !== undefined ? (
-                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? '#166534' : '#991b1b' }}>
+                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? '#1e40af' : '#991b1b' }}>
                             {p.quiz_score.toFixed(1)}%
                           </span>
                         ) : (
@@ -259,7 +259,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                               onClick={() => handleApprove(p.participant_id)}
                               style={{
                                 padding: '6px 12px',
-                                background: '#10b981',
+                                background: '#3b82f6',
                                 color: 'white',
                                 border: 'none',
                                 borderRadius: 6,
@@ -313,7 +313,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           onClick={onAddTask}
           style={{
             padding: '8px 16px',
-            background: '#10b981',
+            background: '#3b82f6',
             color: 'white',
             border: 'none',
             borderRadius: 8,

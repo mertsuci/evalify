@@ -533,7 +533,7 @@ function ArtifactCard({
         border: `2px solid ${selected ? 'var(--accent)' : 'var(--border)'}`,
         borderRadius: 12,
         padding: 16,
-        background: selected ? 'rgba(99, 102, 241, 0.05)' : 'var(--panel-bg)',
+        background: selected ? 'rgba(59, 130, 246, 0.05)' : 'var(--panel-bg)',
         cursor: 'pointer',
         transition: 'all 0.2s',
       }}
@@ -661,7 +661,7 @@ function ArtifactListItem({
         padding: '12px 16px',
         border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`,
         borderRadius: 8,
-        background: selected ? 'rgba(99, 102, 241, 0.05)' : 'var(--panel-bg)',
+        background: selected ? 'rgba(59, 130, 246, 0.05)' : 'var(--panel-bg)',
         cursor: 'pointer',
         transition: 'all 0.15s',
       }}

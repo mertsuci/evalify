@@ -350,9 +350,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: expertiseAreas.includes(area) ? '2px solid #10b981' : '1px solid var(--border)',
-                      background: expertiseAreas.includes(area) ? '#f0fdf4' : 'var(--bg)',
-                      color: expertiseAreas.includes(area) ? '#166534' : 'var(--text)',
+                      border: expertiseAreas.includes(area) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: expertiseAreas.includes(area) ? '#eff6ff' : 'var(--bg)',
+                      color: expertiseAreas.includes(area) ? '#1e40af' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: expertiseAreas.includes(area) ? 600 : 400
@@ -377,9 +377,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: educationLevels.includes(level.value) ? '2px solid #8b5cf6' : '1px solid var(--border)',
-                      background: educationLevels.includes(level.value) ? '#faf5ff' : 'var(--bg)',
-                      color: educationLevels.includes(level.value) ? '#7c3aed' : 'var(--text)',
+                      border: educationLevels.includes(level.value) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      background: educationLevels.includes(level.value) ? '#eef2ff' : 'var(--bg)',
+                      color: educationLevels.includes(level.value) ? '#2563eb' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: educationLevels.includes(level.value) ? 600 : 400
@@ -554,8 +554,8 @@ export default function ParticipantSearchPanel({
                       {p.background_info?.questionnaire_completed ? (
                         <span style={{
                           padding: '4px 8px',
-                          background: '#dcfce7',
-                          color: '#166534',
+                          background: '#dbeafe',
+                          color: '#1e40af',
                           borderRadius: 12,
                           fontSize: 11,
                           fontWeight: 600
@@ -584,11 +584,11 @@ export default function ParticipantSearchPanel({
                       {p.background_info.programming_languages?.slice(0, 4).map((pl, i) => (
                         <span key={i} style={{
                           padding: '3px 8px',
-                          background: '#f0fdf4',
-                          border: '1px solid #bbf7d0',
+                          background: '#eff6ff',
+                          border: '1px solid #93c5fd',
                           borderRadius: 12,
                           fontSize: 11,
-                          color: '#166534'
+                          color: '#1e40af'
                         }}>
                           {pl.language}
                         </span>
@@ -617,11 +617,11 @@ export default function ParticipantSearchPanel({
                       {p.background_info.years_of_programming_experience && (
                         <span style={{
                           padding: '3px 8px',
-                          background: '#faf5ff',
-                          border: '1px solid #e9d5ff',
+                          background: '#eef2ff',
+                          border: '1px solid #c7d2fe',
                           borderRadius: 12,
                           fontSize: 11,
-                          color: '#7e22ce'
+                          color: '#3b82f6'
                         }}>
                           {p.background_info.years_of_programming_experience}+ yrs exp
                         </span>
@@ -654,12 +654,12 @@ export default function ParticipantSearchPanel({
               padding: '12px 24px',
               borderRadius: 8,
               border: 'none',
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
               color: 'white',
               cursor: 'pointer',
               fontWeight: 600,
               fontSize: 14,
-              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+              boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
             }}
           >
             📧 Send Invitations ({selected.length})

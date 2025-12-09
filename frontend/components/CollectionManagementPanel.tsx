@@ -512,7 +512,7 @@ function ArtifactCard({
       onClick={onSelect}
       style={{
         ...styles.card,
-        borderColor: selected ? '#6366f1' : '#e5e7eb',
+        borderColor: selected ? '#3b82f6' : '#e5e7eb',
         backgroundColor: selected ? '#f0f9ff' : 'white',
       }}
     >
@@ -587,7 +587,7 @@ function ArtifactListItem({
       onClick={onSelect}
       style={{
         ...styles.listItem,
-        borderColor: selected ? '#6366f1' : '#e5e7eb',
+        borderColor: selected ? '#3b82f6' : '#e5e7eb',
         backgroundColor: selected ? '#f0f9ff' : 'white',
       }}
     >
@@ -662,7 +662,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   createBtn: {
     padding: '6px 12px',
-    backgroundColor: '#6366f1',
+    backgroundColor: '#3b82f6',
     color: 'white',
     border: 'none',
     borderRadius: 6,
@@ -687,7 +687,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   collectionItemActive: {
     backgroundColor: '#f0f9ff',
-    borderLeftColor: '#6366f1',
+    borderLeftColor: '#3b82f6',
   },
   collectionIcon: {
     fontSize: 20,
@@ -819,7 +819,7 @@ const styles: Record<string, React.CSSProperties> = {
     transition: 'all 0.2s',
   },
   viewBtnActive: {
-    backgroundColor: '#6366f1',
+    backgroundColor: '#3b82f6',
     color: 'white',
   },
   actions: {
@@ -844,7 +844,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 16px',
     border: 'none',
     borderRadius: 6,
-    backgroundColor: '#6366f1',
+    backgroundColor: '#3b82f6',
     color: 'white',
     fontSize: 14,
     fontWeight: 600,
@@ -1071,7 +1071,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 20px',
     border: 'none',
     borderRadius: 6,
-    backgroundColor: '#6366f1',
+    backgroundColor: '#3b82f6',
     color: 'white',
     fontSize: 14,
     fontWeight: 600,
@@ -1089,7 +1089,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: 40,
     height: 40,
     border: '4px solid #e5e7eb',
-    borderTopColor: '#6366f1',
+    borderTopColor: '#3b82f6',
     borderRadius: '50%',
     animation: 'spin 1s linear infinite',
     marginBottom: 16,

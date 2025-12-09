@@ -171,7 +171,7 @@ export default function CollectionsSidebar({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   background:
-                    selectedCollectionId === null ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
+                    selectedCollectionId === null ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
                   borderLeft:
                     selectedCollectionId === null ? '3px solid var(--accent)' : '3px solid transparent',
                   transition: 'all 0.15s',
@@ -244,7 +244,7 @@ export default function CollectionsSidebar({
                       justifyContent: 'space-between',
                       background:
                         selectedCollectionId === collection.id
-                          ? 'rgba(99, 102, 241, 0.1)'
+                          ? 'rgba(59, 130, 246, 0.1)'
                           : 'transparent',
                       borderLeft:
                         selectedCollectionId === collection.id
