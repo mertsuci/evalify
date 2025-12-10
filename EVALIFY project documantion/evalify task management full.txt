@@ -986,14 +986,264 @@ Schema Files:
   frontend/
   ├── components/
   │   ├── ConfigureEvaluationTasksPanel.tsx Lines 1-600+  (Main panel - 3 tabs)
-  │   ├── TaskTemplateBuilder.tsx          (Template creation)
+  │   ├── TaskTemplateBuilder.tsx          (Template creation - legacy)
+  │   ├── TemplateLabBuilder.tsx           Lines 1-1114  (Template Lab - rich questions)
   │   ├── BulkTaskCreationWizard.tsx       Lines 1-500+  (Bulk wizard - 3 steps)
   │   ├── TaskConfigurationPanel.tsx       (Individual task creation)
+  │   ├── TaskPreviewModal.tsx             Lines 1-818   (Task preview with dual mode)
+  │   ├── TaskParticipantPreview.tsx       (Full-page participant preview)
   │   └── EvaluationTaskPreview.tsx        (Participant task preview)
+  │
+  ├── types/
+  │   └── templateLab.ts                   Lines 1-274   (Question types & conversion)
   │
   └── pages/
       ├── researcher/home.tsx              (Researcher dashboard)
       └── participant/home.tsx             (Participant dashboard)
+
+  ---
+  10. TEMPLATE LAB FEATURE (Added December 2025)
+
+  Location: frontend/components/TemplateLabBuilder.tsx (1114 lines)
+  Types: frontend/types/templateLab.ts (274 lines)
+
+  PURPOSE: Professional template creation with rich question types and live preview
+
+  FEATURES:
+
+  1. Task Type Selection
+     - Side-by-Side (2 artifacts comparison)
+     - Three-Way (3 artifacts comparison)
+     - Single Artifact (individual review)
+     - Sequential (artifact sequence)
+     - Comparative (general comparison)
+
+  2. Question Types (TemplateQuestion)
+     - Rating: Slider with configurable scale (scale_min, scale_max, scale_labels)
+     - Multiple Choice: Options array with allow_multiple flag
+     - Text: Free text with placeholder, min_length, max_length
+     - Annotation: Code/PDF annotation with annotation_hint
+
+  3. Live Preview Mode
+     - Toggle between Edit and Preview modes
+     - See exactly how template will appear to participants
+     - Color-coded by task type (gradient themes)
+
+  QUESTION SCHEMA (types/templateLab.ts):
+
+  interface BaseQuestion {
+    id: string                    // Unique question ID (q_timestamp_random)
+    prompt: string               // Question text
+    type: 'rating' | 'multiple_choice' | 'text' | 'annotation'
+    is_required: boolean         // Required or optional
+    weight: number               // Scoring weight (default 1)
+    display_order: number        // Order in list
+  }
+
+  interface RatingQuestion extends BaseQuestion {
+    type: 'rating'
+    scale_min: number            // e.g., 1
+    scale_max: number            // e.g., 5
+    scale_labels?: Record<number, string>  // e.g., {1: "Poor", 5: "Excellent"}
+  }
+
+  interface MultipleChoiceQuestion extends BaseQuestion {
+    type: 'multiple_choice'
+    options: string[]            // e.g., ["Option A", "Option B", "Option C"]
+    allow_multiple: boolean      // Checkbox (true) vs Radio (false)
+  }
+
+  interface TextQuestion extends BaseQuestion {
+    type: 'text'
+    placeholder?: string         // Input placeholder
+    min_length?: number          // Minimum characters
+    max_length?: number          // Maximum characters
+  }
+
+  interface AnnotationQuestion extends BaseQuestion {
+    type: 'annotation'
+    annotation_hint?: string     // Hint for what to annotate
+  }
+
+  CONVERSION FUNCTIONS:
+
+  questionsToRatingCriteria(questions: TemplateQuestion[]): any[]
+    - Converts rich questions to rating_criteria JSONB format for API
+    - Line 128-156 in templateLab.ts
+
+  ratingCriteriaToQuestions(criteria: any[]): TemplateQuestion[]
+    - Converts rating_criteria from API back to rich questions
+    - Line 159-206 in templateLab.ts
+
+  TEMPLATE LAB UI SECTIONS:
+
+  1. Header: Template name, description
+  2. Task Configuration: Type, evaluation method, time limit, settings
+  3. Instructions: Rich text with placeholders ({artifact1}, {artifact2})
+  4. Questions Builder: Add/edit/delete questions with type-specific controls
+  5. Preview Panel: Live participant preview
+
+  API CONNECTION:
+  // Save template
+  POST /api/task-templates/
+  body: {
+    name, description, task_type, evaluation_method,
+    instructions_template,
+    rating_criteria: questionsToRatingCriteria(questions),  // Converted
+    time_limit_minutes, is_required, randomize_artifacts,
+    allow_skip, is_public
+  }
+
+  ---
+  11. TASK PREVIEW MODAL (Added December 2025)
+
+  Location: frontend/components/TaskPreviewModal.tsx (818 lines)
+  Location: frontend/components/TaskParticipantPreview.tsx
+
+  PURPOSE: Preview tasks exactly as participants will see them from "My Tasks" panel
+
+  FEATURES:
+
+  1. Dual View Mode Toggle
+     - "Task Details": Technical details, metadata, configuration
+     - "Participant View": Full participant experience preview
+
+  2. Full-Page Participant Experience
+     - Opens as full-page overlay (not contained modal)
+     - Floating close button (top-right corner)
+     - Apple-style professional design
+
+  3. Color-Coded by Task Type
+     TASK_TYPE_CONFIGS (from templateLab.ts):
+     - side_by_side: Blue gradient (#3b82f6 to #1d4ed8)
+     - three_way: Purple gradient (#8b5cf6 to #6d28d9)
+     - single_artifact: Green gradient (#10b981 to #059669)
+     - sequential: Orange gradient (#f59e0b to #d97706)
+     - comparative: Pink gradient (#ec4899 to #be185d)
+
+  4. Sections in Preview:
+     a) Header: Task title, type label, artifact/question count
+     b) Instructions Panel: Task instructions (collapsible)
+     c) Artifacts Grid: Preview of all task artifacts
+        - Code files: Syntax-highlighted preview
+        - PDFs: Embedded viewer
+        - Images: Image preview
+     d) Questions Section: All questions with type indicators
+        - Rating: Shows scale range (e.g., "Scale: 1-5")
+        - Multiple Choice: Shows option count
+        - Text: Shows placeholder
+        - Annotation: Shows hint
+
+  COMPONENT STRUCTURE:
+
+  TaskPreviewModal.tsx:
+  - Props: task, onClose, onEdit, allArtifacts
+  - State: viewMode, artifactContents, loadingArtifacts, isClosing
+  - Uses: ArtifactPreviewCard (sub-component for proper React hooks)
+
+  Key Functions:
+  - loadArtifactContent(): Fetches artifact content from API
+  - formatQuestionType(): Returns icon and label for question type
+  - getTaskTypeConfig(): Returns color theme for task type
+
+  TaskParticipantPreview.tsx:
+  - Props: task, artifactContents, onLoadArtifactContent, isFullPage
+  - Purpose: Reusable participant experience component
+  - Features: Full viewport height, scrolling sections
+
+  API CONNECTION:
+  // Task list now includes rating_criteria (backend fix)
+  GET /api/evaluation-tasks/
+  Returns: [
+    {
+      id, study_id, title, description, task_type,
+      rating_criteria: [...],  // Questions from templates
+      artifacts: [...],
+      instructions, time_limit, ...
+    }
+  ]
+
+  BACKEND FIX (app.py line 7035):
+  // Added rating_criteria to API response
+  result.append({
+    ...
+    "rating_criteria": task.get("rating_criteria", []),  // NEW
+    ...
+  })
+
+  INTEGRATION IN HOME.TSX:
+
+  // When user clicks task in "My Tasks" panel
+  const handlePreviewTask = (task) => {
+    setPreviewTask(task);
+    setShowPreviewPanel(true);
+  };
+
+  // Render modal
+  {showPreviewPanel && previewTask && (
+    <TaskPreviewModal
+      task={previewTask}
+      onClose={() => {
+        setShowPreviewPanel(false);
+        setPreviewTask(null);
+      }}
+      onEdit={(task) => {
+        // Advanced Edit mode
+        setShowPreviewPanel(false);
+        setEditingTask(task);
+        setSelectedPanel('configure');
+      }}
+      allArtifacts={allArtifacts}
+    />
+  )}
+
+  ---
+  12. RATING CRITERIA DATA FLOW (Updated December 2025)
+
+  Template Creation → Task Creation → Preview Display
+
+  STEP 1: Template Lab Creates Questions
+  
+  Researcher in TemplateLabBuilder:
+  - Adds Rating question: "How readable is the code?" (scale 1-5)
+  - Adds Multiple Choice: "Which implementation is better?" (options A, B, C)
+  
+  questions = [
+    { id: "q_123", type: "rating", prompt: "How readable?", scale_min: 1, scale_max: 5 },
+    { id: "q_456", type: "multiple_choice", prompt: "Which is better?", options: ["A","B","C"] }
+  ]
+
+  STEP 2: Save Template (converts to rating_criteria)
+  
+  questionsToRatingCriteria(questions) produces:
+  rating_criteria = [
+    { id: "q_123", type: "rating", prompt: "How readable?", scale_min: 1, scale_max: 5, is_required: true, weight: 1 },
+    { id: "q_456", type: "multiple_choice", prompt: "Which is better?", options: ["A","B","C"], allow_multiple: false }
+  ]
+
+  STEP 3: Bulk Task Creation (copies rating_criteria to task)
+  
+  BulkTaskCreationService._create_task():
+  - Reads template.rating_criteria
+  - Applies placeholder substitution to prompts
+  - Inserts into evaluation_tasks.rating_criteria
+
+  STEP 4: API Returns Tasks with rating_criteria
+  
+  GET /api/evaluation-tasks/ returns:
+  {
+    "id": 42,
+    "title": "Code Comparison",
+    "rating_criteria": [
+      { "type": "rating", "prompt": "How readable?", ... },
+      { "type": "multiple_choice", "prompt": "Which is better?", ... }
+    ]
+  }
+
+  STEP 5: TaskPreviewModal Displays Questions
+  
+  const questions = task.rating_criteria || []
+  // Renders each question with type-specific UI
 
   ---
   SUMMARY
@@ -1004,10 +1254,13 @@ Schema Files:
   2. Templates for reusability and consistency across multiple tasks
   3. Bulk Creation from ZIP+CSV for efficient large-scale study setup
   4. Participants to complete well-defined evaluations with clear criteria
+  5. Template Lab for professional template creation with rich question types and live preview (NEW)
+  6. Task Preview Modal for previewing tasks exactly as participants will see them (NEW)
 
   Key Components:
   - Database: 5 tables (evaluation_tasks, task_artifacts, rating_criteria, task_templates, bulk_task_creations)
   - Backend: 20+ API endpoints, bulk task service, CSV parser
-  - Frontend: 5+ components for creation, templates, bulk wizard, and participant interface
+  - Frontend: 7+ components for creation, templates, bulk wizard, Template Lab, Task Preview, and participant interface
   - CSV Format: Simplified (just filenames, no headers)
   - Validation: Task type requirements, artifact counts, CSV vs ZIP matching
+  - Question Types: Rating, Multiple Choice, Text, Annotation (with rich schema)

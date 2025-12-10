@@ -5,7 +5,7 @@ import {
   getArtifactTypeLabel,
   getSuggestedTags,
 } from '../utils/artifactHelpers'
-import TagInput from './TagInput'
+import AnimatedTagInput from './AnimatedTagInput'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -543,21 +543,16 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
           </div>
         )}
 
-        {/* Tags */}
-        <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, fontSize: 14 }}>
-            Tags
-          </label>
-          <TagInput
+        {/* Tags - Animated Glass Pills */}
+        <div style={{ marginBottom: 20 }}>
+          <AnimatedTagInput
             tags={tags}
             onChange={setTags}
             suggestions={getSuggestedTags(artifactType, programmingLanguage)}
             maxTags={10}
-            placeholder="Add tags (press Enter or comma)"
+            placeholder="Add tags..."
+            label="Tags"
           />
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
-            Add tags to categorize and organize your artifacts
-          </div>
         </div>
 
         {/* Public/Private Toggle */}
