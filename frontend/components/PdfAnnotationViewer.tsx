@@ -25,6 +25,8 @@ interface PdfAnnotationViewerProps {
   fileUrl: string; // blob URL or public URL to PDF
   initialPage?: number;
   className?: string;
+  readOnly?: boolean; // If true, hide toolbar and disable editing
+  externalAnnotations?: StoredAnnotation[]; // Pass annotations externally (e.g., for reviewer view)
 }
 
 interface StoredAnnotation {
@@ -44,6 +46,8 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   fileUrl,
   initialPage = 1,
   className,
+  readOnly = false,
+  externalAnnotations,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -170,13 +174,28 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     if (pdfDoc) renderPage(pageNum);
   }, [pdfDoc, pageNum, zoomLevel, renderPage]);
 
+  // Update annotations when external annotations prop changes
+  useEffect(() => {
+    if (externalAnnotations) {
+      const pageAnnotations = externalAnnotations.filter(a => a.page_number === pageNum);
+      setAnnotations(pageAnnotations);
+    }
+  }, [externalAnnotations, pageNum]);
+
   // Zoom controls
   const handleZoomIn = () => setZoomLevel(prev => Math.min(prev + 0.25, 4));
   const handleZoomOut = () => setZoomLevel(prev => Math.max(prev - 0.25, 0.25));
   const handleZoomReset = () => setZoomLevel(0.75); // Reset to 75%
 
-  // Fetch annotations from backend for a page
+  // Fetch annotations from backend for a page (or use external annotations if provided)
   const fetchAnnotations = async (page: number) => {
+    // If external annotations are provided (e.g., for reviewer view), filter by page
+    if (externalAnnotations) {
+      const pageAnnotations = externalAnnotations.filter(a => a.page_number === page);
+      setAnnotations(pageAnnotations);
+      return;
+    }
+
     try {
       const token =
         typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
@@ -322,8 +341,9 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     }
   };
 
-  // Konva event handlers for drawing / selection
+  // Konva event handlers for drawing / selection (disabled in readOnly mode)
   const handleStageMouseDown = (e: any) => {
+    if (readOnly) return; // Disable interactions in read-only mode
     if (!pageViewport || !KonvaModule) return;
 
     const stage = e.target.getStage();
@@ -363,6 +383,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   };
 
   const handleStageMouseMove = (e: any) => {
+    if (readOnly) return; // Disable interactions in read-only mode
     if (!isDrawing || !pageViewport || !KonvaModule) return;
 
     const stage = e.target.getStage();
@@ -381,6 +402,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   };
 
   const handleStageMouseUp = async () => {
+    if (readOnly) return; // Disable interactions in read-only mode
     if (!isDrawing || !pageViewport || !KonvaModule) return;
     setIsDrawing(false);
 
@@ -691,8 +713,9 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         ) : null}
       </div>
 
-      {/* Annotation toolbar */}
-      <div
+      {/* Annotation toolbar - hidden in readOnly mode */}
+      {!readOnly && (
+        <div
   style={{
     position: "absolute",
     right: 12,
@@ -714,6 +737,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
           onDeleteSelected={deleteSelected}
         />
       </div>
+      )}
 
       {/* Basic page controls */}
 <div
