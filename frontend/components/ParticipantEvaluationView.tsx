@@ -81,6 +81,7 @@ interface EvaluationTask {
   evaluation_method: string;
   time_limit_minutes: number;
   instructions: string;
+  rating_criteria?: any[]; // Template Lab questions
   evaluation_id?: number;
   evaluation_status?: string;
 }
@@ -133,7 +134,31 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   const [showAnnotationPanel, setShowAnnotationPanel] = useState(true);
   const [savingEdit, setSavingEdit] = useState<number | null>(null);
   const [editMode, setEditMode] = useState<{[key: number]: boolean}>({});
+  const [startTime] = useState<number>(Date.now());
+  const [timeSpentSeconds, setTimeSpentSeconds] = useState<number>(0);
+  const [questionResponses, setQuestionResponses] = useState<{[key: string]: any}>({});
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  // Track time spent on task
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      setTimeSpentSeconds(elapsed);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [startTime]);
+
+  // Format time for display
+  const formatTime = (seconds: number): string => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    if (hours > 0) {
+      return `${hours}h ${minutes}m ${secs}s`;
+    }
+    return `${minutes}m ${secs}s`;
+  };
 
   const getAuthToken = () => {
     try { return localStorage.getItem('userId') || '' } catch { return '' }
@@ -343,7 +368,66 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
     }
   };
 
-  const gridCols = artifacts.length === 1 ? '1fr' : artifacts.length === 2 ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)';
+  // Complete evaluation with time tracking
+  const handleCompleteEvaluation = async () => {
+    try {
+      const token = getAuthToken();
+      console.log('Completing evaluation:', {
+        evaluationId,
+        timeSpentSeconds,
+        url: `${API}/api/evaluations/${evaluationId}/complete/`
+      });
+      
+      const res = await fetch(`${API}/api/evaluations/${evaluationId}/complete/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'X-User-Id': token } : {}),
+        },
+        body: JSON.stringify({
+          time_spent_seconds: timeSpentSeconds
+        })
+      });
+
+      console.log('Response status:', res.status);
+      const responseText = await res.text();
+      console.log('Response body:', responseText);
+
+      if (!res.ok) {
+        throw new Error(`Failed to complete evaluation: ${res.status} - ${responseText}`);
+      }
+
+      alert(`Evaluation completed! Time spent: ${formatTime(timeSpentSeconds)}`);
+      onComplete();
+    } catch (e) {
+      console.error('Error completing evaluation:', e);
+      alert('Failed to complete evaluation. Please try again.');
+    }
+  };
+
+  // Determine grid layout based on task type and number of artifacts
+  const getGridLayout = () => {
+    const count = artifacts.length;
+    
+    // Task type specific layouts
+    switch (task.task_type) {
+      case 'side_by_side':
+        return count === 2 ? 'repeat(2, 1fr)' : '1fr';
+      case 'three_way':
+        return count === 3 ? 'repeat(3, 1fr)' : count === 2 ? 'repeat(2, 1fr)' : '1fr';
+      case 'single_artifact':
+        return '1fr';
+      case 'sequential':
+        return '1fr'; // One at a time
+      case 'comparative':
+        return count === 2 ? 'repeat(2, 1fr)' : count >= 3 ? 'repeat(3, 1fr)' : '1fr';
+      default:
+        // Auto layout based on count
+        return count === 1 ? '1fr' : count === 2 ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)';
+    }
+  };
+
+  const gridCols = getGridLayout();
 
   return (
     <div style={{
@@ -370,7 +454,18 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{task.title}</h2>
           <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>{task.description}</p>
         </div>
-        <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ 
+            padding: '8px 16px', 
+            background: 'rgba(59, 130, 246, 0.1)', 
+            borderRadius: 8, 
+            border: '1px solid var(--primary)',
+            fontWeight: 600,
+            color: 'var(--primary)',
+            fontSize: 14
+          }}>
+            ⏱️ {formatTime(timeSpentSeconds)}
+          </div>
           <button
             onClick={() => setShowAnnotationPanel(!showAnnotationPanel)}
             style={{
@@ -416,84 +511,322 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
 
       {/* Main Content */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* Artifacts Panel */}
+        {/* Main Scrollable Content - Artifacts + Questions */}
         <div style={{
           flex: showAnnotationPanel ? 0.7 : 1,
-          display: 'grid',
-          gridTemplateColumns: gridCols,
-          gap: '8px',
-          padding: '16px',
-          overflow: 'hidden'
+          overflow: 'auto',
+          padding: '16px'
         }}>
-          {artifacts.map((artifact, index) => (
-            <div
-              key={artifact.id}
-              onClick={() => setSelectedArtifactId(artifact.id)}
-              style={{
-                border: `2px solid ${selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--border)'}`,
-                borderRadius: '8px',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                cursor: 'pointer',
-                background: selectedArtifactId === artifact.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)'
-              }}
-            >
-              {/* Artifact Header */}
-              <div style={{
-                padding: '12px 16px',
-                background: selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--bg)',
-                color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
-                borderBottom: '1px solid var(--border)',
-                fontWeight: 600,
-                fontSize: 14,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <span>{artifact.title || artifact.filename}</span>
-                {/* Edit badge for code files */}
-                {isCodeFile(artifact.filename || artifact.title || '') && codeEdits[artifact.id] && (
-                  <span style={{
-                    padding: '2px 8px',
-                    background: '#3b82f6',
-                    color: 'white',
-                    borderRadius: 4,
-                    fontSize: 11,
-                    fontWeight: 600
-                  }}>
-                    ✓ Edited
-                  </span>
-                )}
-              </div>
-
-              {/* Artifact Content */}
+          {/* Artifacts Grid */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: gridCols,
+            gap: '8px',
+            marginBottom: task.rating_criteria && task.rating_criteria.length > 0 ? '24px' : '0'
+          }}>
+            {artifacts.map((artifact, index) => (
               <div
-                ref={el => scrollRefs.current[index] = el}
-                onScroll={handleScroll(index)}
+                key={artifact.id}
+                onClick={() => setSelectedArtifactId(artifact.id)}
                 style={{
-                  flex: 1,
-                  overflow: 'auto',
-                  padding: '16px'
+                  border: `2px solid ${selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--border)'}`,
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  cursor: 'pointer',
+                  background: selectedArtifactId === artifact.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
+                  minHeight: '400px',
+                  maxHeight: '600px'
                 }}
               >
-                <ArtifactContent
-                  artifact={artifact}
-                  content={artifactContents[artifact.id]}
-                  editedContent={editedContents[artifact.id]}
-                  isEditMode={editMode[artifact.id] || false}
-                  onEditModeChange={(mode: boolean) => setEditMode(prev => ({ ...prev, [artifact.id]: mode }))}
-                  onContentChange={(content: string) => setEditedContents(prev => ({ ...prev, [artifact.id]: content }))}
-                  onSave={() => saveCodeEdit(artifact.id)}
-                  onReset={() => resetCode(artifact.id)}
-                  isSaving={savingEdit === artifact.id}
-                  hasUnsavedChanges={editedContents[artifact.id] !== originalContents[artifact.id]}
-                  apiUrl={API}
-                  annotations={annotations}
-                />
+                {/* Artifact Header */}
+                <div style={{
+                  padding: '12px 16px',
+                  background: selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--bg)',
+                  color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
+                  borderBottom: '1px solid var(--border)',
+                  fontWeight: 600,
+                  fontSize: 14,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}>
+                  <span>{artifact.title || artifact.filename}</span>
+                  {/* Edit badge for code files */}
+                  {isCodeFile(artifact.filename || artifact.title || '') && codeEdits[artifact.id] && (
+                    <span style={{
+                      padding: '2px 8px',
+                      background: '#3b82f6',
+                      color: 'white',
+                      borderRadius: 4,
+                      fontSize: 11,
+                      fontWeight: 600
+                    }}>
+                      ✓ Edited
+                    </span>
+                  )}
+                </div>
+
+                {/* Artifact Content */}
+                <div
+                  ref={el => scrollRefs.current[index] = el}
+                  onScroll={handleScroll(index)}
+                  style={{
+                    flex: 1,
+                    overflow: 'auto',
+                    padding: '16px'
+                  }}
+                >
+                  <ArtifactContent
+                    artifact={artifact}
+                    content={artifactContents[artifact.id]}
+                    editedContent={editedContents[artifact.id]}
+                    isEditMode={editMode[artifact.id] || false}
+                    onEditModeChange={(mode: boolean) => setEditMode(prev => ({ ...prev, [artifact.id]: mode }))}
+                    onContentChange={(content: string) => setEditedContents(prev => ({ ...prev, [artifact.id]: content }))}
+                    onSave={() => saveCodeEdit(artifact.id)}
+                    onReset={() => resetCode(artifact.id)}
+                    isSaving={savingEdit === artifact.id}
+                    hasUnsavedChanges={editedContents[artifact.id] !== originalContents[artifact.id]}
+                    apiUrl={API}
+                    annotations={annotations}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Questions Section */}
+          {task.rating_criteria && task.rating_criteria.length > 0 && (
+            <div style={{ marginTop: '24px' }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                marginBottom: '20px',
+                paddingLeft: '4px'
+              }}>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '16px'
+                }}>
+                  ❓
+                </div>
+                <h2 style={{ 
+                  margin: 0, 
+                  fontSize: '20px', 
+                  fontWeight: '700',
+                  color: 'var(--text)'
+                }}>
+                  Questions
+                  <span style={{ marginLeft: '10px', fontSize: '14px', fontWeight: '500', color: 'var(--muted)' }}>
+                    ({task.rating_criteria.length})
+                  </span>
+                </h2>
+              </div>
+
+              {/* Question Cards */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                {task.rating_criteria.map((q: any, idx: number) => {
+                  const questionType = q.type || 'rating';
+                  const isRequired = q.is_required !== false;
+                  const questionId = q.id || `q_${idx}`;
+
+                  return (
+                    <div
+                      key={questionId}
+                      style={{
+                        background: 'var(--panel-bg)',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border)',
+                        padding: '24px',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                      }}
+                    >
+                      {/* Question Header */}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '20px' }}>
+                        <div style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '10px',
+                          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                          color: 'white',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: '700',
+                          fontSize: '14px',
+                          flexShrink: 0
+                        }}>
+                          {idx + 1}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ 
+                            fontSize: '16px',
+                            fontWeight: '600', 
+                            color: 'var(--text)',
+                            lineHeight: '1.5',
+                            marginBottom: '4px'
+                          }}>
+                            {q.prompt}
+                            {isRequired && (
+                              <span style={{ color: '#ef4444', marginLeft: '6px' }}>*</span>
+                            )}
+                          </div>
+                          <div style={{ 
+                            fontSize: '12px', 
+                            color: 'var(--muted)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            marginTop: '6px'
+                          }}>
+                            <span style={{
+                              padding: '3px 8px',
+                              background: 'rgba(59, 130, 246, 0.1)',
+                              borderRadius: '4px',
+                              fontWeight: '600',
+                              color: '#3b82f6',
+                              fontSize: '11px'
+                            }}>
+                              {questionType === 'rating' ? '⭐ Rating' : 
+                               questionType === 'multiple_choice' ? '☑️ Multiple Choice' :
+                               questionType === 'text' ? '📝 Text' : 
+                               questionType === 'annotation' ? '✏️ Annotation' : questionType}
+                            </span>
+                            {q.weight && q.weight > 1 && (
+                              <span style={{ color: 'var(--muted)', fontSize: '11px' }}>
+                                Weight: {q.weight}x
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Question Input Based on Type */}
+                      {questionType === 'rating' && (
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                            <span style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                              {q.scale_labels?.[q.scale_min] || `Min (${q.scale_min})`}
+                            </span>
+                            <span style={{ fontSize: '16px', fontWeight: '700', color: 'var(--accent)' }}>
+                              {questionResponses[questionId] || '-'}
+                            </span>
+                            <span style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                              {q.scale_labels?.[q.scale_max] || `Max (${q.scale_max})`}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={q.scale_min || 1}
+                            max={q.scale_max || 5}
+                            value={questionResponses[questionId] || (q.scale_min || 1)}
+                            onChange={(e) => setQuestionResponses(prev => ({ ...prev, [questionId]: parseInt(e.target.value) }))}
+                            style={{ width: '100%', height: '8px', borderRadius: '4px' }}
+                          />
+                        </div>
+                      )}
+
+                      {questionType === 'multiple_choice' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+                          {(q.options || []).map((option: string, optIdx: number) => (
+                            <label
+                              key={optIdx}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                padding: '12px 16px',
+                                background: 'var(--bg)',
+                                borderRadius: '8px',
+                                border: '2px solid',
+                                borderColor: questionResponses[questionId] === option ? 'var(--accent)' : 'var(--border)',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s'
+                              }}
+                            >
+                              <input
+                                type={q.allow_multiple ? 'checkbox' : 'radio'}
+                                name={questionId}
+                                value={option}
+                                checked={q.allow_multiple 
+                                  ? (questionResponses[questionId] || []).includes(option)
+                                  : questionResponses[questionId] === option
+                                }
+                                onChange={(e) => {
+                                  if (q.allow_multiple) {
+                                    const current = questionResponses[questionId] || [];
+                                    const newValue = e.target.checked
+                                      ? [...current, option]
+                                      : current.filter((v: string) => v !== option);
+                                    setQuestionResponses(prev => ({ ...prev, [questionId]: newValue }));
+                                  } else {
+                                    setQuestionResponses(prev => ({ ...prev, [questionId]: option }));
+                                  }
+                                }}
+                                style={{ marginRight: '12px', cursor: 'pointer' }}
+                              />
+                              <span style={{ fontSize: '14px', color: 'var(--text)', fontWeight: '500' }}>
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {questionType === 'text' && (
+                        <textarea
+                          value={questionResponses[questionId] || ''}
+                          onChange={(e) => setQuestionResponses(prev => ({ ...prev, [questionId]: e.target.value }))}
+                          placeholder={q.placeholder || 'Enter your response...'}
+                          style={{
+                            width: '100%',
+                            minHeight: '120px',
+                            padding: '14px',
+                            borderRadius: '8px',
+                            border: '2px solid var(--border)',
+                            background: 'var(--bg)',
+                            color: 'var(--text)',
+                            fontSize: '14px',
+                            fontFamily: 'inherit',
+                            resize: 'vertical',
+                            marginTop: '12px'
+                          }}
+                        />
+                      )}
+
+                      {questionType === 'annotation' && (
+                        <div style={{
+                          padding: '16px',
+                          background: 'rgba(59, 130, 246, 0.05)',
+                          borderRadius: '8px',
+                          border: '2px dashed var(--accent)',
+                          marginTop: '12px'
+                        }}>
+                          <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>
+                            {q.annotation_hint || 'Use the annotation panel on the right to add annotations to the artifacts'}
+                          </div>
+                          <div style={{ fontSize: '14px', color: 'var(--text)', fontWeight: '600' }}>
+                            {annotations.length > 0 
+                              ? `${annotations.length} annotation${annotations.length !== 1 ? 's' : ''} added` 
+                              : 'No annotations yet'}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          ))}
+          )}
         </div>
 
         {/* Annotation Panel */}
@@ -671,7 +1004,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           Save & Close
         </button>
         <button
-          onClick={onComplete}
+          onClick={handleCompleteEvaluation}
           style={{
             padding: '12px 24px',
             background: '#3b82f6',

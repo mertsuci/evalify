@@ -10574,11 +10574,15 @@ def complete_evaluation(evaluation_id):
     Input: 
     Headers: Authorization: Bearer <token>
     URL param: evaluation_id (int)
+    Body (optional): {
+        "time_spent_seconds": 3600  // Optional: total time spent on task
+    }
     
     Returns (200): {
         "id": 1,
         "status": "completed",
-        "completed_at": "2023-01-01T00:00:00"
+        "completed_at": "2023-01-01T00:00:00",
+        "time_spent_seconds": 3600
     }
     
     Errors:
@@ -10591,6 +10595,16 @@ def complete_evaluation(evaluation_id):
             return jsonify({"detail": "Authentication required"}), 401
 
         email = g.current_user["email"]
+        
+        # Safely get JSON data, handle empty/invalid body
+        try:
+            data = request.get_json(silent=True) or {}
+        except Exception as json_err:
+            logging.warning(f"JSON parse error in complete_evaluation: {json_err}")
+            data = {}
+        
+        time_spent_seconds = data.get('time_spent_seconds')
+        logging.info(f"Complete evaluation {evaluation_id} - time_spent: {time_spent_seconds}")
 
         conn = get_conn()
         try:
@@ -10602,15 +10616,59 @@ def complete_evaluation(evaluation_id):
                     return jsonify({"detail": "User not found"}), 404
                 current_user_id = user_row["user_id"]
 
-                # Update evaluation status
+                # Check if evaluation exists and belongs to user
                 cursor.execute("""
-                    UPDATE evalify_schema.evaluations 
-                    SET status = 'completed', 
-                        completed_at = CURRENT_TIMESTAMP,
-                        submitted_at = CURRENT_TIMESTAMP
-                    WHERE id = %s AND participant_id = %s
-                    RETURNING id, status, completed_at, task_id
-                """, (evaluation_id, current_user_id))
+                    SELECT id, participant_id, status 
+                    FROM evalify_schema.evaluations 
+                    WHERE id = %s
+                """, (evaluation_id,))
+                eval_check = cursor.fetchone()
+                
+                if not eval_check:
+                    logging.warning(f"Evaluation {evaluation_id} not found")
+                    return jsonify({"detail": "Evaluation not found"}), 404
+                
+                if eval_check['participant_id'] != current_user_id:
+                    logging.warning(f"Evaluation {evaluation_id} does not belong to user {current_user_id}")
+                    return jsonify({"detail": "Access denied - evaluation belongs to another participant"}), 403
+                
+                if eval_check['status'] == 'completed':
+                    logging.info(f"Evaluation {evaluation_id} already completed")
+                    # Return success if already completed
+                    cursor.execute("""
+                        SELECT id, status, completed_at, task_id, time_spent_seconds
+                        FROM evalify_schema.evaluations
+                        WHERE id = %s
+                    """, (evaluation_id,))
+                    result = cursor.fetchone()
+                    return jsonify({
+                        "id": result["id"],
+                        "status": result["status"],
+                        "completed_at": result["completed_at"].isoformat() if result["completed_at"] else None,
+                        "time_spent_seconds": result.get("time_spent_seconds"),
+                        "already_completed": True
+                    }), 200
+
+                # Update evaluation status and time spent
+                if time_spent_seconds is not None:
+                    cursor.execute("""
+                        UPDATE evalify_schema.evaluations 
+                        SET status = 'completed', 
+                            completed_at = CURRENT_TIMESTAMP,
+                            submitted_at = CURRENT_TIMESTAMP,
+                            time_spent_seconds = %s
+                        WHERE id = %s AND participant_id = %s
+                        RETURNING id, status, completed_at, task_id, time_spent_seconds
+                    """, (time_spent_seconds, evaluation_id, current_user_id))
+                else:
+                    cursor.execute("""
+                        UPDATE evalify_schema.evaluations 
+                        SET status = 'completed', 
+                            completed_at = CURRENT_TIMESTAMP,
+                            submitted_at = CURRENT_TIMESTAMP
+                        WHERE id = %s AND participant_id = %s
+                        RETURNING id, status, completed_at, task_id, time_spent_seconds
+                    """, (evaluation_id, current_user_id))
                 
                 result = cursor.fetchone()
                 if not result:
@@ -10652,7 +10710,8 @@ def complete_evaluation(evaluation_id):
                 return jsonify({
                     "id": result["id"],
                     "status": result["status"],
-                    "completed_at": result["completed_at"].isoformat() if result["completed_at"] else None
+                    "completed_at": result["completed_at"].isoformat() if result["completed_at"] else None,
+                    "time_spent_seconds": result.get("time_spent_seconds")
                 }), 200
 
         except psycopg2.Error as e:

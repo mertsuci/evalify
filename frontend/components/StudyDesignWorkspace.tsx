@@ -459,25 +459,16 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const buildNavItems = (): NavItem[] => {
     const items: NavItem[] = [];
 
-    // Overview is always first
-    items.push({
-      id: 'overview',
-      label: 'Overview',
-      icon: '📋',
-      type: 'item',
-      badge: viewMode 
-        ? { text: 'View Only', color: '#6b7280' }
-        : isDraft && !isReadyToActivate 
-          ? { text: 'Setup', color: '#f59e0b' } 
-          : isActive 
-            ? { text: 'Recruiting', color: '#22c55e' }
-            : isInProgress
-              ? { text: `${completionPercentage}%`, color: '#3b82f6' }
-              : undefined,
-    });
-
     // In viewMode, show all main sections regardless of status (read-only view)
     if (viewMode) {
+      // Overview for view mode
+      items.push({
+        id: 'overview',
+        label: 'Overview',
+        icon: '📋',
+        type: 'item',
+        badge: { text: 'View Only', color: '#6b7280' }
+      });
       items.push(
         {
           id: 'tasks',
@@ -528,6 +519,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     if (isDraft) {
       items.push(
         {
+          id: 'overview',
+          label: 'Overview',
+          icon: '📋',
+          type: 'item',
+          badge: !isReadyToActivate ? { text: 'Setup', color: '#f59e0b' } : { text: 'Ready', color: '#3b82f6' },
+        },
+        {
           id: 'tasks',
           label: 'Evaluation Tasks',
           icon: '📝',
@@ -576,6 +574,13 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     // Active: Simplified unified participants navigation
     if (isActive) {
       items.push(
+        {
+          id: 'overview',
+          label: 'Overview',
+          icon: '📋',
+          type: 'item',
+          badge: { text: 'Recruiting', color: '#22c55e' },
+        },
         {
           id: 'participants',
           label: 'Participants',
