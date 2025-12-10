@@ -309,15 +309,18 @@ export default function ResearcherHome() {
       }
 
       const newArtifact = await res.json();
-      // Map to page artifact shape similar to fetch mapping earlier
+      
+      // Map to page artifact shape - now includes proper filename and extension from backend
       const mapped = {
         id: newArtifact.id,
         title: newArtifact.title,
-        filename: newArtifact.title,
+        filename: newArtifact.filename || newArtifact.title,
+        file_extension: newArtifact.file_extension || '',
         type: newArtifact.type || 'source_code',
         description: newArtifact.description,
         file_size: newArtifact.file_size || 0,
         mime_type: newArtifact.mime_type || 'text/plain',
+        programming_language: newArtifact.programming_language || null,
         generation_method: newArtifact.generation_method || 'ai_generated',
         studyTitle: 'Standalone',
         studyId: null,
@@ -328,7 +331,10 @@ export default function ResearcherHome() {
       setAllArtifacts(prev => [mapped, ...prev]);
       setShowGlobalAIModal(false);
       setAIGlobalDescription('');
-      alert('AI artifact created and added to Artifacts list');
+      
+      // Show success with filename info
+      const fileInfo = newArtifact.filename ? ` (${newArtifact.filename})` : '';
+      alert(`AI artifact "${newArtifact.title}"${fileInfo} created successfully!`);
     } catch (err: any) {
       console.error('AI create error', err);
       setAIGlobalError(err?.message || 'Failed to create AI artifact');
