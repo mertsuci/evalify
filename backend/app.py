@@ -3048,12 +3048,64 @@ def download_artifact(artifact_id):
             with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
                 # Add artifact file
                 try:
-                    artifact_filename = secure_filename(artifact["title"])
+                    # Determine proper filename with extension
+                    artifact_filename = None
+                    file_path = artifact.get("file_path")
+                    
+                    # If file_path exists, extract the original filename with extension
+                    if file_path and os.path.isfile(file_path):
+                        # Get the actual filename from the path (includes extension)
+                        original_filename = os.path.basename(file_path)
+                        # Remove the timestamp prefix if present (format: HHMMSS_filename.ext)
+                        if '_' in original_filename and len(original_filename.split('_')[0]) == 6:
+                            artifact_filename = '_'.join(original_filename.split('_')[1:])
+                        else:
+                            artifact_filename = original_filename
+                    
+                    # Fallback: construct filename from title + mime_type extension
                     if not artifact_filename:
-                        artifact_filename = f"artifact_{artifact_id}"
+                        base_name = secure_filename(artifact["title"])
+                        if not base_name:
+                            base_name = f"artifact_{artifact_id}"
+                        
+                        # Get extension from mime_type
+                        mime_to_ext = {
+                            'text/x-python': '.py',
+                            'text/javascript': '.js',
+                            'text/typescript': '.ts',
+                            'text/x-java': '.java',
+                            'text/x-c': '.c',
+                            'text/x-c++': '.cpp',
+                            'text/x-csharp': '.cs',
+                            'text/x-go': '.go',
+                            'text/x-rust': '.rs',
+                            'text/x-ruby': '.rb',
+                            'text/x-php': '.php',
+                            'text/html': '.html',
+                            'text/css': '.css',
+                            'text/x-sql': '.sql',
+                            'application/json': '.json',
+                            'text/xml': '.xml',
+                            'text/markdown': '.md',
+                            'text/yaml': '.yaml',
+                            'text/x-shellscript': '.sh',
+                            'text/plain': '.txt',
+                            'application/pdf': '.pdf',
+                            'image/png': '.png',
+                            'image/jpeg': '.jpg',
+                            'image/gif': '.gif',
+                        }
+                        
+                        mime_type = artifact.get("mime_type", "text/plain")
+                        ext = mime_to_ext.get(mime_type, '.txt')
+                        
+                        # Don't add extension if base_name already has one
+                        if '.' not in base_name:
+                            artifact_filename = base_name + ext
+                        else:
+                            artifact_filename = base_name
                     
                     # Try file-based first (uploaded files) - check if file actually exists
-                    file_path = artifact.get("file_path")
                     if file_path and os.path.isfile(file_path):
                         zip_file.write(file_path, artifact_filename)
                     # Try content-based (AI-generated artifacts stored in DB)
@@ -3201,12 +3253,43 @@ def preview_artifact(artifact_id):
                 mime = artifact["mime_type"] or "text/plain"
                 logging.info(f"Serving artifact {artifact_id} from file_data (DB), mime: {mime}")
                 
+                # Get proper extension from mime_type
+                mime_to_ext = {
+                    'text/x-python': '.py',
+                    'text/javascript': '.js',
+                    'text/typescript': '.ts',
+                    'text/x-java': '.java',
+                    'text/x-c': '.c',
+                    'text/x-c++': '.cpp',
+                    'text/x-csharp': '.cs',
+                    'text/x-go': '.go',
+                    'text/x-rust': '.rs',
+                    'text/x-ruby': '.rb',
+                    'text/x-php': '.php',
+                    'text/html': '.html',
+                    'text/css': '.css',
+                    'text/x-sql': '.sql',
+                    'application/json': '.json',
+                    'text/xml': '.xml',
+                    'text/markdown': '.md',
+                    'text/yaml': '.yaml',
+                    'text/x-shellscript': '.sh',
+                    'text/plain': '.txt',
+                }
+                ext = mime_to_ext.get(mime, '.txt')
+                title = artifact.get('title', 'artifact')
+                # Add extension only if title doesn't have one
+                if '.' not in title:
+                    download_filename = f"{title}{ext}"
+                else:
+                    download_filename = title
+                
                 from io import BytesIO
                 return send_file(
                     BytesIO(file_data),
                     mimetype=mime,
                     as_attachment=False,
-                    download_name=f"{artifact.get('title', 'artifact')}.txt"
+                    download_name=download_filename
                 )
 
             # 4. No content available
@@ -3331,12 +3414,43 @@ def get_artifact_content(artifact_id):
                 mime_type = artifact.get("mime_type") or "text/plain"
                 logging.info(f"Serving artifact {artifact_id} content from file_data, mime: {mime_type}")
                 
+                # Get proper extension from mime_type
+                mime_to_ext = {
+                    'text/x-python': '.py',
+                    'text/javascript': '.js',
+                    'text/typescript': '.ts',
+                    'text/x-java': '.java',
+                    'text/x-c': '.c',
+                    'text/x-c++': '.cpp',
+                    'text/x-csharp': '.cs',
+                    'text/x-go': '.go',
+                    'text/x-rust': '.rs',
+                    'text/x-ruby': '.rb',
+                    'text/x-php': '.php',
+                    'text/html': '.html',
+                    'text/css': '.css',
+                    'text/x-sql': '.sql',
+                    'application/json': '.json',
+                    'text/xml': '.xml',
+                    'text/markdown': '.md',
+                    'text/yaml': '.yaml',
+                    'text/x-shellscript': '.sh',
+                    'text/plain': '.txt',
+                }
+                ext = mime_to_ext.get(mime_type, '.txt')
+                title = artifact.get('title', 'artifact')
+                # Add extension only if title doesn't have one
+                if '.' not in title:
+                    download_filename = f"{title}{ext}"
+                else:
+                    download_filename = title
+                
                 from io import BytesIO
                 return send_file(
                     BytesIO(file_data),
                     mimetype=mime_type,
                     as_attachment=False,
-                    download_name=f"{artifact.get('title', 'artifact')}.txt"
+                    download_name=download_filename
                 )
 
             # No content available
@@ -5951,16 +6065,42 @@ Rules:
     - If the DESCRIPTION specifies how to use them, follow that instruction.
     - Do not modify artifacts unless DESCRIPTION asks for modification.
 
-3. The OUTPUT MUST be valid JSON with this structure:
+3. YOUR OUTPUT FORMAT IS CRITICAL. You MUST return your response in EXACTLY this format:
 
-{
-  "title": "Short, appropriate title",
-  "description": "A short description explaining the artifact's purpose",
-  "content": "The artifact content as a string"
+FIRST LINE: The file extension ONLY (e.g., .py, .js, .java, .html, .css, .json, .md, .txt, .sql, .ts, .c, .cpp, .go, .rs, .rb, .php, .xml, .yaml, .sh)
+SECOND LINE: A short, descriptive title for the artifact
+THIRD LINE: A brief description of what the artifact does
+REMAINING LINES: The actual content of the artifact
+
+Example response for a Python script:
+.py
+Hello World Script
+A simple Python script that prints Hello World
+print("Hello, World!")
+
+Example response for an HTML page:
+.html
+Welcome Page
+A basic HTML welcome page with styling
+<!DOCTYPE html>
+<html>
+<head><title>Welcome</title></head>
+<body><h1>Welcome!</h1></body>
+</html>
+
+Example response for a JavaScript file:
+.js
+Array Utilities
+Utility functions for array manipulation
+function shuffle(array) {
+    return array.sort(() => Math.random() - 0.5);
 }
 
-Do NOT use markdown code fences. Include any code inline in the JSON string values.
-Return ONLY the JSON object (no surrounding text or explanation).
+CRITICAL REQUIREMENTS:
+- The FIRST LINE must be ONLY the file extension starting with a dot (e.g., .py)
+- Do NOT include any explanation, markdown, or code fences
+- Do NOT wrap your response in JSON
+- Return the raw content exactly as shown in the examples above
 """
 
     # Add artifact contents to prompt
@@ -5986,41 +6126,126 @@ DESCRIPTION (Kullanıcının talimatları):
     if not result:
         return jsonify(detail="AI generation failed"), 400
 
-    # Clean up markdown code blocks if present
+    # Parse the new line-based format:
+    # Line 1: file extension (e.g., .py)
+    # Line 2: title
+    # Line 3: description
+    # Line 4+: content
     cleaned_result = result.strip()
-    if cleaned_result.startswith("```json"):
-        cleaned_result = cleaned_result[7:]
-    elif cleaned_result.startswith("```"):
-        cleaned_result = cleaned_result[3:]
-    if cleaned_result.endswith("```"):
-        cleaned_result = cleaned_result[:-3]
-    cleaned_result = cleaned_result.strip()
-
-    # Parse AI response
-    artifact_data = None
-    try:
-        artifact_data = json.loads(cleaned_result)
-        logging.info(f"Successfully parsed AI artifact response")
-    except json.JSONDecodeError:
-        # Try regex fallback for markdown-wrapped JSON
-        try:
-            match = re.search(r'```(?:json)?\s*(.*?)\s*```', result, re.DOTALL)
-            if match:
-                artifact_data = json.loads(match.group(1))
-                logging.info(f"Successfully parsed AI artifact from markdown")
-        except Exception:
-            pass
-
-    if not artifact_data or not isinstance(artifact_data, dict):
-        return jsonify(detail="Invalid AI response format"), 400
-
-    # Validate required fields
-    title = artifact_data.get("title", "AI Generated Artifact").strip()
-    desc = artifact_data.get("description", "").strip()
-    content = artifact_data.get("content", "").strip()
-
+    
+    # Remove any markdown code blocks if AI wrapped the response
+    if cleaned_result.startswith("```"):
+        # Find the end of the opening fence
+        first_newline = cleaned_result.find('\n')
+        if first_newline != -1:
+            cleaned_result = cleaned_result[first_newline + 1:]
+        if cleaned_result.endswith("```"):
+            cleaned_result = cleaned_result[:-3]
+        cleaned_result = cleaned_result.strip()
+    
+    lines = cleaned_result.split('\n')
+    
+    # Parse the response
+    if len(lines) < 4:
+        logging.warning(f"AI response has insufficient lines: {len(lines)}")
+        return jsonify(detail="AI response format invalid - insufficient content"), 400
+    
+    # Extract file extension from first line
+    file_extension = lines[0].strip()
+    
+    # Validate file extension format
+    if not file_extension.startswith('.'):
+        # Try to find a valid extension in the first line
+        ext_match = re.search(r'(\.[a-zA-Z0-9]+)', file_extension)
+        if ext_match:
+            file_extension = ext_match.group(1)
+        else:
+            # Fallback to .txt if no valid extension found
+            logging.warning(f"Invalid file extension format: {file_extension}, using .txt")
+            file_extension = '.txt'
+    
+    # Normalize extension to lowercase
+    file_extension = file_extension.lower()
+    
+    # Extract title from second line
+    title = lines[1].strip()
+    if not title:
+        title = "AI Generated Artifact"
+    
+    # Extract description from third line
+    desc = lines[2].strip()
+    if not desc:
+        desc = f"AI-generated {file_extension} artifact"
+    
+    # Extract content from remaining lines (line 4 onwards)
+    content = '\n'.join(lines[3:]).strip()
+    
     if not content:
         return jsonify(detail="AI generated empty content"), 400
+    
+    # Create filename from title and extension
+    safe_title = secure_filename(title)
+    if not safe_title:
+        safe_title = "ai_generated_artifact"
+    
+    # Remove any existing extension from safe_title
+    if '.' in safe_title:
+        safe_title = safe_title.rsplit('.', 1)[0]
+    
+    filename = f"{safe_title}{file_extension}"
+    
+    # Extension to MIME type mapping
+    mime_type_map = {
+        '.py': 'text/x-python',
+        '.js': 'text/javascript',
+        '.ts': 'text/typescript',
+        '.java': 'text/x-java',
+        '.c': 'text/x-c',
+        '.cpp': 'text/x-c++',
+        '.h': 'text/x-c',
+        '.hpp': 'text/x-c++',
+        '.cs': 'text/x-csharp',
+        '.go': 'text/x-go',
+        '.rs': 'text/x-rust',
+        '.rb': 'text/x-ruby',
+        '.php': 'text/x-php',
+        '.html': 'text/html',
+        '.htm': 'text/html',
+        '.css': 'text/css',
+        '.sql': 'text/x-sql',
+        '.json': 'application/json',
+        '.xml': 'text/xml',
+        '.md': 'text/markdown',
+        '.yaml': 'text/yaml',
+        '.yml': 'text/yaml',
+        '.sh': 'text/x-shellscript',
+        '.bash': 'text/x-shellscript',
+        '.txt': 'text/plain',
+        '.r': 'text/x-r',
+        '.scala': 'text/x-scala',
+        '.kt': 'text/x-kotlin',
+        '.swift': 'text/x-swift',
+        '.dart': 'text/x-dart',
+        '.lua': 'text/x-lua',
+        '.perl': 'text/x-perl',
+        '.pl': 'text/x-perl',
+    }
+    
+    mime_type = mime_type_map.get(file_extension, 'text/plain')
+    
+    # Language mapping for database
+    lang_map = {
+        '.py': 'python', '.js': 'javascript', '.ts': 'typescript', '.java': 'java',
+        '.c': 'c', '.cpp': 'cpp', '.h': 'c', '.hpp': 'cpp', '.cs': 'csharp',
+        '.go': 'go', '.rs': 'rust', '.rb': 'ruby', '.php': 'php', '.html': 'html',
+        '.css': 'css', '.sql': 'sql', '.json': 'json', '.xml': 'xml', '.md': 'markdown',
+        '.yaml': 'yaml', '.yml': 'yaml', '.sh': 'shell', '.bash': 'shell',
+        '.r': 'r', '.scala': 'scala', '.kt': 'kotlin', '.swift': 'swift',
+        '.dart': 'dart', '.lua': 'lua', '.perl': 'perl', '.pl': 'perl'
+    }
+    programming_language = lang_map.get(file_extension)
+    
+    logging.info(f"AI artifact parsed - Extension: {file_extension}, Title: {title}, Filename: {filename}")
 
     # Insert into database
     conn = get_conn()
@@ -6033,12 +6258,6 @@ DESCRIPTION (Kullanıcının talimatları):
                 if not user_row:
                     return jsonify(detail="User not found"), 404
                 user_id = user_row["user_id"]
-
-                # Save content to file system (mimic upload_artifact)
-                safe_title = secure_filename(title)
-                if not safe_title:
-                    safe_title = "ai_generated_artifact"
-                filename = f"{safe_title}.txt"
 
                 # Ensure directories exist
                 os.makedirs(get_user_temp_dir(user_id), exist_ok=True)
@@ -6087,8 +6306,8 @@ DESCRIPTION (Kullanıcının talimatları):
                     "filesystem",
                     file_size,
                     file_hash,
-                    "text/plain",
-                    None, # programming_language could be inferred, but leaving null for now
+                    mime_type,
+                    programming_language,
                     "ai_generated",
                     "AI Assistant",
                     user_id,
@@ -6101,8 +6320,11 @@ DESCRIPTION (Kullanıcının talimatları):
                     "id": artifact["id"],
                     "title": title,
                     "description": desc,
+                    "filename": filename,
+                    "file_extension": file_extension,
                     "type": "source_code",
-                    "mime_type": "text/plain",
+                    "mime_type": mime_type,
+                    "programming_language": programming_language,
                     "generation_method": "ai_generated",
                     "created_at": artifact["created_at"].isoformat() if artifact["created_at"] else None
                 }), 201

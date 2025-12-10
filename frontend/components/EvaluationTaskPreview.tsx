@@ -9,6 +9,9 @@ interface Artifact {
   type: string;
   description?: string;
   file_size?: number;
+  file_extension?: string;
+  mime_type?: string;
+  programming_language?: string | null;
   generation_method?: string;
 }
 
@@ -240,13 +243,15 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
       if (res.ok) {
         const newArtifact = await res.json();
-        // Add the new artifact to selectedArtifacts
+        // Add the new artifact to selectedArtifacts with proper filename from backend
         const createdArtifact: Artifact = {
           id: newArtifact.id,
           title: newArtifact.title,
-          filename: newArtifact.title,
+          filename: newArtifact.filename || newArtifact.title,
           type: newArtifact.type,
           description: newArtifact.description,
+          mime_type: newArtifact.mime_type || 'text/plain',
+          programming_language: newArtifact.programming_language,
           generation_method: 'ai_generated'
         };
         setSelectedArtifacts(prev => [...prev, createdArtifact]);
@@ -255,7 +260,10 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
         setAIArtifactDescription('');
         setCheckedArtifactIds(new Set()); // Reset checked artifacts
         setShowAIArtifactModal(false);
-        alert('AI artifact created successfully!');
+        
+        // Show success with filename info
+        const fileInfo = newArtifact.filename ? ` (${newArtifact.filename})` : '';
+        alert(`AI artifact "${newArtifact.title}"${fileInfo} created successfully!`);
       } else {
         const error = await res.json();
         setAIArtifactError(error.detail || 'Failed to create artifact');

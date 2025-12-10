@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import PdfAnnotationViewer from './PdfAnnotationViewer'
 
 /**
  * TaskParticipantPreview
@@ -266,7 +267,14 @@ export default function TaskParticipantPreview({
 
     // PDF
     if (content.startsWith('blob:') && (ext === 'pdf' || artifact.type === 'application/pdf')) {
-      return <iframe src={content} style={{ width: '100%', height: '100%', border: 'none' }} title={filename} />
+      return (
+        <div style={{ width: '100%', minHeight: '100%', display: 'flex', justifyContent: 'center', background: '#525659', padding: '20px' }}>
+          <PdfAnnotationViewer
+            artifactId={artifact.id}
+            fileUrl={content}
+          />
+        </div>
+      )
     }
 
     // Image
