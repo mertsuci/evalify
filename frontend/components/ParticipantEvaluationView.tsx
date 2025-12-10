@@ -112,6 +112,10 @@ interface ParticipantEvaluationViewProps {
   evaluationId: number;
   onComplete: () => void;
   onClose: () => void;
+  onNext?: () => void;
+  onPrevious?: () => void;
+  currentTaskIndex?: number;
+  totalTasks?: number;
 }
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -121,7 +125,11 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   artifacts,
   evaluationId,
   onComplete,
-  onClose
+  onClose,
+  onNext,
+  onPrevious,
+  currentTaskIndex,
+  totalTasks
 }) => {
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   const [originalContents, setOriginalContents] = useState<{[key: number]: string}>({});
@@ -148,6 +156,33 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
 
     return () => clearInterval(interval);
   }, [startTime]);
+
+  // Keyboard navigation for tasks
+  useEffect(() => {
+    if (!onNext && !onPrevious) return; // No navigation available
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Check if user is typing in an input/textarea/editor
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || 
+          target.tagName === 'TEXTAREA' || 
+          target.isContentEditable ||
+          target.closest('.monaco-editor')) {
+        return; // Don't interfere with text input
+      }
+      
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && onPrevious) {
+        e.preventDefault();
+        onPrevious();
+      } else if ((e.key === 'ArrowRight' || e.key === 'ArrowDown') && onNext) {
+        e.preventDefault();
+        onNext();
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onNext, onPrevious]);
 
   // Format time for display
   const formatTime = (seconds: number): string => {
@@ -466,9 +501,66 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
         justifyContent: 'space-between',
         alignItems: 'center'
       }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{task.title}</h2>
-          <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>{task.description}</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {/* Navigation Buttons */}
+          {onPrevious && totalTasks && totalTasks > 1 && (
+            <button
+              onClick={onPrevious}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid var(--border)',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
+                cursor: 'pointer',
+                fontWeight: 500,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+              title="Previous Task (Arrow Left/Up)"
+            >
+              ← Prev
+            </button>
+          )}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{task.title}</h2>
+              {totalTasks && totalTasks > 1 && currentTaskIndex !== undefined && (
+                <span style={{ 
+                  fontSize: 12, 
+                  padding: '2px 8px', 
+                  borderRadius: 10, 
+                  background: 'rgba(59, 130, 246, 0.15)', 
+                  color: 'var(--primary)',
+                  fontWeight: 600 
+                }}>
+                  {currentTaskIndex + 1} / {totalTasks}
+                </span>
+              )}
+            </div>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--muted)', fontSize: 14 }}>{task.description}</p>
+          </div>
+          {onNext && totalTasks && totalTasks > 1 && (
+            <button
+              onClick={onNext}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid var(--border)',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
+                cursor: 'pointer',
+                fontWeight: 500,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+              title="Next Task (Arrow Right/Down)"
+            >
+              Next →
+            </button>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <div style={{ 

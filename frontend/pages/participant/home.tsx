@@ -424,6 +424,56 @@ export default function ParticipantHome() {
     setTaskArtifacts([])
   }
 
+  // Navigate between tasks using arrow keys
+  const navigateToTask = (direction: 'prev' | 'next') => {
+    if (!selectedTask || studyTasks.length === 0) return
+    
+    const currentIndex = studyTasks.findIndex(t => t.id === selectedTask.id)
+    if (currentIndex === -1) return
+    
+    let newIndex: number
+    if (direction === 'prev') {
+      newIndex = currentIndex - 1
+      if (newIndex < 0) newIndex = studyTasks.length - 1 // Wrap to last
+    } else {
+      newIndex = currentIndex + 1
+      if (newIndex >= studyTasks.length) newIndex = 0 // Wrap to first
+    }
+    
+    const nextTask = studyTasks[newIndex]
+    if (nextTask) {
+      startEvaluation(nextTask)
+    }
+  }
+
+  // Keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle arrow keys when evaluation view is open
+      if (!showEvaluationView || !selectedTask) return
+      
+      // Prevent default behavior for arrow keys
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        // Check if user is typing in an input/textarea
+        const target = e.target as HTMLElement
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+          return // Don't interfere with text input
+        }
+        
+        e.preventDefault()
+        
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          navigateToTask('prev')
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          navigateToTask('next')
+        }
+      }
+    }
+    
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showEvaluationView, selectedTask, studyTasks])
+
   return (
     <>
       {showEvaluationView && selectedTask && currentEvaluationId ? (
@@ -433,6 +483,10 @@ export default function ParticipantHome() {
           evaluationId={currentEvaluationId}
           onComplete={completeEvaluation}
           onClose={closeEvaluationView}
+          onNext={() => navigateToTask('next')}
+          onPrevious={() => navigateToTask('prev')}
+          currentTaskIndex={studyTasks.findIndex(t => t.id === selectedTask.id)}
+          totalTasks={studyTasks.length}
         />
       ) : (
         <div style={{ fontFamily: 'Inter, system-ui, sans-serif', minHeight: '100vh', background: 'var(--bg)' }}>
@@ -722,15 +776,15 @@ export default function ParticipantHome() {
             <div
               style={{ 
                 ...sideStyles.sectionTitle, 
-                ...(selectedPanel === 'account' ? { 
+                ...(selectedPanel === 'account' || selectedPanel === 'profile' || selectedPanel === 'background' ? { 
                   background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}) 
               }}
-              onClick={() => { toggleSection('account'); setSelectedPanel('account') }}
-              onMouseEnter={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
-              onMouseLeave={(e) => { if (selectedPanel !== 'account') e.currentTarget.style.background = 'var(--bg)'; }}
+              onClick={() => { toggleSection('account'); setSelectedPanel('profile') }}
+              onMouseEnter={(e) => { if (selectedPanel !== 'profile' && selectedPanel !== 'background') e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
+              onMouseLeave={(e) => { if (selectedPanel !== 'profile' && selectedPanel !== 'background') e.currentTarget.style.background = 'var(--bg)'; }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>👤</span>
@@ -1425,8 +1479,8 @@ export default function ParticipantHome() {
               <div style={contentStyles.panelCard}>
                 <h3>Update Profile Information</h3>
                 <UpdateProfileForm
-                  onCancel={() => setSelectedPanel('account')}
-                  onSaved={() => setSelectedPanel('account')}
+                  onCancel={() => setSelectedPanel('welcome')}
+                  onSaved={() => setSelectedPanel('welcome')}
                 />
               </div>
             )}
