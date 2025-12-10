@@ -2060,6 +2060,26 @@ def get_study_details(study_id):
                     ORDER BY sp.invited_at DESC
                 """, (study_id,))
                 participants = cursor.fetchall()
+                
+                # Get evaluation reviews for this study
+                cursor.execute("""
+                    SELECT 
+                        er.id, er.evaluation_id, er.reviewer_id, er.status,
+                        er.quality_score, er.consistency_score, er.completeness_score,
+                        er.review_notes, er.reviewed_at, er.created_at,
+                        u.email as reviewer_email, u.first_name as reviewer_first_name, u.last_name as reviewer_last_name,
+                        e.participant_id, e.task_id, e.completed_at as evaluation_completed_at,
+                        et.title as task_title,
+                        up.email as participant_email, up.first_name as participant_first_name, up.last_name as participant_last_name
+                    FROM evalify_schema.evaluation_reviews er
+                    JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    JOIN evalify_schema.users u ON er.reviewer_id = u.id
+                    LEFT JOIN evalify_schema.users up ON e.participant_id = up.id
+                    WHERE e.study_id = %s AND er.status = 'completed'
+                    ORDER BY er.reviewed_at DESC
+                """, (study_id,))
+                reviews = cursor.fetchall()
 
                 # Calculate enrollment counts
                 enrollment_counts = {
@@ -2141,7 +2161,27 @@ def get_study_details(study_id):
                         "enrolled_at": p["enrolled_at"].isoformat() if p["enrolled_at"] else None,
                         "completed_at": p["completed_at"].isoformat() if p["completed_at"] else None,
                     } for p in participants],
-                    "enrollment_counts": enrollment_counts
+                    "enrollment_counts": enrollment_counts,
+                    "reviews": [{
+                        "id": r["id"],
+                        "evaluation_id": r["evaluation_id"],
+                        "task_id": r["task_id"],
+                        "task_title": r["task_title"],
+                        "participant_id": r["participant_id"],
+                        "participant_email": r["participant_email"],
+                        "participant_name": f"{r['participant_first_name'] or ''} {r['participant_last_name'] or ''}".strip() or r["participant_email"],
+                        "reviewer_id": r["reviewer_id"],
+                        "reviewer_email": r["reviewer_email"],
+                        "reviewer_name": f"{r['reviewer_first_name'] or ''} {r['reviewer_last_name'] or ''}".strip() or r["reviewer_email"],
+                        "status": r["status"],
+                        "quality_score": float(r["quality_score"]) if r["quality_score"] else None,
+                        "consistency_score": float(r["consistency_score"]) if r["consistency_score"] else None,
+                        "completeness_score": float(r["completeness_score"]) if r["completeness_score"] else None,
+                        "review_notes": r["review_notes"],
+                        "evaluation_completed_at": r["evaluation_completed_at"].isoformat() if r["evaluation_completed_at"] else None,
+                        "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None,
+                        "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+                    } for r in reviews]
                 }), 200
 
         except psycopg2.Error as e:
@@ -10575,7 +10615,13 @@ def complete_evaluation(evaluation_id):
     Headers: Authorization: Bearer <token>
     URL param: evaluation_id (int)
     Body (optional): {
-        "time_spent_seconds": 3600  // Optional: total time spent on task
+        "time_spent_seconds": 3600,  // Optional: total time spent on task
+        "question_responses": {       // Optional: Template Lab question responses
+            "q1": {"type": "rating", "value": 7},
+            "q2": {"type": "multiple_choice", "value": ["option1", "option2"]},
+            "q3": {"type": "text", "value": "Some text answer"},
+            "q4": {"type": "annotation", "value": "Annotation text"}
+        }
     }
     
     Returns (200): {
@@ -10604,7 +10650,8 @@ def complete_evaluation(evaluation_id):
             data = {}
         
         time_spent_seconds = data.get('time_spent_seconds')
-        logging.info(f"Complete evaluation {evaluation_id} - time_spent: {time_spent_seconds}")
+        question_responses = data.get('question_responses', {})
+        logging.info(f"Complete evaluation {evaluation_id} - time_spent: {time_spent_seconds}, responses: {len(question_responses)} questions")
 
         conn = get_conn()
         try:
@@ -10648,6 +10695,28 @@ def complete_evaluation(evaluation_id):
                         "time_spent_seconds": result.get("time_spent_seconds"),
                         "already_completed": True
                     }), 200
+
+                # Save question responses if provided
+                if question_responses:
+                    for question_id, response_data in question_responses.items():
+                        try:
+                            cursor.execute("""
+                                INSERT INTO evalify_schema.evaluation_task_responses 
+                                (evaluation_id, question_id, question_type, response_value)
+                                VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (evaluation_id, question_id) 
+                                DO UPDATE SET 
+                                    response_value = EXCLUDED.response_value,
+                                    updated_at = CURRENT_TIMESTAMP
+                            """, (
+                                evaluation_id,
+                                question_id,
+                                response_data.get('type', 'unknown'),
+                                json.dumps(response_data.get('value'))
+                            ))
+                        except Exception as resp_err:
+                            logging.warning(f"Error saving response for question {question_id}: {resp_err}")
+                            # Continue even if one response fails
 
                 # Update evaluation status and time spent
                 if time_spent_seconds is not None:
@@ -11526,6 +11595,301 @@ def get_study_progress(study_id):
     except Exception as e:
         logging.exception("Error fetching study progress: %s", str(e))
         return jsonify({"detail": "Failed to fetch study progress"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/", methods=["GET"])
+def get_study_details_with_reviews(study_id):
+    """
+    Get study details including completed evaluation reviews.
+    Returns the study information along with evaluation reviews that have been completed.
+    
+    Returns (200): {
+        "study": { ... study info ... },
+        "reviews": [ ... completed evaluation reviews ... ]
+    }
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user
+                cursor.execute("SELECT id, role FROM evalify_schema.users WHERE email = %s", (email,))
+                user = cursor.fetchone()
+                if not user:
+                    return jsonify({"detail": "User not found"}), 404
+
+                # Verify study exists and user has access (owner or admin)
+                cursor.execute("""
+                    SELECT id, title, description, status, created_by, 
+                           start_date, end_date, created_at, updated_at
+                    FROM evalify_schema.studies 
+                    WHERE id = %s
+                """, (study_id,))
+                study = cursor.fetchone()
+                
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+
+                # Check access (owner, admin, or participant)
+                if study["created_by"] != user["id"] and user["role"] != "admin":
+                    cursor.execute("""
+                        SELECT 1 FROM evalify_schema.study_participants 
+                        WHERE study_id = %s AND user_id = %s
+                    """, (study_id, user["id"]))
+                    if not cursor.fetchone():
+                        return jsonify({"detail": "Access denied"}), 403
+
+                # Get completed evaluation reviews with participant and reviewer info
+                cursor.execute("""
+                    SELECT 
+                        er.id as review_id,
+                        er.evaluation_id,
+                        er.quality_score,
+                        er.consistency_score,
+                        er.completeness_score,
+                        er.review_notes,
+                        er.reviewed_at,
+                        et.title as task_title,
+                        et.id as task_id,
+                        p_user.email as participant_email,
+                        COALESCE(p_user.first_name || ' ' || p_user.last_name, p_user.email) as participant_name,
+                        r_user.email as reviewer_email,
+                        COALESCE(r_user.first_name || ' ' || r_user.last_name, r_user.email) as reviewer_name
+                    FROM evalify_schema.evaluation_reviews er
+                    JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    JOIN evalify_schema.users p_user ON e.participant_id = p_user.id
+                    JOIN evalify_schema.users r_user ON er.reviewer_id = r_user.id
+                    WHERE e.study_id = %s AND er.status = 'completed'
+                    ORDER BY er.reviewed_at DESC
+                """, (study_id,))
+                
+                reviews = []
+                for r in cursor.fetchall():
+                    reviews.append({
+                        "review_id": r["review_id"],
+                        "evaluation_id": r["evaluation_id"],
+                        "task_id": r["task_id"],
+                        "task_title": r["task_title"],
+                        "participant_email": r["participant_email"],
+                        "participant_name": r["participant_name"],
+                        "reviewer_email": r["reviewer_email"],
+                        "reviewer_name": r["reviewer_name"],
+                        "quality_score": float(r["quality_score"]) if r["quality_score"] else None,
+                        "consistency_score": float(r["consistency_score"]) if r["consistency_score"] else None,
+                        "completeness_score": float(r["completeness_score"]) if r["completeness_score"] else None,
+                        "review_notes": r["review_notes"],
+                        "reviewed_at": r["reviewed_at"].isoformat() if r["reviewed_at"] else None
+                    })
+
+                return jsonify({
+                    "study": {
+                        "id": study["id"],
+                        "title": study["title"],
+                        "description": study["description"],
+                        "status": study["status"],
+                        "start_date": study["start_date"].isoformat() if study["start_date"] else None,
+                        "end_date": study["end_date"].isoformat() if study["end_date"] else None,
+                        "created_at": study["created_at"].isoformat() if study["created_at"] else None
+                    },
+                    "reviews": reviews
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching study details: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching study details: %s", str(e))
+        return jsonify({"detail": "Failed to fetch study details"}), 500
+
+
+@app.route("/api/studies/<int:study_id>/evaluations/<int:evaluation_id>/details/", methods=["GET"])
+def get_evaluation_details_for_researcher(study_id, evaluation_id):
+    """
+    Get detailed evaluation information for researcher.
+    Includes participant work, annotations, question responses, and reviewer assessment.
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Verify study access
+                cursor.execute("""
+                    SELECT created_by FROM evalify_schema.studies WHERE id = %s
+                """, (study_id,))
+                study = cursor.fetchone()
+                
+                if not study:
+                    return jsonify({"detail": "Study not found"}), 404
+                
+                if study["created_by"] != g.current_user["id"] and g.current_user["role"] != "admin":
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get evaluation details
+                cursor.execute("""
+                    SELECT 
+                        e.id, e.task_id, e.study_id, e.participant_id, e.status,
+                        e.started_at, e.completed_at, e.time_spent_seconds,
+                        et.title as task_title, et.description as task_description,
+                        et.task_type, et.evaluation_method, et.instructions,
+                        et.rating_criteria,
+                        u.email as participant_email,
+                        COALESCE(u.first_name || ' ' || u.last_name, u.email) as participant_name
+                    FROM evalify_schema.evaluations e
+                    JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
+                    JOIN evalify_schema.users u ON e.participant_id = u.id
+                    WHERE e.id = %s AND e.study_id = %s
+                """, (evaluation_id, study_id))
+                
+                evaluation = cursor.fetchone()
+                if not evaluation:
+                    return jsonify({"detail": "Evaluation not found"}), 404
+
+                # Get participant's annotations
+                cursor.execute("""
+                    SELECT 
+                        id, artifact_id, annotation_text, highlighted_text,
+                        start_position, end_position, line_number, annotation_type,
+                        created_at
+                    FROM evalify_schema.annotations
+                    WHERE evaluation_id = %s
+                    ORDER BY created_at
+                """, (evaluation_id,))
+                
+                annotations = []
+                for ann in cursor.fetchall():
+                    annotations.append({
+                        "id": ann["id"],
+                        "artifact_id": ann["artifact_id"],
+                        "annotation_text": ann["annotation_text"],
+                        "highlighted_text": ann["highlighted_text"],
+                        "start_position": ann["start_position"],
+                        "end_position": ann["end_position"],
+                        "line_number": ann["line_number"],
+                        "annotation_type": ann["annotation_type"],
+                        "created_at": ann["created_at"].isoformat() if ann["created_at"] else None
+                    })
+
+                # Get question responses
+                task_questions = evaluation.get("rating_criteria") or []
+                cursor.execute("""
+                    SELECT question_id, question_type, response_value, created_at
+                    FROM evalify_schema.evaluation_task_responses
+                    WHERE evaluation_id = %s
+                """, (evaluation_id,))
+                
+                responses_dict = {}
+                for resp in cursor.fetchall():
+                    try:
+                        response_value = resp["response_value"]
+                        if isinstance(response_value, str):
+                            try:
+                                response_value = json.loads(response_value)
+                            except:
+                                pass
+                        
+                        responses_dict[resp["question_id"]] = {
+                            "type": resp["question_type"],
+                            "value": response_value,
+                            "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
+                        }
+                    except Exception as parse_err:
+                        logging.warning(f"Error parsing response for question {resp['question_id']}: {parse_err}")
+                        responses_dict[resp["question_id"]] = {
+                            "type": resp.get("question_type"),
+                            "value": str(resp.get("response_value")),
+                            "created_at": resp["created_at"].isoformat() if resp.get("created_at") else None
+                        }
+                
+                question_responses_dict = {}
+                for q in task_questions:
+                    q_id = q.get("id")
+                    if not q_id:
+                        continue
+                    
+                    response_data = responses_dict.get(q_id, {"type": q.get("type"), "value": None})
+                    question_responses_dict[str(q_id)] = {
+                        "type": response_data.get("type") or q.get("type"),
+                        "value": response_data.get("value"),
+                        "created_at": response_data.get("created_at")
+                    }
+
+                # Get reviewer's assessment
+                cursor.execute("""
+                    SELECT 
+                        er.id, er.quality_score, er.consistency_score, er.completeness_score,
+                        er.review_notes, er.reviewed_at,
+                        u.email as reviewer_email,
+                        COALESCE(u.first_name || ' ' || u.last_name, u.email) as reviewer_name
+                    FROM evalify_schema.evaluation_reviews er
+                    JOIN evalify_schema.users u ON er.reviewer_id = u.id
+                    WHERE er.evaluation_id = %s AND er.status = 'completed'
+                """, (evaluation_id,))
+                
+                review = cursor.fetchone()
+                review_data = None
+                if review:
+                    review_data = {
+                        "id": review["id"],
+                        "quality_score": float(review["quality_score"]) if review["quality_score"] else None,
+                        "consistency_score": float(review["consistency_score"]) if review["consistency_score"] else None,
+                        "completeness_score": float(review["completeness_score"]) if review["completeness_score"] else None,
+                        "review_notes": review["review_notes"],
+                        "reviewed_at": review["reviewed_at"].isoformat() if review["reviewed_at"] else None,
+                        "reviewer_email": review["reviewer_email"],
+                        "reviewer_name": review["reviewer_name"]
+                    }
+
+                return jsonify({
+                    "evaluation": {
+                        "id": evaluation["id"],
+                        "task_id": evaluation["task_id"],
+                        "study_id": evaluation["study_id"],
+                        "participant_id": evaluation["participant_id"],
+                        "status": evaluation["status"],
+                        "started_at": evaluation["started_at"].isoformat() if evaluation["started_at"] else None,
+                        "completed_at": evaluation["completed_at"].isoformat() if evaluation["completed_at"] else None,
+                        "time_spent_seconds": evaluation["time_spent_seconds"]
+                    },
+                    "task": {
+                        "title": evaluation["task_title"],
+                        "description": evaluation["task_description"],
+                        "task_type": evaluation["task_type"],
+                        "evaluation_method": evaluation["evaluation_method"],
+                        "instructions": evaluation["instructions"],
+                        "rating_criteria": task_questions
+                    },
+                    "participant": {
+                        "email": evaluation["participant_email"],
+                        "name": evaluation["participant_name"]
+                    },
+                    "participant_work": {
+                        "annotations": annotations,
+                        "question_responses": question_responses_dict
+                    },
+                    "review": review_data
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching evaluation details: %s", str(e))
+        return jsonify({"detail": "Failed to fetch evaluation details"}), 500
 
 
 @app.route("/api/studies/<int:study_id>/participants/", methods=["GET"])
@@ -15702,6 +16066,7 @@ def get_reviewer_evaluation_details(evaluation_id):
                         e.started_at, e.completed_at, e.time_spent_seconds,
                         et.title as task_title, et.description as task_description,
                         et.task_type, et.evaluation_method, et.instructions,
+                        et.rating_criteria,
                         s.title as study_title, s.description as study_description
                     FROM evalify_schema.evaluations e
                     JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id
@@ -15772,6 +16137,29 @@ def get_reviewer_evaluation_details(evaluation_id):
                         "created_at": ann["created_at"].isoformat() if ann["created_at"] else None
                     })
                 
+                # Get participant's PDF/artifact annotations (drawings, highlights, shapes)
+                # Filter by: participant's user_id AND artifacts belonging to this task
+                cursor.execute("""
+                    SELECT 
+                        aa.id, aa.artifact_id, aa.page_number, aa.type, aa.data, aa.created_at
+                    FROM evalify_schema.artifact_annotations aa
+                    JOIN evalify_schema.evaluations ev ON ev.participant_id = aa.user_id
+                    JOIN evalify_schema.task_artifacts ta ON ta.artifact_id = aa.artifact_id
+                    WHERE ev.id = %s AND ta.task_id = %s
+                    ORDER BY aa.artifact_id, aa.page_number, aa.created_at
+                """, (evaluation_id, evaluation["task_id"]))
+                
+                artifact_annotations = []
+                for art_ann in cursor.fetchall():
+                    artifact_annotations.append({
+                        "id": art_ann["id"],
+                        "artifact_id": art_ann["artifact_id"],
+                        "page_number": art_ann["page_number"],
+                        "type": art_ann["type"],
+                        "data": art_ann["data"],
+                        "created_at": art_ann["created_at"].isoformat() if art_ann["created_at"] else None
+                    })
+                
                 # Get participant's ratings
                 cursor.execute("""
                     SELECT 
@@ -15811,6 +16199,59 @@ def get_reviewer_evaluation_details(evaluation_id):
                         "created_at": comment["created_at"].isoformat() if comment["created_at"] else None
                     })
                 
+                # Get participant's question responses (Template Lab)
+                # Questions are stored in evaluation_tasks.rating_criteria JSONB field
+                task_questions = evaluation.get("rating_criteria") or []
+                
+                # Get participant's responses
+                cursor.execute("""
+                    SELECT question_id, question_type, response_value, created_at
+                    FROM evalify_schema.evaluation_task_responses
+                    WHERE evaluation_id = %s
+                """, (evaluation_id,))
+                
+                responses_dict = {}
+                for resp in cursor.fetchall():
+                    try:
+                        # Parse response_value from JSONB
+                        response_value = resp["response_value"]
+                        if isinstance(response_value, str):
+                            try:
+                                response_value = json.loads(response_value)
+                            except:
+                                # If JSON parsing fails, use raw string value
+                                pass
+                        
+                        responses_dict[resp["question_id"]] = {
+                            "type": resp["question_type"],
+                            "value": response_value,
+                            "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
+                        }
+                    except Exception as parse_err:
+                        logging.warning(f"Error parsing response for question {resp['question_id']}: {parse_err}")
+                        # Still add the response even if parsing fails
+                        responses_dict[resp["question_id"]] = {
+                            "type": resp.get("question_type"),
+                            "value": str(resp.get("response_value")),
+                            "created_at": resp["created_at"].isoformat() if resp.get("created_at") else None
+                        }
+                
+                # Build question_responses as dict (keyed by question_id) for frontend compatibility
+                # Frontend expects: question_responses[question_id] = {type, value, created_at}
+                question_responses_dict = {}
+                for q in task_questions:
+                    q_id = q.get("id")
+                    if not q_id:
+                        continue
+                    
+                    response_data = responses_dict.get(q_id, {"type": q.get("type"), "value": None})
+                    
+                    question_responses_dict[str(q_id)] = {
+                        "type": response_data.get("type") or q.get("type"),
+                        "value": response_data.get("value"),
+                        "created_at": response_data.get("created_at")
+                    }
+                
                 # Check if reviewer already has a review for this evaluation
                 cursor.execute("""
                     SELECT id, status, quality_score, consistency_score, completeness_score, 
@@ -15847,7 +16288,8 @@ def get_reviewer_evaluation_details(evaluation_id):
                         "description": evaluation["task_description"],
                         "task_type": evaluation["task_type"],
                         "evaluation_method": evaluation["evaluation_method"],
-                        "instructions": evaluation["instructions"]
+                        "instructions": evaluation["instructions"],
+                        "rating_criteria": evaluation.get("rating_criteria") or []
                     },
                     "study": {
                         "title": evaluation["study_title"],
@@ -15856,8 +16298,10 @@ def get_reviewer_evaluation_details(evaluation_id):
                     "artifacts": artifacts,
                     "participant_work": {
                         "annotations": annotations,
+                        "artifact_annotations": artifact_annotations,
                         "ratings": ratings,
-                        "comments": comments
+                        "comments": comments,
+                        "question_responses": question_responses_dict
                     },
                     "my_review": my_review
                 }), 200
@@ -16000,14 +16444,13 @@ def submit_reviewer_review(review_id):
 
                 is_update = data.get('is_update', False)
                 
-                # If already approved and not an update request, reject
-                if review["status"] == "approved" and not is_update:
+                # If already completed and not an update request, reject
+                if review["status"] == "completed" and not is_update:
                     return jsonify({"detail": "Review already submitted. Use edit mode to update."}), 400
 
                 # Update review with scores
-                # If it's an update to approved review, keep status as approved
-                # Otherwise set status to approved (first submission)
-                new_status = 'approved'
+                # Set status to completed (review is finished)
+                new_status = 'completed'
                 
                 cursor.execute("""
                     UPDATE evalify_schema.evaluation_reviews 
@@ -16023,6 +16466,45 @@ def submit_reviewer_review(review_id):
                 """, (quality_score, consistency_score, completeness_score, review_notes, new_status, review_id))
                 
                 updated_review = cursor.fetchone()
+                
+                # Check if all reviews for this study are completed
+                # First get the study_id from this review
+                cursor.execute("""
+                    SELECT e.study_id 
+                    FROM evalify_schema.evaluation_reviews er
+                    JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                    WHERE er.id = %s
+                """, (review_id,))
+                
+                study_result = cursor.fetchone()
+                if study_result:
+                    study_id = study_result['study_id']
+                    
+                    # Check if all reviews for this study are completed
+                    cursor.execute("""
+                        SELECT 
+                            COUNT(*) as total_reviews,
+                            COUNT(CASE WHEN er.status = 'completed' THEN 1 END) as completed_reviews
+                        FROM evalify_schema.evaluation_reviews er
+                        JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id
+                        WHERE e.study_id = %s
+                    """, (study_id,))
+                    
+                    review_stats = cursor.fetchone()
+                    
+                    # If all reviews are completed, update study status to completed
+                    if review_stats and review_stats['total_reviews'] > 0 and \
+                       review_stats['total_reviews'] == review_stats['completed_reviews']:
+                        cursor.execute("""
+                            UPDATE evalify_schema.studies
+                            SET status = 'completed',
+                                end_date = CURRENT_DATE,
+                                updated_at = NOW()
+                            WHERE id = %s AND status != 'completed'
+                        """, (study_id,))
+                        
+                        logging.info(f"Study {study_id} automatically marked as completed - all reviews finished")
+                
                 conn.commit()
                 
                 return jsonify({

@@ -2423,13 +2423,13 @@ const clearAuth = () => {
                       borderRadius: 8
                     }}>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#8b5cf6' }}>
                           {studies.reduce((t, s) => t + (s.invited_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#6b7280' }}>
                           {studies.reduce((t, s) => t + (s.not_started_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏸️ Not Started</div>
@@ -2441,7 +2441,7 @@ const clearAuth = () => {
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>🔄 In Progress</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
                           {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
@@ -2478,10 +2478,10 @@ const clearAuth = () => {
                               {study.title}
                             </div>
                             <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
-                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#3b82f6' }} title={`Completed: ${completed}`} />}
+                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#10b981' }} title={`Completed: ${completed}`} />}
                               {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: '#f59e0b' }} title={`In Progress: ${inProgress}`} />}
-                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#3b82f6' }} title={`Not Started: ${notStarted}`} />}
-                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#3b82f6' }} title={`Invited: ${invited}`} />}
+                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#6b7280' }} title={`Not Started: ${notStarted}`} />}
+                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#8b5cf6' }} title={`Invited: ${invited}`} />}
                               {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: '#ef4444' }} title={`Dropped: ${dropped}`} />}
                             </div>
                             <div style={{ minWidth: 50, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{total}</div>
@@ -2497,10 +2497,10 @@ const clearAuth = () => {
                     
                     {/* Legend */}
                     <div style={{ display: 'flex', gap: 12, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Completed</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Not Started</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#3b82f6', borderRadius: 2 }}></span> Invited</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#6b7280', borderRadius: 2 }}></span> Not Started</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#8b5cf6', borderRadius: 2 }}></span> Invited</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
                     </div>
                   </div>
@@ -3708,7 +3708,7 @@ const clearAuth = () => {
                   </div>
                 )}
 
-                {/* Artifacts table */}
+                {/* Artifacts Grid */}
                 {allArtifacts.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                     <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
@@ -3717,230 +3717,263 @@ const clearAuth = () => {
                   </div>
                 ) : (
                   <>
-                    <div style={{ overflowX: 'auto', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead>
-                          <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg)' }}>
-                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, width: '40px' }}>
-                              <input
-                                type="checkbox"
-                                checked={selectedArtifactIds.length > 0 && displayArtifacts
-                                  .filter((a) => {
-                                    const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
-                                    const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
-                                    const matchesTags = selectedTags.length === 0 || (
-                                      Array.isArray(a.tags) && a.tags.some((t: any) =>
-                                        selectedTags.includes(t.tag_name || t)
-                                      )
-                                    );
-                                    return matchesSearch && matchesType && matchesTags;
-                                  })
-                                  .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
-                                  .every(a => selectedArtifactIds.includes(a.id))}
-                                onChange={(e) => {
-                                  const currentPageArtifacts = displayArtifacts
-                                    .filter((a) => {
-                                      const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
-                                      const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
-                                      const matchesTags = selectedTags.length === 0 || (
-                                        Array.isArray(a.tags) && a.tags.some((t: any) =>
-                                          selectedTags.includes(t.tag_name || t)
-                                        )
-                                      );
-                                      return matchesSearch && matchesType && matchesTags;
-                                    })
-                                    .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE);
-
-                                  if (e.target.checked) {
-                                    // Select all on current page
-                                    const newIds = currentPageArtifacts.map(a => a.id);
-                                    setSelectedArtifactIds(prev => [...new Set([...prev, ...newIds])]);
-                                  } else {
-                                    // Deselect all on current page
-                                    const pageIds = currentPageArtifacts.map(a => a.id);
-                                    setSelectedArtifactIds(prev => prev.filter(id => !pageIds.includes(id)));
-                                  }
-                                }}
-                                style={{ cursor: 'pointer', width: 18, height: 18 }}
-                                title="Select all on this page"
-                              />
-                            </th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Generation</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Study</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Size</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Uploaded</th>
-                            <th style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {displayArtifacts
-                            .filter((a) => {
-                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
-                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
-
-                              // Tag filtering: OR logic - show if artifact has ANY of the selected tags
-                              const matchesTags = selectedTags.length === 0 || (
-                                Array.isArray(a.tags) && a.tags.some((t: any) =>
-                                  selectedTags.includes(t.tag_name || t)
-                                )
-                              );
-
-                              return matchesSearch && matchesType && matchesTags;
-                            })
-                            .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
-                            .map((artifact) => {
-                              const typeColor = getArtifactColor(artifact.type || 'other')
-                              const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
-                              const isSelected = selectedArtifactIds.includes(artifact.id)
-                              return (
-                              <tr key={artifact.id} style={{ borderBottom: '1px solid var(--border)', background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'transparent' }}>
-                                <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={(e) => {
-                                      if (e.target.checked) {
-                                        setSelectedArtifactIds(prev => [...prev, artifact.id]);
-                                      } else {
-                                        setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
-                                      }
-                                    }}
-                                    style={{ cursor: 'pointer', width: 18, height: 18 }}
-                                  />
-                                </td>
-                                <td style={{ padding: '12px 16px' }}>
-                                  <div style={{ fontWeight: 600, fontSize: 14 }}>
+                    {/* Grid View */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                      gap: '16px',
+                      marginBottom: '24px'
+                    }}>
+                      {displayArtifacts
+                        .filter((a) => {
+                          const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                          const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                          const matchesTags = selectedTags.length === 0 || (
+                            Array.isArray(a.tags) && a.tags.some((t: any) =>
+                              selectedTags.includes(t.tag_name || t)
+                            )
+                          );
+                          return matchesSearch && matchesType && matchesTags;
+                        })
+                        .slice(artifactPage * ARTIFACTS_PER_PAGE, (artifactPage + 1) * ARTIFACTS_PER_PAGE)
+                        .map((artifact) => {
+                          const typeColor = getArtifactColor(artifact.type || 'other')
+                          const genMethodColor = getGenerationMethodColor(artifact.generation_method || 'human')
+                          const isSelected = selectedArtifactIds.includes(artifact.id)
+                          
+                          return (
+                            <div 
+                              key={artifact.id}
+                              style={{
+                                background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'var(--panel-bg)',
+                                border: isSelected ? '2px solid #3b82f6' : '1px solid var(--border)',
+                                borderRadius: '12px',
+                                padding: '16px',
+                                boxShadow: isSelected ? '0 4px 12px rgba(59, 130, 246, 0.1)' : 'var(--card-shadow)',
+                                transition: 'all 0.2s',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '12px'
+                              }}
+                              onClick={() => {
+                                if (isSelected) {
+                                  setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
+                                } else {
+                                  setSelectedArtifactIds(prev => [...prev, artifact.id]);
+                                }
+                              }}
+                            >
+                              {/* Header with checkbox and type badge */}
+                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    e.stopPropagation();
+                                    if (e.target.checked) {
+                                      setSelectedArtifactIds(prev => [...prev, artifact.id]);
+                                    } else {
+                                      setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
+                                    }
+                                  }}
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{ 
+                                    cursor: 'pointer', 
+                                    width: 18, 
+                                    height: 18,
+                                    marginTop: '2px',
+                                    flexShrink: 0
+                                  }}
+                                />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{
+                                    fontWeight: 600,
+                                    fontSize: '15px',
+                                    marginBottom: '6px',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap'
+                                  }}>
                                     {artifact.title || artifact.name || `Artifact ${artifact.id}`}
                                   </div>
                                   {artifact.description && (
-                                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
+                                    <div style={{
+                                      fontSize: '13px',
+                                      color: 'var(--muted)',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      display: '-webkit-box',
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: 'vertical',
+                                      lineHeight: '1.4'
+                                    }}>
                                       {artifact.description}
                                     </div>
                                   )}
-                                  {artifact.programming_language && (
-                                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
-                                      <span style={{ marginRight: 4 }}>{getProgrammingLanguageIcon(artifact.programming_language)}</span>
-                                      {artifact.programming_language}
-                                    </div>
-                                  )}
-                                  {/* Tags */}
-                                  {Array.isArray(artifact.tags) && artifact.tags.length > 0 && (
-                                    <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                                      {artifact.tags.slice(0, 5).map((tag: any) => (
-                                        <span
-                                          key={tag.id || tag.tag_name || tag}
-                                          style={{
-                                            display: 'inline-block',
-                                            padding: '2px 8px',
-                                            borderRadius: 4,
-                                            background: '#dbeafe',
-                                            color: '#1e40af',
-                                            fontSize: 10,
-                                            fontWeight: 500,
-                                          }}
-                                        >
-                                          {tag.tag_name || tag}
-                                        </span>
-                                      ))}
-                                      {artifact.tags.length > 5 && (
-                                        <span style={{ fontSize: 10, color: 'var(--muted)', padding: '2px 4px' }}>
-                                          +{artifact.tags.length - 5} more
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </td>
-                                <td style={{ padding: '12px 16px' }}>
+                                </div>
+                                <span style={{
+                                  padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  background: typeColor.bg,
+                                  color: typeColor.text,
+                                  flexShrink: 0,
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {artifact.type?.replace(/_/g, ' ')}
+                                </span>
+                              </div>
+
+                              {/* Metadata Row */}
+                              <div style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: '8px',
+                                fontSize: '12px',
+                                color: 'var(--muted)'
+                              }}>
+                                {artifact.programming_language && (
                                   <span style={{
-                                    display: 'inline-flex',
+                                    display: 'flex',
                                     alignItems: 'center',
-                                    gap: 6,
-                                    padding: '6px 12px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    background: typeColor.bg,
-                                    color: typeColor.text
+                                    gap: '4px',
+                                    padding: '4px 8px',
+                                    background: 'var(--bg)',
+                                    borderRadius: '6px'
                                   }}>
-                                    <span>{getArtifactIcon(artifact.type || 'other')}</span>
-                                    <span>{getArtifactTypeLabel(artifact.type || 'other')}</span>
+                                    {getProgrammingLanguageIcon(artifact.programming_language)}
+                                    {artifact.programming_language}
                                   </span>
-                                </td>
-                                <td style={{ padding: '12px 16px' }}>
+                                )}
+                                <span style={{
+                                  padding: '4px 8px',
+                                  background: genMethodColor.bg,
+                                  color: genMethodColor.text,
+                                  borderRadius: '6px',
+                                  fontWeight: 500
+                                }}>
+                                  {artifact.generation_method === 'ai_generated' ? '🤖 AI' : 
+                                   artifact.generation_method === 'human' ? '👤 Human' : 
+                                   '🔄 Modified'}
+                                </span>
+                                {artifact.file_size && (
                                   <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 6,
-                                    padding: '4px 10px',
-                                    borderRadius: 6,
-                                    fontSize: 11,
-                                    fontWeight: 500,
-                                    background: genMethodColor.bg,
-                                    color: genMethodColor.text
+                                    padding: '4px 8px',
+                                    background: 'var(--bg)',
+                                    borderRadius: '6px'
                                   }}>
-                                    <span>{getGenerationMethodIcon(artifact.generation_method || 'human')}</span>
-                                    <span>{getGenerationMethodLabel(artifact.generation_method || 'human')}</span>
+                                    📏 {formatFileSize(artifact.file_size)}
                                   </span>
-                                </td>
-                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
-                                  {artifact.studyTitle || 'N/A'}
-                                </td>
-                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text)' }}>
-                                  {artifact.file_size ? formatFileSize(artifact.file_size) : 'N/A'}
-                                </td>
-                                <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
-                                  {formatDate(artifact.created_at)}
-                                </td>
-                                <td style={{ padding: '12px 16px' }}>
-                                  <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
-                                    <button
-                                      onClick={() => handlePreviewArtifact(artifact)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                      title="View Details"
-                                    >
-                                      👁️ View
-                                    </button>
-                                    <button
-                                      onClick={() => setEditingArtifact(artifact)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                      title="Edit"
-                                    >
-                                      ✏️ Edit
-                                    </button>
-                                    <button
-                                      onClick={() => handleDownloadArtifact(artifact)}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                      title="Download"
-                                    >
-                                      ⬇️
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setSelectedArtifactIds([artifact.id]);
-                                        setShowAddToCollectionModal(true);
+                                )}
+                              </div>
+
+                              {/* Tags */}
+                              {Array.isArray(artifact.tags) && artifact.tags.length > 0 && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                  {artifact.tags.slice(0, 3).map((tag: any) => (
+                                    <span
+                                      key={tag.id || tag.tag_name || tag}
+                                      style={{
+                                        padding: '4px 8px',
+                                        borderRadius: '6px',
+                                        background: '#dbeafe',
+                                        color: '#1e40af',
+                                        fontSize: '11px',
+                                        fontWeight: 500,
                                       }}
-                                      style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                      title="Add to Collection"
                                     >
-                                      📁
-                                    </button>
-                                    {selectedCollectionId === null && (
-                                      <button
-                                        onClick={() => handleDeleteArtifact(artifact.id)}
-                                        style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
-                                        title="Delete"
-                                      >
-                                        🗑️
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            )})}
-                        </tbody>
-                      </table>
+                                      🏷️ {tag.tag_name || tag}
+                                    </span>
+                                  ))}
+                                  {artifact.tags.length > 3 && (
+                                    <span style={{
+                                      fontSize: '11px',
+                                      color: 'var(--muted)',
+                                      padding: '4px 8px',
+                                      background: 'var(--bg)',
+                                      borderRadius: '6px'
+                                    }}>
+                                      +{artifact.tags.length - 3}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Actions */}
+                              <div style={{
+                                display: 'flex',
+                                gap: '8px',
+                                paddingTop: '8px',
+                                borderTop: '1px solid var(--border)',
+                                marginTop: 'auto'
+                              }}>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePreviewArtifact(artifact);
+                                  }}
+                                  style={{
+                                    flex: 1,
+                                    padding: '8px',
+                                    fontSize: '13px',
+                                    fontWeight: 600,
+                                    borderRadius: '6px',
+                                    border: '1px solid var(--border)',
+                                    background: 'var(--bg)',
+                                    color: 'var(--text)',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="View Artifact"
+                                >
+                                  👁️ View
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDownloadArtifact(artifact);
+                                  }}
+                                  style={{
+                                    flex: 1,
+                                    padding: '8px',
+                                    fontSize: '13px',
+                                    fontWeight: 600,
+                                    borderRadius: '6px',
+                                    border: '1px solid #3b82f6',
+                                    background: '#3b82f6',
+                                    color: 'white',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Download Artifact"
+                                >
+                                  ⬇️ Download
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (confirm('Delete this artifact?')) {
+                                      handleDeleteArtifact(artifact.id);
+                                    }
+                                  }}
+                                  style={{
+                                    padding: '8px 12px',
+                                    fontSize: '13px',
+                                    fontWeight: 600,
+                                    borderRadius: '6px',
+                                    border: '1px solid #ef4444',
+                                    background: '#ef4444',
+                                    color: 'white',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Delete Artifact"
+                                >
+                                  🗑️
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                     </div>
 
                     {/* Pagination */}

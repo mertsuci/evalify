@@ -372,9 +372,23 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   const handleCompleteEvaluation = async () => {
     try {
       const token = getAuthToken();
+      
+      // Prepare question responses in the format backend expects
+      const formattedResponses: {[key: string]: {type: string, value: any}} = {};
+      Object.entries(questionResponses).forEach(([questionId, value]) => {
+        const question = task.rating_criteria?.find((q: any) => q.id === questionId);
+        if (question) {
+          formattedResponses[questionId] = {
+            type: question.type,
+            value: value
+          };
+        }
+      });
+      
       console.log('Completing evaluation:', {
         evaluationId,
         timeSpentSeconds,
+        questionResponses: formattedResponses,
         url: `${API}/api/evaluations/${evaluationId}/complete/`
       });
       
@@ -385,7 +399,8 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           ...(token ? { 'X-User-Id': token } : {}),
         },
         body: JSON.stringify({
-          time_spent_seconds: timeSpentSeconds
+          time_spent_seconds: timeSpentSeconds,
+          question_responses: formattedResponses
         })
       });
 
@@ -404,6 +419,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       alert('Failed to complete evaluation. Please try again.');
     }
   };
+
 
   // Determine grid layout based on task type and number of artifacts
   const getGridLayout = () => {

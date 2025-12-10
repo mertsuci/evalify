@@ -75,6 +75,7 @@ interface EvaluationDetails {
     task_type: string;
     evaluation_method: string;
     instructions?: string;
+    rating_criteria?: any[]; // Template Lab questions
   };
   study: {
     title: string;
@@ -85,6 +86,7 @@ interface EvaluationDetails {
     annotations: Annotation[];
     ratings: Rating[];
     comments: Comment[];
+    question_responses?: {[key: string]: {type: string, value: any, created_at?: string}}; // Template Lab responses
   };
   my_review?: {
     id: number;
@@ -110,7 +112,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
   const [details, setDetails] = useState<EvaluationDetails | null>(null);
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   const [selectedArtifactId, setSelectedArtifactId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<'artifacts' | 'annotations' | 'ratings' | 'comments' | 'code-edits' | 'review'>('artifacts');
+  const [activeTab, setActiveTab] = useState<'artifacts' | 'annotations' | 'ratings' | 'comments' | 'code-edits' | 'questions' | 'review'>('artifacts');
   
   // Code edits state
   const [codeEdits, setCodeEdits] = useState<CodeEdit[]>([]);
@@ -591,6 +593,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           { id: 'ratings', label: '⭐ Ratings', count: details.participant_work.ratings.length },
           { id: 'comments', label: '📝 Comments', count: details.participant_work.comments.length },
           { id: 'code-edits', label: '✏️ Code Edits', count: codeEdits.length },
+          { id: 'questions', label: '❓ Questions', count: details.task.rating_criteria?.length || 0 },
           { id: 'review', label: '✍️ Your Review' }
         ].map(tab => (
           <button
@@ -1111,6 +1114,250 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   ))}
                 </div>
               </>
+            )}
+          </div>
+        )}
+
+        {/* Questions Tab - Template Lab Questions and Answers */}
+        {activeTab === 'questions' && (
+          <div style={{ maxWidth: 900, margin: '0 auto' }}>
+            <h3 style={{ marginBottom: 20 }}>Template Lab Questions & Participant Responses</h3>
+            
+            {!details.task.rating_criteria || details.task.rating_criteria.length === 0 ? (
+              <div style={{
+                background: 'var(--bg)',
+                padding: 40,
+                borderRadius: 12,
+                textAlign: 'center',
+                border: '1px solid var(--border)'
+              }}>
+                <span style={{ fontSize: 48, marginBottom: 16, display: 'block' }}>❓</span>
+                <h3 style={{ margin: '0 0 8px' }}>No Questions</h3>
+                <p style={{ color: 'var(--muted)', margin: 0 }}>
+                  This task doesn't have any Template Lab questions.
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {details.task.rating_criteria.map((question: any, index: number) => {
+                  const response = details.participant_work.question_responses?.[question.id];
+                  
+                  return (
+                    <div 
+                      key={question.id}
+                      style={{
+                        background: 'var(--bg)',
+                        padding: 24,
+                        borderRadius: 12,
+                        border: '1px solid var(--border)'
+                      }}
+                    >
+                      {/* Question Header */}
+                      <div style={{ marginBottom: 16 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+                          <span style={{
+                            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                            color: 'white',
+                            width: 28,
+                            height: 28,
+                            borderRadius: '50%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 13,
+                            fontWeight: 700
+                          }}>
+                            {index + 1}
+                          </span>
+                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+                            {question.label || question.text || `Question ${index + 1}`}
+                          </h4>
+                          <span style={{
+                            marginLeft: 'auto',
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            fontWeight: 500,
+                            background: question.type === 'rating' ? 'rgba(59, 130, 246, 0.1)' :
+                                       question.type === 'multiple_choice' ? 'rgba(245, 158, 11, 0.1)' :
+                                       question.type === 'text' ? 'rgba(16, 185, 129, 0.1)' :
+                                       'rgba(139, 92, 246, 0.1)',
+                            color: question.type === 'rating' ? '#3b82f6' :
+                                  question.type === 'multiple_choice' ? '#f59e0b' :
+                                  question.type === 'text' ? '#10b981' :
+                                  '#8b5cf6'
+                          }}>
+                            {question.type === 'rating' ? '📊 Rating' :
+                             question.type === 'multiple_choice' ? '☑️ Multiple Choice' :
+                             question.type === 'text' ? '📝 Text' :
+                             question.type === 'annotation' ? '💬 Annotation' :
+                             question.type}
+                          </span>
+                        </div>
+                        {question.description && (
+                          <p style={{ margin: '4px 0 0 40px', fontSize: 13, color: 'var(--muted)' }}>
+                            {question.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Participant Response */}
+                      <div style={{
+                        background: 'var(--panel-bg)',
+                        padding: 16,
+                        borderRadius: 8,
+                        marginTop: 12
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                            PARTICIPANT ANSWER:
+                          </span>
+                          {response && (
+                            <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              {response.created_at && `• ${new Date(response.created_at).toLocaleString()}`}
+                            </span>
+                          )}
+                        </div>
+                        
+                        {!response ? (
+                          <p style={{ 
+                            margin: 0, 
+                            fontSize: 14, 
+                            color: 'var(--muted)', 
+                            fontStyle: 'italic' 
+                          }}>
+                            No response provided
+                          </p>
+                        ) : (
+                          <>
+                            {/* Rating Response */}
+                            {question.type === 'rating' && (
+                              <div>
+                                <div style={{ 
+                                  display: 'flex', 
+                                  alignItems: 'center', 
+                                  gap: 12 
+                                }}>
+                                  <div style={{
+                                    flex: 1,
+                                    height: 8,
+                                    background: 'var(--border)',
+                                    borderRadius: 4,
+                                    position: 'relative' as const,
+                                    overflow: 'hidden'
+                                  }}>
+                                    <div style={{
+                                      position: 'absolute' as const,
+                                      left: 0,
+                                      top: 0,
+                                      height: '100%',
+                                      width: `${((response.value as number) / (question.max || 10)) * 100}%`,
+                                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                                      borderRadius: 4
+                                    }} />
+                                  </div>
+                                  <span style={{
+                                    fontSize: 20,
+                                    fontWeight: 700,
+                                    color: '#3b82f6',
+                                    minWidth: 50,
+                                    textAlign: 'center'
+                                  }}>
+                                    {response.value} / {question.max || 10}
+                                  </span>
+                                </div>
+                                {question.min_label && question.max_label && (
+                                  <div style={{ 
+                                    display: 'flex', 
+                                    justifyContent: 'space-between', 
+                                    fontSize: 11, 
+                                    color: 'var(--muted)', 
+                                    marginTop: 6 
+                                  }}>
+                                    <span>{question.min_label}</span>
+                                    <span>{question.max_label}</span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Multiple Choice Response */}
+                            {question.type === 'multiple_choice' && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                {question.options?.map((option: string, i: number) => {
+                                  const isSelected = question.allow_multiple 
+                                    ? Array.isArray(response.value) && response.value.includes(option)
+                                    : response.value === option;
+                                  
+                                  return (
+                                    <div
+                                      key={i}
+                                      style={{
+                                        padding: 12,
+                                        borderRadius: 8,
+                                        border: isSelected 
+                                          ? '2px solid #f59e0b' 
+                                          : '1px solid var(--border)',
+                                        background: isSelected 
+                                          ? 'rgba(245, 158, 11, 0.1)' 
+                                          : 'var(--bg)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 10
+                                      }}
+                                    >
+                                      <span style={{ fontSize: 16 }}>
+                                        {isSelected ? '✅' : '⬜'}
+                                      </span>
+                                      <span style={{ 
+                                        fontSize: 14,
+                                        fontWeight: isSelected ? 600 : 400,
+                                        color: isSelected ? '#f59e0b' : 'var(--text)'
+                                      }}>
+                                        {option}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Text Response */}
+                            {question.type === 'text' && (
+                              <div style={{
+                                background: 'var(--bg)',
+                                padding: 12,
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                whiteSpace: 'pre-wrap',
+                                fontSize: 14,
+                                lineHeight: 1.6
+                              }}>
+                                {response.value || <span style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No text provided</span>}
+                              </div>
+                            )}
+
+                            {/* Annotation Response */}
+                            {question.type === 'annotation' && (
+                              <div style={{
+                                background: 'var(--bg)',
+                                padding: 12,
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                whiteSpace: 'pre-wrap',
+                                fontSize: 14,
+                                lineHeight: 1.6
+                              }}>
+                                {response.value || <span style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No annotation provided</span>}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}

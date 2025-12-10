@@ -141,6 +141,18 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const [loadingReviewers, setLoadingReviewers] = useState(false);
   const [showReviewerInvitePanel, setShowReviewerInvitePanel] = useState(false);
   
+  // Evaluation Reviews state (completed reviews by reviewers)
+  const [evaluationReviews, setEvaluationReviews] = useState<any[]>([]);
+  const [loadingEvaluationReviews, setLoadingEvaluationReviews] = useState(false);
+  
+  // Reviews tab state (reviewers vs evaluation-results)
+  const [reviewsTab, setReviewsTab] = useState<'reviewers' | 'evaluation-results'>('reviewers');
+  
+  // Selected evaluation for detail view
+  const [selectedEvaluationId, setSelectedEvaluationId] = useState<number | null>(null);
+  const [evaluationDetails, setEvaluationDetails] = useState<any>(null);
+  const [loadingEvaluationDetails, setLoadingEvaluationDetails] = useState(false);
+  
   // Toast notifications for better UX feedback
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   
@@ -244,6 +256,69 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     }
   }, [study.id]);
 
+  // Fetch evaluation reviews (completed reviews by reviewers)
+  const fetchEvaluationReviews = useCallback(async () => {
+    setLoadingEvaluationReviews(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/studies/${study.id}/`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setEvaluationReviews(data.reviews || []);
+      }
+    } catch (e) {
+      console.error('Failed to fetch evaluation reviews:', e);
+    } finally {
+      setLoadingEvaluationReviews(false);
+    }
+  }, [study.id]);
+
+  // Fetch evaluation details (participant work + reviewer results)
+  const fetchEvaluationDetails = useCallback(async (evaluationId: number) => {
+    setLoadingEvaluationDetails(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/reviewer/evaluations/${evaluationId}/details/`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        
+        // Transform question_responses from dict to array for display
+        if (data.participant_work?.question_responses && typeof data.participant_work.question_responses === 'object') {
+          const questionsArray = data.task?.rating_criteria || [];
+          const responsesDict = data.participant_work.question_responses;
+          
+          data.participant_work.question_responses = questionsArray
+            .map((q: any, idx: number) => {
+              const qId = String(q.id);
+              const response = responsesDict[qId];
+              
+              return {
+                question_id: q.id,
+                question_text: q.question || q.label || q.text || `Question ${idx + 1}`,
+                question_type: q.type,
+                participant_response: response?.value || null,
+                answered_at: response?.created_at || null
+              };
+            })
+            .filter((q: any) => q.question_id !== undefined);
+        }
+        
+        setEvaluationDetails(data);
+      } else {
+        showToast('Failed to load evaluation details', 'error');
+      }
+    } catch (e) {
+      console.error('Failed to fetch evaluation details:', e);
+      showToast('Error loading evaluation details', 'error');
+    } finally {
+      setLoadingEvaluationDetails(false);
+    }
+  }, [showToast]);
+
   // Fetch monitor progress data for active/in_progress/paused studies
   const fetchMonitorProgress = useCallback(async () => {
     if (!isRunning && !isPaused && !isCompleted) return;
@@ -284,6 +359,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   useEffect(() => {
     fetchStudyReviewers();
   }, [fetchStudyReviewers]);
+
+  useEffect(() => {
+    fetchEvaluationReviews();
+  }, [fetchEvaluationReviews]);
 
   // ============================================================================
   // Participant Action Handlers
@@ -745,7 +824,12 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   // Handle navigation
   const handleNavSelect = (itemId: string) => {
     if (itemId === 'refresh') {
+      // Refresh all study data
       fetchStudyArtifacts();
+      fetchStudyParticipants();
+      fetchMonitorProgress();
+      fetchEvaluationReviews();
+      fetchStudyReviewers();
       return;
     }
     setActiveSection(itemId);
@@ -1797,7 +1881,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             onClick={() => setShowReviewerInvitePanel(true)}
             style={{
               padding: '10px 20px',
-              background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+              background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -1866,7 +1950,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               onClick={() => setShowReviewerInvitePanel(true)}
               style={{
                 padding: '12px 24px',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 8,
@@ -1914,7 +1998,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                             width: 36,
                             height: 36,
                             borderRadius: '50%',
-                            background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
+                            background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1962,6 +2046,358 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Render Evaluation Reviews section (completed reviews by reviewers)
+  const renderEvaluationReviews = () => {
+    if (loadingEvaluationReviews) {
+      return (
+        <div style={{ 
+          textAlign: 'center', 
+          padding: 60,
+          color: 'var(--text)'
+        }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>⏳</div>
+          <p>Loading evaluation reviews...</p>
+        </div>
+      );
+    }
+
+    return (
+      <div style={{ display: 'flex', gap: 24 }}>
+        {/* Main Content - Table */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'space-between',
+            marginBottom: 24 
+          }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 600, color: 'var(--text)' }}>
+                Evaluation Reviews
+            </h2>
+            <p style={{ margin: '8px 0 0', color: '#6b7280', fontSize: 14 }}>
+              Completed reviews by reviewers on participant submissions
+            </p>
+          </div>
+          <div style={{
+            padding: '8px 16px',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+            color: 'white',
+            borderRadius: 8,
+            fontWeight: 600,
+            fontSize: 14
+          }}>
+            {evaluationReviews.length} Total Reviews
+          </div>
+        </div>
+
+        {evaluationReviews.length === 0 ? (
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 60, 
+            background: 'var(--card-bg)',
+            borderRadius: 12,
+            border: '2px dashed var(--border)'
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 16 }}>📋</div>
+            <h3 style={{ margin: '0 0 8px', color: 'var(--text)' }}>No Reviews Yet</h3>
+            <p style={{ margin: 0, color: '#6b7280' }}>
+              Completed reviews will appear here once reviewers evaluate participant submissions
+            </p>
+          </div>
+        ) : (
+          <div style={{ 
+            background: 'var(--card-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            overflow: 'auto'
+          }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
+              <thead>
+                <tr style={{ background: 'rgba(59, 130, 246, 0.05)' }}>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '15%' }}>Task</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '13%' }}>Participant</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '13%' }}>Reviewer</th>
+                  <th style={{ padding: '12px', textAlign: 'center', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '8%' }}>Quality</th>
+                  <th style={{ padding: '12px', textAlign: 'center', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '8%' }}>Consistency</th>
+                  <th style={{ padding: '12px', textAlign: 'center', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '10%' }}>Completeness</th>
+                  <th style={{ padding: '12px', textAlign: 'left', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '18%' }}>Notes</th>
+                  <th style={{ padding: '12px', textAlign: 'center', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '10%' }}>Reviewed</th>
+                  <th style={{ padding: '12px', textAlign: 'center', fontWeight: 600, fontSize: 13, color: 'var(--text)', borderBottom: '1px solid var(--border)', width: '10%' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {evaluationReviews.map((review: any, index: number) => {
+                  const getScoreColor = (score: number | null) => {
+                    if (!score) return '#6b7280';
+                    if (score >= 8) return '#10b981';
+                    if (score >= 6) return '#f59e0b';
+                    return '#ef4444';
+                  };
+
+                  return (
+                    <tr 
+                      key={review.id || index}
+                      style={{ 
+                        borderBottom: index < evaluationReviews.length - 1 ? '1px solid var(--border)' : 'none',
+                        transition: 'background 0.2s'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(59, 130, 246, 0.03)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--text)' }}>
+                          {review.task_title || 'N/A'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: '50%',
+                            background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: 'white',
+                            fontWeight: 600,
+                            fontSize: 11,
+                            flexShrink: 0
+                          }}>
+                            {(review.participant_name?.[0] || 'P').toUpperCase()}
+                          </div>
+                          <span style={{ fontSize: 13, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {review.participant_name || 'Unknown'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: '50%',
+                            background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: 'white',
+                            fontWeight: 600,
+                            fontSize: 11,
+                            flexShrink: 0
+                          }}>
+                            {(review.reviewer_name?.[0] || 'R').toUpperCase()}
+                          </div>
+                          <span style={{ fontSize: 13, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {review.reviewer_name || 'Unknown'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                        <div style={{
+                          display: 'inline-block',
+                          padding: '3px 10px',
+                          borderRadius: 6,
+                          background: `${getScoreColor(review.quality_score)}15`,
+                          color: getScoreColor(review.quality_score),
+                          fontWeight: 600,
+                          fontSize: 12
+                        }}>
+                          {review.quality_score ?? '-'}/10
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                        <div style={{
+                          display: 'inline-block',
+                          padding: '3px 10px',
+                          borderRadius: 6,
+                          background: `${getScoreColor(review.consistency_score)}15`,
+                          color: getScoreColor(review.consistency_score),
+                          fontWeight: 600,
+                          fontSize: 12
+                        }}>
+                          {review.consistency_score ?? '-'}/10
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                        <div style={{
+                          display: 'inline-block',
+                          padding: '3px 10px',
+                          borderRadius: 6,
+                          background: `${getScoreColor(review.completeness_score)}15`,
+                          color: getScoreColor(review.completeness_score),
+                          fontWeight: 600,
+                          fontSize: 12
+                        }}>
+                          {review.completeness_score ?? '-'}/10
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <div 
+                          style={{ 
+                            fontSize: 12, 
+                            color: '#6b7280',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            cursor: review.review_notes ? 'help' : 'default'
+                          }}
+                          title={review.review_notes || '-'}
+                        >
+                          {review.review_notes || '-'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', color: '#6b7280', fontSize: 12 }}>
+                        {review.reviewed_at 
+                          ? new Date(review.reviewed_at).toLocaleDateString()
+                          : '-'}
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                        <button
+                          onClick={() => {
+                            // Navigate to dedicated evaluation result page
+                            window.open(`/evaluation-result?studyId=${study.id}&evaluationId=${review.evaluation_id}`, '_blank');
+                          }}
+                          style={{
+                            padding: '8px 16px',
+                            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          👁️ View Result
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        </div>
+        {/* End Main Content */}
+
+        {/* Quick Access Panel */}
+        {evaluationReviews.length > 0 && (
+          <div style={{
+            width: 320,
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16
+          }}>
+            <div style={{
+              background: 'var(--card-bg)',
+              borderRadius: 12,
+              border: '1px solid var(--border)',
+              padding: 20,
+              position: 'sticky',
+              top: 0
+            }}>
+              <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                🚀 Quick Access
+              </h3>
+              
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                maxHeight: 'calc(100vh - 250px)',
+                overflowY: 'auto',
+                paddingRight: 8
+              }}>
+                {evaluationReviews.map((review: any, idx: number) => (
+                  <button
+                    key={review.id || idx}
+                    onClick={() => {
+                      window.open(`/evaluation-result?studyId=${study.id}&evaluationId=${review.evaluation_id}`, '_blank');
+                    }}
+                    style={{
+                      padding: 12,
+                      background: 'var(--panel-bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = 'rgba(59, 130, 246, 0.05)';
+                      e.currentTarget.style.borderColor = '#3b82f6';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'var(--panel-bg)';
+                      e.currentTarget.style.borderColor = 'var(--border)';
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                      {review.task_title || 'Task'}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      👤 {review.participant_name || 'Unknown'}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      👁️ {review.reviewer_name || 'Unknown'}
+                    </div>
+                    <div style={{
+                      display: 'flex',
+                      gap: 6,
+                      marginTop: 4
+                    }}>
+                      <span style={{
+                        fontSize: 10,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        background: review.quality_score >= 8 ? '#10b98115' : review.quality_score >= 6 ? '#f59e0b15' : '#ef444415',
+                        color: review.quality_score >= 8 ? '#10b981' : review.quality_score >= 6 ? '#f59e0b' : '#ef4444',
+                        fontWeight: 600
+                      }}>
+                        Q: {review.quality_score || '-'}/10
+                      </span>
+                      <span style={{
+                        fontSize: 10,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        background: review.consistency_score >= 8 ? '#10b98115' : review.consistency_score >= 6 ? '#f59e0b15' : '#ef444415',
+                        color: review.consistency_score >= 8 ? '#10b981' : review.consistency_score >= 6 ? '#f59e0b' : '#ef4444',
+                        fontWeight: 600
+                      }}>
+                        C: {review.consistency_score || '-'}/10
+                      </span>
+                      <span style={{
+                        fontSize: 10,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        background: review.completeness_score >= 8 ? '#10b98115' : review.completeness_score >= 6 ? '#f59e0b15' : '#ef444415',
+                        color: review.completeness_score >= 8 ? '#10b981' : review.completeness_score >= 6 ? '#f59e0b' : '#ef4444',
+                        fontWeight: 600
+                      }}>
+                        C: {review.completeness_score || '-'}/10
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -3363,6 +3799,58 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
             </div>
           </div>
         )}
+
+        {/* Action Buttons */}
+        {(isArchived || isCompleted) && (
+          <div style={{ marginTop: 24, paddingTop: 24, borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12, textTransform: 'uppercase', fontWeight: 600 }}>
+              Study Actions
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              {isArchived && onReopenStudy && (
+                <button
+                  onClick={onReopenStudy}
+                  style={{
+                    padding: '10px 20px',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    fontSize: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                  }}
+                >
+                  🔓 Unarchive Study
+                </button>
+              )}
+              {isCompleted && !isArchived && onArchiveStudy && (
+                <button
+                  onClick={onArchiveStudy}
+                  style={{
+                    padding: '10px 20px',
+                    background: '#6b7280',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    fontSize: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  📦 Archive Study
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -3432,7 +3920,56 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         if (isActive) return renderUnifiedParticipants();
         return renderParticipants();
       case 'reviews':
-        return renderReviewers();
+        return (
+          <div>
+            {/* Tabs for Reviewers and Evaluation Results */}
+            <div style={{
+              display: 'flex',
+              gap: 8,
+              marginBottom: 24,
+              borderBottom: '2px solid var(--border)',
+              paddingBottom: 0
+            }}>
+              <button
+                onClick={() => setReviewsTab('reviewers')}
+                style={{
+                  padding: '12px 24px',
+                  background: reviewsTab === 'reviewers' ? 'var(--card-bg)' : 'transparent',
+                  color: reviewsTab === 'reviewers' ? '#3b82f6' : '#6b7280',
+                  border: 'none',
+                  borderBottom: reviewsTab === 'reviewers' ? '2px solid #3b82f6' : '2px solid transparent',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 15,
+                  transition: 'all 0.2s',
+                  marginBottom: -2
+                }}
+              >
+                👥 Reviewers ({studyReviewers.length})
+              </button>
+              <button
+                onClick={() => setReviewsTab('evaluation-results')}
+                style={{
+                  padding: '12px 24px',
+                  background: reviewsTab === 'evaluation-results' ? 'var(--card-bg)' : 'transparent',
+                  color: reviewsTab === 'evaluation-results' ? '#3b82f6' : '#6b7280',
+                  border: 'none',
+                  borderBottom: reviewsTab === 'evaluation-results' ? '2px solid #3b82f6' : '2px solid transparent',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 15,
+                  transition: 'all 0.2s',
+                  marginBottom: -2
+                }}
+              >
+                📋 Evaluation Results ({evaluationReviews.length})
+              </button>
+            </div>
+
+            {/* Render based on active tab */}
+            {reviewsTab === 'reviewers' ? renderReviewers() : renderEvaluationReviews()}
+          </div>
+        );
       case 'settings':
         return renderSettings();
       case 'progress':
@@ -4159,6 +4696,252 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 }}
               >
                 {actionLoading === rejectingParticipantId ? 'Rejecting...' : 'Confirm Rejection'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Evaluation Details Modal */}
+      {selectedEvaluationId && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: 20
+        }}>
+          <div style={{
+            background: 'var(--card-bg)',
+            borderRadius: 16,
+            maxWidth: '90vw',
+            maxHeight: '90vh',
+            width: 900,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '20px 24px',
+              borderBottom: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>
+                📋 Evaluation Details
+              </h2>
+              <button
+                onClick={() => {
+                  setSelectedEvaluationId(null);
+                  setEvaluationDetails(null);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: 24,
+                  cursor: 'pointer',
+                  color: 'var(--muted)',
+                  padding: 4
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{
+              padding: 24,
+              overflowY: 'auto',
+              flex: 1
+            }}>
+              {loadingEvaluationDetails ? (
+                <div style={{ textAlign: 'center', padding: 40 }}>
+                  <div style={{ fontSize: 48, marginBottom: 16 }}>⏳</div>
+                  <p style={{ color: 'var(--muted)' }}>Loading evaluation details...</p>
+                </div>
+              ) : evaluationDetails ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  {/* Task Info */}
+                  <div style={{
+                    background: 'rgba(59, 130, 246, 0.05)',
+                    padding: 16,
+                    borderRadius: 12,
+                    border: '1px solid rgba(59, 130, 246, 0.2)'
+                  }}>
+                    <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                      {evaluationDetails.task?.title || 'Task'}
+                    </h3>
+                    <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
+                      {evaluationDetails.task?.description || 'No description'}
+                    </p>
+                  </div>
+
+                  {/* Participant Responses to Questions */}
+                  {evaluationDetails.participant_work?.question_responses && 
+                   evaluationDetails.participant_work.question_responses.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                        📝 Participant's Responses
+                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        {evaluationDetails.participant_work.question_responses.map((q: any, idx: number) => (
+                          <div
+                            key={q.question_id || idx}
+                            style={{
+                              background: 'var(--panel-bg)',
+                              padding: 16,
+                              borderRadius: 8,
+                              border: '1px solid var(--border)'
+                            }}
+                          >
+                            <div style={{ fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
+                              Q{idx + 1}: {q.question_text || 'Question'}
+                            </div>
+                            <div style={{
+                              padding: 12,
+                              background: 'var(--bg)',
+                              borderRadius: 6,
+                              color: 'var(--text)',
+                              fontSize: 14
+                            }}>
+                              {typeof q.participant_response === 'object' 
+                                ? JSON.stringify(q.participant_response)
+                                : q.participant_response || '(No answer provided)'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Participant Annotations */}
+                  {evaluationDetails.participant_work?.annotations && 
+                   evaluationDetails.participant_work.annotations.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                        ✏️ Annotations ({evaluationDetails.participant_work.annotations.length})
+                      </h3>
+                      <div style={{
+                        background: 'var(--panel-bg)',
+                        padding: 12,
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        fontSize: 13,
+                        color: 'var(--muted)'
+                      }}>
+                        Participant made {evaluationDetails.participant_work.annotations.length} annotation(s) on the artifacts
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Reviewer's Evaluation */}
+                  {evaluationDetails.my_review && (
+                    <div>
+                      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                        ⭐ Reviewer's Assessment
+                      </h3>
+                      <div style={{
+                        background: 'var(--panel-bg)',
+                        padding: 16,
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12
+                      }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Quality</div>
+                            <div style={{
+                              fontSize: 24,
+                              fontWeight: 700,
+                              color: evaluationDetails.my_review.quality_score >= 8 ? '#10b981' : 
+                                     evaluationDetails.my_review.quality_score >= 6 ? '#f59e0b' : '#ef4444'
+                            }}>
+                              {evaluationDetails.my_review.quality_score || '-'}/10
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Consistency</div>
+                            <div style={{
+                              fontSize: 24,
+                              fontWeight: 700,
+                              color: evaluationDetails.my_review.consistency_score >= 8 ? '#10b981' : 
+                                     evaluationDetails.my_review.consistency_score >= 6 ? '#f59e0b' : '#ef4444'
+                            }}>
+                              {evaluationDetails.my_review.consistency_score || '-'}/10
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Completeness</div>
+                            <div style={{
+                              fontSize: 24,
+                              fontWeight: 700,
+                              color: evaluationDetails.my_review.completeness_score >= 8 ? '#10b981' : 
+                                     evaluationDetails.my_review.completeness_score >= 6 ? '#f59e0b' : '#ef4444'
+                            }}>
+                              {evaluationDetails.my_review.completeness_score || '-'}/10
+                            </div>
+                          </div>
+                        </div>
+                        {evaluationDetails.my_review.review_notes && (
+                          <div>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Notes:</div>
+                            <div style={{
+                              padding: 12,
+                              background: 'var(--bg)',
+                              borderRadius: 6,
+                              fontSize: 14,
+                              color: 'var(--text)'
+                            }}>
+                              {evaluationDetails.my_review.review_notes}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ textAlign: 'center', padding: 40 }}>
+                  <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
+                  <p style={{ color: 'var(--muted)' }}>Failed to load evaluation details</p>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '16px 24px',
+              borderTop: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'flex-end'
+            }}>
+              <button
+                onClick={() => {
+                  setSelectedEvaluationId(null);
+                  setEvaluationDetails(null);
+                }}
+                style={{
+                  padding: '10px 20px',
+                  background: '#3b82f6',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 14
+                }}
+              >
+                Close
               </button>
             </div>
           </div>
