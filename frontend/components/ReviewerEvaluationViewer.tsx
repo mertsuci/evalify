@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
+import PdfAnnotationViewer from './PdfAnnotationViewer';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -59,6 +60,18 @@ interface CodeEdit {
   updated_at?: string;
 }
 
+// PDF/artifact annotations (drawings, highlights, shapes) made by participant
+interface ArtifactAnnotation {
+  id: number | string;
+  artifact_id: number;
+  user_id?: number | null;
+  page_number: number;
+  type: string;
+  data: any;
+  created_at?: string;
+  updated_at?: string;
+}
+
 interface EvaluationDetails {
   evaluation: {
     id: number;
@@ -84,6 +97,7 @@ interface EvaluationDetails {
   artifacts: Artifact[];
   participant_work: {
     annotations: Annotation[];
+    artifact_annotations?: ArtifactAnnotation[]; // PDF/artifact annotations (drawings, highlights, shapes)
     ratings: Rating[];
     comments: Comment[];
     question_responses?: {[key: string]: {type: string, value: any, created_at?: string}}; // Template Lab responses
@@ -327,6 +341,11 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     return details?.participant_work.annotations.filter(a => a.artifact_id === artifactId) || [];
   };
 
+  // Get PDF/artifact annotations (drawings, highlights, shapes) for specific artifact
+  const getArtifactAnnotationsForArtifact = (artifactId: number) => {
+    return details?.participant_work.artifact_annotations?.filter(a => a.artifact_id === artifactId) || [];
+  };
+
   // Get ratings for specific artifact
   const getRatingsForArtifact = (artifactId: number) => {
     return details?.participant_work.ratings.filter(r => r.artifact_id === artifactId) || [];
@@ -389,14 +408,31 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     }
 
     if (fileExt === 'pdf') {
+      // Get participant's PDF annotations for this artifact
+      const artifactAnnotations = getArtifactAnnotationsForArtifact(artifact.id);
+      
       return (
-        <embed
-          src={content}
-          type="application/pdf"
-          width="100%"
-          height="500px"
-          style={{ border: 'none' }}
-        />
+        <div style={{ width: '100%', minHeight: 500 }}>
+          <PdfAnnotationViewer 
+            artifactId={artifact.id} 
+            fileUrl={content} 
+            initialPage={1}
+            readOnly={true}
+            externalAnnotations={artifactAnnotations}
+          />
+          {artifactAnnotations.length > 0 && (
+            <div style={{ 
+              marginTop: 8,
+              padding: '8px 12px',
+              background: 'rgba(245, 158, 11, 0.1)',
+              borderRadius: 8,
+              fontSize: 13,
+              color: '#f59e0b'
+            }}>
+              💬 Showing {artifactAnnotations.length} participant annotation{artifactAnnotations.length !== 1 ? 's' : ''} on this PDF
+            </div>
+          )}
+        </div>
       );
     }
 
