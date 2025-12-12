@@ -4,6 +4,7 @@ import ParticipantInvitePanel from './ParticipantInvitePanel';
 import ReviewerInvitePanel from './ReviewerInvitePanel';
 import StartStudyConfirmModal from './StartStudyConfirmModal';
 import TaskStudyGroups, { EvaluationTask } from './TaskStudyGroups';
+import PdfAnnotationViewer from './PdfAnnotationViewer';
 
 // Import centralized types and utilities
 import {
@@ -152,6 +153,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   const [selectedEvaluationId, setSelectedEvaluationId] = useState<number | null>(null);
   const [evaluationDetails, setEvaluationDetails] = useState<any>(null);
   const [loadingEvaluationDetails, setLoadingEvaluationDetails] = useState(false);
+  
+  // Evaluation artifact content state for PdfAnnotationViewer
+  const [evaluationArtifactContents, setEvaluationArtifactContents] = useState<{[key: number]: string}>({});
+  const [selectedEvaluationArtifactId, setSelectedEvaluationArtifactId] = useState<number | null>(null);
   
   // Toast notifications for better UX feedback
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
@@ -308,6 +313,16 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         }
         
         setEvaluationDetails(data);
+        
+        // Load artifact content for PDFs
+        if (data.artifacts && data.artifacts.length > 0) {
+          // Select first artifact by default
+          setSelectedEvaluationArtifactId(data.artifacts[0].id);
+          // Load content for all artifacts
+          data.artifacts.forEach((artifact: any) => {
+            loadEvaluationArtifactContent(artifact);
+          });
+        }
       } else {
         showToast('Failed to load evaluation details', 'error');
       }
@@ -318,6 +333,64 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       setLoadingEvaluationDetails(false);
     }
   }, [showToast]);
+
+  // Load artifact content for evaluation details viewer
+  const loadEvaluationArtifactContent = async (artifact: any) => {
+    if (evaluationArtifactContents[artifact.id] !== undefined) return;
+
+    try {
+      const token = getAuthToken();
+      const filename = artifact.filename || artifact.title || '';
+      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+
+      // For PDF files
+      if (fileExt === 'pdf' || artifact.mime_type?.includes('pdf')) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
+        } else {
+          setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+        return;
+      }
+
+      // For images
+      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+        setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
+        return;
+      }
+
+      // For text-based files
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h'];
+      if (textExtensions.includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const text = await res.text();
+          setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+        } else {
+          setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+      } else {
+        setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: 'UNSUPPORTED_FILE_TYPE' }));
+      }
+    } catch (err) {
+      console.error('Error loading artifact content:', err);
+      setEvaluationArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+    }
+  };
+
+  // Get artifact annotations for a specific artifact from evaluation details
+  const getEvaluationArtifactAnnotations = (artifactId: number) => {
+    return evaluationDetails?.participant_work?.artifact_annotations?.filter(
+      (a: any) => a.artifact_id === artifactId
+    ) || [];
+  };
 
   // Fetch monitor progress data for active/in_progress/paused studies
   const fetchMonitorProgress = useCallback(async () => {
@@ -4720,9 +4793,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           <div style={{
             background: 'var(--card-bg)',
             borderRadius: 16,
-            maxWidth: '90vw',
-            maxHeight: '90vh',
-            width: 900,
+            maxWidth: '95vw',
+            maxHeight: '95vh',
+            width: 1200,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden'
@@ -4742,6 +4815,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 onClick={() => {
                   setSelectedEvaluationId(null);
                   setEvaluationDetails(null);
+                  setEvaluationArtifactContents({});
+                  setSelectedEvaluationArtifactId(null);
                 }}
                 style={{
                   background: 'none',
@@ -4822,22 +4897,223 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                     </div>
                   )}
 
-                  {/* Participant Annotations */}
+                  {/* Artifacts with Participant Annotations */}
+                  {evaluationDetails.artifacts && evaluationDetails.artifacts.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
+                        📁 Artifacts with Participant Annotations
+                      </h3>
+                      
+                      {/* Artifact tabs */}
+                      <div style={{ 
+                        display: 'flex', 
+                        gap: 8, 
+                        marginBottom: 16,
+                        flexWrap: 'wrap'
+                      }}>
+                        {evaluationDetails.artifacts.map((artifact: any) => {
+                          const annotationCount = getEvaluationArtifactAnnotations(artifact.id).length;
+                          return (
+                            <button
+                              key={artifact.id}
+                              onClick={() => setSelectedEvaluationArtifactId(artifact.id)}
+                              style={{
+                                padding: '8px 16px',
+                                background: selectedEvaluationArtifactId === artifact.id 
+                                  ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' 
+                                  : 'var(--panel-bg)',
+                                color: selectedEvaluationArtifactId === artifact.id ? 'white' : 'var(--text)',
+                                border: '1px solid var(--border)',
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                                fontSize: 13,
+                                fontWeight: 500,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8
+                              }}
+                            >
+                              📄 {artifact.title || artifact.filename}
+                              {annotationCount > 0 && (
+                                <span style={{
+                                  background: selectedEvaluationArtifactId === artifact.id 
+                                    ? 'rgba(255,255,255,0.3)' 
+                                    : '#f59e0b',
+                                  color: 'white',
+                                  padding: '2px 6px',
+                                  borderRadius: 10,
+                                  fontSize: 11,
+                                  fontWeight: 600
+                                }}>
+                                  {annotationCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Selected artifact viewer */}
+                      {selectedEvaluationArtifactId && (() => {
+                        const artifact = evaluationDetails.artifacts.find((a: any) => a.id === selectedEvaluationArtifactId);
+                        if (!artifact) return null;
+                        
+                        const content = evaluationArtifactContents[artifact.id];
+                        const filename = artifact.filename || artifact.title || '';
+                        const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+                        const artifactAnnotations = getEvaluationArtifactAnnotations(artifact.id);
+                        const isPdf = fileExt === 'pdf' || artifact.mime_type?.includes('pdf');
+                        
+                        return (
+                          <div style={{
+                            background: 'var(--panel-bg)',
+                            borderRadius: 12,
+                            border: '1px solid var(--border)',
+                            overflow: 'hidden'
+                          }}>
+                            {/* Artifact header */}
+                            <div style={{
+                              padding: '12px 16px',
+                              borderBottom: '1px solid var(--border)',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}>
+                              <div>
+                                <div style={{ fontWeight: 600, color: 'var(--text)' }}>
+                                  {artifact.title || artifact.filename}
+                                </div>
+                                {artifact.description && (
+                                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                                    {artifact.description}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                {artifactAnnotations.length > 0 && (
+                                  <span style={{
+                                    background: 'rgba(245, 158, 11, 0.1)',
+                                    color: '#f59e0b',
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    fontWeight: 500
+                                  }}>
+                                    💬 {artifactAnnotations.length} annotation{artifactAnnotations.length !== 1 ? 's' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Artifact content */}
+                            <div style={{ padding: 16 }}>
+                              {content === undefined ? (
+                                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                                  <div style={{ fontSize: 32, marginBottom: 8 }}>⏳</div>
+                                  Loading artifact...
+                                </div>
+                              ) : content === 'ERROR_LOADING_CONTENT' ? (
+                                <div style={{ textAlign: 'center', padding: 40, color: '#ef4444' }}>
+                                  <div style={{ fontSize: 32, marginBottom: 8 }}>❌</div>
+                                  Failed to load content
+                                </div>
+                              ) : content === 'UNSUPPORTED_FILE_TYPE' ? (
+                                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                                  <div style={{ fontSize: 32, marginBottom: 8 }}>📄</div>
+                                  Preview not available for this file type
+                                </div>
+                              ) : content === 'IMAGE_FILE' ? (
+                                <div style={{ textAlign: 'center' }}>
+                                  <img
+                                    src={`${API}/api/artifacts/${artifact.id}/preview`}
+                                    alt={artifact.title}
+                                    style={{ maxWidth: '100%', maxHeight: 400, objectFit: 'contain', borderRadius: 8 }}
+                                  />
+                                </div>
+                              ) : isPdf ? (
+                                <div style={{ width: '100%', minHeight: 500 }}>
+                                  <PdfAnnotationViewer
+                                    artifactId={artifact.id}
+                                    fileUrl={content}
+                                    initialPage={1}
+                                    readOnly={true}
+                                    externalAnnotations={artifactAnnotations}
+                                  />
+                                </div>
+                              ) : (
+                                <div style={{
+                                  fontFamily: 'Monaco, Menlo, "Courier New", monospace',
+                                  fontSize: 12,
+                                  background: '#1e1e1e',
+                                  color: '#d4d4d4',
+                                  padding: 16,
+                                  borderRadius: 8,
+                                  maxHeight: 400,
+                                  overflow: 'auto',
+                                  whiteSpace: 'pre-wrap'
+                                }}>
+                                  {content}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Text Annotations Summary */}
                   {evaluationDetails.participant_work?.annotations && 
                    evaluationDetails.participant_work.annotations.length > 0 && (
                     <div>
                       <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
-                        ✏️ Annotations ({evaluationDetails.participant_work.annotations.length})
+                        ✏️ Text Annotations ({evaluationDetails.participant_work.annotations.length})
                       </h3>
-                      <div style={{
-                        background: 'var(--panel-bg)',
-                        padding: 12,
-                        borderRadius: 8,
-                        border: '1px solid var(--border)',
-                        fontSize: 13,
-                        color: 'var(--muted)'
-                      }}>
-                        Participant made {evaluationDetails.participant_work.annotations.length} annotation(s) on the artifacts
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {evaluationDetails.participant_work.annotations.slice(0, 5).map((ann: any, idx: number) => (
+                          <div
+                            key={ann.id || idx}
+                            style={{
+                              background: 'var(--panel-bg)',
+                              padding: 12,
+                              borderRadius: 8,
+                              border: '1px solid var(--border)',
+                              fontSize: 13
+                            }}
+                          >
+                            {ann.highlighted_text && (
+                              <div style={{
+                                background: 'rgba(245, 158, 11, 0.1)',
+                                borderLeft: '3px solid #f59e0b',
+                                padding: 8,
+                                marginBottom: 8,
+                                borderRadius: '0 4px 4px 0',
+                                fontFamily: 'monospace',
+                                fontSize: 12
+                              }}>
+                                {ann.highlighted_text}
+                              </div>
+                            )}
+                            <div style={{ color: 'var(--text)' }}>
+                              {ann.annotation_text}
+                            </div>
+                            {ann.line_number && (
+                              <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4 }}>
+                                Line {ann.line_number}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {evaluationDetails.participant_work.annotations.length > 5 && (
+                          <div style={{ 
+                            textAlign: 'center', 
+                            padding: 8, 
+                            color: 'var(--muted)', 
+                            fontSize: 12 
+                          }}>
+                            ... and {evaluationDetails.participant_work.annotations.length - 5} more annotations
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -4929,6 +5205,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                 onClick={() => {
                   setSelectedEvaluationId(null);
                   setEvaluationDetails(null);
+                  setEvaluationArtifactContents({});
+                  setSelectedEvaluationArtifactId(null);
                 }}
                 style={{
                   padding: '10px 20px',
