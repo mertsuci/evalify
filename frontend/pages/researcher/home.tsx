@@ -3830,7 +3830,7 @@ const clearAuth = () => {
                   </div>
                 )}
 
-                {/* Artifacts Grid */}
+                {/* Artifacts Table */}
                 {allArtifacts.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                     <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
@@ -3839,13 +3839,72 @@ const clearAuth = () => {
                   </div>
                 ) : (
                   <>
-                    {/* Grid View */}
+                    {/* Table View */}
                     <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                      gap: '16px',
+                      background: 'var(--panel-bg)',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border)',
+                      overflow: 'hidden',
                       marginBottom: '24px'
                     }}>
+                      {/* Table Header */}
+                      <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: '32px 1fr 110px 80px 80px 70px 90px 140px',
+                        padding: '10px 12px',
+                        background: 'var(--bg)',
+                        borderBottom: '2px solid var(--border)',
+                        fontWeight: 600,
+                        fontSize: '11px',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: 'var(--muted)',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}>
+                        <div>
+                          <input
+                            type="checkbox"
+                            checked={selectedArtifactIds.length === displayArtifacts.filter((a) => {
+                              const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                              const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                              const matchesTags = selectedTags.length === 0 || (
+                                Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                  selectedTags.includes(t.tag_name || t)
+                                )
+                              );
+                              return matchesSearch && matchesType && matchesTags;
+                            }).length && displayArtifacts.length > 0}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                const allIds = displayArtifacts.filter((a) => {
+                                  const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
+                                  const matchesType = artifactTypeFilter === '' || a.type === artifactTypeFilter;
+                                  const matchesTags = selectedTags.length === 0 || (
+                                    Array.isArray(a.tags) && a.tags.some((t: any) =>
+                                      selectedTags.includes(t.tag_name || t)
+                                    )
+                                  );
+                                  return matchesSearch && matchesType && matchesTags;
+                                }).map(a => a.id);
+                                setSelectedArtifactIds(allIds);
+                              } else {
+                                setSelectedArtifactIds([]);
+                              }
+                            }}
+                            style={{ cursor: 'pointer', width: 16, height: 16 }}
+                          />
+                        </div>
+                        <div>Name</div>
+                        <div>Type</div>
+                        <div>Generation</div>
+                        <div>Study</div>
+                        <div>Size</div>
+                        <div>Uploaded</div>
+                        <div>Actions</div>
+                      </div>
+
+                      {/* Table Body */}
                       {displayArtifacts
                         .filter((a) => {
                           const matchesSearch = artifactSearch.trim() === '' || (a.title || '').toLowerCase().includes(artifactSearch.toLowerCase());
@@ -3867,209 +3926,178 @@ const clearAuth = () => {
                             <div 
                               key={artifact.id}
                               style={{
-                                background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'var(--panel-bg)',
-                                border: isSelected ? '2px solid #3b82f6' : '1px solid var(--border)',
-                                borderRadius: '12px',
-                                padding: '16px',
-                                boxShadow: isSelected ? '0 4px 12px rgba(59, 130, 246, 0.1)' : 'var(--card-shadow)',
-                                transition: 'all 0.2s',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '12px'
+                                display: 'grid',
+                                gridTemplateColumns: '32px 1fr 110px 80px 80px 70px 90px 140px',
+                                padding: '10px 12px',
+                                borderBottom: '1px solid var(--border)',
+                                alignItems: 'center',
+                                gap: '6px',
+                                background: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'transparent',
+                                transition: 'background 0.15s'
                               }}
-                              onClick={() => {
-                                if (isSelected) {
-                                  setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
-                                } else {
-                                  setSelectedArtifactIds(prev => [...prev, artifact.id]);
-                                }
+                              onMouseEnter={(e) => {
+                                if (!isSelected) e.currentTarget.style.background = 'var(--bg)';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = isSelected ? 'rgba(59, 130, 246, 0.08)' : 'transparent';
                               }}
                             >
-                              {/* Header with checkbox and type badge */}
-                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                              {/* Checkbox */}
+                              <div>
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={(e) => {
-                                    e.stopPropagation();
                                     if (e.target.checked) {
                                       setSelectedArtifactIds(prev => [...prev, artifact.id]);
                                     } else {
                                       setSelectedArtifactIds(prev => prev.filter(id => id !== artifact.id));
                                     }
                                   }}
-                                  onClick={(e) => e.stopPropagation()}
-                                  style={{ 
-                                    cursor: 'pointer', 
-                                    width: 18, 
-                                    height: 18,
-                                    marginTop: '2px',
-                                    flexShrink: 0
-                                  }}
+                                  style={{ cursor: 'pointer', width: 14, height: 14 }}
                                 />
-                                <div style={{ flex: 1, minWidth: 0 }}>
+                              </div>
+
+                              {/* Name */}
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{
+                                  fontWeight: 600,
+                                  fontSize: '14px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  color: 'var(--text)'
+                                }}>
+                                  {artifact.title || artifact.name || `Artifact ${artifact.id}`}
+                                </div>
+                                {artifact.description && (
                                   <div style={{
-                                    fontWeight: 600,
-                                    fontSize: '15px',
-                                    marginBottom: '6px',
+                                    fontSize: '12px',
+                                    color: 'var(--muted)',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap'
+                                    whiteSpace: 'nowrap',
+                                    marginTop: '2px'
                                   }}>
-                                    {artifact.title || artifact.name || `Artifact ${artifact.id}`}
+                                    {artifact.description}
                                   </div>
-                                  {artifact.description && (
-                                    <div style={{
-                                      fontSize: '13px',
-                                      color: 'var(--muted)',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      display: '-webkit-box',
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: 'vertical',
-                                      lineHeight: '1.4'
-                                    }}>
-                                      {artifact.description}
-                                    </div>
-                                  )}
-                                </div>
+                                )}
+                              </div>
+
+                              {/* Type Badge */}
+                              <div>
                                 <span style={{
                                   padding: '4px 8px',
                                   borderRadius: '6px',
                                   fontSize: '11px',
-                                  fontWeight: 600,
+                                  fontWeight: 500,
                                   background: typeColor.bg,
                                   color: typeColor.text,
-                                  flexShrink: 0,
+                                  display: 'inline-block',
                                   whiteSpace: 'nowrap'
                                 }}>
-                                  {artifact.type?.replace(/_/g, ' ')}
+                                  {artifact.type?.replace(/_/g, ' ').split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
                                 </span>
                               </div>
 
-                              {/* Metadata Row */}
-                              <div style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: '8px',
-                                fontSize: '12px',
-                                color: 'var(--muted)'
-                              }}>
-                                {artifact.programming_language && (
-                                  <span style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '4px 8px',
-                                    background: 'var(--bg)',
-                                    borderRadius: '6px'
-                                  }}>
-                                    {getProgrammingLanguageIcon(artifact.programming_language)}
-                                    {artifact.programming_language}
-                                  </span>
-                                )}
+                              {/* Generation Method */}
+                              <div>
                                 <span style={{
                                   padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  fontSize: '11px',
+                                  fontWeight: 500,
                                   background: genMethodColor.bg,
                                   color: genMethodColor.text,
-                                  borderRadius: '6px',
-                                  fontWeight: 500
+                                  display: 'inline-block',
+                                  whiteSpace: 'nowrap'
                                 }}>
-                                  {artifact.generation_method === 'ai_generated' ? '🤖 AI' : 
-                                   artifact.generation_method === 'human' ? '👤 Human' : 
-                                   '🔄 Modified'}
+                                  {artifact.generation_method === 'ai_generated' ? 'AI' : 
+                                   artifact.generation_method === 'human' ? 'Human' : 
+                                   'Modified'}
                                 </span>
-                                {artifact.file_size && (
-                                  <span style={{
-                                    padding: '4px 8px',
-                                    background: 'var(--bg)',
-                                    borderRadius: '6px'
-                                  }}>
-                                    📏 {formatFileSize(artifact.file_size)}
-                                  </span>
-                                )}
                               </div>
 
-                              {/* Tags */}
-                              {Array.isArray(artifact.tags) && artifact.tags.length > 0 && (
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                                  {artifact.tags.slice(0, 3).map((tag: any) => (
-                                    <span
-                                      key={tag.id || tag.tag_name || tag}
-                                      style={{
-                                        padding: '4px 8px',
-                                        borderRadius: '6px',
-                                        background: '#dbeafe',
-                                        color: '#1e40af',
-                                        fontSize: '11px',
-                                        fontWeight: 500,
-                                      }}
-                                    >
-                                      🏷️ {tag.tag_name || tag}
-                                    </span>
-                                  ))}
-                                  {artifact.tags.length > 3 && (
-                                    <span style={{
-                                      fontSize: '11px',
-                                      color: 'var(--muted)',
-                                      padding: '4px 8px',
-                                      background: 'var(--bg)',
-                                      borderRadius: '6px'
-                                    }}>
-                                      +{artifact.tags.length - 3}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
+                              {/* Study */}
+                              <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                                {artifact.study_title || 'Standalone'}
+                              </div>
 
-                              {/* Actions */}
-                              <div style={{
-                                display: 'flex',
-                                gap: '8px',
-                                paddingTop: '8px',
-                                borderTop: '1px solid var(--border)',
-                                marginTop: 'auto'
-                              }}>
+                              {/* Size */}
+                              <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                                {artifact.file_size ? formatFileSize(artifact.file_size) : '-'}
+                              </div>
+
+                              {/* Uploaded Date */}
+                              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                                {artifact.created_at ? new Date(artifact.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}
+                              </div>
+
+                              {/* Actions - Apple UI Style */}
+                              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handlePreviewArtifact(artifact);
                                   }}
                                   style={{
-                                    flex: 1,
-                                    padding: '8px',
+                                    width: '28px',
+                                    height: '28px',
                                     fontSize: '13px',
-                                    fontWeight: 600,
-                                    borderRadius: '6px',
-                                    border: '1px solid var(--border)',
-                                    background: 'var(--bg)',
-                                    color: 'var(--text)',
-                                    cursor: 'pointer'
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: 'linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%)',
+                                    color: 'white',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: '0 1px 2px rgba(59, 130, 246, 0.3)',
+                                    transition: 'transform 0.1s, box-shadow 0.1s'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1.05)';
+                                    e.currentTarget.style.boxShadow = '0 2px 4px rgba(59, 130, 246, 0.4)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1)';
+                                    e.currentTarget.style.boxShadow = '0 1px 2px rgba(59, 130, 246, 0.3)';
                                   }}
                                   title="View Artifact"
                                 >
-                                  👁️ View
+                                  👁
                                 </button>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleDownloadArtifact(artifact);
+                                    setEditingArtifact(artifact);
                                   }}
                                   style={{
-                                    flex: 1,
-                                    padding: '8px',
+                                    width: '28px',
+                                    height: '28px',
                                     fontSize: '13px',
-                                    fontWeight: 600,
-                                    borderRadius: '6px',
-                                    border: '1px solid #3b82f6',
-                                    background: '#3b82f6',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: 'linear-gradient(180deg, #93c5fd 0%, #60a5fa 100%)',
                                     color: 'white',
-                                    cursor: 'pointer'
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: '0 1px 2px rgba(96, 165, 250, 0.3)',
+                                    transition: 'transform 0.1s, box-shadow 0.1s'
                                   }}
-                                  title="Download Artifact"
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1.05)';
+                                    e.currentTarget.style.boxShadow = '0 2px 4px rgba(96, 165, 250, 0.4)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1)';
+                                    e.currentTarget.style.boxShadow = '0 1px 2px rgba(96, 165, 250, 0.3)';
+                                  }}
+                                  title="Edit Artifact"
                                 >
-                                  ⬇️ Download
+                                  ✎
                                 </button>
                                 <button
                                   onClick={(e) => {
@@ -4079,18 +4107,64 @@ const clearAuth = () => {
                                     }
                                   }}
                                   style={{
-                                    padding: '8px 12px',
+                                    width: '28px',
+                                    height: '28px',
                                     fontSize: '13px',
-                                    fontWeight: 600,
-                                    borderRadius: '6px',
-                                    border: '1px solid #ef4444',
-                                    background: '#ef4444',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: 'linear-gradient(180deg, #fca5a5 0%, #ef4444 100%)',
                                     color: 'white',
-                                    cursor: 'pointer'
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: '0 1px 2px rgba(239, 68, 68, 0.3)',
+                                    transition: 'transform 0.1s, box-shadow 0.1s'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1.05)';
+                                    e.currentTarget.style.boxShadow = '0 2px 4px rgba(239, 68, 68, 0.4)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1)';
+                                    e.currentTarget.style.boxShadow = '0 1px 2px rgba(239, 68, 68, 0.3)';
                                   }}
                                   title="Delete Artifact"
                                 >
-                                  🗑️
+                                  🗑
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedArtifactIds([artifact.id]);
+                                    setShowAddToCollectionModal(true);
+                                  }}
+                                  style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    fontSize: '13px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: 'linear-gradient(180deg, #a5b4fc 0%, #6366f1 100%)',
+                                    color: 'white',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: '0 1px 2px rgba(99, 102, 241, 0.3)',
+                                    transition: 'transform 0.1s, box-shadow 0.1s'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1.05)';
+                                    e.currentTarget.style.boxShadow = '0 2px 4px rgba(99, 102, 241, 0.4)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'scale(1)';
+                                    e.currentTarget.style.boxShadow = '0 1px 2px rgba(99, 102, 241, 0.3)';
+                                  }}
+                                  title="Add to Collection"
+                                >
+                                  +
                                 </button>
                               </div>
                             </div>
