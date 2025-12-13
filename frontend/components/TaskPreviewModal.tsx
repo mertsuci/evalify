@@ -102,9 +102,9 @@ export default function TaskPreviewModal({
   const [loadingArtifacts, setLoadingArtifacts] = useState<Set<number>>(new Set())
   const [isClosing, setIsClosing] = useState(false)
 
-  const taskConfig = getTaskTypeConfig(task.task_type)
-  const artifacts = task.artifacts || []
-  const questions = task.rating_criteria || []
+  const taskConfig = getTaskTypeConfig(task?.task_type || 'side_by_side')
+  const artifacts = Array.isArray(task?.artifacts) ? task.artifacts : []
+  const questions = Array.isArray(task?.rating_criteria) ? task.rating_criteria : []
 
   // Handle close with animation
   const handleClose = useCallback(() => {
@@ -180,6 +180,11 @@ export default function TaskPreviewModal({
       })
     }
   }, [])
+
+  // Null safety check - MUST be after all hooks
+  if (!task) {
+    return null
+  }
 
   // Format question type helper
   const formatQuestionType = (type: string) => {

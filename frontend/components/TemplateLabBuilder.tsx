@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNotification } from '../contexts/NotificationContext'
+import ArtifactGridViewer, { Artifact } from './ArtifactGridViewer'
 import {
   TemplateQuestion,
   RatingQuestion,
@@ -28,15 +29,36 @@ interface TemplateInput extends Partial<LabTemplate> {
   rating_criteria?: any[] // API response format
 }
 
+// Task input for edit-task mode
+interface TaskInput {
+  id: number
+  title: string
+  description?: string
+  task_type: TaskType
+  evaluation_method?: string
+  instructions?: string
+  rating_criteria?: any[]
+  time_limit_minutes?: number
+  is_required?: boolean
+  randomize_artifacts?: boolean
+  allow_skip?: boolean
+  blinded?: boolean
+  artifacts?: Artifact[]
+  study_id?: number
+  study_status?: string  // 'draft' | 'recruitment' | 'in_progress' | 'completed' | 'archived'
+}
+
 interface Props {
   existingTemplate?: TemplateInput | null
-  mode?: 'create' | 'edit'
+  existingTask?: TaskInput | null  // For edit-task mode
+  mode?: 'create' | 'edit' | 'edit-task'
   onSaved?: (template: any) => void
   onCancel?: () => void
 }
 
 export default function TemplateLabBuilder({
   existingTemplate = null,
+  existingTask = null,
   mode = 'create',
   onSaved,
   onCancel
@@ -56,6 +78,21 @@ export default function TemplateLabBuilder({
   const [allowSkip, setAllowSkip] = useState(false)
   const [isPublic, setIsPublic] = useState(false)
 
+  // Task-specific state (for edit-task mode)
+  const [taskArtifacts, setTaskArtifacts] = useState<Artifact[]>([])
+  const [taskId, setTaskId] = useState<number | null>(null)
+  const [studyId, setStudyId] = useState<number | null>(null)
+  const [studyTitle, setStudyTitle] = useState<string>('')
+  const [studyStatus, setStudyStatus] = useState<string>('draft')
+  const [showArtifactSelector, setShowArtifactSelector] = useState(false)
+  const [availableArtifacts, setAvailableArtifacts] = useState<any[]>([])
+  const [selectedArtifactIds, setSelectedArtifactIds] = useState<Set<number>>(new Set())
+  const [artifactSearchQuery, setArtifactSearchQuery] = useState('')
+  const [artifactTypeFilter, setArtifactTypeFilter] = useState<string>('all')
+  const [selectedCollectionId, setSelectedCollectionId] = useState<number | null>(null)
+  const [artifactCollections, setArtifactCollections] = useState<{ id: number, name: string, artifact_count?: number }[]>([])
+  const [loadingArtifacts, setLoadingArtifacts] = useState(false)
+
   // Questions (rich schema)
   const [questions, setQuestions] = useState<TemplateQuestion[]>([])
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
@@ -65,6 +102,9 @@ export default function TemplateLabBuilder({
 
   // Saving state
   const [saving, setSaving] = useState(false)
+
+  // Determine if we're editing a task
+  const isTaskMode = mode === 'edit-task'
 
   // Load existing template if editing
   useEffect(() => {
@@ -88,7 +128,172 @@ export default function TemplateLabBuilder({
     }
   }, [existingTemplate, mode])
 
+  // Load existing task if editing task
+  useEffect(() => {
+    if (existingTask && mode === 'edit-task') {
+      setTaskId(existingTask.id)
+      setTemplateName(existingTask.title || '')
+      setTemplateDescription(existingTask.description || '')
+      setInstructions(existingTask.instructions || '')
+      setTaskType(existingTask.task_type as TaskType || 'side_by_side')
+      setTimeLimitMinutes(existingTask.time_limit_minutes || '')
+      setIsRequired(existingTask.is_required ?? true)
+      setRandomizeArtifacts(existingTask.randomize_artifacts ?? false)
+      setAllowSkip(existingTask.allow_skip ?? false)
+      setTaskArtifacts(existingTask.artifacts || [])
+      
+      // Set study info
+      setStudyId(existingTask.study_id || null)
+      setStudyTitle((existingTask as any).study_title || '')
+      setStudyStatus(existingTask.study_status || 'draft')
+      
+      // Initialize selected artifact IDs
+      const artifactIds = new Set<number>((existingTask.artifacts || []).map((a: any) => a.id))
+      setSelectedArtifactIds(artifactIds)
+      
+      // Convert rating_criteria to questions array
+      const loadedQuestions = ratingCriteriaToQuestions(existingTask.rating_criteria || [])
+      setQuestions(loadedQuestions)
+    }
+  }, [existingTask, mode])
+
   const currentTaskConfig = getTaskTypeConfig(taskType)
+
+  // Determine if artifacts can be edited (only in draft status)
+  const canEditArtifacts = isTaskMode && studyStatus === 'draft'
+
+  // Fetch available artifacts for selection (using same endpoint as Artifact Library)
+  const fetchAvailableArtifacts = useCallback(async () => {
+    setLoadingArtifacts(true)
+    try {
+      // Fetch user's artifacts using /api/artifacts/all/ endpoint
+      const response = await fetch(`${API}/api/artifacts/all/`, {
+        headers: {
+          'X-User-Id': getAuthToken(),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        // API returns { artifacts: [...] }
+        const artifacts = Array.isArray(data?.artifacts) ? data.artifacts : 
+                         Array.isArray(data) ? data : []
+        setAvailableArtifacts(artifacts)
+      } else {
+        setAvailableArtifacts([])
+      }
+
+      // Fetch collections
+      const collectionsResponse = await fetch(`${API}/api/collections/`, {
+        headers: {
+          'X-User-Id': getAuthToken(),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      })
+
+      if (collectionsResponse.ok) {
+        const collectionsData = await collectionsResponse.json()
+        // API returns { collections: [...] } or array
+        const collections = Array.isArray(collectionsData?.collections) ? collectionsData.collections :
+                           Array.isArray(collectionsData) ? collectionsData : []
+        setArtifactCollections(collections)
+      }
+    } catch (err) {
+      console.error('Error fetching artifacts:', err)
+      setAvailableArtifacts([])
+    } finally {
+      setLoadingArtifacts(false)
+    }
+  }, [])
+
+  // Open artifact selector
+  const openArtifactSelector = () => {
+    // Re-sync selected artifact IDs with current task artifacts
+    const currentIds = new Set<number>(taskArtifacts.map(a => a.id))
+    setSelectedArtifactIds(currentIds)
+    setSelectedCollectionId(null) // Reset collection filter
+    setArtifactTypeFilter('all') // Reset type filter
+    setArtifactSearchQuery('') // Reset search
+    fetchAvailableArtifacts()
+    setShowArtifactSelector(true)
+  }
+
+  // Filter artifacts based on search and filters
+  const filteredArtifacts = (availableArtifacts || []).filter(artifact => {
+    if (!artifact) return false
+    
+    // Search in title, description, and tags
+    const matchesSearch = !artifactSearchQuery || 
+      artifact.title?.toLowerCase().includes(artifactSearchQuery.toLowerCase()) ||
+      artifact.description?.toLowerCase().includes(artifactSearchQuery.toLowerCase()) ||
+      (artifact.tags || []).some((tag: any) => 
+        tag.tag_name?.toLowerCase().includes(artifactSearchQuery.toLowerCase())
+      )
+    
+    const matchesType = artifactTypeFilter === 'all' || artifact.type === artifactTypeFilter
+    
+    return matchesSearch && matchesType
+  })
+
+  // Toggle artifact selection
+  const toggleArtifactSelection = (artifactId: number) => {
+    const newSelection = new Set(selectedArtifactIds)
+    if (newSelection.has(artifactId)) {
+      newSelection.delete(artifactId)
+    } else {
+      // Check max artifacts for task type
+      const maxArtifacts = currentTaskConfig?.artifactCount.max || 2
+      if (newSelection.size >= maxArtifacts) {
+        addNotification(`Maximum ${maxArtifacts} artifacts allowed for this task type`, 'error')
+        return
+      }
+      newSelection.add(artifactId)
+    }
+    setSelectedArtifactIds(newSelection)
+  }
+
+  // Apply artifact selection
+  const applyArtifactSelection = () => {
+    const selectedArtifacts = (availableArtifacts || []).filter(a => a && selectedArtifactIds.has(a.id))
+    setTaskArtifacts(selectedArtifacts)
+    setShowArtifactSelector(false)
+  }
+
+  // Remove artifact from selection
+  const removeArtifact = (artifactId: number) => {
+    setTaskArtifacts(prev => (prev || []).filter(a => a.id !== artifactId))
+    setSelectedArtifactIds(prev => {
+      const newSet = new Set(prev)
+      newSet.delete(artifactId)
+      return newSet
+    })
+  }
+
+  // Handle task type change with artifact validation
+  const handleTaskTypeChange = (newType: TaskType) => {
+    const newConfig = TASK_TYPE_CONFIGS.find(c => c.value === newType)
+    if (!newConfig) return
+
+    const maxArtifacts = newConfig.artifactCount.max
+    
+    // Check if current artifacts exceed new max
+    if (taskArtifacts.length > maxArtifacts) {
+      // Trim artifacts to fit new max
+      const trimmedArtifacts = taskArtifacts.slice(0, maxArtifacts)
+      setTaskArtifacts(trimmedArtifacts)
+      
+      // Update selected IDs too
+      const trimmedIds = new Set(trimmedArtifacts.map(a => a.id))
+      setSelectedArtifactIds(trimmedIds)
+      
+      addNotification(`Artifacts trimmed to ${maxArtifacts} for ${newConfig.label} task type`, 'info')
+    }
+    
+    setTaskType(newType)
+  }
 
   // Add a new question
   const addQuestion = (type: TemplateQuestion['type']) => {
@@ -232,6 +437,96 @@ export default function TemplateLabBuilder({
       addNotification(error.message || 'Failed to save template', 'error')
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Save task (for edit-task mode)
+  const handleSaveTask = async () => {
+    if (!templateName.trim()) {
+      addNotification('Task title is required', 'error')
+      return
+    }
+
+    if (!instructions.trim()) {
+      addNotification('Instructions are required', 'error')
+      return
+    }
+
+    if (!taskId) {
+      addNotification('Task ID not found', 'error')
+      return
+    }
+
+    // Derive evaluation method from questions
+    const evaluationMethod = deriveEvaluationMethod(questions)
+
+    // Map task type to backend format
+    const taskTypeMapping: Record<string, string> = {
+      'single': 'single',
+      'side-by-side': 'side-by-side',
+      'three-way': 'three-way'
+    }
+
+    // Map evaluation method to comparison mode for backend
+    const comparisonModeMapping: Record<string, string> = {
+      'multiple-choice': 'multiple-choice',
+      'rating': 'rating',
+      'mixed': 'custom'
+    }
+
+    const taskData: any = {
+      title: templateName,
+      description: templateDescription,
+      taskType: taskTypeMapping[taskType] || taskType,
+      comparisonMode: comparisonModeMapping[evaluationMethod] || evaluationMethod,
+      instructions: instructions,
+      timeLimit: timeLimitMinutes || 0,
+      ratingScale: '1-5',
+      ratingQuestions: questionsToRatingCriteria(questions)
+    }
+
+    // Include artifacts if they've been modified and we can edit them
+    if (canEditArtifacts && taskArtifacts.length > 0) {
+      taskData.artifacts = taskArtifacts.map(a => a.id)
+    }
+
+    setSaving(true)
+
+    try {
+      const response = await fetch(`${API}/api/evaluation-tasks/${taskId}/`, {
+        method: 'PATCH',
+        headers: {
+          'X-User-Id': getAuthToken(),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify(taskData)
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || 'Failed to save task')
+      }
+
+      const savedTask = await response.json()
+
+      addNotification('Task updated successfully', 'success')
+
+      if (onSaved) onSaved(savedTask)
+
+    } catch (error: any) {
+      addNotification(error.message || 'Failed to save task', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Unified save handler
+  const handleSave = () => {
+    if (isTaskMode) {
+      handleSaveTask()
+    } else {
+      handleSaveTemplate()
     }
   }
 
@@ -567,12 +862,21 @@ export default function TemplateLabBuilder({
       })
     }
 
+    // For task mode, use real artifact filenames for placeholder substitution
     const substitutePreviewPlaceholders = (text: string) => {
       let result = text
-      Object.entries(placeholderArtifacts).forEach(([key, value]) => {
-        result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), `<strong>${value}</strong>`)
-        result = result.replace(new RegExp(`\\{${key.replace('artifact', 'artifact_')}\\}`, 'g'), `<strong>${value}</strong>`)
-      })
+      if (isTaskMode && taskArtifacts.length > 0) {
+        taskArtifacts.forEach((artifact, i) => {
+          const filename = artifact.filename || artifact.title || `Artifact ${i + 1}`
+          result = result.replace(new RegExp(`\\{artifact${i + 1}\\}`, 'g'), `<strong style="color: #3b82f6;">${filename}</strong>`)
+          result = result.replace(new RegExp(`\\{artifact_${i + 1}\\}`, 'g'), `<strong style="color: #3b82f6;">${filename}</strong>`)
+        })
+      } else {
+        Object.entries(placeholderArtifacts).forEach(([key, value]) => {
+          result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), `<strong>${value}</strong>`)
+          result = result.replace(new RegExp(`\\{${key.replace('artifact', 'artifact_')}\\}`, 'g'), `<strong>${value}</strong>`)
+        })
+      }
       return result
     }
 
@@ -586,48 +890,248 @@ export default function TemplateLabBuilder({
         {/* Preview Header */}
         <div style={{
           padding: '16px 20px',
-          background: '#1e293b',
+          background: isTaskMode ? 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)' : '#1e293b',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
           gap: '12px'
         }}>
-          <span style={{ fontSize: '20px' }}>👁️</span>
+          <span style={{ fontSize: '20px' }}>{isTaskMode ? '📋' : '👁️'}</span>
           <div>
-            <div style={{ fontWeight: '600', fontSize: '15px' }}>Participant Preview</div>
-            <div style={{ fontSize: '12px', opacity: 0.8 }}>How participants will see this task</div>
+            <div style={{ fontWeight: '600', fontSize: '15px' }}>
+              {isTaskMode ? 'Task Preview' : 'Participant Preview'}
+            </div>
+            <div style={{ fontSize: '12px', opacity: 0.8 }}>
+              {isTaskMode ? 'Preview with actual artifacts' : 'How participants will see this task'}
+            </div>
           </div>
         </div>
 
         {/* Artifact Preview Area */}
         <div style={{ padding: '20px' }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${config?.artifactCount.max || 2}, 1fr)`,
-            gap: '12px',
-            marginBottom: '20px'
-          }}>
-            {Array.from({ length: config?.artifactCount.max || 2 }).map((_, i) => (
-              <div
-                key={i}
-                style={{
-                  background: 'white',
-                  border: '2px dashed #d1d5db',
-                  borderRadius: '8px',
-                  padding: '32px 16px',
-                  textAlign: 'center'
-                }}
-              >
-                <div style={{ fontSize: '32px', marginBottom: '8px' }}>📄</div>
-                <div style={{ fontWeight: '600', color: '#374151', fontSize: '14px' }}>
-                  {`{artifact${i + 1}}`}
-                </div>
-                <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
-                  Artifact preview area
-                </div>
+          {/* Artifact Section Header with Edit Button */}
+          {isTaskMode && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '12px'
+            }}>
+              <div style={{ 
+                fontWeight: '600', 
+                color: '#374151', 
+                fontSize: '14px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                <span>📎</span>
+                Artifacts ({taskArtifacts.length}/{currentTaskConfig?.artifactCount.max || 2})
+                {!canEditArtifacts && studyStatus !== 'draft' && (
+                  <span style={{
+                    fontSize: '11px',
+                    background: '#fef3c7',
+                    color: '#92400e',
+                    padding: '2px 8px',
+                    borderRadius: '4px'
+                  }}>
+                    🔒 Locked (Study: {studyStatus})
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
+              {canEditArtifacts && (
+                <button
+                  onClick={openArtifactSelector}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    fontWeight: '500',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>+</span> Edit Artifacts
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Show real artifacts in task mode */}
+          {isTaskMode && taskArtifacts.length > 0 ? (
+            <div style={{ marginBottom: '20px' }}>
+              {/* Artifacts with individual remove buttons */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${Math.min(taskArtifacts.length, currentTaskConfig?.artifactCount.max || 2)}, 1fr)`,
+                gap: '12px',
+                marginBottom: canEditArtifacts && taskArtifacts.length < (currentTaskConfig?.artifactCount.max || 2) ? '12px' : '0'
+              }}>
+                {taskArtifacts.map((artifact, idx) => (
+                  <div key={artifact.id} style={{ position: 'relative' }}>
+                    {/* Remove button on top of each artifact when editable - glass design */}
+                    {canEditArtifacts && (
+                      <button
+                        onClick={() => removeArtifact(artifact.id)}
+                        title={`Remove ${artifact.title}`}
+                        style={{
+                          position: 'absolute',
+                          top: '8px',
+                          right: '8px',
+                          zIndex: 10,
+                          background: 'rgba(255, 255, 255, 0.25)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          color: '#dc2626',
+                          border: '1px solid rgba(220, 38, 38, 0.3)',
+                          borderRadius: '50%',
+                          width: '28px',
+                          height: '28px',
+                          fontSize: '14px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          boxShadow: '0 4px 16px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.3)',
+                          transition: 'all 0.2s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = 'rgba(220, 38, 38, 0.85)';
+                          e.currentTarget.style.color = 'white';
+                          e.currentTarget.style.transform = 'scale(1.1)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = 'rgba(255, 255, 255, 0.25)';
+                          e.currentTarget.style.color = '#dc2626';
+                          e.currentTarget.style.transform = 'scale(1)';
+                        }}
+                      >
+                        ✕
+                      </button>
+                    )}
+                    {/* Single artifact viewer */}
+                    <ArtifactGridViewer
+                      artifacts={[artifact]}
+                      taskType="single_artifact"
+                      compact={false}
+                      height="280px"
+                    />
+                    {/* Artifact title below */}
+                    <div style={{
+                      marginTop: '6px',
+                      padding: '4px 8px',
+                      background: 'var(--bg)',
+                      borderRadius: '4px',
+                      fontSize: '11px',
+                      color: '#6b7280',
+                      textAlign: 'center',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}>
+                      {artifact.title || artifact.filename || `Artifact ${idx + 1}`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              
+              {/* Add more artifacts button when below max */}
+              {canEditArtifacts && taskArtifacts.length < (currentTaskConfig?.artifactCount.max || 2) && (
+                <div style={{
+                  marginTop: '12px',
+                  textAlign: 'center'
+                }}>
+                  <button
+                    onClick={openArtifactSelector}
+                    style={{
+                      padding: '8px 16px',
+                      background: 'white',
+                      border: '2px dashed #d1d5db',
+                      borderRadius: '8px',
+                      color: '#6b7280',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <span style={{ fontSize: '16px' }}>+</span>
+                    Add More Artifacts ({taskArtifacts.length}/{currentTaskConfig?.artifactCount.max || 2})
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : isTaskMode ? (
+            <div
+              onClick={canEditArtifacts ? openArtifactSelector : undefined}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${currentTaskConfig?.artifactCount.max || 2}, 1fr)`,
+                gap: '12px',
+                marginBottom: '20px'
+              }}
+            >
+              {Array.from({ length: currentTaskConfig?.artifactCount.max || 2 }).map((_, i) => (
+                <div
+                  key={i}
+                  style={{
+                    background: 'white',
+                    border: '2px dashed #d1d5db',
+                    borderRadius: '8px',
+                    padding: '32px 16px',
+                    textAlign: 'center',
+                    cursor: canEditArtifacts ? 'pointer' : 'default',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  <div style={{ fontSize: '32px', marginBottom: '8px' }}>
+                    {canEditArtifacts ? '+' : '📄'}
+                  </div>
+                  <div style={{ fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                    {canEditArtifacts ? 'Add Artifact' : `{artifact${i + 1}}`}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
+                    {canEditArtifacts ? 'Click to select' : 'No artifact assigned'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: `repeat(${config?.artifactCount.max || 2}, 1fr)`,
+              gap: '12px',
+              marginBottom: '20px'
+            }}>
+              {Array.from({ length: config?.artifactCount.max || 2 }).map((_, i) => (
+                <div
+                  key={i}
+                  style={{
+                    background: 'white',
+                    border: '2px dashed #d1d5db',
+                    borderRadius: '8px',
+                    padding: '32px 16px',
+                    textAlign: 'center'
+                  }}
+                >
+                  <div style={{ fontSize: '32px', marginBottom: '8px' }}>📄</div>
+                  <div style={{ fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                    {`{artifact${i + 1}}`}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
+                    Artifact preview area
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Instructions */}
           {instructions && (
@@ -764,6 +1268,27 @@ export default function TemplateLabBuilder({
     )
   }
 
+  // Get header title based on mode
+  const getHeaderTitle = () => {
+    if (isTaskMode) return '✏️ Edit Task'
+    if (mode === 'edit') return '✏️ Edit Template'
+    return '✨ Create New Template'
+  }
+
+  // Get header subtitle based on mode
+  const getHeaderSubtitle = () => {
+    if (isTaskMode) return 'Modify task settings, instructions, and questions'
+    return 'Build an evaluation template with rich question types'
+  }
+
+  // Get save button text based on mode
+  const getSaveButtonText = () => {
+    if (saving) return '💾 Saving...'
+    if (isTaskMode) return '💾 Update Task'
+    if (mode === 'edit') return '💾 Update Template'
+    return '💾 Save Template'
+  }
+
   return (
     <div style={{ maxWidth: '1600px', margin: '0 auto' }}>
       {/* Header */}
@@ -775,10 +1300,10 @@ export default function TemplateLabBuilder({
       }}>
         <div>
           <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '700', color: 'var(--text)' }}>
-            {mode === 'edit' ? '✏️ Edit Template' : '✨ Create New Template'}
+            {getHeaderTitle()}
           </h2>
           <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: '14px' }}>
-            Build an evaluation template with rich question types
+            {getHeaderSubtitle()}
           </p>
         </div>
 
@@ -819,11 +1344,13 @@ export default function TemplateLabBuilder({
           )}
 
           <button
-            onClick={handleSaveTemplate}
+            onClick={handleSave}
             disabled={saving}
             style={{
               padding: '10px 24px',
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+              background: isTaskMode 
+                ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' 
+                : 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -833,7 +1360,7 @@ export default function TemplateLabBuilder({
               opacity: saving ? 0.7 : 1
             }}
           >
-            {saving ? '💾 Saving...' : mode === 'edit' ? '💾 Update Template' : '💾 Save Template'}
+            {getSaveButtonText()}
           </button>
         </div>
       </div>
@@ -855,13 +1382,13 @@ export default function TemplateLabBuilder({
             marginBottom: '20px'
           }}>
             <h3 style={{ margin: '0 0 16px', fontSize: '16px', fontWeight: '600', color: 'var(--text)' }}>
-              📋 Template Information
+              {isTaskMode ? '📋 Task Information' : '📋 Template Information'}
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
               <div>
                 <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
-                  Template Name *
+                  {isTaskMode ? 'Task Title *' : 'Template Name *'}
                 </label>
                 <input
                   type="text"
@@ -880,18 +1407,24 @@ export default function TemplateLabBuilder({
 
               <div>
                 <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
-                  Task Type
+                  Task Type {isTaskMode && !canEditArtifacts && (
+                    <span style={{ fontSize: '11px', color: '#92400e', background: '#fef3c7', padding: '2px 6px', borderRadius: '4px', marginLeft: '8px' }}>
+                      🔒 Locked
+                    </span>
+                  )}
                 </label>
                 <select
                   value={taskType}
-                  onChange={(e) => setTaskType(e.target.value as TaskType)}
+                  onChange={(e) => handleTaskTypeChange(e.target.value as TaskType)}
+                  disabled={isTaskMode && !canEditArtifacts}
                   style={{
                     width: '100%',
                     padding: '10px',
                     border: '1px solid #d1d5db',
                     borderRadius: '6px',
                     fontSize: '14px',
-                    background: 'white'
+                    background: (isTaskMode && !canEditArtifacts) ? '#f3f4f6' : 'white',
+                    cursor: (isTaskMode && !canEditArtifacts) ? 'not-allowed' : 'pointer'
                   }}
                 >
                   {TASK_TYPE_CONFIGS.map(config => (
@@ -926,15 +1459,18 @@ export default function TemplateLabBuilder({
             </div>
 
             <div style={{ display: 'flex', gap: '24px', marginTop: '16px', flexWrap: 'wrap' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={isPublic}
-                  onChange={(e) => setIsPublic(e.target.checked)}
-                  style={{ width: '16px', height: '16px' }}
-                />
-                <span style={{ fontSize: '13px' }}>🌐 Public template</span>
-              </label>
+              {/* Only show Public option for templates, not tasks */}
+              {!isTaskMode && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={isPublic}
+                    onChange={(e) => setIsPublic(e.target.checked)}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span style={{ fontSize: '13px' }}>🌐 Public template</span>
+                </label>
+              )}
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -1108,6 +1644,452 @@ export default function TemplateLabBuilder({
           </div>
         )}
       </div>
+
+      {/* Artifact Selector Modal - Matching Artifact Library Design */}
+      {showArtifactSelector && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 2000
+        }}>
+          <div style={{
+            background: 'white',
+            borderRadius: '16px',
+            width: '95%',
+            maxWidth: '1200px',
+            height: '85vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+          }}>
+            {/* Modal Header with Study Info */}
+            <div style={{
+              padding: '16px 24px',
+              borderBottom: '1px solid #e5e7eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'
+            }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '600', color: '#111827', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  📎 Select Artifacts
+                </h2>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '6px' }}>
+                  <span style={{ fontSize: '13px', color: '#6b7280' }}>
+                    Task: <strong>{templateName || 'Untitled Task'}</strong>
+                  </span>
+                  {studyTitle && (
+                    <span style={{ fontSize: '13px', color: '#6b7280' }}>
+                      Study: <strong>{studyTitle}</strong>
+                    </span>
+                  )}
+                  <span style={{
+                    fontSize: '11px',
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                    fontWeight: '500',
+                    background: studyStatus === 'draft' ? '#d1fae5' : '#fef3c7',
+                    color: studyStatus === 'draft' ? '#065f46' : '#92400e'
+                  }}>
+                    {studyStatus === 'draft' ? '✏️ Draft' : `🔒 ${studyStatus}`}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowArtifactSelector(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '28px',
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  lineHeight: 1
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Main Content with Sidebar */}
+            <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+              {/* Collections Sidebar */}
+              <div style={{
+                width: '220px',
+                borderRight: '1px solid #e5e7eb',
+                background: '#f9fafb',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden'
+              }}>
+                <div style={{ padding: '16px', fontWeight: '600', fontSize: '13px', color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                  COLLECTIONS
+                </div>
+                <div style={{ flex: 1, overflow: 'auto', padding: '8px' }}>
+                  {/* All Artifacts */}
+                  <div
+                    onClick={() => setSelectedCollectionId(null)}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '4px',
+                      background: selectedCollectionId === null ? '#3b82f6' : 'transparent',
+                      color: selectedCollectionId === null ? 'white' : '#374151'
+                    }}
+                  >
+                    <span>🟡</span>
+                    <span style={{ fontWeight: '500', fontSize: '14px' }}>All Artifacts</span>
+                  </div>
+
+                  {/* Collection list */}
+                  {artifactCollections.map(col => (
+                    <div
+                      key={col.id}
+                      onClick={() => setSelectedCollectionId(col.id)}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginBottom: '4px',
+                        background: selectedCollectionId === col.id ? '#3b82f6' : 'transparent',
+                        color: selectedCollectionId === col.id ? 'white' : '#374151'
+                      }}
+                    >
+                      <span>📁</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ 
+                          fontWeight: '500', 
+                          fontSize: '13px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {col.name}
+                        </div>
+                        {col.artifact_count !== undefined && (
+                          <div style={{ fontSize: '11px', opacity: 0.7 }}>
+                            {col.artifact_count} items
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Main Artifacts Area */}
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                {/* Stats Row */}
+                <div style={{
+                  padding: '16px 20px',
+                  borderBottom: '1px solid #e5e7eb',
+                  display: 'flex',
+                  gap: '24px'
+                }}>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#3b82f6' }}>
+                      {availableArtifacts.length}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Total Artifacts</div>
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#10b981' }}>
+                      {selectedArtifactIds.size}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Selected</div>
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#8b5cf6' }}>
+                      {currentTaskConfig?.artifactCount.max || 2}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Max Allowed</div>
+                  </div>
+                </div>
+
+                {/* Search and Filters */}
+                <div style={{
+                  padding: '12px 20px',
+                  borderBottom: '1px solid #e5e7eb',
+                  display: 'flex',
+                  gap: '12px',
+                  alignItems: 'center'
+                }}>
+                  <input
+                    type="text"
+                    placeholder="Search artifacts by name..."
+                    value={artifactSearchQuery}
+                    onChange={(e) => setArtifactSearchQuery(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: '10px 14px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '14px'
+                    }}
+                  />
+                  <select
+                    value={artifactTypeFilter}
+                    onChange={(e) => setArtifactTypeFilter(e.target.value)}
+                    style={{
+                      padding: '10px 14px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '14px',
+                      background: 'white',
+                      minWidth: '130px'
+                    }}
+                  >
+                    <option value="all">All Types</option>
+                    <option value="source_code">Source Code</option>
+                    <option value="requirements_doc">Requirements Doc</option>
+                    <option value="test_case">Test Case</option>
+                    <option value="uml_diagram">UML Diagram</option>
+                    <option value="code">Code</option>
+                    <option value="image">Image</option>
+                    <option value="pdf">PDF</option>
+                    <option value="text">Text</option>
+                  </select>
+                  <button
+                    onClick={() => {
+                      setArtifactSearchQuery('')
+                      setArtifactTypeFilter('all')
+                      setSelectedCollectionId(null)
+                    }}
+                    style={{
+                      padding: '10px 16px',
+                      background: '#3b82f6',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '500',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Clear All
+                  </button>
+                </div>
+
+                {/* Artifacts Grid */}
+                <div style={{ flex: 1, overflow: 'auto', padding: '16px 20px' }}>
+                  {loadingArtifacts ? (
+                    <div style={{ textAlign: 'center', padding: '60px', color: '#6b7280' }}>
+                      <div style={{ fontSize: '32px', marginBottom: '12px' }}>⏳</div>
+                      Loading artifacts...
+                    </div>
+                  ) : filteredArtifacts.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '60px', color: '#6b7280' }}>
+                      <div style={{ fontSize: '48px', marginBottom: '12px' }}>📂</div>
+                      <div style={{ fontSize: '16px', fontWeight: '500' }}>No artifacts found</div>
+                      <div style={{ fontSize: '13px', marginTop: '4px' }}>
+                        Try adjusting your search or filters
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                      gap: '16px'
+                    }}>
+                      {filteredArtifacts.map(artifact => {
+                        const isSelected = selectedArtifactIds.has(artifact.id)
+                        const isMaxReached = selectedArtifactIds.size >= (currentTaskConfig?.artifactCount.max || 2)
+                        const canSelect = !isMaxReached || isSelected
+                        
+                        return (
+                          <div
+                            key={artifact.id}
+                            onClick={() => canSelect && toggleArtifactSelection(artifact.id)}
+                            style={{
+                              background: isSelected ? '#eff6ff' : 'white',
+                              border: isSelected ? '2px solid #3b82f6' : '1px solid #e5e7eb',
+                              borderRadius: '12px',
+                              padding: '16px',
+                              cursor: canSelect ? 'pointer' : 'not-allowed',
+                              opacity: canSelect ? 1 : 0.5,
+                              transition: 'all 0.15s'
+                            }}
+                          >
+                            {/* Header with checkbox and title */}
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '12px' }}>
+                              <div style={{
+                                width: '20px',
+                                height: '20px',
+                                border: isSelected ? 'none' : '2px solid #d1d5db',
+                                borderRadius: '4px',
+                                background: isSelected ? '#3b82f6' : 'white',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                                marginTop: '2px'
+                              }}>
+                                {isSelected && <span style={{ color: 'white', fontSize: '12px' }}>✓</span>}
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{
+                                  fontWeight: '600',
+                                  fontSize: '14px',
+                                  color: '#111827',
+                                  marginBottom: '4px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {artifact.title || 'Untitled'}
+                                </div>
+                                <div style={{ fontSize: '12px', color: '#6b7280' }}>
+                                  {artifact.description?.substring(0, 50) || 'No description'}
+                                  {artifact.description?.length > 50 ? '...' : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Tags */}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                              {/* Type tag */}
+                              <span style={{
+                                fontSize: '10px',
+                                padding: '3px 8px',
+                                borderRadius: '4px',
+                                fontWeight: '500',
+                                background: artifact.type === 'source_code' || artifact.type === 'code' ? '#ddd6fe' : 
+                                           artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? '#fecaca' :
+                                           artifact.type === 'image' ? '#fce7f3' :
+                                           artifact.type === 'uml_diagram' ? '#c7d2fe' : '#e0f2fe',
+                                color: artifact.type === 'source_code' || artifact.type === 'code' ? '#6d28d9' :
+                                       artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? '#dc2626' :
+                                       artifact.type === 'image' ? '#be185d' :
+                                       artifact.type === 'uml_diagram' ? '#4338ca' : '#0369a1'
+                              }}>
+                                {artifact.type?.replace('_', ' ') || 'file'}
+                              </span>
+
+                              {/* Generation method tag */}
+                              {artifact.generation_method && (
+                                <span style={{
+                                  fontSize: '10px',
+                                  padding: '3px 8px',
+                                  borderRadius: '4px',
+                                  fontWeight: '500',
+                                  background: artifact.generation_method === 'human' ? '#fed7aa' : '#bbf7d0',
+                                  color: artifact.generation_method === 'human' ? '#c2410c' : '#166534'
+                                }}>
+                                  {artifact.generation_method === 'human' ? '👤 Human' : '🤖 AI'}
+                                </span>
+                              )}
+
+                              {/* Additional tags */}
+                              {(artifact.tags || []).slice(0, 2).map((tag: any, idx: number) => (
+                                <span key={idx} style={{
+                                  fontSize: '10px',
+                                  padding: '3px 8px',
+                                  borderRadius: '4px',
+                                  background: '#e0e7ff',
+                                  color: '#3730a3'
+                                }}>
+                                  {tag.tag_name}
+                                </span>
+                              ))}
+                            </div>
+
+                            {/* File size */}
+                            {artifact.file_size && (
+                              <div style={{ fontSize: '11px', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span>📄</span>
+                                {(artifact.file_size / 1024).toFixed(1)} KB
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '16px 24px',
+              borderTop: '1px solid #e5e7eb',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              background: '#f9fafb'
+            }}>
+              <div style={{ fontSize: '14px', color: '#374151' }}>
+                <strong style={{ color: '#3b82f6' }}>{selectedArtifactIds.size}</strong> of <strong>{currentTaskConfig?.artifactCount.max || 2}</strong> artifacts selected
+                {selectedArtifactIds.size > 0 && (
+                  <button
+                    onClick={() => setSelectedArtifactIds(new Set())}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#dc2626',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      marginLeft: '12px'
+                    }}
+                  >
+                    Clear Selection
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <button
+                  onClick={() => setShowArtifactSelector(false)}
+                  style={{
+                    padding: '10px 24px',
+                    background: 'white',
+                    border: '1px solid #d1d5db',
+                    borderRadius: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: 'pointer',
+                    color: '#374151'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={applyArtifactSelection}
+                  disabled={selectedArtifactIds.size === 0}
+                  style={{
+                    padding: '10px 24px',
+                    background: selectedArtifactIds.size > 0 
+                      ? 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)'
+                      : '#e5e7eb',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: selectedArtifactIds.size > 0 ? 'pointer' : 'not-allowed',
+                    color: selectedArtifactIds.size > 0 ? 'white' : '#9ca3af'
+                  }}
+                >
+                  Apply Selection ({selectedArtifactIds.size})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

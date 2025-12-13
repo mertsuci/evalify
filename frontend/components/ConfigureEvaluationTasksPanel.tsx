@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNotification } from '../contexts/NotificationContext'
 import TaskTemplateBuilder from './TaskTemplateBuilder'
+import TemplateLabBuilder from './TemplateLabBuilder'
 import BulkTaskCreationWizard from './BulkTaskCreationWizard'
 import TaskConfigurationPanel from './TaskConfigurationPanel'
 
@@ -45,7 +46,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
   const [loadingTemplates, setLoadingTemplates] = useState(false)
   const [selectedStudyId, setSelectedStudyId] = useState<number | null>(initialStudyId || null)
 
-  // Template modals
+  // Template builder state (inline view)
   const [showTemplateBuilder, setShowTemplateBuilder] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
 
@@ -142,7 +143,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           }}
           style={{
             padding: '10px 20px',
-            background: '#3b82f6',
+            background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
             color: 'white',
             border: 'none',
             borderRadius: '8px',
@@ -151,7 +152,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             fontSize: '14px'
           }}
         >
-          + Create Template
+          ✨ Create New Template
         </button>
       </div>
 
@@ -179,7 +180,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             }}
             style={{
               padding: '12px 24px',
-              background: '#3b82f6',
+              background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -188,7 +189,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
               fontSize: '14px'
             }}
           >
-            Create First Template
+            ✨ Create First Template
           </button>
         </div>
       ) : (
@@ -455,147 +456,95 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
 
   return (
     <div style={{ padding: '16px' }}>
-      {/* Tabs */}
-      <div style={{
-        display: 'flex',
-        gap: '8px',
-        marginBottom: '24px',
-        borderBottom: '2px solid var(--border)',
-        paddingBottom: '0'
-      }}>
-        <button
-          onClick={() => setActiveTab('templates')}
-          style={{
-            padding: '12px 24px',
-            background: activeTab === 'templates' ? 'var(--accent)' : 'transparent',
-            color: activeTab === 'templates' ? 'var(--panel-bg)' : 'var(--text)',
-            border: 'none',
-            borderRadius: '8px 8px 0 0',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '14px',
-            marginBottom: '-2px',
-            borderBottom: activeTab === 'templates' ? '2px solid var(--accent)' : '2px solid transparent'
+      {/* Show TemplateLabBuilder inline when creating/editing templates */}
+      {showTemplateBuilder ? (
+        <TemplateLabBuilder
+          existingTemplate={editingTemplate ? {
+            ...editingTemplate,
+            task_type: editingTemplate.task_type as any,
+            evaluation_method: editingTemplate.evaluation_method as any
+          } : null}
+          mode={editingTemplate ? 'edit' : 'create'}
+          onSaved={() => {
+            setShowTemplateBuilder(false)
+            setEditingTemplate(null)
+            loadTemplates()
           }}
-        >
-          🎨 Templates
-        </button>
-        <button
-          onClick={() => setActiveTab('bulk')}
-          style={{
-            padding: '12px 24px',
-            background: activeTab === 'bulk' ? '#f59e0b' : 'transparent',
-            color: activeTab === 'bulk' ? 'white' : 'var(--text)',
-            border: 'none',
-            borderRadius: '8px 8px 0 0',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '14px',
-            marginBottom: '-2px',
-            borderBottom: activeTab === 'bulk' ? '2px solid #f59e0b' : '2px solid transparent'
+          onCancel={() => {
+            setShowTemplateBuilder(false)
+            setEditingTemplate(null)
           }}
-        >
-          🚀 Bulk Creation
-        </button>
-        <button
-          onClick={() => setActiveTab('individual')}
-          style={{
-            padding: '12px 24px',
-            background: activeTab === 'individual' ? '#3b82f6' : 'transparent',
-            color: activeTab === 'individual' ? 'white' : 'var(--text)',
-            border: 'none',
-            borderRadius: '8px 8px 0 0',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '14px',
-            marginBottom: '-2px',
-            borderBottom: activeTab === 'individual' ? '2px solid #3b82f6' : '2px solid transparent'
-          }}
-        >
-          ➕ Individual Task
-        </button>
-      </div>
-
-      {/* Content */}
-      <div>
-        {activeTab === 'templates' && renderTemplates()}
-        {activeTab === 'bulk' && renderBulkCreation()}
-        {activeTab === 'individual' && renderIndividualTask()}
-      </div>
-
-      {/* Template Builder Modal */}
-      {showTemplateBuilder && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-          overflow: 'auto',
-          padding: '20px'
-        }}>
+        />
+      ) : (
+        <>
+          {/* Tabs */}
           <div style={{
-            background: 'var(--panel-bg)',
-            borderRadius: '12px',
-            maxWidth: '1000px',
-            width: '100%',
-            maxHeight: '95vh',
-            overflow: 'auto',
-            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
+            display: 'flex',
+            gap: '8px',
+            marginBottom: '24px',
+            borderBottom: '2px solid var(--border)',
+            paddingBottom: '0'
           }}>
-            <div style={{
-              padding: '16px 20px',
-              borderBottom: '1px solid var(--border)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              position: 'sticky',
-              top: 0,
-              background: 'var(--panel-bg)',
-              zIndex: 10
-            }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>
-                {editingTemplate ? 'Edit Template' : 'Create Task Template'}
-              </h2>
-              <button
-                onClick={() => {
-                  setShowTemplateBuilder(false)
-                  setEditingTemplate(null)
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  fontSize: 24,
-                  cursor: 'pointer',
-                  color: 'var(--text)',
-                  padding: '0 8px'
-                }}
-              >
-                ×
-              </button>
-            </div>
-            <div style={{ padding: 20 }}>
-              <TaskTemplateBuilder
-                existingTemplate={editingTemplate}
-                mode={editingTemplate ? 'edit' : 'create'}
-                onSaved={() => {
-                  setShowTemplateBuilder(false)
-                  setEditingTemplate(null)
-                  loadTemplates()
-                }}
-                onCancel={() => {
-                  setShowTemplateBuilder(false)
-                  setEditingTemplate(null)
-                }}
-              />
-            </div>
+            <button
+              onClick={() => setActiveTab('templates')}
+              style={{
+                padding: '12px 24px',
+                background: activeTab === 'templates' ? 'var(--accent)' : 'transparent',
+                color: activeTab === 'templates' ? 'var(--panel-bg)' : 'var(--text)',
+                border: 'none',
+                borderRadius: '8px 8px 0 0',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '14px',
+                marginBottom: '-2px',
+                borderBottom: activeTab === 'templates' ? '2px solid var(--accent)' : '2px solid transparent'
+              }}
+            >
+              🎨 Templates
+            </button>
+            <button
+              onClick={() => setActiveTab('bulk')}
+              style={{
+                padding: '12px 24px',
+                background: activeTab === 'bulk' ? '#f59e0b' : 'transparent',
+                color: activeTab === 'bulk' ? 'white' : 'var(--text)',
+                border: 'none',
+                borderRadius: '8px 8px 0 0',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '14px',
+                marginBottom: '-2px',
+                borderBottom: activeTab === 'bulk' ? '2px solid #f59e0b' : '2px solid transparent'
+              }}
+            >
+              🚀 Bulk Creation
+            </button>
+            <button
+              onClick={() => setActiveTab('individual')}
+              style={{
+                padding: '12px 24px',
+                background: activeTab === 'individual' ? '#3b82f6' : 'transparent',
+                color: activeTab === 'individual' ? 'white' : 'var(--text)',
+                border: 'none',
+                borderRadius: '8px 8px 0 0',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '14px',
+                marginBottom: '-2px',
+                borderBottom: activeTab === 'individual' ? '2px solid #3b82f6' : '2px solid transparent'
+              }}
+            >
+              ➕ Individual Task
+            </button>
           </div>
-        </div>
+
+          {/* Content */}
+          <div>
+            {activeTab === 'templates' && renderTemplates()}
+            {activeTab === 'bulk' && renderBulkCreation()}
+            {activeTab === 'individual' && renderIndividualTask()}
+          </div>
+        </>
       )}
 
       {/* Bulk Creation Wizard Modal */}

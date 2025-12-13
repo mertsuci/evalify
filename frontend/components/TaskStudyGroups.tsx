@@ -334,7 +334,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                               }}>
                                 📎 {task.artifacts_count !== undefined ? task.artifacts_count : (task.artifacts?.length || 0)} artifacts
                               </span>
-                              {task.time_limit && task.time_limit > 0 && (
+                              {task.time_limit != null && task.time_limit > 0 && (
                                 <span style={{ 
                                   fontSize: 12, 
                                   color: 'var(--muted)',

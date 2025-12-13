@@ -130,10 +130,11 @@ export default function TaskParticipantPreview({
   const [activeArtifact, setActiveArtifact] = useState<number | null>(null)
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([])
 
-  const artifacts = task.artifacts || []
-  const columns = getGridColumns(task.task_type)
-  const taskConfig = getTaskTypeConfig(task.task_type)
-  const questions = task.rating_criteria || []
+  // Use safe defaults if task is null - ensure arrays
+  const artifacts = Array.isArray(task?.artifacts) ? task.artifacts : []
+  const columns = getGridColumns(task?.task_type || 'side_by_side')
+  const taskConfig = getTaskTypeConfig(task?.task_type || 'side_by_side')
+  const questions = Array.isArray(task?.rating_criteria) ? task.rating_criteria : []
 
   // Sync external contents
   useEffect(() => {
@@ -206,6 +207,15 @@ export default function TaskParticipantPreview({
       result = result.replace(new RegExp(placeholder2.replace(/[{}]/g, '\\$&'), 'g'), replacement)
     })
     return result
+  }
+
+  // Null safety check - MUST be after all hooks
+  if (!task) {
+    return (
+      <div style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+        No task data available
+      </div>
+    )
   }
 
   // Synchronized scrolling

@@ -7294,7 +7294,7 @@ def get_evaluation_tasks():
                         "blinded": False,  # Default for now
                         "rating_scale": "1-5",  # Default for now
                         "rating_questions": [],
-                        "rating_criteria": task.get("rating_criteria", []),  # Include rating criteria from templates
+                        "rating_criteria": task.get("rating_criteria") if isinstance(task.get("rating_criteria"), list) else [],  # Ensure array
                         "time_limit": task["time_limit_minutes"] or 0,
                         "instructions": task["instructions"],
                         "artifacts": artifacts,
@@ -7664,7 +7664,12 @@ def update_evaluation_task(task_id):
                     update_fields.append("instructions = %s")
                     update_values.append(data.get("instructions", ""))
                 
-                if "ratingScale" in data:
+                # Handle rating questions/criteria - store as JSONB array
+                if "ratingQuestions" in data:
+                    update_fields.append("rating_criteria = %s")
+                    update_values.append(json.dumps(data.get("ratingQuestions", [])))
+                elif "ratingScale" in data:
+                    # Only use ratingScale if ratingQuestions not provided
                     update_fields.append("rating_criteria = %s")
                     update_values.append(json.dumps({"scale": data.get("ratingScale", "1-5")}))
                 
@@ -7691,18 +7696,43 @@ def update_evaluation_task(task_id):
                 
                 conn.commit()
 
+                # Fetch artifacts for response
+                cursor.execute("""
+                    SELECT a.id, a.title, a.file_path, a.type as artifact_type, 
+                           a.description, a.file_size
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                    WHERE ta.task_id = %s
+                    ORDER BY ta.display_position, a.title
+                """, (task_id,))
+                
+                artifacts_rows = cursor.fetchall()
+                artifacts = []
+                for art in artifacts_rows:
+                    filename = art["file_path"].split('/')[-1] if art.get("file_path") else "unknown"
+                    artifacts.append({
+                        "id": art["id"],
+                        "title": art["title"],
+                        "filename": filename,
+                        "type": art["artifact_type"],
+                        "description": art["description"],
+                        "file_size": art["file_size"]
+                    })
+
                 return jsonify({
                     "id": task_id,
-                    "title": data["title"],
-                    "description": data["description"],
-                    "task_type": data["taskType"],
-                    "comparison_mode": data["comparisonMode"],
+                    "title": data.get("title", ""),
+                    "description": data.get("description", ""),
+                    "task_type": data.get("taskType", "side_by_side"),
+                    "comparison_mode": data.get("comparisonMode", "rating"),
                     "max_artifacts": data.get("maxArtifacts", 2),
                     "blinded": data.get("blinded", False),
                     "rating_scale": data.get("ratingScale", "1-5"),
                     "rating_questions": data.get("ratingQuestions", []),
+                    "rating_criteria": data.get("ratingQuestions", []),
                     "time_limit": data.get("timeLimit", 0),
                     "instructions": data.get("instructions", ""),
+                    "artifacts": artifacts,
                     "updated_at": update_result["updated_at"].isoformat()
                 }), 200
 

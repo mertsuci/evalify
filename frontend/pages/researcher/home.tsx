@@ -36,6 +36,7 @@ import QuizTakingPanel from '../../components/QuizTakingPanel'
 import QuizResultsPanel from '../../components/QuizResultsPanel'
 import ConfigureArtifactsPanel from '../../components/ConfigureArtifactsPanel'
 import ConfigureEvaluationTasksPanel from '../../components/ConfigureEvaluationTasksPanel'
+import TemplateLabBuilder from '../../components/TemplateLabBuilder'
 import ArtifactComparisonPanel from '../../components/ArtifactComparisonPanel'
 import EvaluationTaskPreview from '../../components/EvaluationTaskPreview'
 import TaskPreviewModal from '../../components/TaskPreviewModal'
@@ -210,6 +211,7 @@ export default function ResearcherHome() {
   const [evaluationTasks, setEvaluationTasks] = useState<any[]>([])
   const [showCreateTaskModal, setShowCreateTaskModal] = useState(false)
   const [editingTask, setEditingTask] = useState<any | null>(null)
+  const [showTaskEditor, setShowTaskEditor] = useState(false)  // For TemplateLabBuilder task editing
   const [configuringStudyId, setConfiguringStudyId] = useState<number | null>(null)
 
   // My Tasks state
@@ -366,23 +368,25 @@ export default function ResearcherHome() {
     } catch {}
   }, [])
 
+  // Refresh evaluation tasks function
+  const refreshEvaluationTasks = async () => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluation-tasks/`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
+      if (res.ok) {
+        const tasks = await res.json();
+        setEvaluationTasks(tasks);
+      }
+    } catch (e) {
+      console.error('Failed to refresh evaluation tasks:', e);
+    }
+  };
+
   // Load evaluation tasks
   useEffect(() => {
-    const fetchEvaluationTasks = async () => {
-      try {
-        const token = getAuthToken();
-        const res = await fetch(`${API}/api/evaluation-tasks/`, {
-          headers: token ? { 'X-User-Id': token } : {},
-        });
-        if (res.ok) {
-          const tasks = await res.json();
-          setEvaluationTasks(tasks);
-        }
-      } catch (e) {
-        console.error('Failed to fetch evaluation tasks:', e);
-      }
-    };
-    fetchEvaluationTasks();
+    refreshEvaluationTasks();
   }, [])
 
   // Load all participants
@@ -4471,9 +4475,9 @@ const clearAuth = () => {
                           setShowPreviewPanel(true);
                         }}
                         onEditTask={(task) => {
+                          // Open TemplateLabBuilder in edit-task mode
                           setEditingTask(task);
-                          setConfiguringStudyId(task.study_id);
-                          setSelectedPanel('configure');
+                          setShowTaskEditor(true);
                         }}
                         searchTerm={taskSearch}
                         taskTypeFilter={taskTypeFilter}
@@ -4593,7 +4597,7 @@ const clearAuth = () => {
                                     {task.artifacts?.length || 0} artifact{task.artifacts?.length !== 1 ? 's' : ''}
                                   </div>
 
-                                  {task.time_limit > 0 && (
+                                  {task.time_limit != null && task.time_limit > 0 && (
                                     <div
                                       style={{
                                         display: 'inline-block',
@@ -5335,14 +5339,45 @@ const clearAuth = () => {
             setPreviewTask(null);
           }}
           onEdit={(task) => {
-            // Advanced Edit: Switch to the old ConfigureEvaluationTasksPanel
+            // Open TemplateLabBuilder in edit-task mode
             setShowPreviewPanel(false);
             setPreviewTask(null);
             setEditingTask(task);
-            setSelectedPanel('configure');
+            setShowTaskEditor(true);
           }}
           allArtifacts={allArtifacts}
         />
+      )}
+
+      {/* Task Editor Modal - Full screen TemplateLabBuilder for editing tasks */}
+      {showTaskEditor && editingTask && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'var(--bg)',
+          zIndex: 1000,
+          overflow: 'auto',
+          padding: '24px'
+        }}>
+          <TemplateLabBuilder
+            existingTask={editingTask}
+            mode="edit-task"
+            onSaved={() => {
+              setShowTaskEditor(false);
+              setEditingTask(null);
+              // Refresh studies and tasks to update data
+              refreshStudies();
+              refreshEvaluationTasks();
+            }}
+            onCancel={() => {
+              setShowTaskEditor(false);
+              setEditingTask(null);
+            }}
+          />
+        </div>
       )}
 
       {/* Edit Quiz Modal - moved outside of selectedPanel condition */}
