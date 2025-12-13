@@ -501,13 +501,38 @@ export default function ProjectManagerHome() {
             padding: '8px 16px',
             borderRadius: 8,
             border: 'none',
-            background: 'var(--panel-bg)',
+            background: theme === 'light' ? 'var(--menu-bg)' : 'var(--panel-bg)',
             color: 'var(--text)',
             cursor: 'pointer',
             fontSize: 18,
             boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-          }}>
-            {theme === 'light' ? '🌙' : '☀️'}
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.transform = 'scale(1.05)';
+            e.currentTarget.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.transform = 'scale(1)';
+            e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+          }}
+          onMouseDown={(e) => {
+            e.currentTarget.style.transform = 'scale(0.95)';
+          }}
+          onMouseUp={(e) => {
+            e.currentTarget.style.transform = 'scale(1.05)';
+          }}
+          aria-label="Toggle theme"
+          title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+          >
+            <span style={{
+              display: 'inline-block',
+              transition: 'transform 0.3s ease',
+              transform: theme === 'light' ? 'rotate(0deg)' : 'rotate(180deg)',
+            }}>
+              {theme === 'light' ? '🌙' : '☀️'}
+            </span>
           </button>
           <span style={{ color: 'var(--text)', fontWeight: 500 }}>{user?.email}</span>
         </div>
