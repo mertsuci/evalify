@@ -3356,6 +3356,7 @@ def delete_artifact(artifact_id: int):
     
     Errors:
         401: Authentication required
+        403: Artifact is in use by studies or tasks
         404: Artifact not found
         500: Database error
     """
@@ -3378,6 +3379,28 @@ def delete_artifact(artifact_id: int):
                 art = cur.fetchone()
                 if not art:
                     return jsonify(detail="Artifact not found"), 404
+
+                # Check if artifact is used in any studies or tasks
+                cur.execute(
+                    """
+                    SELECT 
+                        CASE 
+                            WHEN EXISTS (
+                                SELECT 1 FROM evalify_schema.study_artifacts 
+                                WHERE artifact_id = %s
+                            ) THEN 'study'
+                            WHEN EXISTS (
+                                SELECT 1 FROM evalify_schema.task_artifacts 
+                                WHERE artifact_id = %s
+                            ) THEN 'task'
+                            ELSE NULL
+                        END as usage_type
+                    """,
+                    (artifact_id, artifact_id)
+                )
+                usage = cur.fetchone()
+                if usage and usage['usage_type']:
+                    return jsonify(detail=f"Artifact is currently used by a {usage['usage_type']} and cannot be deleted"), 403
 
                 # Delete artifact row
                 cur.execute(
@@ -4069,6 +4092,34 @@ def bulk_delete_artifacts():
 
                 actual_ids = [art["id"] for art in artifacts]
                 deleted_files = [art["file_path"] for art in artifacts if art["file_path"]]
+
+                # Check if any artifacts are used in studies or tasks
+                cur.execute(
+                    """
+                    SELECT a.id,
+                        CASE 
+                            WHEN EXISTS (
+                                SELECT 1 FROM evalify_schema.study_artifacts sa 
+                                WHERE sa.artifact_id = a.id
+                            ) THEN 'study'
+                            WHEN EXISTS (
+                                SELECT 1 FROM evalify_schema.task_artifacts ta 
+                                WHERE ta.artifact_id = a.id
+                            ) THEN 'task'
+                            ELSE NULL
+                        END as usage_type
+                    FROM evalify_schema.artifacts a
+                    WHERE a.id = ANY(%s) AND a.uploaded_by = %s
+                    """,
+                    (actual_ids, user_id)
+                )
+                usage_check = cur.fetchall()
+                used_artifacts = [art for art in usage_check if art['usage_type']]
+                if used_artifacts:
+                    usage_messages = []
+                    for art in used_artifacts:
+                        usage_messages.append(f"Artifact {art['id']} is used by a {art['usage_type']}")
+                    return jsonify(detail="Some artifacts cannot be deleted: " + "; ".join(usage_messages)), 403
 
                 # Delete the artifact records
                 # The database will CASCADE delete from task_artifacts, collection_artifacts, and artifact_tags

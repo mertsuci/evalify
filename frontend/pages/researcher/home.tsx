@@ -837,7 +837,14 @@ const clearAuth = () => {
         method: 'DELETE',
         headers: token ? { 'X-User-Id': token } : {},
       });
-      if (!res.ok) throw new Error('Deletion failed!');
+      if (!res.ok) {
+        if (res.status === 403) {
+          const errorData = await res.json().catch(() => ({ detail: 'Artifact cannot be deleted' }));
+          addNotification(errorData.detail || 'Artifact cannot be deleted', 'error');
+          return;
+        }
+        throw new Error('Deletion failed!');
+      }
       
       // Remove artifact from state
       if (openedStudy) {
@@ -853,9 +860,9 @@ const clearAuth = () => {
         ));
       }
       
-      alert('Artifact deleted.');
+      addNotification('Artifact deleted successfully.', 'success');
     } catch (err: any) {
-      alert('Deletion failed: ' + (err.message || err));
+      addNotification('Deletion failed: ' + (err.message || err), 'error');
     }
   };
 
@@ -944,6 +951,11 @@ const clearAuth = () => {
       });
 
       if (!res.ok) {
+        if (res.status === 403) {
+          const error = await res.json().catch(() => ({ detail: 'Some artifacts cannot be deleted' }));
+          addNotification(error.detail || 'Some artifacts cannot be deleted', 'info');
+          return;
+        }
         const error = await res.json().catch(() => ({ detail: 'Failed to delete artifacts' }));
         throw new Error(error.detail || `HTTP ${res.status}`);
       }
