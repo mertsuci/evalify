@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ParticipantEvaluationView from '../../components/ParticipantEvaluationView'
+import InfoButton from '../../components/InfoButton'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -501,11 +502,43 @@ export default function ParticipantHome() {
         <div style={headerStyles.right}>
           <button
             onClick={toggleTheme}
-            style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--panel-bg)', color: 'var(--text)', cursor: 'pointer', marginRight: 12 }}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: theme === 'light' ? 'var(--menu-bg)' : 'var(--panel-bg)',
+              color: 'var(--text)',
+              cursor: 'pointer',
+              marginRight: 12,
+              transition: 'all 0.3s ease',
+              transform: 'scale(1)',
+              boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'scale(1.05)';
+              e.currentTarget.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'scale(1)';
+              e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+            }}
+            onMouseDown={(e) => {
+              e.currentTarget.style.transform = 'scale(0.95)';
+            }}
+            onMouseUp={(e) => {
+              e.currentTarget.style.transform = 'scale(1.05)';
+            }}
             aria-label="Toggle theme"
             title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
           >
-            {theme === 'light' ? '🌙' : '☀️'}
+            <span style={{
+              fontSize: 18,
+              display: 'inline-block',
+              transition: 'transform 0.3s ease',
+              transform: theme === 'light' ? 'rotate(0deg)' : 'rotate(180deg)',
+            }}>
+              {theme === 'light' ? '🌙' : '☀️'}
+            </span>
           </button>
           <button
             onClick={() => setShowNotifications(s => !s)}
@@ -634,6 +667,19 @@ export default function ParticipantHome() {
                 fontSize: 16,
               }}>📋</span>
               <span>Menu</span>
+              <InfoButton
+                title="Participant Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View your participation statistics and active studies.</p>
+                    <p><strong>My Studies:</strong> Access studies you're participating in and their evaluation tasks.</p>
+                    <p><strong>Invitations:</strong> Accept or decline study participation invitations.</p>
+                    <p><strong>Background Info:</strong> Provide your educational and professional background information.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
 
             <div

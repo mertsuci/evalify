@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import InfoButton from '../../components/InfoButton'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -500,13 +501,38 @@ export default function ProjectManagerHome() {
             padding: '8px 16px',
             borderRadius: 8,
             border: 'none',
-            background: 'var(--panel-bg)',
+            background: theme === 'light' ? 'var(--menu-bg)' : 'var(--panel-bg)',
             color: 'var(--text)',
             cursor: 'pointer',
             fontSize: 18,
             boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-          }}>
-            {theme === 'light' ? '🌙' : '☀️'}
+            transition: 'all 0.3s ease',
+            transform: 'scale(1)',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.transform = 'scale(1.05)';
+            e.currentTarget.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.transform = 'scale(1)';
+            e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+          }}
+          onMouseDown={(e) => {
+            e.currentTarget.style.transform = 'scale(0.95)';
+          }}
+          onMouseUp={(e) => {
+            e.currentTarget.style.transform = 'scale(1.05)';
+          }}
+          aria-label="Toggle theme"
+          title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+          >
+            <span style={{
+              display: 'inline-block',
+              transition: 'transform 0.3s ease',
+              transform: theme === 'light' ? 'rotate(0deg)' : 'rotate(180deg)',
+            }}>
+              {theme === 'light' ? '🌙' : '☀️'}
+            </span>
           </button>
           <span style={{ color: 'var(--text)', fontWeight: 500 }}>{user?.email}</span>
         </div>
@@ -543,6 +569,19 @@ export default function ProjectManagerHome() {
                 fontSize: 16,
               }}>👔</span>
               <span>Menu</span>
+              <InfoButton
+                title="Project Manager Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View overall project metrics, researchers, and studies.</p>
+                    <p><strong>Researchers:</strong> Manage researcher accounts and send project invitations.</p>
+                    <p><strong>Studies:</strong> Monitor all research studies across the project.</p>
+                    <p><strong>Artifacts:</strong> View and manage all artifacts uploaded by researchers.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
 
             <button 

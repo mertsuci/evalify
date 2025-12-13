@@ -302,7 +302,7 @@ export default function StudyInvitation() {
                     transition: 'all 0.2s'
                   }}
                 >
-                  {processing ? 'Processing...' : (participantStatus === 'approved' ? 'Join Study' : 'Accept Invitation')}
+                  {processing ? 'Processing...' : (participantStatus === 'approved' ? 'Join Study' : 'Accept and Solve Quiz')}
                 </button>
 
                 <button

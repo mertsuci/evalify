@@ -8,6 +8,7 @@ import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ReviewerEvaluationViewer from '../../components/ReviewerEvaluationViewer'
+import InfoButton from '../../components/InfoButton'
 import { saveAs } from 'file-saver'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -494,9 +495,43 @@ export default function ReviewerHome() {
           
           <button
             onClick={toggleTheme}
-            style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: 'var(--panel-bg)', color: 'var(--text)', cursor: 'pointer', marginRight: 12 }}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: theme === 'light' ? 'var(--menu-bg)' : 'var(--panel-bg)',
+              color: 'var(--text)',
+              cursor: 'pointer',
+              marginRight: 12,
+              transition: 'all 0.3s ease',
+              transform: 'scale(1)',
+              boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'scale(1.05)';
+              e.currentTarget.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'scale(1)';
+              e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+            }}
+            onMouseDown={(e) => {
+              e.currentTarget.style.transform = 'scale(0.95)';
+            }}
+            onMouseUp={(e) => {
+              e.currentTarget.style.transform = 'scale(1.05)';
+            }}
+            aria-label="Toggle theme"
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
           >
-            {theme === 'light' ? '🌙' : '☀️'}
+            <span style={{
+              fontSize: 18,
+              display: 'inline-block',
+              transition: 'transform 0.3s ease',
+              transform: theme === 'light' ? 'rotate(0deg)' : 'rotate(180deg)',
+            }}>
+              {theme === 'light' ? '🌙' : '☀️'}
+            </span>
           </button>
         </div>
       </header>
@@ -526,6 +561,19 @@ export default function ReviewerHome() {
                 fontSize: 16,
               }}>📋</span>
               <span>Menu</span>
+              <InfoButton
+                title="Reviewer Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View your review statistics and pending tasks.</p>
+                    <p><strong>Study Invitations:</strong> Accept or decline study review invitations from researchers.</p>
+                    <p><strong>Active Studies:</strong> Access studies you're reviewing and view participant evaluations.</p>
+                    <p><strong>Review History:</strong> See all reviews you've completed and their status.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Settings:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
             
             <div
@@ -565,7 +613,7 @@ export default function ReviewerHome() {
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>📬</span>
-                <span>Invitations</span>
+                <span>Study Invitations</span>
                 {invitations.length > 0 && (
                   <span style={{
                     background: '#ef4444',
@@ -581,7 +629,7 @@ export default function ReviewerHome() {
 
             <div style={{ height: 10 }} />
 
-            {/* My Studies */}
+            {/* Active Studies */}
             <div
               style={{
                 ...sideStyles.sectionTitle,
@@ -597,7 +645,7 @@ export default function ReviewerHome() {
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>📁</span>
-                <span>My Studies</span>
+                <span>Active Studies</span>
                 <span style={{
                   background: 'rgba(245, 158, 11, 0.2)',
                   color: 'var(--text)',
@@ -626,7 +674,7 @@ export default function ReviewerHome() {
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span>📝</span>
-                <span>My Reviews</span>
+                <span>Review History</span>
               </span>
             </div>
 
@@ -648,7 +696,7 @@ export default function ReviewerHome() {
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>👤</span>
-                  <span>Account</span>
+                  <span>Settings</span>
                 </span>
                 <span style={{ fontSize: 10, opacity: 0.7 }}>{expanded['account'] ? '▼' : '▶'}</span>
               </div>
@@ -658,7 +706,7 @@ export default function ReviewerHome() {
                     onClick={() => setSelectedPanel('profile')} 
                     style={{...subItemStyle('profile'), display: 'flex', alignItems: 'center', gap: 8}}
                   >
-                    <span>✏️</span> Update profile
+                    <span>✏️</span> Profile
                   </button>
                   <button 
                     onClick={() => { clearUser(); router.push('/?logged_out=1') }} 
@@ -884,10 +932,10 @@ export default function ReviewerHome() {
                   )}
                 </div>
 
-                {/* My Studies Quick Access */}
+                {/* Active Studies Quick Access */}
                 <div style={contentStyles.panelCard}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>📚 My Studies</h3>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>📚 Active Studies</h3>
                     <button 
                       onClick={() => setSelectedPanel('studies')}
                       style={{ 
@@ -1006,7 +1054,7 @@ export default function ReviewerHome() {
                     onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
                   >
                     <div style={{ fontSize: 24, marginBottom: 8 }}>📝</div>
-                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>My Reviews</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Review History</div>
                     <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>View your completed reviews</div>
                   </button>
                   
@@ -1025,8 +1073,8 @@ export default function ReviewerHome() {
                     onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)'; }}
                   >
                     <div style={{ fontSize: 24, marginBottom: 8 }}>👤</div>
-                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Update Profile</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Manage your account settings</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>Settings</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Update your personal information and preferences</div>
                   </button>
                 </div>
               </div>
@@ -1180,11 +1228,11 @@ export default function ReviewerHome() {
             </div>
           )}
 
-          {/* My Studies Panel */}
+          {/* Active Studies Panel */}
           {selectedPanel === 'studies' && (
             <div style={contentStyles.panelCard}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-                <h2 style={{ margin: 0 }}>My Studies</h2>
+                <h2 style={{ margin: 0 }}>Active Studies</h2>
                 <button onClick={fetchStudies} style={contentStyles.secondaryBtn}>Refresh</button>
               </div>
 
@@ -1504,7 +1552,7 @@ export default function ReviewerHome() {
           {selectedPanel === 'reviews' && (
             <div style={contentStyles.panelCard}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-                <h2 style={{ margin: 0 }}>My Reviews</h2>
+                <h2 style={{ margin: 0 }}>Review History</h2>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {reviews.length > 0 && (
                     <>
@@ -1561,7 +1609,7 @@ export default function ReviewerHome() {
                           // Title
                           doc.setFontSize(18);
                           doc.setTextColor(245, 158, 11);
-                          doc.text('My Reviews Report', pageWidth / 2, 20, { align: 'center' });
+                          doc.text('Review History Report', pageWidth / 2, 20, { align: 'center' });
                           
                           // Export date
                           doc.setFontSize(10);
@@ -1755,7 +1803,7 @@ export default function ReviewerHome() {
 
           {selectedPanel === 'profile' && (
             <div style={contentStyles.panelCard}>
-              <h2>Update Profile</h2>
+              <h2>Settings</h2>
               <UpdateProfileForm />
             </div>
           )}
