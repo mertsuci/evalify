@@ -5,6 +5,7 @@ import NextImage from 'next/image'
 import logo from '../../Images/Logo.png'
 import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
+import Link from 'next/link'
 import { useStudies } from '../../contexts/StudiesContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -1553,21 +1554,32 @@ export default function ParticipantHome() {
                       Your skills, education, and experience profile
                     </p>
                   </div>
-                  <button
-                    onClick={() => router.push('/participant/background-questionnaire')}
-                    style={{
-                      padding: '10px 20px',
-                      background: 'rgba(255,255,255,0.2)',
-                      color: 'white',
-                      border: '1px solid rgba(255,255,255,0.3)',
-                      borderRadius: 8,
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      backdropFilter: 'blur(4px)'
-                    }}
-                  >
-                    ✏️ Edit
-                  </button>
+                  <Link href="/participant/background-questionnaire?edit=true">
+                    <a
+                      onClick={() => {
+                        try {
+                          console.log('Edit button clicked');
+                          router.push('/participant/background-questionnaire');
+                        } catch (e) {
+                          console.error('Router push error:', e);
+                        }
+                      }}
+                      style={{
+                        padding: '10px 20px',
+                        background: 'rgba(255,255,255,0.2)',
+                        color: 'white',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        backdropFilter: 'blur(4px)',
+                        textDecoration: 'none',
+                        display: 'inline-block'
+                      }}
+                    >
+                      ✏️ Edit
+                    </a>
+                  </Link>
                 </div>
 
                 {backgroundLoading ? (

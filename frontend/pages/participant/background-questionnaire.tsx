@@ -119,6 +119,7 @@ export default function BackgroundQuestionnaire() {
   const router = useRouter()
   const { user } = useAuth()
   const { theme, toggleTheme } = useTheme()
+  const { edit } = router.query
   const [step, setStep] = useState(0) // Start at step 0 (CV upload option)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -173,7 +174,7 @@ export default function BackgroundQuestionnaire() {
         })
         if (res.ok) {
           const data = await res.json()
-          if (data.questionnaire_completed) {
+          if (data.questionnaire_completed && !edit) {
             // Already completed, redirect to home
             router.push('/participant/home')
             return
