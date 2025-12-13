@@ -575,20 +575,6 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             ⏱️ {formatTime(timeSpentSeconds)}
           </div>
           <button
-            onClick={() => setShowAnnotationPanel(!showAnnotationPanel)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 6,
-              border: '1px solid var(--border)',
-              background: showAnnotationPanel ? 'var(--accent)' : 'var(--panel-bg)',
-              color: showAnnotationPanel ? 'white' : 'var(--text)',
-              cursor: 'pointer',
-              fontWeight: 500
-            }}
-          >
-            {showAnnotationPanel ? '📝 Hide Annotations' : '📝 Show Annotations'}
-          </button>
-          <button
             onClick={onClose}
             style={{
               padding: '8px 16px',
@@ -618,12 +604,14 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
       )}
 
       {/* Main Content */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', position: 'relative' }}>
         {/* Main Scrollable Content - Artifacts + Questions */}
         <div style={{
-          flex: showAnnotationPanel ? 0.7 : 1,
+          flex: 1,
           overflow: 'auto',
-          padding: '16px'
+          padding: '16px',
+          marginRight: showAnnotationPanel ? '340px' : '0',
+          transition: 'margin-right 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
         }}>
           {/* Artifacts Grid */}
           <div style={{
@@ -937,155 +925,248 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           )}
         </div>
 
-        {/* Annotation Panel */}
-        {showAnnotationPanel && (
-          <div style={{
-            flex: 0.3,
-            borderLeft: '2px solid var(--border)',
+        {/* Annotation Panel Toggle Button - Always visible */}
+        <button
+          onClick={() => setShowAnnotationPanel(!showAnnotationPanel)}
+          style={{
+            position: 'absolute',
+            right: showAnnotationPanel ? '340px' : '0',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: '36px',
+            height: '140px',
+            background: 'linear-gradient(180deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)',
+            border: '2px solid rgba(255,255,255,0.2)',
+            borderRight: 'none',
+            borderRadius: '12px 0 0 12px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '-4px 0 16px rgba(59, 130, 246, 0.3), inset 0 1px 0 rgba(255,255,255,0.2)',
+            zIndex: 10,
+            transition: 'right 0.3s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
+            color: 'white',
+            fontSize: '14px'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'linear-gradient(180deg, #2563eb 0%, #1d4ed8 50%, #1e40af 100%)';
+            e.currentTarget.style.boxShadow = '-6px 0 24px rgba(59, 130, 246, 0.5), inset 0 1px 0 rgba(255,255,255,0.3)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'linear-gradient(180deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)';
+            e.currentTarget.style.boxShadow = '-4px 0 16px rgba(59, 130, 246, 0.3), inset 0 1px 0 rgba(255,255,255,0.2)';
+          }}
+          title={showAnnotationPanel ? 'Hide Annotations Panel' : 'Open Annotations Panel'}
+        >
+          <span style={{
             display: 'flex',
             flexDirection: 'column',
-            background: 'var(--bg)',
-            minWidth: '300px'
+            alignItems: 'center',
+            gap: '6px',
+            writingMode: 'vertical-rl',
+            textOrientation: 'mixed',
+            transform: 'rotate(180deg)'
           }}>
-            <div style={{
-              padding: '16px',
-              borderBottom: '1px solid var(--border)'
+            <span style={{ 
+              fontSize: '16px',
+              filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))'
+            }}>📝</span>
+            <span style={{ 
+              fontSize: '11px', 
+              fontWeight: 700,
+              letterSpacing: '0.5px',
+              textShadow: '0 1px 2px rgba(0,0,0,0.3)'
             }}>
-              <h3 style={{ margin: '0 0 12px 0', fontSize: 16 }}>
-                📝 Annotations {annotations.length > 0 && `(${annotations.length})`}
-              </h3>
+              {showAnnotationPanel ? 'HIDE' : 'ANNOTATIONS'}
+            </span>
+            <span style={{ 
+              fontSize: '14px',
+              transform: showAnnotationPanel ? 'rotate(90deg)' : 'rotate(-90deg)',
+              transition: 'transform 0.3s ease',
+              marginTop: '2px'
+            }}>
+              ‹
+            </span>
+          </span>
+        </button>
 
-              {/* Selected Artifact Info */}
-              {selectedArtifactId && (
-                <div style={{
-                  padding: '8px 12px',
-                  background: 'rgba(59, 130, 246, 0.1)',
-                  borderRadius: 6,
-                  marginBottom: 12,
-                  fontSize: 13
-                }}>
-                  <strong>Selected:</strong> {artifacts.find(a => a.id === selectedArtifactId)?.title}
-                </div>
+        {/* Annotation Panel */}
+        <div style={{
+          position: 'absolute',
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: '340px',
+          borderLeft: '2px solid var(--border)',
+          display: 'flex',
+          flexDirection: 'column',
+          background: 'var(--bg)',
+          transform: showAnnotationPanel ? 'translateX(0)' : 'translateX(100%)',
+          transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+          boxShadow: showAnnotationPanel ? '-4px 0 20px rgba(0,0,0,0.1)' : 'none',
+          zIndex: 5
+        }}>
+          <div style={{
+            padding: '16px',
+            borderBottom: '1px solid var(--border)',
+            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, rgba(37, 99, 235, 0.08) 100%)'
+          }}>
+            <h3 style={{ margin: '0 0 12px 0', fontSize: 16, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{
+                width: '28px',
+                height: '28px',
+                background: 'linear-gradient(135deg, var(--accent) 0%, #2563eb 100%)',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '14px'
+              }}>📝</span>
+              Annotations 
+              {annotations.length > 0 && (
+                <span style={{
+                  background: 'var(--accent)',
+                  color: 'white',
+                  padding: '2px 8px',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  fontWeight: 600
+                }}>{annotations.length}</span>
               )}
+            </h3>
 
-              {/* Line Number Input (optional) */}
-              <div style={{ marginBottom: 8 }}>
-                <label style={{ fontSize: 12, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
-                  Line Number (optional - for code files)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={annotationLineNumber}
-                  onChange={(e) => setAnnotationLineNumber(e.target.value)}
-                  placeholder="e.g., 15"
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--panel-bg)',
-                    color: 'var(--text)',
-                    fontSize: 14
-                  }}
-                />
+            {/* Selected Artifact Info */}
+            {/* Selected Artifact Info */}
+            {selectedArtifactId && (
+              <div style={{
+                padding: '8px 12px',
+                background: 'rgba(59, 130, 246, 0.1)',
+                borderRadius: 6,
+                marginBottom: 12,
+                fontSize: 13
+              }}>
+                <strong>Selected:</strong> {artifacts.find(a => a.id === selectedArtifactId)?.title}
               </div>
+            )}
 
-              {/* Add Annotation */}
-              <textarea
-                value={newAnnotation}
-                onChange={(e) => setNewAnnotation(e.target.value)}
-                placeholder="Add your annotation here... (e.g., 'This function has a bug on line 15')"
+            {/* Line Number Input (optional) */}
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 12, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+                Line Number (optional - for code files)
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={annotationLineNumber}
+                onChange={(e) => setAnnotationLineNumber(e.target.value)}
+                placeholder="e.g., 15"
                 style={{
                   width: '100%',
-                  minHeight: 100,
-                  padding: 12,
+                  padding: '8px 12px',
                   borderRadius: 6,
                   border: '1px solid var(--border)',
                   background: 'var(--panel-bg)',
                   color: 'var(--text)',
-                  fontSize: 14,
-                  fontFamily: 'inherit',
-                  resize: 'vertical',
-                  marginBottom: 8
+                  fontSize: 14
                 }}
               />
-              <button
-                onClick={addAnnotation}
-                disabled={!selectedArtifactId || !newAnnotation.trim()}
-                style={{
-                  width: '100%',
-                  padding: '8px 16px',
-                  background: (!selectedArtifactId || !newAnnotation.trim()) ? 'var(--muted)' : 'var(--accent)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 6,
-                  cursor: (!selectedArtifactId || !newAnnotation.trim()) ? 'not-allowed' : 'pointer',
-                  fontWeight: 600
-                }}
-              >
-                ➕ Add Annotation {annotationLineNumber && `(Line ${annotationLineNumber})`}
-              </button>
             </div>
 
-            {/* Annotations List */}
-            <div style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
-              {annotations.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {annotations.map((ann) => {
-                    const artifact = artifacts.find(a => a.id === ann.artifact_id);
-                    return (
-                      <div
-                        key={ann.id}
-                        style={{
-                          padding: 12,
-                          background: 'var(--panel-bg)',
-                          borderRadius: 6,
-                          borderLeft: '3px solid var(--accent)',
-                          fontSize: 13
-                        }}
-                      >
-                        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span>📎 {artifact?.title || 'Unknown Artifact'}</span>
-                          {ann.line_number && (
-                            <span style={{
-                              padding: '2px 6px',
-                              background: 'var(--accent)',
-                              color: 'white',
-                              borderRadius: 4,
-                              fontSize: 10,
-                              fontWeight: 600
-                            }}>
-                              Line {ann.line_number}
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ marginTop: 6 }}>{ann.annotation_text}</div>
-                        {ann.highlighted_text && (
-                          <div style={{
-                            marginTop: 8,
-                            padding: 8,
-                            background: 'rgba(59, 130, 246, 0.1)',
+            {/* Add Annotation */}
+            <textarea
+              value={newAnnotation}
+              onChange={(e) => setNewAnnotation(e.target.value)}
+              placeholder="Add your annotation here... (e.g., 'This function has a bug on line 15')"
+              style={{
+                width: '100%',
+                minHeight: 100,
+                padding: 12,
+                borderRadius: 6,
+                border: '1px solid var(--border)',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
+                fontSize: 14,
+                fontFamily: 'inherit',
+                resize: 'vertical',
+                marginBottom: 8
+              }}
+            />
+            <button
+              onClick={addAnnotation}
+              disabled={!selectedArtifactId || !newAnnotation.trim()}
+              style={{
+                width: '100%',
+                padding: '8px 16px',
+                background: (!selectedArtifactId || !newAnnotation.trim()) ? 'var(--muted)' : 'var(--accent)',
+                color: 'white',
+                border: 'none',
+                borderRadius: 6,
+                cursor: (!selectedArtifactId || !newAnnotation.trim()) ? 'not-allowed' : 'pointer',
+                fontWeight: 600
+              }}
+            >
+              ➕ Add Annotation {annotationLineNumber && `(Line ${annotationLineNumber})`}
+            </button>
+          </div>
+
+          {/* Annotations List */}
+          <div style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
+            {annotations.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {annotations.map((ann) => {
+                  const artifact = artifacts.find(a => a.id === ann.artifact_id);
+                  return (
+                    <div
+                      key={ann.id}
+                      style={{
+                        padding: 12,
+                        background: 'var(--panel-bg)',
+                        borderRadius: 6,
+                        borderLeft: '3px solid var(--accent)',
+                        fontSize: 13
+                      }}
+                    >
+                      <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>📎 {artifact?.title || 'Unknown Artifact'}</span>
+                        {ann.line_number && (
+                          <span style={{
+                            padding: '2px 6px',
+                            background: 'var(--accent)',
+                            color: 'white',
                             borderRadius: 4,
-                            fontFamily: 'Monaco, Menlo, monospace',
-                            fontSize: 11,
-                            color: 'var(--text)'
+                            fontSize: 10,
+                            fontWeight: 600
                           }}>
-                            "{ann.highlighted_text}"
-                          </div>
+                            Line {ann.line_number}
+                          </span>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div style={{ color: 'var(--muted)', fontSize: 14, textAlign: 'center', marginTop: 20 }}>
-                  No annotations yet. Select an artifact and add your first annotation!
-                </div>
-              )}
-            </div>
+                      <div style={{ marginTop: 6 }}>{ann.annotation_text}</div>
+                      {ann.highlighted_text && (
+                        <div style={{
+                          marginTop: 8,
+                          padding: 8,
+                          background: 'rgba(59, 130, 246, 0.1)',
+                          borderRadius: 4,
+                          fontFamily: 'Monaco, Menlo, monospace',
+                          fontSize: 11,
+                          color: 'var(--text)'
+                        }}>
+                          "{ann.highlighted_text}"
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ color: 'var(--muted)', fontSize: 14, textAlign: 'center', marginTop: 20 }}>
+                No annotations yet. Select an artifact and add your first annotation!
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Footer with Complete Button */}

@@ -2256,6 +2256,75 @@ const clearAuth = () => {
                       📄 Export CSV
                     </button>
                     <button
+                      onClick={async () => {
+                        // Export to PDF - dynamic import for client-side only
+                        const jsPDF = (await import('jspdf')).default;
+                        const { default: autoTable } = await import('jspdf-autotable');
+                        
+                        const doc = new jsPDF();
+                        const pageWidth = doc.internal.pageSize.getWidth();
+                        
+                        // Title
+                        doc.setFontSize(20);
+                        doc.setTextColor(59, 130, 246);
+                        doc.text('Evalify Research Dashboard', pageWidth / 2, 20, { align: 'center' });
+                        
+                        // Export date
+                        doc.setFontSize(10);
+                        doc.setTextColor(100);
+                        doc.text(`Exported: ${new Date().toLocaleString()}`, pageWidth / 2, 28, { align: 'center' });
+                        
+                        // Summary section
+                        doc.setFontSize(14);
+                        doc.setTextColor(0);
+                        doc.text('Summary', 14, 40);
+                        
+                        doc.setFontSize(11);
+                        doc.text(`Total Studies: ${studies.length}`, 14, 50);
+                        doc.text(`Active Studies: ${studies.filter(s => s.status === 'active' || s.status === 'in_progress').length}`, 14, 57);
+                        doc.text(`Total Participants: ${studies.reduce((t, s) => t + (s.total_participants || 0), 0)}`, 14, 64);
+                        doc.text(`Total Artifacts: ${allArtifacts.length}`, 14, 71);
+                        doc.text(`Total Tasks: ${evaluationTasks.length}`, 14, 78);
+                        
+                        // Studies table
+                        doc.setFontSize(14);
+                        doc.text('Studies Overview', 14, 95);
+                        
+                        autoTable(doc, {
+                          startY: 100,
+                          head: [['Study', 'Status', 'Total', 'Approved', 'Pending', 'Tasks', 'Completion %']],
+                          body: studies.map(s => [
+                            s.title,
+                            s.status,
+                            s.total_participants || 0,
+                            s.approved_participants || 0,
+                            s.pending_participants || 0,
+                            s.task_count || 0,
+                            s.total_participants ? `${Math.round((s.completed_participants || 0) / s.total_participants * 100)}%` : '0%'
+                          ]),
+                          styles: { fontSize: 9 },
+                          headStyles: { fillColor: [59, 130, 246] }
+                        });
+                        
+                        doc.save(`evalify_dashboard_${new Date().toISOString().split('T')[0]}.pdf`);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'rgba(255,255,255,0.2)',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 8,
+                        color: 'white',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      📕 Export PDF
+                    </button>
+                    <button
                       onClick={() => {
                         // Export to JSON
                         const jsonContent = JSON.stringify({

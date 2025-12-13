@@ -8,6 +8,7 @@ import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ReviewerEvaluationViewer from '../../components/ReviewerEvaluationViewer'
+import { saveAs } from 'file-saver'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -769,7 +770,7 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'approved').length}</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'approved' || r.status === 'completed').length}</div>
                       <div style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>✅</div>
@@ -791,7 +792,7 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#9d174d' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress').length}</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#9d174d' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress' || r.status === 'in_review').length}</div>
                       <div style={{ color: '#be185d', fontWeight: 600, fontSize: 14 }}>Pending Reviews</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>⏳</div>
@@ -1502,9 +1503,135 @@ export default function ReviewerHome() {
 
           {selectedPanel === 'reviews' && (
             <div style={contentStyles.panelCard}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                 <h2 style={{ margin: 0 }}>My Reviews</h2>
-                <button onClick={fetchReviews} style={contentStyles.secondaryBtn}>Refresh</button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {reviews.length > 0 && (
+                    <>
+                      <button
+                        onClick={() => {
+                          // Export to CSV
+                          const csvContent = [
+                            ['Study', 'Task', 'Participant', 'Status', 'Quality', 'Consistency', 'Completeness', 'Average', 'Date'].join(','),
+                            ...reviews.map(r => {
+                              const avg = (r.quality_score !== null && r.consistency_score !== null && r.completeness_score !== null)
+                                ? ((r.quality_score + r.consistency_score + r.completeness_score) / 3).toFixed(1)
+                                : 'N/A';
+                              return [
+                                `"${r.evaluation.study_title}"`,
+                                `"${r.evaluation.title}"`,
+                                `"${r.evaluation.participant_name}"`,
+                                r.status === 'approved' || r.status === 'completed' ? 'Completed' : r.status,
+                                r.quality_score ?? 'N/A',
+                                r.consistency_score ?? 'N/A',
+                                r.completeness_score ?? 'N/A',
+                                avg,
+                                r.reviewed_at ? new Date(r.reviewed_at).toLocaleDateString() : 'N/A'
+                              ].join(',');
+                            })
+                          ].join('\n');
+                          const blob = new Blob([csvContent], { type: 'text/csv' });
+                          saveAs(blob, `my_reviews_${new Date().toISOString().split('T')[0]}.csv`);
+                        }}
+                        style={{
+                          padding: '8px 14px',
+                          background: 'var(--bg)',
+                          border: '1px solid var(--border)',
+                          borderRadius: 8,
+                          color: 'var(--text)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        📄 CSV
+                      </button>
+                      <button
+                        onClick={async () => {
+                          // Export to PDF - dynamic import for client-side only
+                          const jsPDF = (await import('jspdf')).default;
+                          const { default: autoTable } = await import('jspdf-autotable');
+                          
+                          const doc = new jsPDF();
+                          const pageWidth = doc.internal.pageSize.getWidth();
+                          
+                          // Title
+                          doc.setFontSize(18);
+                          doc.setTextColor(245, 158, 11);
+                          doc.text('My Reviews Report', pageWidth / 2, 20, { align: 'center' });
+                          
+                          // Export date
+                          doc.setFontSize(10);
+                          doc.setTextColor(100);
+                          doc.text(`Exported: ${new Date().toLocaleString()}`, pageWidth / 2, 28, { align: 'center' });
+                          
+                          // Summary
+                          const completedCount = reviews.filter(r => r.status === 'approved' || r.status === 'completed').length;
+                          const pendingCount = reviews.length - completedCount;
+                          const avgScores = reviews
+                            .filter(r => r.quality_score !== null && r.consistency_score !== null && r.completeness_score !== null)
+                            .map(r => (r.quality_score! + r.consistency_score! + r.completeness_score!) / 3);
+                          const overallAvg = avgScores.length > 0 
+                            ? (avgScores.reduce((a, b) => a + b, 0) / avgScores.length).toFixed(1) 
+                            : 'N/A';
+                          
+                          doc.setFontSize(12);
+                          doc.setTextColor(0);
+                          doc.text('Summary', 14, 42);
+                          
+                          doc.setFontSize(10);
+                          doc.text(`Total Reviews: ${reviews.length}`, 14, 50);
+                          doc.text(`Completed: ${completedCount}`, 14, 57);
+                          doc.text(`Pending: ${pendingCount}`, 14, 64);
+                          doc.text(`Overall Average Score: ${overallAvg}`, 14, 71);
+                          
+                          // Reviews table
+                          autoTable(doc, {
+                            startY: 82,
+                            head: [['Study', 'Task', 'Status', 'Quality', 'Consistency', 'Completeness', 'Avg']],
+                            body: reviews.map(r => {
+                              const avg = (r.quality_score !== null && r.consistency_score !== null && r.completeness_score !== null)
+                                ? ((r.quality_score + r.consistency_score + r.completeness_score) / 3).toFixed(1)
+                                : '-';
+                              return [
+                                r.evaluation.study_title.substring(0, 25),
+                                r.evaluation.title.substring(0, 20),
+                                r.status === 'approved' || r.status === 'completed' ? 'Done' : 'Pending',
+                                r.quality_score ?? '-',
+                                r.consistency_score ?? '-',
+                                r.completeness_score ?? '-',
+                                avg
+                              ];
+                            }),
+                            styles: { fontSize: 8 },
+                            headStyles: { fillColor: [245, 158, 11] }
+                          });
+                          
+                          doc.save(`my_reviews_${new Date().toISOString().split('T')[0]}.pdf`);
+                        }}
+                        style={{
+                          padding: '8px 14px',
+                          background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                          border: 'none',
+                          borderRadius: 8,
+                          color: 'white',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        📕 PDF
+                      </button>
+                    </>
+                  )}
+                  <button onClick={fetchReviews} style={contentStyles.secondaryBtn}>Refresh</button>
+                </div>
               </div>
 
               {loading ? (
@@ -1557,13 +1684,13 @@ export default function ReviewerHome() {
                                   style={{ 
                                       padding: '4px 10px', 
                                       borderRadius: 12, 
-                                      background: r.status === 'approved' ? '#3b82f6' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
+                                      background: (r.status === 'approved' || r.status === 'completed') ? '#10b981' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
                                       color: 'white',
                                       fontSize: 12,
                                       fontWeight: 500
                                   }}
                               >
-                                  {r.status === 'approved' ? '✓ Completed' : r.status === 'in_review' ? 'In Progress' : r.status}
+                                  {(r.status === 'approved' || r.status === 'completed') ? '✓ Completed' : r.status === 'in_review' ? 'In Progress' : r.status}
                               </span>
                             </td>
                             <td style={{ padding: 12, textAlign: 'center' }}>
@@ -1604,16 +1731,16 @@ export default function ReviewerHome() {
                                 onClick={() => setViewingEvaluationId(r.evaluation_id)}
                                 style={{ 
                                   padding: '6px 14px', 
-                                  background: r.status === 'approved' ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
-                                  color: r.status === 'approved' ? 'var(--text)' : 'white', 
-                                  border: r.status === 'approved' ? '1px solid var(--border)' : 'none',
+                                  background: (r.status === 'approved' || r.status === 'completed') ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                                  color: (r.status === 'approved' || r.status === 'completed') ? 'var(--text)' : 'white', 
+                                  border: (r.status === 'approved' || r.status === 'completed') ? '1px solid var(--border)' : 'none',
                                   borderRadius: 6, 
                                   cursor: 'pointer',
                                   fontSize: 13,
                                   fontWeight: 500
                                 }}
                               >
-                                {r.status === 'approved' ? '👁 View / Edit' : '✏️ Continue Review'}
+                                {(r.status === 'approved' || r.status === 'completed') ? '👁 View Review' : '✏️ Continue Review'}
                               </button>
                             </td>
                           </tr>

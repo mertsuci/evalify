@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import QuizAttemptDetailsModal from './QuizAttemptDetailsModal'
+import { saveAs } from 'file-saver'
 
 interface Participant {
   id: number
@@ -155,24 +156,140 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               <p style={{ margin: '4px 0 0 0', fontSize: 13, color: 'var(--muted)' }}>📚 Study: {studyTitle}</p>
             )}
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              fontSize: 24,
-              cursor: 'pointer',
-              color: 'var(--muted)',
-              padding: 0,
-              width: 32,
-              height: 32,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            ✕
-          </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            {/* Export Buttons */}
+            {participants.length > 0 && (
+              <>
+                <button
+                  onClick={() => {
+                    // Export to CSV
+                    const csvContent = [
+                      ['Participant', 'Email', 'Score', 'Total', 'Percentage', 'Status', 'Completed At', 'Time Taken'].join(','),
+                      ...participants.map(p => [
+                        `"${p.name}"`,
+                        `"${p.email}"`,
+                        p.score ?? 'N/A',
+                        p.total_possible_score ?? 'N/A',
+                        p.percentage_score !== undefined ? `${Math.round(p.percentage_score)}%` : 'N/A',
+                        p.passed ? 'Passed' : 'Failed',
+                        p.completed_at ? formatDate(p.completed_at) : 'N/A',
+                        p.time_taken_seconds ? formatTime(p.time_taken_seconds) : 'N/A'
+                      ].join(','))
+                    ].join('\n');
+                    const blob = new Blob([csvContent], { type: 'text/csv' });
+                    saveAs(blob, `quiz_results_${quizTitle.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.csv`);
+                  }}
+                  style={{
+                    padding: '8px 14px',
+                    background: 'var(--bg)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    color: 'var(--text)',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  📄 CSV
+                </button>
+                <button
+                  onClick={async () => {
+                    // Export to PDF - dynamic import for client-side only
+                    const jsPDF = (await import('jspdf')).default;
+                    const { default: autoTable } = await import('jspdf-autotable');
+                    
+                    const doc = new jsPDF();
+                    const pageWidth = doc.internal.pageSize.getWidth();
+                    
+                    // Title
+                    doc.setFontSize(18);
+                    doc.setTextColor(59, 130, 246);
+                    doc.text('Quiz Results Report', pageWidth / 2, 20, { align: 'center' });
+                    
+                    // Quiz info
+                    doc.setFontSize(12);
+                    doc.setTextColor(0);
+                    doc.text(quizTitle, pageWidth / 2, 30, { align: 'center' });
+                    
+                    if (studyTitle) {
+                      doc.setFontSize(10);
+                      doc.setTextColor(100);
+                      doc.text(`Study: ${studyTitle}`, pageWidth / 2, 37, { align: 'center' });
+                    }
+                    
+                    // Export date
+                    doc.setFontSize(9);
+                    doc.text(`Exported: ${new Date().toLocaleString()}`, pageWidth / 2, 44, { align: 'center' });
+                    
+                    // Summary
+                    doc.setFontSize(12);
+                    doc.setTextColor(0);
+                    doc.text('Summary', 14, 56);
+                    
+                    doc.setFontSize(10);
+                    doc.text(`Total Participants: ${participants.length}`, 14, 64);
+                    doc.text(`Passed: ${passedCount} (${Math.round((passedCount / participants.length) * 100)}%)`, 14, 71);
+                    doc.text(`Average Score: ${Math.round(averageScore)}%`, 14, 78);
+                    doc.text(`Passing Threshold: ${passingThreshold}%`, 14, 85);
+                    
+                    // Results table
+                    autoTable(doc, {
+                      startY: 95,
+                      head: [['Participant', 'Email', 'Score', 'Percentage', 'Status', 'Date']],
+                      body: participants.map(p => [
+                        p.name,
+                        p.email,
+                        `${p.score ?? 'N/A'}/${p.total_possible_score ?? 'N/A'}`,
+                        p.percentage_score !== undefined ? `${Math.round(p.percentage_score)}%` : 'N/A',
+                        p.passed ? 'Passed' : 'Failed',
+                        p.completed_at ? formatDate(p.completed_at) : 'N/A'
+                      ]),
+                      styles: { fontSize: 8 },
+                      headStyles: { fillColor: [59, 130, 246] }
+                    });
+                    
+                    doc.save(`quiz_results_${quizTitle.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
+                  }}
+                  style={{
+                    padding: '8px 14px',
+                    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                    border: 'none',
+                    borderRadius: 8,
+                    color: 'white',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  📕 PDF
+                </button>
+              </>
+            )}
+            <button
+              onClick={onClose}
+              style={{
+                background: 'none',
+                border: 'none',
+                fontSize: 24,
+                cursor: 'pointer',
+                color: 'var(--muted)',
+                padding: 0,
+                width: 32,
+                height: 32,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Statistics Cards */}

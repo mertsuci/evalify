@@ -16423,7 +16423,15 @@ def get_reviewer_evaluation_details(evaluation_id):
                 
                 # Get participant's question responses (Template Lab)
                 # Questions are stored in evaluation_tasks.rating_criteria JSONB field
-                task_questions = evaluation.get("rating_criteria") or []
+                task_questions_raw = evaluation.get("rating_criteria") or []
+                # Handle case where rating_criteria might be a JSON string instead of list
+                if isinstance(task_questions_raw, str):
+                    try:
+                        task_questions = json.loads(task_questions_raw)
+                    except:
+                        task_questions = []
+                else:
+                    task_questions = task_questions_raw if isinstance(task_questions_raw, list) else []
                 
                 # Get participant's responses
                 cursor.execute("""

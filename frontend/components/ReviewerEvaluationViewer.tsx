@@ -126,7 +126,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
   const [details, setDetails] = useState<EvaluationDetails | null>(null);
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   const [selectedArtifactId, setSelectedArtifactId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<'artifacts' | 'annotations' | 'ratings' | 'comments' | 'code-edits' | 'questions' | 'review'>('artifacts');
+  const [activeTab, setActiveTab] = useState<'artifacts' | 'annotations' | 'code-edits' | 'review'>('artifacts');
   
   // Code edits state
   const [codeEdits, setCodeEdits] = useState<CodeEdit[]>([]);
@@ -173,7 +173,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             setConsistencyScore(data.my_review.consistency_score !== null && data.my_review.consistency_score !== undefined ? data.my_review.consistency_score : 5);
             setCompletenessScore(data.my_review.completeness_score !== null && data.my_review.completeness_score !== undefined ? data.my_review.completeness_score : 5);
             setReviewNotes(data.my_review.review_notes || '');
-            setIsReviewCompleted(data.my_review.status === 'approved');
+            setIsReviewCompleted(data.my_review.status === 'approved' || data.my_review.status === 'completed');
           }
         } else {
           const errorData = await res.json().catch(() => ({}));
@@ -568,33 +568,67 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     }}>
       {/* Header */}
       <div style={{
-        padding: '16px 24px',
-        borderBottom: '1px solid var(--border)',
+        padding: '20px 28px',
+        borderBottom: '2px solid var(--border)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        background: 'var(--bg)'
+        background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.03) 0%, rgba(217, 119, 6, 0.06) 100%)'
       }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 24 }}>📋</span>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Review: {details.task.title}</h2>
-              <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                {details.study.title} • Completed in {formatTime(details.evaluation.time_spent_seconds)}
-              </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{
+            width: '52px',
+            height: '52px',
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '24px',
+            boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)'
+          }}>
+            📋
+          </div>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>
+              {details.task.title}
+            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
+              <span style={{
+                padding: '4px 10px',
+                background: 'rgba(245, 158, 11, 0.1)',
+                borderRadius: 6,
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#d97706'
+              }}>
+                📚 {details.study.title}
+              </span>
+              <span style={{
+                padding: '4px 10px',
+                background: 'var(--panel-bg)',
+                borderRadius: 6,
+                fontSize: 12,
+                color: 'var(--muted)'
+              }}>
+                ⏱️ {formatTime(details.evaluation.time_spent_seconds)}
+              </span>
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           {isReviewCompleted && (
             <span style={{ 
-              background: '#3b82f6', 
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
               color: 'white', 
-              padding: '6px 12px', 
+              padding: '8px 16px', 
               borderRadius: 20,
               fontSize: 13,
-              fontWeight: 600
+              fontWeight: 600,
+              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
             }}>
               ✓ Review Submitted
             </span>
@@ -602,13 +636,20 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           <button
             onClick={onClose}
             style={{
-              padding: '8px 16px',
+              padding: '10px 20px',
               background: 'var(--panel-bg)',
               border: '1px solid var(--border)',
-              borderRadius: 8,
+              borderRadius: 10,
               cursor: 'pointer',
-              fontWeight: 500
+              fontWeight: 600,
+              fontSize: 14,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              transition: 'all 0.2s ease'
             }}
+            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border)'}
+            onMouseLeave={(e) => e.currentTarget.style.background = 'var(--panel-bg)'}
           >
             ✕ Close
           </button>
@@ -618,45 +659,62 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       {/* Tabs */}
       <div style={{
         display: 'flex',
-        borderBottom: '1px solid var(--border)',
+        borderBottom: '2px solid var(--border)',
         background: 'var(--bg)',
-        padding: '0 24px',
-        flexWrap: 'wrap'
+        padding: '0 28px',
+        gap: 4
       }}>
         {[
-          { id: 'artifacts', label: '📁 Artifacts', count: details.artifacts.length },
-          { id: 'annotations', label: '💬 Annotations', count: details.participant_work.annotations.length },
-          { id: 'ratings', label: '⭐ Ratings', count: details.participant_work.ratings.length },
-          { id: 'comments', label: '📝 Comments', count: details.participant_work.comments.length },
-          { id: 'code-edits', label: '✏️ Code Edits', count: codeEdits.length },
-          { id: 'questions', label: '❓ Questions', count: details.task.rating_criteria?.length || 0 },
-          { id: 'review', label: '✍️ Your Review' }
+          { id: 'artifacts', label: 'Artifacts', icon: '📁', count: details.artifacts.length },
+          { id: 'annotations', label: 'Annotations', icon: '💬', count: details.participant_work.annotations.length },
+          { id: 'code-edits', label: 'Code Edits', icon: '✏️', count: codeEdits.length },
+          { id: 'review', label: isReviewCompleted ? (isEditMode ? 'Edit Review' : 'View Review') : 'Your Review', icon: isReviewCompleted ? (isEditMode ? '✏️' : '👁') : '✍️' }
         ].map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
             style={{
-              padding: '12px 20px',
-              background: 'none',
+              padding: '14px 24px',
+              background: activeTab === tab.id ? 'rgba(245, 158, 11, 0.1)' : 'transparent',
               border: 'none',
               borderBottom: activeTab === tab.id ? '3px solid #f59e0b' : '3px solid transparent',
+              borderRadius: '8px 8px 0 0',
               cursor: 'pointer',
-              fontWeight: activeTab === tab.id ? 600 : 400,
-              color: activeTab === tab.id ? '#f59e0b' : 'var(--text)',
+              fontWeight: activeTab === tab.id ? 600 : 500,
+              color: activeTab === tab.id ? '#d97706' : 'var(--muted)',
               display: 'flex',
               alignItems: 'center',
-              gap: 8
+              gap: 10,
+              transition: 'all 0.2s ease',
+              fontSize: 14
+            }}
+            onMouseEnter={(e) => {
+              if (activeTab !== tab.id) {
+                e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)';
+                e.currentTarget.style.color = '#f59e0b';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (activeTab !== tab.id) {
+                e.currentTarget.style.background = 'transparent';
+                e.currentTarget.style.color = 'var(--muted)';
+              }
             }}
           >
+            <span style={{ fontSize: 16 }}>{tab.icon}</span>
             {tab.label}
             {tab.count !== undefined && (
               <span style={{
-                background: activeTab === tab.id ? '#f59e0b' : 'var(--border)',
-                color: activeTab === tab.id ? 'white' : 'var(--text)',
-                padding: '2px 8px',
-                borderRadius: 10,
+                background: activeTab === tab.id 
+                  ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                  : 'var(--panel-bg)',
+                color: activeTab === tab.id ? 'white' : 'var(--muted)',
+                padding: '3px 10px',
+                borderRadius: 12,
                 fontSize: 11,
-                fontWeight: 600
+                fontWeight: 700,
+                minWidth: 24,
+                textAlign: 'center' as const
               }}>
                 {tab.count}
               </span>
@@ -666,36 +724,82 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       </div>
 
       {/* Content */}
-      <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: 28, background: 'var(--panel-bg)' }}>
         {/* Artifacts Tab */}
         {activeTab === 'artifacts' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: 24, height: '100%' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 24, height: '100%' }}>
             {/* Artifact list */}
             <div style={{ 
               background: 'var(--bg)', 
-              borderRadius: 12, 
-              padding: 16,
-              border: '1px solid var(--border)'
+              borderRadius: 16, 
+              padding: 20,
+              border: '1px solid var(--border)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
             }}>
-              <h3 style={{ margin: '0 0 16px', fontSize: 14, fontWeight: 600 }}>Artifacts ({details.artifacts.length})</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+                <span style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 14
+                }}>📁</span>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Artifacts</h3>
+                <span style={{
+                  marginLeft: 'auto',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  color: '#d97706',
+                  padding: '4px 10px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 600
+                }}>{details.artifacts.length}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {details.artifacts.map(artifact => (
                   <button
                     key={artifact.id}
                     onClick={() => setSelectedArtifactId(artifact.id)}
                     style={{
-                      padding: 12,
-                      background: selectedArtifactId === artifact.id ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' : 'var(--panel-bg)',
+                      padding: 14,
+                      background: selectedArtifactId === artifact.id 
+                        ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                        : 'var(--panel-bg)',
                       color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
+                      border: selectedArtifactId === artifact.id ? 'none' : '1px solid var(--border)',
+                      borderRadius: 12,
                       cursor: 'pointer',
-                      textAlign: 'left'
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease',
+                      boxShadow: selectedArtifactId === artifact.id 
+                        ? '0 4px 12px rgba(245, 158, 11, 0.3)' 
+                        : 'none'
                     }}
                   >
-                    <div style={{ fontWeight: 500, fontSize: 13 }}>{artifact.title}</div>
-                    <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>
-                      {artifact.filename} • {getAnnotationsForArtifact(artifact.id).length} annotations
+                    <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>{artifact.title}</div>
+                    <div style={{ 
+                      fontSize: 12, 
+                      opacity: selectedArtifactId === artifact.id ? 0.9 : 0.6,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8
+                    }}>
+                      <span>{artifact.filename}</span>
+                      <span style={{
+                        padding: '2px 6px',
+                        background: selectedArtifactId === artifact.id 
+                          ? 'rgba(255,255,255,0.2)' 
+                          : 'rgba(245, 158, 11, 0.1)',
+                        borderRadius: 4,
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: selectedArtifactId === artifact.id ? 'white' : '#d97706'
+                      }}>
+                        💬 {getAnnotationsForArtifact(artifact.id).length}
+                      </span>
                     </div>
                   </button>
                 ))}
@@ -705,47 +809,46 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             {/* Artifact viewer */}
             <div style={{ 
               background: 'var(--bg)', 
-              borderRadius: 12, 
+              borderRadius: 16, 
               overflow: 'hidden',
-              border: '1px solid var(--border)'
+              border: '1px solid var(--border)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
             }}>
               {selectedArtifactId && details.artifacts.find(a => a.id === selectedArtifactId) && (
                 <>
                   <div style={{ 
-                    padding: 16, 
+                    padding: '18px 20px', 
                     borderBottom: '1px solid var(--border)',
                     display: 'flex',
                     justifyContent: 'space-between',
-                    alignItems: 'center'
+                    alignItems: 'center',
+                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.03) 0%, rgba(217, 119, 6, 0.06) 100%)'
                   }}>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: 16 }}>
+                      <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
                         {details.artifacts.find(a => a.id === selectedArtifactId)?.title}
                       </h3>
-                      <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 12 }}>
+                      <p style={{ margin: '6px 0 0', color: 'var(--muted)', fontSize: 13 }}>
                         {details.artifacts.find(a => a.id === selectedArtifactId)?.description}
                       </p>
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 10 }}>
                       <span style={{ 
-                        background: 'var(--panel-bg)', 
-                        padding: '4px 10px', 
-                        borderRadius: 6,
-                        fontSize: 12
+                        background: 'rgba(245, 158, 11, 0.1)', 
+                        padding: '6px 12px', 
+                        borderRadius: 8,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: '#d97706',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
                       }}>
                         💬 {getAnnotationsForArtifact(selectedArtifactId).length} annotations
                       </span>
-                      <span style={{ 
-                        background: 'var(--panel-bg)', 
-                        padding: '4px 10px', 
-                        borderRadius: 6,
-                        fontSize: 12
-                      }}>
-                        ⭐ {getRatingsForArtifact(selectedArtifactId).length} ratings
-                      </span>
                     </div>
                   </div>
-                  <div style={{ padding: 16, overflow: 'auto', maxHeight: 'calc(100vh - 350px)' }}>
+                  <div style={{ padding: 20, overflow: 'auto', maxHeight: 'calc(100vh - 380px)' }}>
                     {renderArtifactContent(details.artifacts.find(a => a.id === selectedArtifactId)!)}
                   </div>
                 </>
@@ -756,50 +859,98 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
         {/* Annotations Tab */}
         {activeTab === 'annotations' && (
-          <div style={{ maxWidth: 900, margin: '0 auto' }}>
-            <h3 style={{ marginBottom: 20 }}>Participant Annotations ({details.participant_work.annotations.length})</h3>
+          <div style={{ maxWidth: 950, margin: '0 auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+              <span style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 18,
+                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.25)'
+              }}>💬</span>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Participant Annotations</h3>
+                <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+                  {details.participant_work.annotations.length} annotation{details.participant_work.annotations.length !== 1 ? 's' : ''} made during evaluation
+                </p>
+              </div>
+            </div>
             {details.participant_work.annotations.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
-                <span style={{ fontSize: 48 }}>💬</span>
-                <p>No annotations made by participant</p>
+              <div style={{ 
+                textAlign: 'center', 
+                padding: 60, 
+                background: 'var(--bg)',
+                borderRadius: 16,
+                border: '2px dashed var(--border)'
+              }}>
+                <span style={{ fontSize: 56, display: 'block', marginBottom: 16 }}>💬</span>
+                <h4 style={{ margin: '0 0 8px', fontWeight: 600 }}>No Annotations</h4>
+                <p style={{ color: 'var(--muted)', margin: 0 }}>The participant didn't make any annotations during this evaluation.</p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {details.participant_work.annotations.map(annotation => {
+                {details.participant_work.annotations.map((annotation, index) => {
                   const artifact = details.artifacts.find(a => a.id === annotation.artifact_id);
                   return (
                     <div 
                       key={annotation.id}
                       style={{
                         background: 'var(--bg)',
-                        padding: 20,
-                        borderRadius: 12,
-                        border: '1px solid var(--border)'
+                        padding: 24,
+                        borderRadius: 16,
+                        border: '1px solid var(--border)',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                        transition: 'all 0.2s ease'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-                        <span style={{ 
-                          background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                          color: 'white',
-                          padding: '4px 10px',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          fontWeight: 500
-                        }}>
-                          {artifact?.title || `Artifact #${annotation.artifact_id}`}
-                        </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <span style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 8,
+                            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            color: 'white'
+                          }}>{index + 1}</span>
+                          <span style={{ 
+                            background: 'rgba(245, 158, 11, 0.1)',
+                            color: '#d97706',
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            fontSize: 13,
+                            fontWeight: 600
+                          }}>
+                            📁 {artifact?.title || `Artifact #${annotation.artifact_id}`}
+                          </span>
+                        </div>
                         {annotation.line_number && (
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                          <span style={{ 
+                            background: 'var(--panel-bg)',
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: 'var(--muted)'
+                          }}>
                             Line {annotation.line_number}
                           </span>
                         )}
                       </div>
                       {annotation.highlighted_text && (
                         <div style={{ 
-                          background: 'rgba(245, 158, 11, 0.1)',
-                          borderLeft: '3px solid #f59e0b',
-                          padding: 12,
-                          marginBottom: 12,
+                          background: 'rgba(245, 158, 11, 0.08)',
+                          borderLeft: '4px solid #f59e0b',
+                          padding: 16,
+                          marginBottom: 16,
                           fontFamily: 'monospace',
                           fontSize: 13,
                           borderRadius: '0 8px 8px 0'
@@ -821,134 +972,61 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           </div>
         )}
 
-        {/* Ratings Tab */}
-        {activeTab === 'ratings' && (
-          <div style={{ maxWidth: 900, margin: '0 auto' }}>
-            <h3 style={{ marginBottom: 20 }}>Participant Ratings ({details.participant_work.ratings.length})</h3>
-            {details.participant_work.ratings.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
-                <span style={{ fontSize: 48 }}>⭐</span>
-                <p>No ratings given by participant</p>
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-                {details.participant_work.ratings.map(rating => {
-                  const artifact = details.artifacts.find(a => a.id === rating.artifact_id);
-                  return (
-                    <div 
-                      key={rating.id}
-                      style={{
-                        background: 'var(--bg)',
-                        padding: 20,
-                        borderRadius: 12,
-                        border: '1px solid var(--border)'
-                      }}
-                    >
-                      <div style={{ marginBottom: 12 }}>
-                        <span style={{ 
-                          background: 'var(--panel-bg)',
-                          padding: '4px 10px',
-                          borderRadius: 6,
-                          fontSize: 12
-                        }}>
-                          {artifact?.title || `Artifact #${rating.artifact_id}`}
-                        </span>
-                      </div>
-                      {rating.criterion_name && (
-                        <div style={{ marginBottom: 8 }}>
-                          <strong>{rating.criterion_name}</strong>
-                          {rating.criterion_description && (
-                            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                              {rating.criterion_description}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      <div style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        gap: 8,
-                        marginTop: 12 
-                      }}>
-                        <span style={{ fontSize: 24 }}>⭐</span>
-                        <span style={{ fontSize: 28, fontWeight: 700, color: '#f59e0b' }}>
-                          {rating.rating_value !== undefined ? rating.rating_value : '-'}
-                        </span>
-                        <span style={{ color: 'var(--muted)' }}>/10</span>
-                      </div>
-                      {rating.rating_text && (
-                        <p style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--muted)' }}>
-                          {rating.rating_text}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Comments Tab */}
-        {activeTab === 'comments' && (
-          <div style={{ maxWidth: 900, margin: '0 auto' }}>
-            <h3 style={{ marginBottom: 20 }}>Participant Comments ({details.participant_work.comments.length})</h3>
-            {details.participant_work.comments.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
-                <span style={{ fontSize: 48 }}>📝</span>
-                <p>No additional comments from participant</p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {details.participant_work.comments.map(comment => (
-                  <div 
-                    key={comment.id}
-                    style={{
-                      background: 'var(--bg)',
-                      padding: 20,
-                      borderRadius: 12,
-                      border: '1px solid var(--border)'
-                    }}
-                  >
-                    {comment.comment_type && (
-                      <span style={{ 
-                        background: 'var(--panel-bg)',
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        marginBottom: 12,
-                        display: 'inline-block'
-                      }}>
-                        {comment.comment_type}
-                      </span>
-                    )}
-                    <p style={{ margin: 0, lineHeight: 1.6 }}>{comment.comment_text}</p>
-                    {comment.created_at && (
-                      <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                        {new Date(comment.created_at).toLocaleString()}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Code Edits Tab */}
         {activeTab === 'code-edits' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            {/* Section Header */}
+            <div style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: 12,
+              paddingBottom: 16,
+              borderBottom: '2px solid var(--border)'
+            }}>
+              <div style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 22,
+                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)'
+              }}>
+                ✏️
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Code Edits</h3>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
+                  View participant's code modifications
+                </p>
+              </div>
+            </div>
+
             {codeEdits.length === 0 ? (
               <div style={{
-                background: 'var(--bg)',
-                padding: 40,
-                borderRadius: 12,
+                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.05) 100%)',
+                padding: 48,
+                borderRadius: 16,
                 textAlign: 'center',
-                border: '1px solid var(--border)'
+                border: '2px dashed rgba(245, 158, 11, 0.3)'
               }}>
-                <span style={{ fontSize: 48, marginBottom: 16, display: 'block' }}>✏️</span>
-                <h3 style={{ margin: '0 0 8px' }}>No Code Edits</h3>
-                <p style={{ color: 'var(--muted)', margin: 0 }}>
+                <div style={{
+                  width: 80,
+                  height: 80,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 20px',
+                  fontSize: 36
+                }}>
+                  📝
+                </div>
+                <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>No Code Edits</h3>
+                <p style={{ color: 'var(--muted)', margin: 0, fontSize: 14 }}>
                   The participant didn't make any code edits during this evaluation.
                 </p>
               </div>
@@ -957,44 +1035,92 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 {/* Code Edits Summary */}
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
                   gap: 16
                 }}>
                   <div style={{
-                    background: 'var(--bg)',
-                    padding: 16,
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    textAlign: 'center'
+                    background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(37, 99, 235, 0.08) 100%)',
+                    padding: 20,
+                    borderRadius: 16,
+                    border: '1px solid rgba(59, 130, 246, 0.2)',
+                    textAlign: 'center',
+                    transition: 'all 0.3s ease'
                   }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: '#3b82f6' }}>
-                      {codeEdits.reduce((sum, e) => sum + e.lines_added, 0)}
+                    <div style={{ 
+                      fontSize: 32, 
+                      fontWeight: 700, 
+                      color: '#3b82f6',
+                      marginBottom: 4
+                    }}>
+                      +{codeEdits.reduce((sum, e) => sum + e.lines_added, 0)}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>Lines Added</div>
+                    <div style={{ 
+                      fontSize: 13, 
+                      color: 'var(--muted)',
+                      fontWeight: 500,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6
+                    }}>
+                      <span style={{ color: '#3b82f6' }}>↑</span> Lines Added
+                    </div>
                   </div>
                   <div style={{
-                    background: 'var(--bg)',
-                    padding: 16,
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    textAlign: 'center'
+                    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.08) 100%)',
+                    padding: 20,
+                    borderRadius: 16,
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    textAlign: 'center',
+                    transition: 'all 0.3s ease'
                   }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
-                      {codeEdits.reduce((sum, e) => sum + e.lines_removed, 0)}
+                    <div style={{ 
+                      fontSize: 32, 
+                      fontWeight: 700, 
+                      color: '#ef4444',
+                      marginBottom: 4
+                    }}>
+                      -{codeEdits.reduce((sum, e) => sum + e.lines_removed, 0)}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>Lines Removed</div>
+                    <div style={{ 
+                      fontSize: 13, 
+                      color: 'var(--muted)',
+                      fontWeight: 500,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6
+                    }}>
+                      <span style={{ color: '#ef4444' }}>↓</span> Lines Removed
+                    </div>
                   </div>
                   <div style={{
-                    background: 'var(--bg)',
-                    padding: 16,
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    textAlign: 'center'
+                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.08) 100%)',
+                    padding: 20,
+                    borderRadius: 16,
+                    border: '1px solid rgba(245, 158, 11, 0.2)',
+                    textAlign: 'center',
+                    transition: 'all 0.3s ease'
                   }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent)' }}>
+                    <div style={{ 
+                      fontSize: 32, 
+                      fontWeight: 700, 
+                      color: '#f59e0b',
+                      marginBottom: 4
+                    }}>
                       {codeEdits.length}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>Files Edited</div>
+                    <div style={{ 
+                      fontSize: 13, 
+                      color: 'var(--muted)',
+                      fontWeight: 500,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6
+                    }}>
+                      <span style={{ color: '#f59e0b' }}>📄</span> Files Edited
+                    </div>
                   </div>
                 </div>
 
@@ -1005,40 +1131,59 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       key={edit.id}
                       style={{
                         background: 'var(--bg)',
-                        padding: 20,
-                        borderRadius: 12,
-                        border: selectedCodeEdit?.id === edit.id ? '2px solid var(--accent)' : '1px solid var(--border)'
+                        padding: 24,
+                        borderRadius: 16,
+                        border: selectedCodeEdit?.id === edit.id ? '2px solid #f59e0b' : '1px solid var(--border)',
+                        boxShadow: selectedCodeEdit?.id === edit.id 
+                          ? '0 8px 24px rgba(245, 158, 11, 0.15)' 
+                          : '0 2px 8px rgba(0,0,0,0.04)',
+                        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                        <div>
-                          <h4 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                            📄 {edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`}
-                          </h4>
-                          {edit.participant_name && (
-                            <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
-                              Edited by: {edit.participant_name}
-                            </p>
-                          )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                          <div style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 10,
+                            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 18,
+                            flexShrink: 0
+                          }}>
+                            📄
+                          </div>
+                          <div>
+                            <h4 style={{ margin: '0 0 4px', fontWeight: 600, fontSize: 15 }}>
+                              {edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`}
+                            </h4>
+                            {edit.participant_name && (
+                              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                                Edited by: <span style={{ fontWeight: 500 }}>{edit.participant_name}</span>
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                           <span style={{
-                            padding: '4px 10px',
-                            background: 'rgba(59, 130, 246, 0.1)',
+                            padding: '6px 12px',
+                            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)',
                             color: '#3b82f6',
-                            borderRadius: 6,
+                            borderRadius: 8,
                             fontSize: 12,
-                            fontWeight: 600
+                            fontWeight: 700
                           }}>
                             +{edit.lines_added}
                           </span>
                           <span style={{
-                            padding: '4px 10px',
-                            background: 'rgba(239, 68, 68, 0.1)',
+                            padding: '6px 12px',
+                            background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
                             color: '#ef4444',
-                            borderRadius: 6,
+                            borderRadius: 8,
                             fontSize: 12,
-                            fontWeight: 600
+                            fontWeight: 700
                           }}>
                             -{edit.lines_removed}
                           </span>
@@ -1056,14 +1201,21 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         }}
                         style={{
                           width: '100%',
-                          padding: '10px 16px',
-                          background: selectedCodeEdit?.id === edit.id ? 'var(--accent)' : 'var(--panel-bg)',
+                          padding: '12px 16px',
+                          background: selectedCodeEdit?.id === edit.id 
+                            ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                            : 'var(--panel-bg)',
                           color: selectedCodeEdit?.id === edit.id ? 'white' : 'var(--text)',
-                          border: '1px solid var(--border)',
-                          borderRadius: 6,
+                          border: selectedCodeEdit?.id === edit.id ? 'none' : '1px solid var(--border)',
+                          borderRadius: 10,
                           cursor: 'pointer',
-                          fontWeight: 500,
-                          marginBottom: selectedCodeEdit?.id === edit.id ? 16 : 0
+                          fontWeight: 600,
+                          fontSize: 14,
+                          marginBottom: selectedCodeEdit?.id === edit.id ? 16 : 0,
+                          transition: 'all 0.3s ease',
+                          boxShadow: selectedCodeEdit?.id === edit.id 
+                            ? '0 4px 12px rgba(245, 158, 11, 0.3)' 
+                            : 'none'
                         }}
                       >
                         {selectedCodeEdit?.id === edit.id ? '🔼 Hide Diff View' : '🔽 Show Diff View'}
@@ -1080,29 +1232,34 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           {/* Original */}
                           <div style={{
                             background: '#1e1e1e',
-                            borderRadius: 8,
-                            overflow: 'hidden'
+                            borderRadius: 12,
+                            overflow: 'hidden',
+                            boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
                           }}>
                             <div style={{
-                              padding: '8px 12px',
-                              background: 'rgba(239, 68, 68, 0.1)',
+                              padding: '10px 14px',
+                              background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(220, 38, 38, 0.2) 100%)',
                               borderBottom: '1px solid rgba(255,255,255,0.1)',
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: 600,
-                              color: '#ef4444'
+                              color: '#ef4444',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8
                             }}>
-                              📝 Original Code
+                              <span>📝</span> Original Code
                             </div>
                             <pre style={{
                               margin: 0,
-                              padding: 12,
-                              fontSize: 12,
+                              padding: 16,
+                              fontSize: 13,
                               fontFamily: 'Monaco, Menlo, "Courier New", monospace',
                               color: '#d4d4d4',
                               overflow: 'auto',
                               maxHeight: 400,
                               whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word'
+                              wordBreak: 'break-word',
+                              lineHeight: 1.6
                             }}>
                               {edit.original_content}
                             </pre>
@@ -1111,29 +1268,34 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           {/* Edited */}
                           <div style={{
                             background: '#1e1e1e',
-                            borderRadius: 8,
-                            overflow: 'hidden'
+                            borderRadius: 12,
+                            overflow: 'hidden',
+                            boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
                           }}>
                             <div style={{
-                              padding: '8px 12px',
-                              background: 'rgba(59, 130, 246, 0.1)',
+                              padding: '10px 14px',
+                              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(37, 99, 235, 0.2) 100%)',
                               borderBottom: '1px solid rgba(255,255,255,0.1)',
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: 600,
-                              color: '#3b82f6'
+                              color: '#3b82f6',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8
                             }}>
-                              ✏️ Edited Code
+                              <span>✏️</span> Edited Code
                             </div>
                             <pre style={{
                               margin: 0,
-                              padding: 12,
-                              fontSize: 12,
+                              padding: 16,
+                              fontSize: 13,
                               fontFamily: 'Monaco, Menlo, "Courier New", monospace',
                               color: '#d4d4d4',
                               overflow: 'auto',
                               maxHeight: 400,
                               whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word'
+                              wordBreak: 'break-word',
+                              lineHeight: 1.6
                             }}>
                               {edit.edited_content}
                             </pre>
@@ -1142,8 +1304,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       )}
 
                       {edit.updated_at && (
-                        <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--muted)' }}>
-                          Last updated: {new Date(edit.updated_at).toLocaleString()}
+                        <p style={{ margin: '16px 0 0', fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
+                          🕐 Last updated: {new Date(edit.updated_at).toLocaleString()}
                         </p>
                       )}
                     </div>
@@ -1154,278 +1316,81 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           </div>
         )}
 
-        {/* Questions Tab - Template Lab Questions and Answers */}
-        {activeTab === 'questions' && (
-          <div style={{ maxWidth: 900, margin: '0 auto' }}>
-            <h3 style={{ marginBottom: 20 }}>Template Lab Questions & Participant Responses</h3>
-            
-            {!details.task.rating_criteria || details.task.rating_criteria.length === 0 ? (
-              <div style={{
-                background: 'var(--bg)',
-                padding: 40,
-                borderRadius: 12,
-                textAlign: 'center',
-                border: '1px solid var(--border)'
-              }}>
-                <span style={{ fontSize: 48, marginBottom: 16, display: 'block' }}>❓</span>
-                <h3 style={{ margin: '0 0 8px' }}>No Questions</h3>
-                <p style={{ color: 'var(--muted)', margin: 0 }}>
-                  This task doesn't have any Template Lab questions.
-                </p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {details.task.rating_criteria.map((question: any, index: number) => {
-                  const response = details.participant_work.question_responses?.[question.id];
-                  
-                  return (
-                    <div 
-                      key={question.id}
-                      style={{
-                        background: 'var(--bg)',
-                        padding: 24,
-                        borderRadius: 12,
-                        border: '1px solid var(--border)'
-                      }}
-                    >
-                      {/* Question Header */}
-                      <div style={{ marginBottom: 16 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-                          <span style={{
-                            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                            color: 'white',
-                            width: 28,
-                            height: 28,
-                            borderRadius: '50%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 13,
-                            fontWeight: 700
-                          }}>
-                            {index + 1}
-                          </span>
-                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                            {question.label || question.text || `Question ${index + 1}`}
-                          </h4>
-                          <span style={{
-                            marginLeft: 'auto',
-                            padding: '4px 10px',
-                            borderRadius: 6,
-                            fontSize: 12,
-                            fontWeight: 500,
-                            background: question.type === 'rating' ? 'rgba(59, 130, 246, 0.1)' :
-                                       question.type === 'multiple_choice' ? 'rgba(245, 158, 11, 0.1)' :
-                                       question.type === 'text' ? 'rgba(16, 185, 129, 0.1)' :
-                                       'rgba(139, 92, 246, 0.1)',
-                            color: question.type === 'rating' ? '#3b82f6' :
-                                  question.type === 'multiple_choice' ? '#f59e0b' :
-                                  question.type === 'text' ? '#10b981' :
-                                  '#8b5cf6'
-                          }}>
-                            {question.type === 'rating' ? '📊 Rating' :
-                             question.type === 'multiple_choice' ? '☑️ Multiple Choice' :
-                             question.type === 'text' ? '📝 Text' :
-                             question.type === 'annotation' ? '💬 Annotation' :
-                             question.type}
-                          </span>
-                        </div>
-                        {question.description && (
-                          <p style={{ margin: '4px 0 0 40px', fontSize: 13, color: 'var(--muted)' }}>
-                            {question.description}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Participant Response */}
-                      <div style={{
-                        background: 'var(--panel-bg)',
-                        padding: 16,
-                        borderRadius: 8,
-                        marginTop: 12
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
-                            PARTICIPANT ANSWER:
-                          </span>
-                          {response && (
-                            <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                              {response.created_at && `• ${new Date(response.created_at).toLocaleString()}`}
-                            </span>
-                          )}
-                        </div>
-                        
-                        {!response ? (
-                          <p style={{ 
-                            margin: 0, 
-                            fontSize: 14, 
-                            color: 'var(--muted)', 
-                            fontStyle: 'italic' 
-                          }}>
-                            No response provided
-                          </p>
-                        ) : (
-                          <>
-                            {/* Rating Response */}
-                            {question.type === 'rating' && (
-                              <div>
-                                <div style={{ 
-                                  display: 'flex', 
-                                  alignItems: 'center', 
-                                  gap: 12 
-                                }}>
-                                  <div style={{
-                                    flex: 1,
-                                    height: 8,
-                                    background: 'var(--border)',
-                                    borderRadius: 4,
-                                    position: 'relative' as const,
-                                    overflow: 'hidden'
-                                  }}>
-                                    <div style={{
-                                      position: 'absolute' as const,
-                                      left: 0,
-                                      top: 0,
-                                      height: '100%',
-                                      width: `${((response.value as number) / (question.max || 10)) * 100}%`,
-                                      background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                                      borderRadius: 4
-                                    }} />
-                                  </div>
-                                  <span style={{
-                                    fontSize: 20,
-                                    fontWeight: 700,
-                                    color: '#3b82f6',
-                                    minWidth: 50,
-                                    textAlign: 'center'
-                                  }}>
-                                    {response.value} / {question.max || 10}
-                                  </span>
-                                </div>
-                                {question.min_label && question.max_label && (
-                                  <div style={{ 
-                                    display: 'flex', 
-                                    justifyContent: 'space-between', 
-                                    fontSize: 11, 
-                                    color: 'var(--muted)', 
-                                    marginTop: 6 
-                                  }}>
-                                    <span>{question.min_label}</span>
-                                    <span>{question.max_label}</span>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* Multiple Choice Response */}
-                            {question.type === 'multiple_choice' && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                {question.options?.map((option: string, i: number) => {
-                                  const isSelected = question.allow_multiple 
-                                    ? Array.isArray(response.value) && response.value.includes(option)
-                                    : response.value === option;
-                                  
-                                  return (
-                                    <div
-                                      key={i}
-                                      style={{
-                                        padding: 12,
-                                        borderRadius: 8,
-                                        border: isSelected 
-                                          ? '2px solid #f59e0b' 
-                                          : '1px solid var(--border)',
-                                        background: isSelected 
-                                          ? 'rgba(245, 158, 11, 0.1)' 
-                                          : 'var(--bg)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 10
-                                      }}
-                                    >
-                                      <span style={{ fontSize: 16 }}>
-                                        {isSelected ? '✅' : '⬜'}
-                                      </span>
-                                      <span style={{ 
-                                        fontSize: 14,
-                                        fontWeight: isSelected ? 600 : 400,
-                                        color: isSelected ? '#f59e0b' : 'var(--text)'
-                                      }}>
-                                        {option}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            {/* Text Response */}
-                            {question.type === 'text' && (
-                              <div style={{
-                                background: 'var(--bg)',
-                                padding: 12,
-                                borderRadius: 6,
-                                border: '1px solid var(--border)',
-                                whiteSpace: 'pre-wrap',
-                                fontSize: 14,
-                                lineHeight: 1.6
-                              }}>
-                                {response.value || <span style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No text provided</span>}
-                              </div>
-                            )}
-
-                            {/* Annotation Response */}
-                            {question.type === 'annotation' && (
-                              <div style={{
-                                background: 'var(--bg)',
-                                padding: 12,
-                                borderRadius: 6,
-                                border: '1px solid var(--border)',
-                                whiteSpace: 'pre-wrap',
-                                fontSize: 14,
-                                lineHeight: 1.6
-                              }}>
-                                {response.value || <span style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No annotation provided</span>}
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Review Tab */}
         {activeTab === 'review' && (
-          <div style={{ maxWidth: 700, margin: '0 auto' }}>
+          <div style={{ maxWidth: 720, margin: '0 auto' }}>
             <div style={{
               background: 'var(--bg)',
-              padding: 24,
-              borderRadius: 12,
-              border: '1px solid var(--border)'
+              padding: 32,
+              borderRadius: 20,
+              border: '1px solid var(--border)',
+              boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
             }}>
-              <h3 style={{ margin: '0 0 8px' }}>Your Review</h3>
-              <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14 }}>
-                Evaluate the quality of this participant's work. Rate each aspect from 0 (poor) to 10 (excellent).
-              </p>
+              {/* Header */}
+              <div style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: 16,
+                marginBottom: 24,
+                paddingBottom: 20,
+                borderBottom: '2px solid var(--border)'
+              }}>
+                <div style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 14,
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 26,
+                  boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)'
+                }}>
+                  ⭐
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Your Review</h3>
+                  <p style={{ color: 'var(--muted)', margin: '4px 0 0', fontSize: 14 }}>
+                    Rate each aspect from 0 (poor) to 10 (excellent)
+                  </p>
+                </div>
+              </div>
 
               {!reviewId && !isReviewCompleted && (
-                <div style={{ textAlign: 'center', padding: 20 }}>
-                  <p style={{ marginBottom: 16 }}>Click below to start your review</p>
+                <div style={{ 
+                  textAlign: 'center', 
+                  padding: 40,
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.05) 100%)',
+                  borderRadius: 16,
+                  border: '2px dashed rgba(245, 158, 11, 0.3)'
+                }}>
+                  <div style={{
+                    width: 72,
+                    height: 72,
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    margin: '0 auto 20px',
+                    fontSize: 32
+                  }}>
+                    🚀
+                  </div>
+                  <p style={{ marginBottom: 20, fontSize: 15, color: 'var(--text)' }}>Ready to evaluate this participant's work?</p>
                   <button
                     onClick={startReview}
                     style={{
-                      padding: '12px 32px',
+                      padding: '14px 40px',
                       background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
                       color: 'white',
                       border: 'none',
-                      borderRadius: 8,
+                      borderRadius: 12,
                       cursor: 'pointer',
-                      fontWeight: 600,
-                      fontSize: 16
+                      fontWeight: 700,
+                      fontSize: 16,
+                      boxShadow: '0 4px 16px rgba(245, 158, 11, 0.35)',
+                      transition: 'all 0.3s ease'
                     }}
                   >
                     ▶ Start Review
@@ -1434,22 +1399,25 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               )}
 
               {(reviewId || isReviewCompleted) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
                   {/* Edit Mode Toggle for completed reviews */}
                   {isReviewCompleted && !isEditMode && (
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button
                         onClick={() => setIsEditMode(true)}
                         style={{
-                          padding: '8px 16px',
-                          background: 'var(--bg)',
-                          border: '1px solid var(--border)',
-                          borderRadius: 8,
+                          padding: '10px 20px',
+                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.1) 100%)',
+                          border: '1px solid rgba(245, 158, 11, 0.3)',
+                          borderRadius: 10,
                           cursor: 'pointer',
-                          fontSize: 13,
+                          fontSize: 14,
+                          fontWeight: 600,
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 6
+                          gap: 8,
+                          color: '#d97706',
+                          transition: 'all 0.3s ease'
                         }}
                       >
                         ✏️ Edit Review
@@ -1458,14 +1426,19 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   )}
 
                   {/* Quality Score */}
-                  <div>
-                    <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>
-                      Quality Score
-                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+                  <div style={{
+                    background: 'var(--panel-bg)',
+                    padding: 20,
+                    borderRadius: 14,
+                    border: '1px solid var(--border)'
+                  }}>
+                    <label style={{ display: 'block', marginBottom: 12, fontWeight: 600, fontSize: 15 }}>
+                      🎯 Quality Score
+                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 10, fontSize: 13 }}>
                         How well did the participant complete the task?
                       </span>
                     </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                       <input
                         type="range"
                         min="0"
@@ -1474,29 +1447,46 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         value={qualityScore}
                         onChange={(e) => setQualityScore(parseFloat(e.target.value))}
                         disabled={isReviewCompleted && !isEditMode}
-                        style={{ flex: 1, cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer' }}
+                        style={{ 
+                          flex: 1, 
+                          cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
+                          height: 8,
+                          accentColor: '#f59e0b'
+                        }}
                       />
-                      <span style={{ 
-                        minWidth: 50, 
+                      <div style={{ 
+                        minWidth: 60, 
                         textAlign: 'center',
                         fontWeight: 700,
-                        fontSize: 20,
+                        fontSize: 24,
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: qualityScore >= 7 
+                          ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)'
+                          : qualityScore >= 4 
+                            ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
+                            : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
                         color: qualityScore >= 7 ? '#3b82f6' : qualityScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {qualityScore}
-                      </span>
+                      </div>
                     </div>
                   </div>
 
                   {/* Consistency Score */}
-                  <div>
-                    <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>
-                      Consistency Score
-                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+                  <div style={{
+                    background: 'var(--panel-bg)',
+                    padding: 20,
+                    borderRadius: 14,
+                    border: '1px solid var(--border)'
+                  }}>
+                    <label style={{ display: 'block', marginBottom: 12, fontWeight: 600, fontSize: 15 }}>
+                      🔄 Consistency Score
+                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 10, fontSize: 13 }}>
                         Were the annotations/ratings consistent and logical?
                       </span>
                     </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                       <input
                         type="range"
                         min="0"
@@ -1505,29 +1495,46 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         value={consistencyScore}
                         onChange={(e) => setConsistencyScore(parseFloat(e.target.value))}
                         disabled={isReviewCompleted && !isEditMode}
-                        style={{ flex: 1, cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer' }}
+                        style={{ 
+                          flex: 1, 
+                          cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
+                          height: 8,
+                          accentColor: '#f59e0b'
+                        }}
                       />
-                      <span style={{ 
-                        minWidth: 50, 
+                      <div style={{ 
+                        minWidth: 60, 
                         textAlign: 'center',
                         fontWeight: 700,
-                        fontSize: 20,
+                        fontSize: 24,
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: consistencyScore >= 7 
+                          ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)'
+                          : consistencyScore >= 4 
+                            ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
+                            : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
                         color: consistencyScore >= 7 ? '#3b82f6' : consistencyScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {consistencyScore}
-                      </span>
+                      </div>
                     </div>
                   </div>
 
                   {/* Completeness Score */}
-                  <div>
-                    <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>
-                      Completeness Score
-                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 8 }}>
+                  <div style={{
+                    background: 'var(--panel-bg)',
+                    padding: 20,
+                    borderRadius: 14,
+                    border: '1px solid var(--border)'
+                  }}>
+                    <label style={{ display: 'block', marginBottom: 12, fontWeight: 600, fontSize: 15 }}>
+                      ✅ Completeness Score
+                      <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 10, fontSize: 13 }}>
                         Did the participant provide thorough feedback?
                       </span>
                     </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                       <input
                         type="range"
                         min="0"
@@ -1536,24 +1543,41 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         value={completenessScore}
                         onChange={(e) => setCompletenessScore(parseFloat(e.target.value))}
                         disabled={isReviewCompleted && !isEditMode}
-                        style={{ flex: 1, cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer' }}
+                        style={{ 
+                          flex: 1, 
+                          cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
+                          height: 8,
+                          accentColor: '#f59e0b'
+                        }}
                       />
-                      <span style={{ 
-                        minWidth: 50, 
+                      <div style={{ 
+                        minWidth: 60, 
                         textAlign: 'center',
                         fontWeight: 700,
-                        fontSize: 20,
+                        fontSize: 24,
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: completenessScore >= 7 
+                          ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)'
+                          : completenessScore >= 4 
+                            ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
+                            : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
                         color: completenessScore >= 7 ? '#3b82f6' : completenessScore >= 4 ? '#f59e0b' : '#ef4444'
                       }}>
                         {completenessScore}
-                      </span>
+                      </div>
                     </div>
                   </div>
 
                   {/* Review Notes */}
-                  <div>
-                    <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>
-                      Review Notes (Optional)
+                  <div style={{
+                    background: 'var(--panel-bg)',
+                    padding: 20,
+                    borderRadius: 14,
+                    border: '1px solid var(--border)'
+                  }}>
+                    <label style={{ display: 'block', marginBottom: 12, fontWeight: 600, fontSize: 15 }}>
+                      📝 Review Notes <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 13 }}>(Optional)</span>
                     </label>
                     <textarea
                       value={reviewNotes}
@@ -1562,34 +1586,37 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       placeholder="Add any additional notes about this evaluation..."
                       style={{
                         width: '100%',
-                        minHeight: 120,
-                        padding: 12,
-                        borderRadius: 8,
+                        minHeight: 130,
+                        padding: 16,
+                        borderRadius: 12,
                         border: '1px solid var(--border)',
-                        background: (isReviewCompleted && !isEditMode) ? 'var(--bg)' : 'var(--panel-bg)',
+                        background: (isReviewCompleted && !isEditMode) ? 'var(--bg)' : 'var(--bg)',
                         color: 'var(--text)',
                         resize: 'vertical',
                         fontFamily: 'inherit',
-                        fontSize: 14
+                        fontSize: 14,
+                        lineHeight: 1.6,
+                        transition: 'border-color 0.3s ease'
                       }}
                     />
                   </div>
 
                   {/* Submit Button - for new reviews or edit mode */}
                   {(!isReviewCompleted || isEditMode) && (
-                    <div style={{ display: 'flex', gap: 12 }}>
+                    <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
                       {isEditMode && (
                         <button
                           onClick={() => setIsEditMode(false)}
                           style={{
-                            padding: '14px 24px',
+                            padding: '14px 28px',
                             background: 'var(--bg)',
                             color: 'var(--text)',
                             border: '1px solid var(--border)',
-                            borderRadius: 8,
+                            borderRadius: 12,
                             cursor: 'pointer',
-                            fontWeight: 500,
-                            fontSize: 14
+                            fontWeight: 600,
+                            fontSize: 15,
+                            transition: 'all 0.3s ease'
                           }}
                         >
                           Cancel
@@ -1600,18 +1627,21 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         disabled={submitting}
                         style={{
                           flex: 1,
-                          padding: '14px 32px',
-                          background: submitting ? 'var(--muted)' : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                          padding: '16px 32px',
+                          background: submitting 
+                            ? 'var(--muted)' 
+                            : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
                           color: 'white',
                           border: 'none',
-                          borderRadius: 8,
+                          borderRadius: 12,
                           cursor: submitting ? 'not-allowed' : 'pointer',
-                          fontWeight: 600,
+                          fontWeight: 700,
                           fontSize: 16,
-                          boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
+                          boxShadow: submitting ? 'none' : '0 4px 16px rgba(245, 158, 11, 0.35)',
+                          transition: 'all 0.3s ease'
                         }}
                       >
-                        {submitting ? 'Submitting...' : isEditMode ? '✓ Update Review' : '✓ Submit Review'}
+                        {submitting ? '⏳ Submitting...' : isEditMode ? '✓ Update Review' : '✓ Submit Review'}
                       </button>
                     </div>
                   )}
@@ -1620,18 +1650,41 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   {isReviewCompleted && !isEditMode && (
                     <div style={{
                       background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)',
-                      padding: 20,
-                      borderRadius: 12,
+                      padding: 28,
+                      borderRadius: 16,
                       textAlign: 'center',
-                      border: '1px solid #3b82f6'
+                      border: '2px solid #10b981',
+                      boxShadow: '0 4px 16px rgba(16, 185, 129, 0.15)'
                     }}>
-                      <span style={{ fontSize: 32 }}>✅</span>
-                      <p style={{ margin: '12px 0 0', fontWeight: 600, color: '#065f46' }}>
-                        Review submitted successfully!
+                      <div style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: '50%',
+                        background: 'linear-gradient(135deg, #34d399 0%, #10b981 100%)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        margin: '0 auto 16px',
+                        fontSize: 28,
+                        color: 'white',
+                        boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+                      }}>
+                        ✓
+                      </div>
+                      <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: 18, color: '#065f46' }}>
+                        Review Submitted Successfully!
                       </p>
-                      <p style={{ margin: '8px 0 0', fontSize: 14, color: '#1d4ed8' }}>
-                        Average Score: {((qualityScore + consistencyScore + completenessScore) / 3).toFixed(1)}/10
-                      </p>
+                      <div style={{
+                        display: 'inline-block',
+                        padding: '8px 20px',
+                        background: 'rgba(255,255,255,0.6)',
+                        borderRadius: 30,
+                        marginTop: 8
+                      }}>
+                        <span style={{ fontSize: 14, color: '#047857', fontWeight: 600 }}>
+                          Average Score: <span style={{ fontSize: 18, fontWeight: 700 }}>{((qualityScore + consistencyScore + completenessScore) / 3).toFixed(1)}</span>/10
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>
