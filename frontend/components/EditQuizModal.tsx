@@ -94,7 +94,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
       zIndex: 1000
     }}>
       <div style={{
-        background: 'white',
+        background: 'var(--panel-bg)',
         borderRadius: 12,
         padding: 24,
         maxWidth: 500,
@@ -112,7 +112,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
               border: 'none',
               fontSize: 20,
               cursor: 'pointer',
-              color: '#6b7280'
+              color: 'var(--muted)'
             }}
           >
             ✕
@@ -121,8 +121,8 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
 
         {error && (
           <div style={{
-            background: '#fee2e2',
-            color: '#991b1b',
+            background: 'var(--danger-bg)',
+            color: 'var(--danger-text)',
             padding: 12,
             borderRadius: 6,
             marginBottom: 16,
@@ -141,7 +141,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             style={{
               width: '100%',
               padding: '10px 12px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--border)',
               borderRadius: 6,
               fontSize: 14,
               fontFamily: 'inherit',
@@ -159,7 +159,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             style={{
               width: '100%',
               padding: '10px 12px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--border)',
               borderRadius: 6,
               fontSize: 14,
               fontFamily: 'inherit',
@@ -186,7 +186,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             />
             <span style={{ fontWeight: 600, minWidth: 40 }}>{passingThreshold}%</span>
           </div>
-          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
             Score needed to pass the quiz
           </div>
         </div>
@@ -204,7 +204,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             style={{
               width: '100%',
               padding: '10px 12px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--border)',
               borderRadius: 6,
               fontSize: 14,
               fontFamily: 'inherit',
@@ -212,7 +212,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             }}
             placeholder="Enter time limit in minutes"
           />
-          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
             1-300 minutes allowed
           </div>
         </div>
@@ -223,8 +223,8 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             disabled={isSaving}
             style={{
               padding: '10px 16px',
-              border: '1px solid #d1d5db',
-              background: 'white',
+              border: '1px solid var(--border)',
+              background: 'var(--panel-bg)',
               borderRadius: 6,
               cursor: 'pointer',
               fontWeight: 600,
@@ -239,7 +239,7 @@ const EditQuizModal: React.FC<EditQuizModalProps> = ({ quiz, onClose, onSave }) 
             disabled={isSaving}
             style={{
               padding: '10px 16px',
-              background: '#3b82f6',
+              background: 'var(--primary)',
               color: 'white',
               border: 'none',
               borderRadius: 6,

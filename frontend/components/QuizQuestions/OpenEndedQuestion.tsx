@@ -11,7 +11,7 @@ const OpenEndedQuestion: React.FC<OpenEndedQuestionProps> = ({ question, onChang
     <div>
       <div style={{ marginBottom: 16 }}>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-          Question <span style={{ color: '#ef4444' }}>*</span>
+          Question <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <textarea
           value={question.question}
@@ -24,7 +24,7 @@ const OpenEndedQuestion: React.FC<OpenEndedQuestionProps> = ({ question, onChang
 
       <div style={{ marginBottom: 16 }}>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-          Expected Answer (Model Answer) <span style={{ color: '#ef4444' }}>*</span>
+          Expected Answer (Model Answer) <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <textarea
           value={question.correctAnswer as string || ''}

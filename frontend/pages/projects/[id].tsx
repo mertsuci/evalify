@@ -79,13 +79,13 @@ export default function ProjectDetail() {
       <Head><title>Project: {project.title}</title></Head>
       <button onClick={() => router.back()} style={{ marginBottom: 12 }}>Back</button>
       <h1>{project.title}</h1>
-      <p style={{ color: '#718096' }}>{project.description}</p>
+      <p style={{ color: 'var(--muted)' }}>{project.description}</p>
 
       <div style={{ display: 'flex', gap: 20 }}>
         <aside style={{ width: 240 }}>
           <div style={{ marginBottom: 12 }}>
             <strong>Participants</strong>
-            <div style={{ color: '#4a5568' }}>{project.participants.length} participants</div>
+            <div style={{ color: 'var(--muted)' }}>{project.participants.length} participants</div>
           </div>
 
           <div style={{ marginBottom: 12 }}>
@@ -100,7 +100,7 @@ export default function ProjectDetail() {
             <strong>Artifacts</strong>
             <ul>
               {project.artifacts.map((a: any) => (
-                <li key={a.id} style={{ cursor: 'pointer', color: a.id === selectedArtifact?.id ? '#2b6cb0' : undefined }} onClick={() => { setSelectedArtifact(a); setArtifactContent(a.content) }}>{a.title}</li>
+                <li key={a.id} style={{ cursor: 'pointer', color: a.id === selectedArtifact?.id ? 'var(--primary)' : undefined }} onClick={() => { setSelectedArtifact(a); setArtifactContent(a.content) }}>{a.title}</li>
               ))}
             </ul>
           </div>

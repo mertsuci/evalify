@@ -253,7 +253,7 @@ export default function TemplateLab() {
                       border: 'none',
                       textAlign: 'left',
                       cursor: 'pointer',
-                      color: '#dc2626',
+                      color: 'var(--danger)',
                       fontSize: '14px'
                     }}
                   >
@@ -296,7 +296,7 @@ export default function TemplateLab() {
                   onClick={handleCreateNew}
                   style={{
                     padding: '12px 24px',
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                    background: 'linear-gradient(135deg, var(--purple) 0%, var(--purple-dark) 100%)',
                     color: 'white',
                     border: 'none',
                     borderRadius: '8px',
@@ -376,7 +376,7 @@ export default function TemplateLab() {
                     onClick={handleCreateNew}
                     style={{
                       padding: '12px 24px',
-                      background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                      background: 'linear-gradient(135deg, var(--purple) 0%, var(--purple-dark) 100%)',
                       color: 'white',
                       border: 'none',
                       borderRadius: '8px',
@@ -446,8 +446,8 @@ export default function TemplateLab() {
                         {template.is_public && (
                           <span style={{
                             padding: '4px 8px',
-                            background: '#dbeafe',
-                            color: '#1d4ed8',
+                            background: 'var(--info-bg)',
+                            color: 'var(--info-text)',
                             borderRadius: '4px',
                             fontSize: '11px',
                             fontWeight: '600'
@@ -491,7 +491,7 @@ export default function TemplateLab() {
                             style={{
                               flex: 1,
                               padding: '8px',
-                              background: '#3b82f6',
+                              background: 'var(--primary)',
                               color: 'white',
                               border: 'none',
                               borderRadius: '6px',
@@ -510,8 +510,8 @@ export default function TemplateLab() {
                             style={{
                               padding: '8px 12px',
                               background: 'transparent',
-                              color: '#dc2626',
-                              border: '1px solid #dc2626',
+                              color: 'var(--danger)',
+                              border: '1px solid var(--danger)',
                               borderRadius: '6px',
                               cursor: 'pointer',
                               fontSize: '13px',
@@ -569,8 +569,8 @@ export default function TemplateLab() {
                       <pre style={{
                         margin: 0,
                         padding: '8px',
-                        background: '#1e293b',
-                        color: '#e2e8f0',
+                        background: 'var(--code-bg)',
+                        color: 'var(--code-text)',
                         borderRadius: '4px',
                         fontSize: '12px',
                         overflow: 'auto'

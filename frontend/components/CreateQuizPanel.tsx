@@ -79,7 +79,7 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
 
       <div style={{ marginBottom: 16 }}>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-          Quiz Title <span style={{ color: '#ef4444' }}>*</span>
+          Quiz Title <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <input
           type="text"
@@ -144,7 +144,7 @@ const CreateQuizPanel: React.FC<CreateQuizPanelProps> = ({
             disabled={isGeneratingAI}
             style={{ 
               flex: 1, 
-              background: isGeneratingAI ? '#6b7280' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', 
+              background: isGeneratingAI ? 'var(--muted)' : 'linear-gradient(135deg, var(--indigo) 0%, var(--purple) 100%)', 
               color: 'white', 
               border: 'none', 
               borderRadius: 6, 

@@ -39,7 +39,7 @@ const colorPalettes = [
     gradient: `linear-gradient(
       90deg,
       #1a237e 0%, #283593 8%, #303f9f 16%, #3949ab 24%,
-      #5e35b1 32%, #7b1fa2 40%, #9c27b0 48%, #ad1457 56%,
+      #5e35b1 32%, #7b1fa2 40%, var(--purple-dark) 48%, #ad1457 56%,
       #c2185b 64%, #d81b60 72%, #ad1457 80%, #7b1fa2 88%,
       #3949ab 96%, #1a237e 100%
     )`,
@@ -72,7 +72,7 @@ const colorPalettes = [
     gradient: `linear-gradient(
       90deg,
       #4a148c 0%, #6a1b9a 8%, #7b1fa2 16%, #8e24aa 24%,
-      #9c27b0 32%, #ab47bc 40%, #ad1457 48%, #880e4f 56%,
+      var(--purple-dark) 32%, #ab47bc 40%, #ad1457 48%, #880e4f 56%,
       #6d0f3c 64%, #4a0e2a 72%, #6d0f3c 80%, #ad1457 88%,
       #8e24aa 96%, #4a148c 100%
     )`,
@@ -83,7 +83,7 @@ const colorPalettes = [
     gradient: `linear-gradient(
       90deg,
       #8d6e22 0%, #a67c25 8%, #bf8c28 16%, #d4982b 24%,
-      #c77a1e 32%, #b55a15 40%, #9c3a0c 48%, #7f1d1d 56%,
+      #c77a1e 32%, #b55a15 40%, #9c3a0c 48%, var(--danger-text) 56%,
       #6b1515 64%, #4a0e0e 72%, #6b1515 80%, #9c3a0c 88%,
       #c77a1e 96%, #8d6e22 100%
     )`,
@@ -105,9 +105,9 @@ const colorPalettes = [
     gradient: `linear-gradient(
       90deg,
       #880e4f 0%, #ad1457 8%, #c2185b 16%, #d81b60 24%,
-      #9c27b0 32%, #7b1fa2 40%, #512da8 48%, #3949ab 56%,
+      var(--purple-dark) 32%, #7b1fa2 40%, #512da8 48%, #3949ab 56%,
       #1a237e 64%, #0d1552 72%, #1a237e 80%, #512da8 88%,
-      #9c27b0 96%, #880e4f 100%
+      var(--purple-dark) 96%, #880e4f 100%
     )`,
     shadow: 'rgba(173, 20, 87, 0.35)',
   },

@@ -78,7 +78,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
           style={{
             width: '100%',
             padding: '8px 12px',
-            background: '#3b82f6',
+            background: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -104,7 +104,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
         )}
 
         {error && (
-          <div style={{ padding: 16, fontSize: 12, color: '#ef4444' }}>
+          <div style={{ padding: 16, fontSize: 12, color: 'var(--danger)' }}>
             {error}
           </div>
         )}
@@ -120,7 +120,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                 borderRadius: 6,
                 cursor: 'pointer',
                 background: selectedCollectionId === null ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                borderLeft: selectedCollectionId === null ? '3px solid #3b82f6' : '3px solid transparent',
+                borderLeft: selectedCollectionId === null ? '3px solid var(--primary)' : '3px solid transparent',
                 transition: 'all 0.2s',
                 fontSize: 13,
                 fontWeight: selectedCollectionId === null ? 600 : 400,
@@ -156,7 +156,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                     borderRadius: 6,
                     cursor: 'pointer',
                     background: selectedCollectionId === collection.id ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                    borderLeft: selectedCollectionId === collection.id ? '3px solid #3b82f6' : '3px solid transparent',
+                    borderLeft: selectedCollectionId === collection.id ? '3px solid var(--primary)' : '3px solid transparent',
                     transition: 'all 0.2s',
                     fontSize: 13,
                     fontWeight: selectedCollectionId === collection.id ? 600 : 400,
@@ -206,7 +206,7 @@ const MinimalCollectionsSidebar: React.FC<MinimalCollectionsSidebarProps> = ({
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.opacity = '1';
-                      e.currentTarget.style.color = '#ef4444';
+                      e.currentTarget.style.color = 'var(--danger)';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.opacity = '0.6';

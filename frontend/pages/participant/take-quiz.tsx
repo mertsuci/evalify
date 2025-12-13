@@ -157,7 +157,7 @@ export default function TakeQuiz() {
   }
 
   if (loading) return <div style={{ padding: 20 }}>Loading quiz...</div>
-  if (error) return <div style={{ padding: 20, color: 'red' }}>{error}</div>
+  if (error) return <div style={{ padding: 20, color: 'var(--danger)' }}>{error}</div>
 
   if (result) {
     // If server returned evaluation details (rare for researchers), show them.
@@ -165,26 +165,26 @@ export default function TakeQuiz() {
       return (
         <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ background: '#3b82f6', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Evaluated</div>
+            <div style={{ background: 'var(--primary)', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Evaluated</div>
             <h2 style={{ margin: 0 }}>Quiz complete</h2>
           </div>
 
           {studyInfo && (
-            <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 16, color: '#1e40af', marginBottom: 8 }}>
+            <div style={{ marginTop: 16, padding: 16, background: 'var(--primary-bg)', border: '1px solid var(--primary-border)', borderRadius: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--primary-text)', marginBottom: 8 }}>
                 Study Application: {studyInfo.title}
               </div>
-              <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
+              <div style={{ fontSize: 14, color: 'var(--primary-text)', lineHeight: 1.6 }}>
                 Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
                 Check your "My Studies" page to track the approval status.
               </div>
             </div>
           )}
 
-          <div style={{ marginTop: 16, padding: 16, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-            <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 4 }}>Attempt ID: {result.attempt_id}</div>
+          <div style={{ marginTop: 16, padding: 16, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 4 }}>Attempt ID: {result.attempt_id}</div>
             {typeof result.score !== 'undefined' && (
-              <div style={{ marginTop: 8, fontSize: 18, fontWeight: 600, color: '#111827' }}>
+              <div style={{ marginTop: 8, fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>
                 Score: {result.score} / {result.total_possible} ({result.percentage ? result.percentage.toFixed(2) : 'N/A'}%)
               </div>
             )}
@@ -198,22 +198,22 @@ export default function TakeQuiz() {
                   const summary = result.responses.find((r: any) => r.question_id === q.id) || null
                   const correct = summary?.is_correct
                   return (
-                    <div key={q.id} style={{ padding: 12, borderRadius: 8, border: '1px solid #eee', background: correct === true ? '#ecfdf5' : correct === false ? '#fff5f5' : '#fffaf0' }}>
+                    <div key={q.id} style={{ padding: 12, borderRadius: 8, border: '1px solid var(--border)', background: correct === true ? 'var(--success-bg)' : correct === false ? 'var(--danger-bg)' : 'var(--warning-bg)' }}>
                       <div style={{ fontWeight: 600 }}>{idx + 1}. {q.question_text}</div>
                       <div style={{ marginTop: 6 }}>
-                        {correct === true && <span style={{ color: '#065f46', fontWeight: 700 }}>✔ Correct</span>}
-                        {correct === false && <span style={{ color: '#9f1239', fontWeight: 700 }}>✖ Incorrect</span>}
-                        {correct === null && <span style={{ color: '#92400e', fontWeight: 700 }}>• Pending manual review</span>}
+                        {correct === true && <span style={{ color: 'var(--success-text)', fontWeight: 700 }}>✔ Correct</span>}
+                        {correct === false && <span style={{ color: 'var(--danger-text)', fontWeight: 700 }}>✖ Incorrect</span>}
+                        {correct === null && <span style={{ color: 'var(--warning-text)', fontWeight: 700 }}>• Pending manual review</span>}
                       </div>
                       {summary && typeof summary.points_earned !== 'undefined' && (
-                        <div style={{ marginTop: 8, color: '#555' }}>Points: {summary.points_earned} / {summary.max_points}</div>
+                        <div style={{ marginTop: 8, color: 'var(--muted)' }}>Points: {summary.points_earned} / {summary.max_points}</div>
                       )}
                     </div>
                   )
                 })}
               </div>
             ) : (
-              <div style={{ color: '#666' }}>No detailed feedback available.</div>
+              <div style={{ color: 'var(--muted)' }}>No detailed feedback available.</div>
             )}
           </div>
 
@@ -222,7 +222,7 @@ export default function TakeQuiz() {
               onClick={() => router.push('/participant/home')}
               style={{
                 padding: '12px 24px',
-                background: '#3b82f6',
+                background: 'var(--primary)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 6,
@@ -242,25 +242,25 @@ export default function TakeQuiz() {
     return (
       <div style={{ padding: 20, maxWidth: 900, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ background: '#3b82f6', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Submitted</div>
+          <div style={{ background: 'var(--primary)', color: 'white', padding: '8px 12px', borderRadius: 8, fontWeight: 700 }}>✓ Submitted</div>
           <h2 style={{ margin: 0 }}>Quiz submitted successfully</h2>
         </div>
 
         {studyInfo && (
-          <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 8 }}>
-            <div style={{ fontWeight: 600, fontSize: 16, color: '#1e40af', marginBottom: 8 }}>
+          <div style={{ marginTop: 16, padding: 16, background: 'var(--primary-bg)', border: '1px solid var(--primary-border)', borderRadius: 8 }}>
+            <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--primary-text)', marginBottom: 8 }}>
               Study Application: {studyInfo.title}
             </div>
-            <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
+            <div style={{ fontSize: 14, color: 'var(--primary-text)', lineHeight: 1.6 }}>
               Your quiz has been submitted and your application is now <strong>pending researcher approval</strong>.
               The researcher will review your responses and decide whether to approve your participation.
             </div>
           </div>
         )}
 
-        <div style={{ marginTop: 16, padding: 16, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8 }}>
-          <div style={{ fontWeight: 600, fontSize: 15, color: '#1e40af', marginBottom: 8 }}>What happens next?</div>
-          <div style={{ fontSize: 14, color: '#1e40af', lineHeight: 1.6 }}>
+        <div style={{ marginTop: 16, padding: 16, background: 'var(--primary-bg)', border: '1px solid var(--primary-border)', borderRadius: 8 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--primary-text)', marginBottom: 8 }}>What happens next?</div>
+          <div style={{ fontSize: 14, color: 'var(--primary-text)', lineHeight: 1.6 }}>
             {study_id ? (
               <>
                 <div style={{ marginBottom: 8 }}>1. The researcher will review your quiz responses</div>
@@ -275,7 +275,7 @@ export default function TakeQuiz() {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <div style={{ color: '#666' }}>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
+          <div style={{ color: 'var(--muted)' }}>Your responses were submitted successfully. Results are not shown to participants; researchers will be able to view anonymized results and statistics.</div>
         </div>
 
         <div style={{ marginTop: 20, display: 'flex', gap: 12 }}>
@@ -283,7 +283,7 @@ export default function TakeQuiz() {
             onClick={() => router.push('/participant/home')}
             style={{
               padding: '12px 24px',
-              background: '#3b82f6',
+              background: 'var(--primary)',
               color: 'white',
               border: 'none',
               borderRadius: 6,
@@ -309,33 +309,33 @@ export default function TakeQuiz() {
         <div style={{
           marginBottom: 20,
           padding: 16,
-          background: '#fef3c7',
-          border: '1px solid #fcd34d',
+          background: 'var(--warning-bg)',
+          border: '1px solid var(--warning-border)',
           borderRadius: 8
         }}>
-          <div style={{ fontWeight: 600, fontSize: 15, color: '#92400e', marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--warning-text)', marginBottom: 4 }}>
             Study Application Quiz
           </div>
-          <div style={{ fontSize: 14, color: '#92400e' }}>
+          <div style={{ fontSize: 14, color: 'var(--warning-text)' }}>
             You are taking this quiz as part of your application to join: <strong>{studyInfo.title}</strong>
           </div>
         </div>
       )}
 
       <h1 style={{ marginBottom: 6 }}>{quiz?.title}</h1>
-      {quiz?.description && <p style={{ color: '#666' }}>{quiz.description}</p>}
+      {quiz?.description && <p style={{ color: 'var(--muted)' }}>{quiz.description}</p>}
       
       {timeRemaining >= 0 && !result && (
-        <div style={{ marginTop: 16, marginBottom: 16, padding: 12, background: timeRemaining < 300 ? '#fef2f2' : timeRemaining < 900 ? '#fefce8' : '#eff6ff', borderRadius: 8, border: `1px solid ${timeRemaining < 300 ? '#fecaca' : timeRemaining < 900 ? '#fde047' : '#93c5fd'}` }}>
+        <div style={{ marginTop: 16, marginBottom: 16, padding: 12, background: timeRemaining < 300 ? 'var(--danger-bg)' : timeRemaining < 900 ? 'var(--warning-bg)' : 'var(--primary-bg)', borderRadius: 8, border: `1px solid ${timeRemaining < 300 ? 'var(--danger-border)' : timeRemaining < 900 ? 'var(--warning-border)' : 'var(--primary-border)'}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: timeRemaining < 300 ? '#dc2626' : timeRemaining < 900 ? '#d97706' : '#16a34a' }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: timeRemaining < 300 ? 'var(--danger)' : timeRemaining < 900 ? 'var(--warning)' : 'var(--success)' }}>
               ⏱️ Time Remaining
             </div>
-            <div style={{ fontSize: 24, fontWeight: 700, fontFamily: 'monospace', color: timeRemaining < 300 ? '#dc2626' : timeRemaining < 900 ? '#d97706' : '#16a34a' }}>
+            <div style={{ fontSize: 24, fontWeight: 700, fontFamily: 'monospace', color: timeRemaining < 300 ? 'var(--danger)' : timeRemaining < 900 ? 'var(--warning)' : 'var(--success)' }}>
               {formatTime(timeRemaining)}
             </div>
           </div>
-          {timeExpired && <div style={{ marginTop: 8, fontSize: 14, color: '#dc2626', fontWeight: 600 }}>Time expired - Auto-submitting...</div>}
+          {timeExpired && <div style={{ marginTop: 8, fontSize: 14, color: 'var(--danger)', fontWeight: 600 }}>Time expired - Auto-submitting...</div>}
         </div>
       )}
 

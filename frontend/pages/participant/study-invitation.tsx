@@ -163,7 +163,7 @@ export default function StudyInvitation() {
             onClick={() => router.push('/participant/home')}
             style={{
               padding: '10px 20px',
-              background: 'var(--primary, #3b82f6)',
+              background: 'var(--primary)',
               color: 'white',
               border: 'none',
               borderRadius: 6,
@@ -224,7 +224,7 @@ export default function StudyInvitation() {
               </p>
 
               <div style={{
-                background: 'var(--bg, #f9f9f9)',
+                background: 'var(--bg)',
                 padding: 15,
                 borderRadius: 8,
                 marginBottom: 20
@@ -248,10 +248,10 @@ export default function StudyInvitation() {
               <div style={{
                 textAlign: 'center',
                 padding: 20,
-                background: 'var(--success-bg, #eff6ff)',
-                color: 'var(--success-text, #1e40af)',
+                background: 'var(--info-bg)',
+                color: 'var(--info-text)',
                 borderRadius: 8,
-                border: '1px solid var(--success-border, #93c5fd)'
+                border: '1px solid var(--info-border)'
               }}>
                 You are already participating in this study.
               </div>
@@ -259,10 +259,10 @@ export default function StudyInvitation() {
               <div style={{
                 textAlign: 'center',
                 padding: 20,
-                background: '#fffbeb',
-                color: '#92400e',
+                background: 'var(--warning-bg)',
+                color: 'var(--warning-text)',
                 borderRadius: 8,
-                border: '1px solid #fcd34d'
+                border: '1px solid var(--warning-border)'
               }}>
                 <strong>Quiz Completed</strong>
                 <p style={{ margin: '8px 0 0 0', fontSize: 14 }}>
@@ -274,10 +274,10 @@ export default function StudyInvitation() {
               <div style={{
                 textAlign: 'center',
                 padding: 20,
-                background: '#fef2f2',
-                color: '#991b1b',
+                background: 'var(--danger-bg)',
+                color: 'var(--danger-text)',
                 borderRadius: 8,
-                border: '1px solid #fecaca'
+                border: '1px solid var(--danger-border)'
               }}>
                 <strong>Application Rejected</strong>
                 <p style={{ margin: '8px 0 0 0', fontSize: 14 }}>
@@ -291,7 +291,7 @@ export default function StudyInvitation() {
                   disabled={processing}
                   style={{
                     padding: '12px 24px',
-                    background: 'var(--success, #3b82f6)',
+                    background: 'var(--primary)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,
@@ -310,7 +310,7 @@ export default function StudyInvitation() {
                   disabled={processing}
                   style={{
                     padding: '12px 24px',
-                    background: 'var(--error, #ef4444)',
+                    background: 'var(--danger)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,

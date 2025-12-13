@@ -59,9 +59,9 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
 
   const renderQuestion = (question: Question, showParticipantResponse: boolean = false) => {
     const isCorrect = question.is_correct
-    const bgColor = isCorrect ? '#dbeafe' : '#fee2e2'
-    const textColor = isCorrect ? '#1e40af' : '#991b1b'
-    const borderColor = isCorrect ? '#22c55e' : '#ef4444'
+    const bgColor = isCorrect ? 'var(--info-bg)' : 'var(--danger-bg)'
+    const textColor = isCorrect ? 'var(--primary-text)' : 'var(--danger-text)'
+    const borderColor = isCorrect ? 'var(--success)' : 'var(--danger)'
 
     return (
       <div
@@ -82,7 +82,7 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
               style={{
                 padding: '6px 10px',
                 borderRadius: 4,
-                background: isCorrect ? '#1e40af' : '#991b1b',
+                background: isCorrect ? 'var(--primary-text)' : 'var(--danger-text)',
                 color: 'white',
                 fontSize: 12,
                 fontWeight: 600,
@@ -96,8 +96,8 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
 
         {/* Show correct answer */}
         <div style={{ marginTop: 8, fontSize: 12 }}>
-          <div style={{ color: '#1e40af', fontWeight: 600, marginBottom: 4 }}>✓ Expected Answer:</div>
-          <div style={{ padding: 8, background: '#eff6ff', borderRadius: 4, color: '#1e40af' }}>
+          <div style={{ color: 'var(--primary-text)', fontWeight: 600, marginBottom: 4 }}>✓ Expected Answer:</div>
+          <div style={{ padding: 8, background: 'var(--primary-bg)', borderRadius: 4, color: 'var(--primary-text)' }}>
             {question.correct_answer || 'N/A'}
           </div>
         </div>
@@ -129,14 +129,14 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
               marginTop: 8,
               padding: 10,
               borderRadius: 4,
-              background: '#f0f9ff',
-              border: '1px solid #bfdbfe',
+              background: 'var(--primary-bg)',
+              border: '1px solid var(--info-bg)',
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#1e40af', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary-text)', marginBottom: 4 }}>
               🤖 AI Evaluation:
             </div>
-            <div style={{ fontSize: 12, color: '#1e40af' }}>{question.ai_explanation}</div>
+            <div style={{ fontSize: 12, color: 'var(--primary-text)' }}>{question.ai_explanation}</div>
           </div>
         )}
       </div>
@@ -189,7 +189,7 @@ const QuizViewer: React.FC<QuizViewerProps> = ({ quizId, attemptId, mode, onClos
 
         {loading && <div style={{ textAlign: 'center', padding: 20 }}>Loading...</div>}
         {error && (
-          <div style={{ padding: 12, background: '#fee2e2', borderRadius: 6, color: '#991b1b' }}>
+          <div style={{ padding: 12, background: 'var(--danger-bg)', borderRadius: 6, color: 'var(--danger-text)' }}>
             Error: {error}
           </div>
         )}

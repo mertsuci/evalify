@@ -53,8 +53,8 @@ const NotificationContainer: React.FC = () => {
         <div
           key={notification.id}
           style={{
-            background: notification.type === 'success' ? '#d4edda' : notification.type === 'error' ? '#f8d7da' : '#d1ecf1',
-            color: notification.type === 'success' ? '#155724' : notification.type === 'error' ? '#721c24' : '#0c5460',
+            background: notification.type === 'success' ? 'var(--success-bg)' : notification.type === 'error' ? 'var(--danger-bg)' : 'var(--info-bg)',
+            color: notification.type === 'success' ? 'var(--success-text)' : notification.type === 'error' ? 'var(--danger-text)' : 'var(--info-text)',
             padding: '10px 14px',
             borderRadius: 8,
             boxShadow: '0 6px 20px rgba(2,6,23,0.08)',

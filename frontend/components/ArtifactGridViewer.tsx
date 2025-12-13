@@ -50,38 +50,38 @@ const TASK_TYPE_CONFIG: Record<string, { icon: string; label: string; color: str
   'single_artifact': { 
     icon: '◉', 
     label: 'Single Artifact', 
-    color: '#10b981',
-    gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+    color: 'var(--success)',
+    gradient: 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)'
   },
   'side_by_side': { 
     icon: '◫', 
     label: 'Side by Side', 
-    color: '#3b82f6',
-    gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
+    color: 'var(--primary)',
+    gradient: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)'
   },
   'three_way': { 
     icon: '⬡', 
     label: 'Three Way', 
-    color: '#f59e0b',
-    gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+    color: 'var(--warning)',
+    gradient: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)'
   },
   'four_way': { 
     icon: '⊞', 
     label: 'Four Way', 
-    color: '#8b5cf6',
-    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)'
+    color: 'var(--purple)',
+    gradient: 'linear-gradient(135deg, var(--purple) 0%, var(--purple) 100%)'
   },
   'sequential': { 
     icon: '→', 
     label: 'Sequential', 
-    color: '#6366f1',
-    gradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+    color: 'var(--indigo)',
+    gradient: 'linear-gradient(135deg, var(--indigo) 0%, var(--indigo) 100%)'
   },
   'comparative': { 
     icon: '⇄', 
     label: 'Comparative', 
-    color: '#ec4899',
-    gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)'
+    color: 'var(--pink)',
+    gradient: 'linear-gradient(135deg, var(--pink) 0%, var(--pink) 100%)'
   }
 }
 
@@ -212,11 +212,11 @@ export default function ArtifactGridViewer({
           alignItems: 'center', 
           justifyContent: 'center', 
           height: '100%',
-          background: '#fef2f2'
+          background: 'var(--danger-bg)'
         }}>
           <div style={{ textAlign: 'center', padding: '20px' }}>
             <div style={{ fontSize: '36px', marginBottom: '8px', opacity: 0.5 }}>⚠️</div>
-            <div style={{ color: '#dc2626', fontWeight: '600', fontSize: '14px' }}>Unable to Load</div>
+            <div style={{ color: 'var(--danger)', fontWeight: '600', fontSize: '14px' }}>Unable to Load</div>
           </div>
         </div>
       )
@@ -225,7 +225,7 @@ export default function ArtifactGridViewer({
     // PDF
     if (content.startsWith('blob:') && (ext === 'pdf' || artifact.type === 'application/pdf')) {
       return (
-        <div style={{ width: '100%', minHeight: '100%', display: 'flex', justifyContent: 'center', background: '#525659', padding: '20px' }}>
+        <div style={{ width: '100%', minHeight: '100%', display: 'flex', justifyContent: 'center', background: 'var(--code-bg)', padding: '20px' }}>
           <PdfAnnotationViewer
             artifactId={artifact.id}
             fileUrl={content}
@@ -257,19 +257,19 @@ export default function ArtifactGridViewer({
     // Code/text with line numbers
     const lines = content.split('\n')
     return (
-      <div style={{ display: 'flex', height: '100%', background: '#0d1117' }}>
+      <div style={{ display: 'flex', height: '100%', background: 'var(--code-bg)' }}>
         {/* Line numbers */}
         <div style={{
           padding: '16px 0',
           minWidth: '48px',
           textAlign: 'right',
-          background: '#161b22',
-          color: '#484f58',
+          background: 'var(--code-bg)',
+          color: 'var(--muted)',
           fontSize: '12px',
           fontFamily: '"SF Mono", ui-monospace, monospace',
           lineHeight: '1.5',
           userSelect: 'none',
-          borderRight: '1px solid #30363d',
+          borderRight: '1px solid var(--border)',
           overflow: 'hidden'
         }}>
           {lines.map((_, i) => <div key={i} style={{ paddingRight: '10px' }}>{i + 1}</div>)}
@@ -282,7 +282,7 @@ export default function ArtifactGridViewer({
           fontFamily: '"SF Mono", ui-monospace, monospace',
           lineHeight: '1.5',
           whiteSpace: 'pre',
-          color: '#e6edf3',
+          color: 'var(--code-text)',
           flex: 1,
           overflow: 'auto'
         }}>

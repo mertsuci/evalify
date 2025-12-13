@@ -414,18 +414,18 @@ export default function ProjectManagerHome() {
 
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
-      draft: '#6b7280',
-      active: '#3b82f6',
-      in_progress: '#3b82f6',
-      paused: '#f59e0b',
-      completed: '#3b82f6',
-      archived: '#6b7280',
-      pending: '#f59e0b',
-      accepted: '#3b82f6',
-      rejected: '#ef4444',
-      removed: '#6b7280',
+      draft: 'var(--muted)',
+      active: 'var(--primary)',
+      in_progress: 'var(--primary)',
+      paused: 'var(--warning)',
+      completed: 'var(--primary)',
+      archived: 'var(--muted)',
+      pending: 'var(--warning)',
+      accepted: 'var(--primary)',
+      rejected: 'var(--danger)',
+      removed: 'var(--muted)',
     }
-    return colors[status] || '#6b7280'
+    return colors[status] || 'var(--muted)'
   }
 
   const getActivityIcon = (type: string) => {
@@ -489,7 +489,7 @@ export default function ProjectManagerHome() {
             marginLeft: 12, 
             fontWeight: 700, 
             fontSize: 20,
-            background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+            background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
           }}>
@@ -562,7 +562,7 @@ export default function ProjectManagerHome() {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -588,7 +588,7 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('dashboard'),
                 ...(selectedPanel === 'dashboard' ? {
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
@@ -606,7 +606,7 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('researchers'),
                 ...(selectedPanel === 'researchers' ? {
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
@@ -624,7 +624,7 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('studies'),
                 ...(selectedPanel === 'studies' || selectedPanel === 'study-detail' ? {
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
@@ -642,7 +642,7 @@ export default function ProjectManagerHome() {
               style={{
                 ...navItemStyle('artifacts'),
                 ...(selectedPanel === 'artifacts' ? {
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                 } : {}),
@@ -691,7 +691,7 @@ export default function ProjectManagerHome() {
                     onClick={() => { clearUser(); router.push('/?logged_out=1') }}
                     style={{ 
                       ...styles.subItem, 
-                      background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                      background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger) 100%)', 
                       color: 'white',
                       border: 'none',
                       boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
@@ -716,7 +716,7 @@ export default function ProjectManagerHome() {
               <div style={styles.metricsGrid}>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #3b82f6',
+                  borderLeft: '4px solid var(--primary)',
                   boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -726,7 +726,7 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #f59e0b',
+                  borderLeft: '4px solid var(--warning)',
                   boxShadow: '0 4px 12px rgba(245, 158, 11, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -736,7 +736,7 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #3b82f6',
+                  borderLeft: '4px solid var(--primary)',
                   boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -746,7 +746,7 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #3b82f6',
+                  borderLeft: '4px solid var(--primary)',
                   boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -756,7 +756,7 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #ec4899',
+                  borderLeft: '4px solid var(--pink)',
                   boxShadow: '0 4px 12px rgba(236, 72, 153, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -766,7 +766,7 @@ export default function ProjectManagerHome() {
                 </div>
                 <div style={{ 
                   ...styles.metricCard, 
-                  borderLeft: '4px solid #06b6d4',
+                  borderLeft: '4px solid var(--cyan)',
                   boxShadow: '0 4px 12px rgba(6, 182, 212, 0.15)',
                   transition: 'transform 0.2s',
                 }}>
@@ -1259,7 +1259,7 @@ export default function ProjectManagerHome() {
                       flex: 1,
                       padding: '10px 16px',
                       borderRadius: 8,
-                      border: inviteMethod === 'select' ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      border: inviteMethod === 'select' ? '2px solid var(--primary)' : '1px solid var(--border)',
                       background: inviteMethod === 'select' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg)',
                       color: 'var(--text)',
                       cursor: 'pointer',
@@ -1276,7 +1276,7 @@ export default function ProjectManagerHome() {
                       flex: 1,
                       padding: '10px 16px',
                       borderRadius: 8,
-                      border: inviteMethod === 'email' ? '2px solid #3b82f6' : '1px solid var(--border)',
+                      border: inviteMethod === 'email' ? '2px solid var(--primary)' : '1px solid var(--border)',
                       background: inviteMethod === 'email' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg)',
                       color: 'var(--text)',
                       cursor: 'pointer',
@@ -1562,7 +1562,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 36,
     fontWeight: 700,
     marginBottom: 8,
-    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent',
   },
@@ -1574,7 +1574,7 @@ const styles: Record<string, React.CSSProperties> = {
   linkBtn: {
     background: 'none',
     border: 'none',
-    color: '#3b82f6',
+    color: 'var(--primary)',
     cursor: 'pointer',
     fontSize: 14,
     fontWeight: 600,
@@ -1582,7 +1582,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   primaryBtn: {
     padding: '12px 24px',
-    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
     color: 'white',
     border: 'none',
     borderRadius: 8,
@@ -1605,7 +1605,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   dangerBtn: {
     padding: '8px 16px',
-    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+    background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger) 100%)',
     color: 'white',
     border: 'none',
     borderRadius: 8,

@@ -36,7 +36,7 @@ const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({ questio
     <div>
       <div style={{ marginBottom: 16 }}>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-          Question <span style={{ color: '#ef4444' }}>*</span>
+          Question <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <textarea
           value={question.question}
@@ -69,7 +69,7 @@ const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({ questio
             {options.length > 2 && (
               <button
                 onClick={() => removeOption(index)}
-                style={{ background: '#ef4444', color: 'white', border: 'none', borderRadius: 4, padding: '6px 10px', cursor: 'pointer', fontSize: 12 }}
+                style={{ background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 4, padding: '6px 10px', cursor: 'pointer', fontSize: 12 }}
               >
                 ×
               </button>
@@ -80,7 +80,7 @@ const MultipleChoiceQuestion: React.FC<MultipleChoiceQuestionProps> = ({ questio
 
       <button
         onClick={addOption}
-        style={{ background: '#6b7280', color: 'white', border: 'none', borderRadius: 6, padding: '6px 12px', cursor: 'pointer', fontSize: 13 }}
+        style={{ background: 'var(--muted)', color: 'white', border: 'none', borderRadius: 6, padding: '6px 12px', cursor: 'pointer', fontSize: 13 }}
       >
         + Add Option
       </button>

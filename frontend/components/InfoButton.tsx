@@ -59,9 +59,9 @@ export default function InfoButton({ title = 'Information', content, position = 
           boxShadow: showInfo ? '0 0 0 3px rgba(59, 130, 246, 0.1)' : 'none',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'
-          e.currentTarget.style.borderColor = '#3b82f6'
-          e.currentTarget.style.color = '#3b82f6'
+          e.currentTarget.style.background = 'var(--primary-bg)'
+          e.currentTarget.style.borderColor = 'var(--primary)'
+          e.currentTarget.style.color = 'var(--primary)'
         }}
         onMouseLeave={(e) => {
           if (!showInfo) {
@@ -81,8 +81,8 @@ export default function InfoButton({ title = 'Information', content, position = 
             position: 'absolute',
             top: 0,
             ...getPopupPosition(),
-            background: 'var(--bg)',
-            border: '2px solid #3b82f6',
+            background: 'var(--panel-bg)',
+            border: '2px solid var(--primary)',
             borderRadius: 12,
             padding: 20,
             minWidth: 300,
@@ -97,7 +97,7 @@ export default function InfoButton({ title = 'Information', content, position = 
               margin: 0, 
               fontSize: 16, 
               fontWeight: 700,
-              color: '#3b82f6',
+              color: 'var(--primary)',
               display: 'flex',
               alignItems: 'center',
               gap: 8,
@@ -106,7 +106,7 @@ export default function InfoButton({ title = 'Information', content, position = 
                 width: 24,
                 height: 24,
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                 color: 'white',
                 display: 'flex',
                 alignItems: 'center',

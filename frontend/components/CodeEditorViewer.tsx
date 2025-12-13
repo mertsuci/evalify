@@ -102,7 +102,7 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
   return (
     <div 
       className={`code-editor-viewer ${className || ''}`}
-      style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '600px', border: '1px solid #ddd' }}
+      style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '600px', border: '1px solid var(--border)' }}
     >
       {/* Toolbar */}
       <div style={{ 
@@ -110,10 +110,10 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
         alignItems: 'center', 
         justifyContent: 'space-between', 
         padding: '8px 12px', 
-        background: '#f5f5f5', 
-        borderBottom: '1px solid #ddd' 
+        background: 'var(--hover-bg)', 
+        borderBottom: '1px solid var(--border)' 
       }}>
-        <span style={{ fontSize: '14px', color: '#666', fontWeight: 500 }}>
+        <span style={{ fontSize: '14px', color: 'var(--muted)', fontWeight: 500 }}>
           {isDirty ? "Unsaved changes" : "All changes saved"}
         </span>
         {!readOnly && (
@@ -127,7 +127,7 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
                 borderRadius: '4px',
                 border: 'none',
                 cursor: isDirty && !isSaving ? 'pointer' : 'not-allowed',
-                backgroundColor: isDirty && !isSaving ? '#2563eb' : '#9ca3af',
+                backgroundColor: isDirty && !isSaving ? 'var(--primary-dark)' : 'var(--muted)',
                 transition: 'background-color 0.2s'
               }}
             >
@@ -145,8 +145,8 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center', 
-                background: '#f9fafb',
-                color: '#6b7280'
+                background: 'var(--bg)',
+                color: 'var(--muted)'
             }}>
                 Loading content...
             </div>

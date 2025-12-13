@@ -746,7 +746,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                   {isCodeFile(artifact.filename || artifact.title || '') && codeEdits[artifact.id] && (
                     <span style={{
                       padding: '2px 8px',
-                      background: '#3b82f6',
+                      background: 'var(--primary)',
                       color: 'white',
                       borderRadius: 4,
                       fontSize: 11,
@@ -800,7 +800,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                   width: '36px',
                   height: '36px',
                   borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                   color: 'white',
                   display: 'flex',
                   alignItems: 'center',
@@ -846,7 +846,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                           width: '36px',
                           height: '36px',
                           borderRadius: '10px',
-                          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                          background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                           color: 'white',
                           display: 'flex',
                           alignItems: 'center',
@@ -867,7 +867,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                           }}>
                             {q.prompt}
                             {isRequired && (
-                              <span style={{ color: '#ef4444', marginLeft: '6px' }}>*</span>
+                              <span style={{ color: 'var(--danger)', marginLeft: '6px' }}>*</span>
                             )}
                           </div>
                           <div style={{ 
@@ -880,10 +880,10 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                           }}>
                             <span style={{
                               padding: '3px 8px',
-                              background: 'rgba(59, 130, 246, 0.1)',
+                              background: 'var(--primary-bg)',
                               borderRadius: '4px',
                               fontWeight: '600',
-                              color: '#3b82f6',
+                              color: 'var(--primary)',
                               fontSize: '11px'
                             }}>
                               {questionType === 'rating' ? '⭐ Rating' : 
@@ -1028,7 +1028,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             transform: 'translateY(-50%)',
             width: '36px',
             height: '140px',
-            background: 'linear-gradient(180deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)',
+            background: 'linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 50%, var(--primary-text) 100%)',
             border: '2px solid rgba(255,255,255,0.2)',
             borderRight: 'none',
             borderRadius: '12px 0 0 12px',
@@ -1043,11 +1043,11 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             fontSize: '14px'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'linear-gradient(180deg, #2563eb 0%, #1d4ed8 50%, #1e40af 100%)';
+            e.currentTarget.style.background = 'linear-gradient(180deg, var(--primary-dark) 0%, var(--primary-text) 50%, var(--primary-text) 100%)';
             e.currentTarget.style.boxShadow = '-6px 0 24px rgba(59, 130, 246, 0.5), inset 0 1px 0 rgba(255,255,255,0.3)';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'linear-gradient(180deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%)';
+            e.currentTarget.style.background = 'linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 50%, var(--primary-text) 100%)';
             e.currentTarget.style.boxShadow = '-4px 0 16px rgba(59, 130, 246, 0.3), inset 0 1px 0 rgba(255,255,255,0.2)';
           }}
           title={showAnnotationPanel ? 'Hide Annotations Panel' : 'Open Annotations Panel'}
@@ -1109,7 +1109,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
               <span style={{
                 width: '28px',
                 height: '28px',
-                background: 'linear-gradient(135deg, var(--accent) 0%, #2563eb 100%)',
+                background: 'linear-gradient(135deg, var(--accent) 0%, var(--primary-dark) 100%)',
                 borderRadius: '8px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1318,7 +1318,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           onClick={handleCompleteEvaluation}
           style={{
             padding: '12px 24px',
-            background: '#3b82f6',
+            background: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -1422,7 +1422,7 @@ const ArtifactContent: React.FC<{
 
   if (content === 'ERROR_LOADING_CONTENT') {
     return (
-      <div style={{ padding: '40px', textAlign: 'center', color: '#ef4444', fontSize: '14px' }}>
+      <div style={{ padding: '40px', textAlign: 'center', color: 'var(--danger)', fontSize: '14px' }}>
         ❌ Error loading content. Please try refreshing the page.
         <br /><br />
         <button 
@@ -1485,7 +1485,7 @@ const ArtifactContent: React.FC<{
                   disabled={isSaving || !hasUnsavedChanges}
                   style={{
                     padding: '6px 12px',
-                    background: isSaving || !hasUnsavedChanges ? 'var(--muted)' : '#3b82f6',
+                    background: isSaving || !hasUnsavedChanges ? 'var(--muted)' : 'var(--primary)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 4,
@@ -1500,7 +1500,7 @@ const ArtifactContent: React.FC<{
                   onClick={(e) => { e.stopPropagation(); onReset?.(); }}
                   style={{
                     padding: '6px 12px',
-                    background: '#ef4444',
+                    background: 'var(--danger)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 4,
@@ -1530,7 +1530,7 @@ const ArtifactContent: React.FC<{
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)' }}>
             {isEditMode ? (
-              <span style={{ color: hasUnsavedChanges ? '#f59e0b' : '#3b82f6' }}>
+              <span style={{ color: hasUnsavedChanges ? 'var(--warning)' : 'var(--primary)' }}>
                 {hasUnsavedChanges ? '⚠️ Unsaved changes' : '✓ No changes'}
               </span>
             ) : (
@@ -1607,7 +1607,7 @@ const ArtifactContent: React.FC<{
                     glyphMarginHoverMessage: { value: '📝 Has annotation' },
                     linesDecorationsClassName: 'annotation-line-decoration',
                     overviewRuler: {
-                      color: '#3b82f6',
+                      color: 'var(--primary)',
                       position: monaco.editor.OverviewRulerLane.Right
                     }
                   }
@@ -1623,15 +1623,15 @@ const ArtifactContent: React.FC<{
                 style.textContent = `
                   .annotated-line-highlight {
                     background: rgba(59, 130, 246, 0.15) !important;
-                    border-left: 3px solid #3b82f6 !important;
+                    border-left: 3px solid var(--primary) !important;
                   }
                   .annotation-glyph {
-                    background: #3b82f6;
+                    background: var(--primary);
                     border-radius: 50%;
                     margin-left: 3px;
                   }
                   .annotation-line-decoration {
-                    background: #3b82f6;
+                    background: var(--primary);
                     width: 3px !important;
                   }
                 `;
@@ -1665,8 +1665,8 @@ const ArtifactContent: React.FC<{
           margin: 0,
           fontSize: '13px',
           fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-          background: '#1e1e1e',
-          color: '#d4d4d4',
+          background: 'var(--code-bg)',
+          color: 'var(--code-text)',
           padding: '16px',
           borderRadius: '4px',
           overflow: 'auto',

@@ -102,10 +102,10 @@ export default function EvaluationResultPage() {
   };
 
   const getScoreColor = (score?: number) => {
-    if (!score) return '#6b7280';
-    if (score >= 8) return '#10b981';
-    if (score >= 6) return '#f59e0b';
-    return '#ef4444';
+    if (!score) return 'var(--muted)';
+    if (score >= 8) return 'var(--success)';
+    if (score >= 6) return 'var(--warning)';
+    return 'var(--danger)';
   };
 
   if (loading) {
@@ -142,7 +142,7 @@ export default function EvaluationResultPage() {
             style={{
               marginTop: 16,
               padding: '10px 20px',
-              background: '#3b82f6',
+              background: 'var(--primary)',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -294,7 +294,7 @@ export default function EvaluationResultPage() {
                   >
                     <div style={{ display: 'flex', alignItems: 'start', gap: 12, marginBottom: 12 }}>
                       <div style={{
-                        background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                        background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                         color: 'white',
                         width: 32,
                         height: 32,
@@ -323,8 +323,8 @@ export default function EvaluationResultPage() {
                         borderRadius: 6,
                         fontSize: 11,
                         fontWeight: 600,
-                        background: 'rgba(59, 130, 246, 0.1)',
-                        color: '#3b82f6'
+                        background: 'var(--primary-bg)',
+                        color: 'var(--primary)'
                       }}>
                         {q.type}
                       </span>

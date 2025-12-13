@@ -227,7 +227,7 @@ export default function AdminHome() {
 
   const subItemStyle = (panel: PanelType) => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'white' } : {}),
   })
 
   return (
@@ -335,7 +335,7 @@ export default function AdminHome() {
               {expanded['account'] && (
                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button onClick={() => setSelectedPanel('profile')} style={subItemStyle('profile')}>Update profile</button>
-                  <button onClick={() => { clearUser(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--text)' }}>Logout</button>
+                  <button onClick={() => { clearUser(); router.push('/?logged_out=1') }} style={{ ...sideStyles.subItem, background: 'var(--danger)', color: 'white', border: '1px solid var(--danger-border)' }}>Logout</button>
                 </div>
               )}
             </div>
@@ -389,8 +389,8 @@ export default function AdminHome() {
                                     cursor: 'pointer',
                                     padding: '4px 8px', 
                                     borderRadius: 12, 
-                                    background: u.is_active ? '#d1fae5' : '#fee2e2',
-                                    color: u.is_active ? '#065f46' : '#991b1b',
+                                    background: u.is_active ? 'var(--success-bg)' : 'var(--danger-bg)',
+                                    color: u.is_active ? 'var(--success-text)' : 'var(--danger-text)',
                                     fontSize: 12
                                 }}
                                 onClick={() => handleUpdateUser(u.id, { is_active: !u.is_active })}
@@ -401,7 +401,7 @@ export default function AdminHome() {
                           <td style={{ padding: 12 }}>
                             <button 
                                 onClick={() => handleDeleteUser(u.id)}
-                                style={{ ...contentStyles.secondaryBtn, color: '#ef4444', borderColor: '#ef4444' }}
+                                style={{ ...contentStyles.secondaryBtn, color: 'var(--danger)', borderColor: 'var(--danger)' }}
                             >
                                 Delete
                             </button>
@@ -461,8 +461,8 @@ export default function AdminHome() {
                               padding: '2px 8px',
                               borderRadius: 12,
                               fontSize: 12,
-                              background: log.action === 'created' ? '#d1fae5' : log.action === 'updated' ? '#dbeafe' : '#f3f4f6',
-                              color: log.action === 'created' ? '#065f46' : log.action === 'updated' ? '#1e40af' : '#374151'
+                              background: log.action === 'created' ? 'var(--success-bg)' : log.action === 'updated' ? 'var(--info-bg)' : 'var(--hover-bg)',
+                              color: log.action === 'created' ? 'var(--success-text)' : log.action === 'updated' ? 'var(--info-text)' : 'var(--text)'
                             }}>
                               {log.action}
                             </span>
@@ -574,8 +574,8 @@ export default function AdminHome() {
                                   padding: '2px 8px',
                                   borderRadius: 12,
                                   fontSize: 12,
-                                  background: study.status === 'active' ? '#d1fae5' : study.status === 'completed' ? '#dbeafe' : '#f3f4f6',
-                                  color: study.status === 'active' ? '#065f46' : study.status === 'completed' ? '#1e40af' : '#374151'
+                                  background: study.status === 'active' ? 'var(--success-bg)' : study.status === 'completed' ? 'var(--info-bg)' : 'var(--hover-bg)',
+                                  color: study.status === 'active' ? 'var(--success-text)' : study.status === 'completed' ? 'var(--info-text)' : 'var(--text)'
                                 }}>
                                   {study.status}
                                 </span>

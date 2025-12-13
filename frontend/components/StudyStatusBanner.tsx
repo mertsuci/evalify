@@ -29,11 +29,11 @@ const calculateDaysRemaining = (endDate?: string): number | null => {
 
 // Get urgency color for days remaining
 const getDaysRemainingColor = (days: number | null): { bg: string; color: string } => {
-  if (days === null) return { bg: '#f3f4f6', color: '#6b7280' };
-  if (days < 0) return { bg: '#fef2f2', color: '#dc2626' }; // Overdue - red
-  if (days <= 3) return { bg: '#fef2f2', color: '#dc2626' }; // Critical - red
-  if (days <= 7) return { bg: '#fffbeb', color: '#d97706' }; // Warning - yellow/orange
-  return { bg: '#eff6ff', color: '#16a34a' }; // Good - green
+  if (days === null) return { bg: 'var(--hover-bg)', color: 'var(--muted)' };
+  if (days < 0) return { bg: 'var(--danger-bg)', color: 'var(--danger)' }; // Overdue - red
+  if (days <= 3) return { bg: 'var(--danger-bg)', color: 'var(--danger)' }; // Critical - red
+  if (days <= 7) return { bg: 'var(--warning-bg)', color: 'var(--warning-border)' }; // Warning - yellow/orange
+  return { bg: 'var(--primary-bg)', color: 'var(--success)' }; // Good - green
 };
 
 // Extended status config for banner (adds gradient and icon background)
@@ -42,28 +42,28 @@ const getBannerStatusConfig = (status: StudyStatus) => {
   
   const gradientMap: Record<StudyStatus, { bg: string; iconBg: string }> = {
     draft: {
-      bg: 'linear-gradient(135deg, #fef9c3 0%, #fef3c7 100%)',
-      iconBg: '#fef3c7',
+      bg: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)',
+      iconBg: 'var(--warning-bg)',
     },
     active: {
-      bg: 'linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)',
-      iconBg: '#dbeafe',
+      bg: 'linear-gradient(135deg, var(--info-bg) 0%, var(--primary-border) 100%)',
+      iconBg: 'var(--info-bg)',
     },
     in_progress: {
-      bg: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)',
-      iconBg: '#dbeafe',
+      bg: 'linear-gradient(135deg, var(--info-bg) 0%, var(--info-bg) 100%)',
+      iconBg: 'var(--info-bg)',
     },
     paused: {
-      bg: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
-      iconBg: '#fef3c7',
+      bg: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)',
+      iconBg: 'var(--warning-bg)',
     },
     completed: {
-      bg: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)',
-      iconBg: '#d1fae5',
+      bg: 'linear-gradient(135deg, var(--success-bg) 0%, var(--success-light) 100%)',
+      iconBg: 'var(--success-bg)',
     },
     archived: {
-      bg: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)',
-      iconBg: '#f3f4f6',
+      bg: 'linear-gradient(135deg, var(--hover-bg) 0%, var(--border) 100%)',
+      iconBg: 'var(--hover-bg)',
     },
   };
   

@@ -58,10 +58,10 @@ const QuizSelectionModal: React.FC<QuizSelectionModalProps> = ({
         {quizzes.length === 0 ? (
           <div style={{
             padding: 16,
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
+            background: 'var(--danger-bg)',
+            border: '1px solid var(--danger-border)',
             borderRadius: 8,
-            color: '#991b1b',
+            color: 'var(--danger-text)',
             fontSize: 14,
             textAlign: 'center'
           }}>
@@ -75,7 +75,7 @@ const QuizSelectionModal: React.FC<QuizSelectionModalProps> = ({
                 onClick={() => setSelectedQuizId(quiz.id)}
                 style={{
                   padding: 16,
-                  border: selectedQuizId === quiz.id ? '2px solid #3b82f6' : '1px solid var(--border)',
+                  border: selectedQuizId === quiz.id ? '2px solid var(--primary)' : '1px solid var(--border)',
                   borderRadius: 8,
                   cursor: 'pointer',
                   background: selectedQuizId === quiz.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
@@ -114,7 +114,7 @@ const QuizSelectionModal: React.FC<QuizSelectionModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: selectedQuizId === quiz.id ? '#3b82f6' : 'transparent',
+                    background: selectedQuizId === quiz.id ? 'var(--primary)' : 'transparent',
                     flexShrink: 0,
                     marginLeft: 12
                   }}>
@@ -175,7 +175,7 @@ const QuizSelectionModal: React.FC<QuizSelectionModalProps> = ({
               padding: '10px 20px',
               borderRadius: 6,
               border: 'none',
-              background: selectedQuizId ? '#3b82f6' : '#d1d5db',
+              background: selectedQuizId ? 'var(--primary)' : 'var(--disabled-bg)',
               color: 'white',
               cursor: selectedQuizId ? 'pointer' : 'not-allowed',
               fontWeight: 600,

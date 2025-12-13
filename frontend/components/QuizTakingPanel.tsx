@@ -144,7 +144,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
     await submitAnswers(answers)
   }
 
-  const timeColor = timeRemaining < 300 ? '#ef4444' : timeRemaining < 900 ? '#f59e0b' : '#3b82f6'
+  const timeColor = timeRemaining < 300 ? 'var(--danger)' : timeRemaining < 900 ? 'var(--warning)' : 'var(--primary)'
   const isTimeExpired = timeRemaining === 0
 
   return (
@@ -154,7 +154,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
         <div>
           <h2 style={{ margin: '0 0 8px 0' }}>{quiz.title}</h2>
           {quiz.description && <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>{quiz.description}</p>}
-          {isResearcher && <p style={{ margin: '8px 0 0 0', color: '#ef4444', fontSize: 12, fontWeight: 600 }}>👨‍🔬 Researcher Preview Mode</p>}
+          {isResearcher && <p style={{ margin: '8px 0 0 0', color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>👨‍🔬 Researcher Preview Mode</p>}
         </div>
         {!isResearcher && (
           <div style={{ textAlign: 'right' }}>
@@ -162,7 +162,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
             <div style={{ fontSize: 32, fontWeight: 700, color: timeColor, fontFamily: 'monospace' }}>
               {formatTime(timeRemaining)}
             </div>
-            {isTimeExpired && <div style={{ fontSize: 12, color: '#ef4444', marginTop: 8, fontWeight: 600 }}>Time Expired - Auto-submitting...</div>}
+            {isTimeExpired && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 8, fontWeight: 600 }}>Time Expired - Auto-submitting...</div>}
           </div>
         )}
       </div>
@@ -292,7 +292,7 @@ const QuizTakingPanel: React.FC<QuizTakingPanelProps> = ({ quiz, questions, onCl
               onClick={handleSubmit}
               disabled={isSubmitting || isTimeExpired}
               style={{
-                background: '#3b82f6',
+                background: 'var(--primary)',
                 color: 'white',
                 border: 'none',
                 borderRadius: 6,

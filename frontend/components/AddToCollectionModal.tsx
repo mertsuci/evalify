@@ -165,7 +165,7 @@ const AddToCollectionModal: React.FC<AddToCollectionModalProps> = ({
               padding: '10px 20px',
               borderRadius: 8,
               border: 'none',
-              background: (!selectedCollectionId || submitting || collections.length === 0) ? '#94a3b8' : '#3b82f6',
+              background: (!selectedCollectionId || submitting || collections.length === 0) ? 'var(--muted)' : 'var(--primary)',
               color: 'white',
               cursor: (!selectedCollectionId || submitting || collections.length === 0) ? 'not-allowed' : 'pointer',
               fontSize: 14,

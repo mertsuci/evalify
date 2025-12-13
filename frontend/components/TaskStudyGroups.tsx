@@ -64,13 +64,13 @@ const getStatusBadge = (status: StudyStatus) => {
 // Helper function to get task type badge styling
 const getTaskTypeBadge = (taskType: string) => {
   const typeConfig: Record<string, { bg: string; color: string; text: string; icon: string }> = {
-    'side_by_side': { bg: '#dbeafe', color: '#1e40af', text: 'Side by Side', icon: '🔄' },
-    'three_way': { bg: '#fef3c7', color: '#92400e', text: 'Three Way', icon: '🔺' },
-    'single_artifact': { bg: '#d1fae5', color: '#065f46', text: 'Single Artifact', icon: '📄' },
-    'sequential': { bg: '#e0e7ff', color: '#4338ca', text: 'Sequential', icon: '➡️' },
-    'comparative': { bg: '#fce7f3', color: '#9d174d', text: 'Comparative', icon: '📊' },
+    'side_by_side': { bg: 'var(--info-bg)', color: 'var(--primary-text)', text: 'Side by Side', icon: '🔄' },
+    'three_way': { bg: 'var(--warning-bg)', color: 'var(--warning-text)', text: 'Three Way', icon: '🔺' },
+    'single_artifact': { bg: 'var(--success-bg)', color: 'var(--success-text)', text: 'Single Artifact', icon: '📄' },
+    'sequential': { bg: 'var(--purple-bg)', color: 'var(--indigo)', text: 'Sequential', icon: '➡️' },
+    'comparative': { bg: 'var(--pink-bg)', color: 'var(--pink-text)', text: 'Comparative', icon: '📊' },
   };
-  return typeConfig[taskType] || { bg: '#f3f4f6', color: '#4b5563', text: taskType, icon: '📋' };
+  return typeConfig[taskType] || { bg: 'var(--hover-bg)', color: 'var(--text-secondary)', text: taskType, icon: '📋' };
 };
 
 // Check if task can be edited using centralized utility
@@ -395,13 +395,13 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                                 title={editable ? 'Edit this task' : `Cannot edit: Study is ${group.study_status === 'in_progress' ? 'In Progress' : group.study_status}`}
                                 style={{
                                   padding: '8px 14px',
-                                  background: editable ? 'var(--accent)' : '#d1d5db',
+                                  background: editable ? 'var(--accent)' : 'var(--disabled-bg)',
                                   border: 'none',
                                   borderRadius: 6,
                                   cursor: editable ? 'pointer' : 'not-allowed',
                                   fontSize: 13,
                                   fontWeight: 500,
-                                  color: editable ? 'white' : '#6b7280',
+                                  color: editable ? 'white' : 'var(--muted)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   gap: 6,
@@ -422,7 +422,7 @@ const TaskStudyGroups: React.FC<TaskStudyGroupsProps> = ({
                               {!editable && (
                                 <span style={{
                                   fontSize: 10,
-                                  color: '#9ca3af',
+                                  color: 'var(--muted)',
                                   fontStyle: 'italic',
                                   whiteSpace: 'nowrap',
                                 }}>

@@ -13,7 +13,7 @@ const TrueFalseQuestion: React.FC<TrueFalseQuestionProps> = ({ question, onChang
     <div>
       <div style={{ marginBottom: 16 }}>
         <label style={{ display: 'block', fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-          Question <span style={{ color: '#ef4444' }}>*</span>
+          Question <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <textarea
           value={question.question}
@@ -29,23 +29,23 @@ const TrueFalseQuestion: React.FC<TrueFalseQuestionProps> = ({ question, onChang
           Correct Answer
         </label>
         <div style={{ display: 'flex', gap: 12 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', border: `2px solid ${correctAnswer === 'true' ? '#3b82f6' : 'var(--border)'}`, borderRadius: 6, cursor: 'pointer', flex: 1, justifyContent: 'center', background: correctAnswer === 'true' ? '#eff6ff' : 'var(--panel-bg)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', border: `2px solid ${correctAnswer === 'true' ? 'var(--primary)' : 'var(--border)'}`, borderRadius: 6, cursor: 'pointer', flex: 1, justifyContent: 'center', background: correctAnswer === 'true' ? 'var(--primary-bg)' : 'var(--panel-bg)' }}>
             <input
               type="radio"
               checked={correctAnswer === 'true'}
               onChange={() => onChange({ correctAnswer: 'true' })}
               style={{ cursor: 'pointer' }}
             />
-            <span style={{ fontWeight: 600, color: correctAnswer === 'true' ? '#3b82f6' : 'var(--text)' }}>✓ True</span>
+            <span style={{ fontWeight: 600, color: correctAnswer === 'true' ? 'var(--primary)' : 'var(--text)' }}>✓ True</span>
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', border: `2px solid ${correctAnswer === 'false' ? '#ef4444' : 'var(--border)'}`, borderRadius: 6, cursor: 'pointer', flex: 1, justifyContent: 'center', background: correctAnswer === 'false' ? '#fef2f2' : 'var(--panel-bg)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', border: `2px solid ${correctAnswer === 'false' ? 'var(--danger)' : 'var(--border)'}`, borderRadius: 6, cursor: 'pointer', flex: 1, justifyContent: 'center', background: correctAnswer === 'false' ? 'var(--danger-bg)' : 'var(--panel-bg)' }}>
             <input
               type="radio"
               checked={correctAnswer === 'false'}
               onChange={() => onChange({ correctAnswer: 'false' })}
               style={{ cursor: 'pointer' }}
             />
-            <span style={{ fontWeight: 600, color: correctAnswer === 'false' ? '#ef4444' : 'var(--text)' }}>✗ False</span>
+            <span style={{ fontWeight: 600, color: correctAnswer === 'false' ? 'var(--danger)' : 'var(--text)' }}>✗ False</span>
           </label>
         </div>
       </div>

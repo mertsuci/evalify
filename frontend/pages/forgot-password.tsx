@@ -67,11 +67,11 @@ export default function ForgotPasswordPage() {
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Image src={logo} alt="Evalify" width={140} height={70} />
           </div>
-          <h2 style={{ marginTop: 0, color: '#000000 !important' }}>Reset your password</h2>
-          <p style={{ color: '#000000 !important' }}>Enter your email address and we'll send a password reset link.</p>
+          <h2 style={{ marginTop: 0, color: 'var(--text)' }}>Reset your password</h2>
+          <p style={{ color: 'var(--text)' }}>Enter your email address and we'll send a password reset link.</p>
 
           <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-            <label htmlFor="email" style={{ display: 'block', marginBottom: 8, fontWeight: 600, color: '#000000 !important'  }}>Email address</label>
+            <label htmlFor="email" style={{ display: 'block', marginBottom: 8, fontWeight: 600, color: 'var(--text)' }}>Email address</label>
             <input
               id="email"
               type="email"
@@ -106,12 +106,12 @@ const styles: { [k: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#eef1f6',
+    backgroundColor: 'var(--bg)',
     fontFamily: 'Inter, system-ui, sans-serif',
   },
   mainContainer: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   card: {
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     padding: '30px',
     borderRadius: 12,
     boxShadow: '0 8px 30px rgba(0,0,0,0.08)',
@@ -121,19 +121,19 @@ const styles: { [k: string]: React.CSSProperties } = {
   input: {
     width: '100%',
     padding: 12,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--border)',
     borderRadius: 8,
     marginBottom: 12,
     boxSizing: 'border-box',
-    background: 'white !important',
-    color: '#000000 !important',
+    background: 'var(--panel-bg)',
+    color: 'var(--text)',
   },
   forgotLink: {
     display: 'block',
     marginTop: 8,
     background: 'transparent',
     border: 'none',
-    color: '#3b82f6',
+    color: 'var(--primary)',
     cursor: 'pointer',
     textAlign: 'center',
   } as React.CSSProperties,
@@ -143,7 +143,7 @@ const buttonStyles = {
   primary: {
     width: '100%',
     padding: '12px',
-    backgroundColor: '#3b82f6',
+    backgroundColor: 'var(--primary)',
     color: 'white',
     border: 'none',
     borderRadius: '8px',
@@ -156,8 +156,8 @@ const buttonStyles = {
     width: '100%',
     padding: '10px',
     backgroundColor: 'transparent',
-    color: '#3b82f6',
-    border: '1px solid #3b82f6',
+    color: 'var(--primary)',
+    border: '1px solid var(--primary)',
     borderRadius: '8px',
     cursor: 'pointer',
     fontSize: '14px',
@@ -174,8 +174,8 @@ const infoBoxStyles = {
     zIndex: 9999,
   } as React.CSSProperties,
   box: {
-    background: '#eef2ff',
-    color: '#1e293b',
+    background: 'var(--info-bg)',
+    color: 'var(--text)',
     padding: '10px 14px',
     borderRadius: 8,
     boxShadow: '0 6px 20px rgba(2,6,23,0.08)',

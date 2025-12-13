@@ -114,7 +114,7 @@ export default function TaskTemplateBuilder({
       icon: '🔀',
       description: 'Compare 2 artifacts side-by-side',
       requiredArtifacts: 'Exactly 2',
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Compare {artifact1} with {artifact2} for readability'
     },
     {
@@ -123,7 +123,7 @@ export default function TaskTemplateBuilder({
       icon: '🔱',
       description: 'Compare 3 artifacts simultaneously',
       requiredArtifacts: 'Exactly 3',
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Rank {artifact1}, {artifact2}, and {artifact3} by quality'
     },
     {
@@ -132,7 +132,7 @@ export default function TaskTemplateBuilder({
       icon: '🔲',
       description: 'Compare 4 artifacts simultaneously',
       requiredArtifacts: 'Exactly 4',
-      color: '#8b5cf6',
+      color: 'var(--purple)',
       example: 'Compare {artifact1}, {artifact2}, {artifact3}, and {artifact4}'
     },
     {
@@ -141,7 +141,7 @@ export default function TaskTemplateBuilder({
       icon: '📄',
       description: 'Evaluate one artifact independently',
       requiredArtifacts: 'Exactly 1',
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Rate the quality of {artifact1}'
     },
     {
@@ -150,7 +150,7 @@ export default function TaskTemplateBuilder({
       icon: '➡️',
       description: 'Review artifacts one after another',
       requiredArtifacts: '1 or more',
-      color: '#f59e0b',
+      color: 'var(--warning)',
       example: 'Review these artifacts in sequence'
     },
     {
@@ -159,7 +159,7 @@ export default function TaskTemplateBuilder({
       icon: '📊',
       description: 'Deep comparison of multiple artifacts',
       requiredArtifacts: '2 or more',
-      color: '#ec4899',
+      color: 'var(--pink)',
       example: 'Compare and analyze these implementations'
     }
   ]
@@ -366,7 +366,7 @@ export default function TaskTemplateBuilder({
             style={{
               width: '100%',
               padding: '10px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--disabled-bg)',
               borderRadius: '6px',
               fontSize: '14px'
             }}
@@ -385,7 +385,7 @@ export default function TaskTemplateBuilder({
             style={{
               width: '100%',
               padding: '10px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--disabled-bg)',
               borderRadius: '6px',
               fontSize: '14px',
               resize: 'vertical'
@@ -424,7 +424,7 @@ export default function TaskTemplateBuilder({
               onClick={() => setTaskType(type.value)}
               style={{
                 padding: '16px',
-                border: taskType === type.value ? `3px solid ${type.color}` : '2px solid #e5e7eb',
+                border: taskType === type.value ? `3px solid ${type.color}` : '2px solid var(--border)',
                 borderRadius: '8px',
                 cursor: 'pointer',
                 backgroundColor: taskType === type.value ? `${type.color}15` : 'var(--panel-bg)',
@@ -434,7 +434,7 @@ export default function TaskTemplateBuilder({
             >
               <div style={{ fontSize: '32px', marginBottom: '8px' }}>{type.icon}</div>
               <div style={{ fontWeight: '600', marginBottom: '4px', color: 'var(--text)' }}>{type.label}</div>
-              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>{type.description}</div>
+              <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '8px' }}>{type.description}</div>
               <div style={{
                 fontSize: '11px',
                 color: type.color,
@@ -457,13 +457,13 @@ export default function TaskTemplateBuilder({
           borderRadius: '6px',
           borderLeft: `4px solid ${currentTaskTypeInfo.color}`
         }}>
-          <div style={{ fontSize: '13px', color: '#1e40af' }}>
+          <div style={{ fontSize: '13px', color: 'var(--primary-text)' }}>
             <strong>Selected:</strong> {currentTaskTypeInfo.label}
           </div>
-          <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '4px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '4px' }}>
             💡 Example: {currentTaskTypeInfo.example}
           </div>
-          <div style={{ fontSize: '11px', color: '#3b82f6', marginTop: '4px' }}>
+          <div style={{ fontSize: '11px', color: 'var(--primary)', marginTop: '4px' }}>
             📎 CSV will need: {currentTaskTypeInfo.requiredArtifacts} artifact references per row
           </div>
         </div>
@@ -482,12 +482,12 @@ export default function TaskTemplateBuilder({
         </h3>
 
         <div style={{
-          backgroundColor: '#fef3c7',
+          backgroundColor: 'var(--warning-bg)',
           padding: '12px',
           borderRadius: '6px',
           marginBottom: '12px',
           fontSize: '13px',
-          color: '#92400e'
+          color: 'var(--warning-text)'
         }}>
           💡 You can use placeholders like <code>{'{artifact1}'}</code>, <code>{'{artifact2}'}</code>, <code>{'{artifact3}'}</code>
           in your instructions. They will be replaced with actual artifact names from the CSV.
@@ -501,7 +501,7 @@ export default function TaskTemplateBuilder({
           style={{
             width: '100%',
             padding: '12px',
-            border: '2px solid #d1d5db',
+            border: '2px solid var(--disabled-bg)',
             borderRadius: '6px',
             fontSize: '14px',
             resize: 'vertical',
@@ -526,7 +526,7 @@ export default function TaskTemplateBuilder({
               onClick={() => setEvaluationMethod(method.value)}
               style={{
                 padding: '14px',
-                border: evaluationMethod === method.value ? '3px solid #3b82f6' : '2px solid #e5e7eb',
+                border: evaluationMethod === method.value ? '3px solid var(--primary)' : '2px solid var(--border)',
                 borderRadius: '8px',
                 cursor: 'pointer',
                 backgroundColor: 'var(--panel-bg)',
@@ -534,7 +534,7 @@ export default function TaskTemplateBuilder({
               }}
             >
               <div style={{ fontWeight: '600', marginBottom: '4px', color: 'var(--text)' }}>{method.label}</div>
-              <div style={{ fontSize: '12px', color: '#6b7280' }}>{method.description}</div>
+              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{method.description}</div>
             </div>
           ))}
         </div>
@@ -558,7 +558,7 @@ export default function TaskTemplateBuilder({
                   key={index}
                   style={{
                     padding: '12px',
-                    backgroundColor: '#f9fafb',
+                    backgroundColor: 'var(--bg)',
                     borderRadius: '6px',
                     marginBottom: '8px',
                     display: 'flex',
@@ -568,10 +568,10 @@ export default function TaskTemplateBuilder({
                 >
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: '600', color: 'var(--text)' }}>{criterion.criterion_name}</div>
-                    <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '4px' }}>
                       {criterion.description}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '4px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px' }}>
                       Scale: {criterion.scale_min}-{criterion.scale_max} | Weight: {criterion.weight} |
                       {criterion.is_required ? ' Required' : ' Optional'}
                     </div>
@@ -581,7 +581,7 @@ export default function TaskTemplateBuilder({
                       onClick={() => handleEditCriterion(index)}
                       style={{
                         padding: '6px 12px',
-                        backgroundColor: '#3b82f6',
+                        backgroundColor: 'var(--primary)',
                         color: 'white',
                         border: 'none',
                         borderRadius: '4px',
@@ -595,7 +595,7 @@ export default function TaskTemplateBuilder({
                       onClick={() => handleDeleteCriterion(index)}
                       style={{
                         padding: '6px 12px',
-                        backgroundColor: '#ef4444',
+                        backgroundColor: 'var(--danger)',
                         color: 'white',
                         border: 'none',
                         borderRadius: '4px',
@@ -616,7 +616,7 @@ export default function TaskTemplateBuilder({
               onClick={() => setShowCriteriaForm(true)}
               style={{
                 padding: '10px 16px',
-                backgroundColor: '#3b82f6',
+                backgroundColor: 'var(--primary)',
                 color: 'white',
                 border: 'none',
                 borderRadius: '6px',
@@ -630,9 +630,9 @@ export default function TaskTemplateBuilder({
           ) : (
             <div style={{
               padding: '16px',
-              backgroundColor: '#f9fafb',
+              backgroundColor: 'var(--bg)',
               borderRadius: '6px',
-              border: '1px solid #e5e7eb'
+              border: '1px solid var(--border)'
             }}>
               <h4 style={{ marginBottom: '12px', color: 'var(--text)' }}>
                 {editingCriterionIndex !== null ? 'Edit Criterion' : 'Add New Criterion'}
@@ -650,7 +650,7 @@ export default function TaskTemplateBuilder({
                   style={{
                     width: '100%',
                     padding: '8px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '4px',
                     fontSize: '13px'
                   }}
@@ -669,7 +669,7 @@ export default function TaskTemplateBuilder({
                   style={{
                     width: '100%',
                     padding: '8px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '4px',
                     fontSize: '13px',
                     resize: 'vertical'
@@ -688,7 +688,7 @@ export default function TaskTemplateBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '4px',
                       fontSize: '13px'
                     }}
@@ -710,7 +710,7 @@ export default function TaskTemplateBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '4px',
                       fontSize: '13px'
                     }}
@@ -728,7 +728,7 @@ export default function TaskTemplateBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '4px',
                       fontSize: '13px'
                     }}
@@ -749,7 +749,7 @@ export default function TaskTemplateBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '4px',
                       fontSize: '13px'
                     }}
@@ -777,7 +777,7 @@ export default function TaskTemplateBuilder({
                   onClick={handleSaveCriterion}
                   style={{
                     padding: '8px 16px',
-                    backgroundColor: '#3b82f6',
+                    backgroundColor: 'var(--primary)',
                     color: 'white',
                     border: 'none',
                     borderRadius: '4px',
@@ -792,7 +792,7 @@ export default function TaskTemplateBuilder({
                   onClick={handleCancelCriterion}
                   style={{
                     padding: '8px 16px',
-                    backgroundColor: '#6b7280',
+                    backgroundColor: 'var(--muted)',
                     color: 'white',
                     border: 'none',
                     borderRadius: '4px',
@@ -832,7 +832,7 @@ export default function TaskTemplateBuilder({
               style={{
                 width: '100%',
                 padding: '10px',
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--disabled-bg)',
                 borderRadius: '6px',
                 fontSize: '14px'
               }}
@@ -881,7 +881,7 @@ export default function TaskTemplateBuilder({
             disabled={saving}
             style={{
               padding: '12px 24px',
-              backgroundColor: '#6b7280',
+              backgroundColor: 'var(--muted)',
               color: 'white',
               border: 'none',
               borderRadius: '6px',
@@ -900,7 +900,7 @@ export default function TaskTemplateBuilder({
           disabled={saving}
           style={{
             padding: '12px 24px',
-            backgroundColor: '#3b82f6',
+            backgroundColor: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',

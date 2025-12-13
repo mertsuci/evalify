@@ -19,14 +19,15 @@ interface Props {
 const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, lineWidth, setLineWidth, undo, redo, selectedId, onDeleteSelected }) => {
   return (
     <div style={{
-      background: "#fff",
+      background: "var(--panel-bg)",
       borderRadius: 8,
       boxShadow: "0 6px 18px rgba(0,0,0,0.12)",
       padding: 8,
       display: "flex",
       gap: 8,
       alignItems: "center",
-      minWidth: 220
+      minWidth: 220,
+      border: "1px solid var(--border)"
     }}>
       <div style={{ display: "flex", gap: 6 }}>
         <button 
@@ -34,17 +35,18 @@ const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, li
           title="Select Annotations (Click on annotations to select them)"
           style={{ 
             padding: 6, 
-            background: tool === "select" ? "#efefef" : "transparent",
-            cursor: tool === "select" ? "pointer" : "default"
+            background: tool === "select" ? "var(--hover-bg)" : "transparent",
+            cursor: tool === "select" ? "pointer" : "default",
+            color: "var(--text)"
           }}
         >
           Select
         </button>
-        <button onClick={() => setTool("pen")} title="Pen" style={{ padding: 6, background: tool === "pen" ? "#efefef" : "transparent" }}>✍️</button>
-        <button onClick={() => setTool("rect")} title="Rectangle" style={{ padding: 6, background: tool === "rect" ? "#efefef" : "transparent" }}>▭</button>
-        <button onClick={() => setTool("highlight")} title="Highlight" style={{ padding: 6, background: tool === "highlight" ? "#efefef" : "transparent" }}>🖍️</button>
-        <button onClick={() => setTool("comment")} title="Comment" style={{ padding: 6, background: tool === "comment" ? "#efefef" : "transparent" }}>📌</button>
-        <button onClick={() => setTool("eraser")} title="Eraser" style={{ padding: 6, background: tool === "eraser" ? "#efefef" : "transparent" }}>🧽</button>
+        <button onClick={() => setTool("pen")} title="Pen" style={{ padding: 6, background: tool === "pen" ? "var(--hover-bg)" : "transparent" }}>✍️</button>
+        <button onClick={() => setTool("rect")} title="Rectangle" style={{ padding: 6, background: tool === "rect" ? "var(--hover-bg)" : "transparent" }}>▭</button>
+        <button onClick={() => setTool("highlight")} title="Highlight" style={{ padding: 6, background: tool === "highlight" ? "var(--hover-bg)" : "transparent" }}>🖍️</button>
+        <button onClick={() => setTool("comment")} title="Comment" style={{ padding: 6, background: tool === "comment" ? "var(--hover-bg)" : "transparent" }}>📌</button>
+        <button onClick={() => setTool("eraser")} title="Eraser" style={{ padding: 6, background: tool === "eraser" ? "var(--hover-bg)" : "transparent" }}>🧽</button>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: 8 }}>
@@ -61,7 +63,7 @@ const AnnotationToolbar: React.FC<Props> = ({ tool, setTool, color, setColor, li
 
         {/* Delete selected — only shown in select mode and when an annotation is selected */}
         {tool === "select" && selectedId ? (
-          <button onClick={() => onDeleteSelected && onDeleteSelected()} title="Delete selected" style={{ marginLeft: 6, background: "#ff4d4f", color: "#fff", padding: "6px 8px", borderRadius: 4 }}>
+          <button onClick={() => onDeleteSelected && onDeleteSelected()} title="Delete selected" style={{ marginLeft: 6, background: "var(--danger)", color: "white", padding: "6px 8px", borderRadius: 4 }}>
             Delete
           </button>
         ) : null}

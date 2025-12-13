@@ -117,7 +117,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '🔀',
       description: 'Compare 2 artifacts side-by-side',
       requiredArtifacts: 2,
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Which code snippet is more readable?'
     },
     {
@@ -126,7 +126,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '🔱',
       description: 'Compare 3 artifacts simultaneously',
       requiredArtifacts: 3,
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Rank these three implementations by quality'
     },
     {
@@ -135,7 +135,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '📄',
       description: 'Evaluate one artifact independently',
       requiredArtifacts: 1,
-      color: '#3b82f6',
+      color: 'var(--primary)',
       example: 'Rate the quality of this design document'
     },
     {
@@ -144,7 +144,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '➡️',
       description: 'Review multiple artifacts one after another',
       requiredArtifacts: null,
-      color: '#f59e0b',
+      color: 'var(--warning)',
       example: 'Review these artifacts in sequence'
     },
     {
@@ -153,7 +153,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       icon: '📊',
       description: 'Deep comparison of 2+ artifacts',
       requiredArtifacts: null,
-      color: '#ec4899',
+      color: 'var(--pink)',
       example: 'Compare and analyze these implementations'
     }
   ]
@@ -475,13 +475,13 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
         
         {(!studies || studies.length === 0) ? (
-            <div style={{ padding: 16, background: '#fee2e2', color: '#991b1b', borderRadius: 8, marginBottom: 24 }}>
+            <div style={{ padding: 16, background: 'var(--danger-bg)', color: 'var(--danger-text)', borderRadius: 8, marginBottom: 24 }}>
                 ⚠️ No studies available. Please create a study first.
             </div>
         ) : (
             <div style={{ marginBottom: 24 }}>
                 <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
-                    Study <span style={{ color: '#ef4444' }}>*</span>
+                    Study <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <select
                     value={internalStudyId || ''}
@@ -491,7 +491,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                         padding: 12,
                         borderRadius: 8,
                         border: '2px solid var(--menu-bg)',
-                        background: 'white',
+                        background: 'var(--panel-bg)',
                         fontSize: 15,
                         fontWeight: 500
                     }}
@@ -504,10 +504,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
             </div>
         )}
 
-        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
           Step 1: Choose Task Type
         </h3>
-        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--muted)' }}>
           Select how participants will evaluate the artifacts
         </p>
 
@@ -547,10 +547,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
               )}
 
               <div style={{ fontSize: 32, marginBottom: 8 }}>{type.icon}</div>
-              <div style={{ fontWeight: 700, marginBottom: 4, fontSize: 15, color: '#1f2937' }}>
+              <div style={{ fontWeight: 700, marginBottom: 4, fontSize: 15, color: 'var(--text)' }}>
                 {type.label}
               </div>
-              <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8, lineHeight: 1.4 }}>
+              <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8, lineHeight: 1.4 }}>
                 {type.description}
               </div>
               {type.requiredArtifacts && (
@@ -581,7 +581,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           <div style={{ fontWeight: 700, marginBottom: 4, color: currentTaskTypeInfo.color }}>
             {currentTaskTypeInfo.icon} {currentTaskTypeInfo.label} Selected
           </div>
-          <div style={{ fontSize: 13, color: '#374151' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             Example question: "{currentTaskTypeInfo.example}"
           </div>
         </div>
@@ -589,16 +589,16 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
 
       {/* Step 2: Write Question/Instructions */}
       <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
-        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
           Step 2: Write Your Question
         </h3>
-        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--muted)' }}>
           What do you want participants to evaluate?
         </p>
 
         <div style={{ marginBottom: 16 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
-            Task Title <span style={{ color: '#ef4444' }}>*</span>
+            Task Title <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <input
             value={title}
@@ -609,7 +609,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
               padding: 12,
               borderRadius: 8,
               border: '2px solid var(--menu-bg)',
-              background: 'white',
+              background: 'var(--panel-bg)',
               fontSize: 15,
               fontWeight: 500
             }}
@@ -618,7 +618,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
 
         <div style={{ marginBottom: 16 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
-            Brief Description <span style={{ color: '#ef4444' }}>*</span>
+            Brief Description <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <textarea
             value={description}
@@ -630,7 +630,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
               padding: 12,
               borderRadius: 8,
               border: '2px solid var(--menu-bg)',
-              background: 'white',
+              background: 'var(--panel-bg)',
               fontSize: 14,
               resize: 'vertical'
             }}
@@ -639,16 +639,16 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
 
         <div>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
-            Detailed Instructions <span style={{ color: '#ef4444' }}>*</span>
+            Detailed Instructions <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <div style={{
             marginBottom: 8,
             padding: 10,
-            background: '#fef3c7',
-            border: '1px solid #fbbf24',
+            background: 'var(--warning-bg)',
+            border: '1px solid var(--star-active)',
             borderRadius: 6,
             fontSize: 13,
-            color: '#92400e'
+            color: 'var(--warning-text)'
           }}>
             💡 <strong>Example:</strong> {currentTaskTypeInfo.example}
           </div>
@@ -662,13 +662,13 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
               padding: 12,
               borderRadius: 8,
               border: '2px solid var(--menu-bg)',
-              background: 'white',
+              background: 'var(--panel-bg)',
               fontSize: 14,
               resize: 'vertical',
               fontFamily: 'inherit'
             }}
           />
-          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
             {instructions.length} characters
           </div>
         </div>
@@ -676,10 +676,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
 
       {/* Step 3: Select Artifacts */}
       <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
-        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
           Step 3: Select Artifacts
         </h3>
-        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--muted)' }}>
           {currentTaskTypeInfo.requiredArtifacts
             ? `Select exactly ${currentTaskTypeInfo.requiredArtifacts} artifact(s) for this ${currentTaskTypeInfo.label.toLowerCase()}`
             : `Select artifacts for participants to evaluate`}
@@ -690,16 +690,16 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           marginBottom: 16,
           padding: 12,
           background: selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
-            ? '#dbeafe'
+            ? 'var(--info-bg)'
             : selectedArtifactIds.length > 0
-            ? '#fef3c7'
-            : '#fee2e2',
+            ? 'var(--warning-bg)'
+            : 'var(--danger-bg)',
           border: `2px solid ${
             selectedArtifactIds.length === currentTaskTypeInfo.requiredArtifacts && currentTaskTypeInfo.requiredArtifacts
-              ? '#3b82f6'
+              ? 'var(--primary)'
               : selectedArtifactIds.length > 0
-              ? '#fbbf24'
-              : '#ef4444'
+              ? 'var(--star-active)'
+              : 'var(--danger)'
           }`,
           borderRadius: 8,
           display: 'flex',
@@ -720,7 +720,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
         </div>
 
         {loadingArtifacts && (
-          <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
             Loading artifacts...
           </div>
         )}
@@ -729,10 +729,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           <div style={{
             padding: 40,
             textAlign: 'center',
-            color: '#6b7280',
+            color: 'var(--muted)',
             background: 'var(--menu-bg)',
             borderRadius: 8,
-            border: '2px dashed #d1d5db'
+            border: '2px dashed var(--disabled-bg)'
           }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}>📦</div>
             <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>
@@ -787,14 +787,14 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                   </div>
 
                   {artifact.description && (
-                    <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 10, lineHeight: 1.4 }}>
+                    <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.4 }}>
                       {artifact.description.length > 100
                         ? `${artifact.description.substring(0, 100)}...`
                         : artifact.description}
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 10, fontSize: 12, color: '#9ca3af' }}>
+                  <div style={{ display: 'flex', gap: 10, fontSize: 12, color: 'var(--muted)' }}>
                     <span>📁 {artifact.type || 'Unknown'}</span>
                     <span>•</span>
                     <span>📊 {formatFileSize(artifact.file_size)}</span>
@@ -808,10 +808,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
 
       {/* Step 4: Configure Evaluation Method */}
       <div style={{ borderBottom: '2px solid var(--menu-bg)', paddingBottom: 24 }}>
-        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
           Step 4: Evaluation Method & Settings
         </h3>
-        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+        <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--muted)' }}>
           How should participants evaluate the artifacts?
         </p>
 
@@ -836,7 +836,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                 <div style={{ fontWeight: 600, marginBottom: 2, fontSize: 13 }}>
                   {method.label}
                 </div>
-                <div style={{ fontSize: 11, color: '#6b7280' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                   {method.description}
                 </div>
               </div>
@@ -860,7 +860,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                 padding: 10,
                 borderRadius: 8,
                 border: '2px solid var(--menu-bg)',
-                background: 'white',
+                background: 'var(--panel-bg)',
                 fontSize: 14
               }}
             />
@@ -893,10 +893,10 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
       {/* Rating Criteria (Optional) */}
       {evaluationMethod === 'rating' && (
         <div style={{ paddingBottom: 24 }}>
-          <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+          <h3 style={{ margin: '0 0 8px 0', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
             Rating Criteria (Optional)
           </h3>
-          <p style={{ margin: '0 0 16px 0', fontSize: 14, color: '#6b7280' }}>
+          <p style={{ margin: '0 0 16px 0', fontSize: 14, color: 'var(--muted)' }}>
             Define specific criteria for rating artifacts
           </p>
 
@@ -907,7 +907,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                   key={index}
                   style={{
                     padding: 12,
-                    background: 'white',
+                    background: 'var(--panel-bg)',
                     border: '2px solid var(--menu-bg)',
                     borderRadius: 8,
                     display: 'flex',
@@ -917,7 +917,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                 >
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, marginBottom: 2 }}>{criterion.criterion_name}</div>
-                    <div style={{ fontSize: 13, color: '#6b7280' }}>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                       {criterion.scale_type} ({criterion.scale_min}-{criterion.scale_max}) • Weight: {criterion.weight}
                     </div>
                   </div>
@@ -926,7 +926,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                       onClick={() => handleEditCriterion(index)}
                       style={{
                         padding: '6px 12px',
-                        background: '#3b82f6',
+                        background: 'var(--primary)',
                         color: 'white',
                         border: 'none',
                         borderRadius: 6,
@@ -941,7 +941,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                       onClick={() => handleDeleteCriterion(index)}
                       style={{
                         padding: '6px 12px',
-                        background: '#ef4444',
+                        background: 'var(--danger)',
                         color: 'white',
                         border: 'none',
                         borderRadius: 6,
@@ -963,7 +963,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
               onClick={() => setShowCriteriaForm(true)}
               style={{
                 padding: '10px 16px',
-                background: 'white',
+                background: 'var(--panel-bg)',
                 color: currentTaskTypeInfo.color,
                 border: `2px solid ${currentTaskTypeInfo.color}`,
                 borderRadius: 8,
@@ -979,7 +979,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
           {showCriteriaForm && (
             <div style={{
               padding: 16,
-              background: 'white',
+              background: 'var(--panel-bg)',
               border: '2px solid var(--menu-bg)',
               borderRadius: 8
             }}>
@@ -1107,8 +1107,8 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
                     style={{
                       flex: 1,
                       padding: '10px',
-                      background: 'white',
-                      color: '#6b7280',
+                      background: 'var(--panel-bg)',
+                      color: 'var(--muted)',
                       border: '2px solid var(--menu-bg)',
                       borderRadius: 6,
                       cursor: 'pointer',
@@ -1133,7 +1133,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
         borderTop: '2px solid var(--menu-bg)',
         position: 'sticky',
         bottom: 0,
-        background: 'white',
+        background: 'var(--panel-bg)',
         paddingBottom: 8
       }}>
         {onCancel && (
@@ -1143,8 +1143,8 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
             style={{
               flex: 1,
               padding: '14px',
-              background: 'white',
-              color: '#6b7280',
+              background: 'var(--panel-bg)',
+              color: 'var(--muted)',
               border: '2px solid var(--menu-bg)',
               borderRadius: 8,
               cursor: saving ? 'not-allowed' : 'pointer',

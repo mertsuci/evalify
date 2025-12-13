@@ -178,13 +178,14 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
         padding: '20px',
       }}>
         <div style={{
-          background: '#fff',
+          background: 'var(--panel-bg)',
           borderRadius: '8px',
           width: '100%',
           maxWidth: '700px',
           maxHeight: '90vh',
           overflow: 'auto',
           padding: '24px',
+          border: '1px solid var(--border)',
         }}>
           <div style={{
             display: 'flex',
@@ -203,6 +204,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                 fontSize: '24px',
                 cursor: 'pointer',
                 padding: '4px 8px',
+                color: 'var(--text)',
               }}
             >
               ×
@@ -218,42 +220,42 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           }}>
             <div style={{
               padding: '16px',
-              background: '#eff6ff',
+              background: 'var(--primary-bg)',
               borderRadius: '8px',
-              border: '1px solid #86efac',
+              border: '1px solid var(--success-border)',
             }}>
-              <div style={{ fontSize: '14px', color: '#1e40af', fontWeight: 500 }}>
+              <div style={{ fontSize: '14px', color: 'var(--primary-text)', fontWeight: 500 }}>
                 ✅ Successful
               </div>
-              <div style={{ fontSize: '32px', fontWeight: 700, color: '#1e40af', marginTop: '8px' }}>
+              <div style={{ fontSize: '32px', fontWeight: 700, color: 'var(--primary-text)', marginTop: '8px' }}>
                 {uploadResult.successful_uploads}
               </div>
             </div>
 
             <div style={{
               padding: '16px',
-              background: uploadResult.failed_uploads > 0 ? '#fef2f2' : '#f9fafb',
+              background: uploadResult.failed_uploads > 0 ? 'var(--danger-bg)' : 'var(--bg)',
               borderRadius: '8px',
-              border: uploadResult.failed_uploads > 0 ? '1px solid #fca5a5' : '1px solid #e5e7eb',
+              border: uploadResult.failed_uploads > 0 ? '1px solid var(--danger-light)' : '1px solid var(--border)',
             }}>
-              <div style={{ fontSize: '14px', color: uploadResult.failed_uploads > 0 ? '#991b1b' : '#6b7280', fontWeight: 500 }}>
+              <div style={{ fontSize: '14px', color: uploadResult.failed_uploads > 0 ? 'var(--danger-text)' : 'var(--muted)', fontWeight: 500 }}>
                 ❌ Failed
               </div>
-              <div style={{ fontSize: '32px', fontWeight: 700, color: uploadResult.failed_uploads > 0 ? '#dc2626' : '#9ca3af', marginTop: '8px' }}>
+              <div style={{ fontSize: '32px', fontWeight: 700, color: uploadResult.failed_uploads > 0 ? 'var(--danger)' : 'var(--muted)', marginTop: '8px' }}>
                 {uploadResult.failed_uploads}
               </div>
             </div>
 
             <div style={{
               padding: '16px',
-              background: '#eff6ff',
+              background: 'var(--primary-bg)',
               borderRadius: '8px',
-              border: '1px solid #93c5fd',
+              border: '1px solid var(--primary-border)',
             }}>
-              <div style={{ fontSize: '14px', color: '#1e3a8a', fontWeight: 500 }}>
+              <div style={{ fontSize: '14px', color: 'var(--primary-text)', fontWeight: 500 }}>
                 📁 Total Files
               </div>
-              <div style={{ fontSize: '32px', fontWeight: 700, color: '#1e40af', marginTop: '8px' }}>
+              <div style={{ fontSize: '32px', fontWeight: 700, color: 'var(--primary-text)', marginTop: '8px' }}>
                 {uploadResult.total_files}
               </div>
             </div>
@@ -262,15 +264,15 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           {/* Collection Info */}
           <div style={{
             padding: '16px',
-            background: '#f8fafc',
+            background: 'var(--bg)',
             borderRadius: '8px',
             marginBottom: '24px',
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--border)',
           }}>
-            <div style={{ fontSize: '14px', color: '#64748b', marginBottom: '4px' }}>
+            <div style={{ fontSize: '14px', color: 'var(--muted)', marginBottom: '4px' }}>
               Collection
             </div>
-            <div style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b' }}>
+            <div style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text)' }}>
               📁 {uploadResult.collection_name}
             </div>
           </div>
@@ -278,14 +280,14 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           {/* Error List (if any) */}
           {uploadResult.errors && uploadResult.errors.length > 0 && (
             <div style={{ marginBottom: '24px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px', color: '#dc2626' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px', color: 'var(--danger)' }}>
                 ⚠️ Failed Files ({uploadResult.errors.length})
               </h3>
               <div style={{
                 maxHeight: '200px',
                 overflow: 'auto',
-                background: '#fef2f2',
-                border: '1px solid #fca5a5',
+                background: 'var(--danger-bg)',
+                border: '1px solid var(--danger-light)',
                 borderRadius: '6px',
                 padding: '12px',
               }}>
@@ -293,12 +295,12 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                   <div key={idx} style={{
                     marginBottom: '8px',
                     paddingBottom: '8px',
-                    borderBottom: idx < uploadResult.errors.length - 1 ? '1px solid #fecaca' : 'none',
+                    borderBottom: idx < uploadResult.errors.length - 1 ? '1px solid var(--danger-border)' : 'none',
                   }}>
-                    <div style={{ fontWeight: 600, fontSize: '14px', color: '#991b1b' }}>
+                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--danger-text)' }}>
                       {error.filename}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#7f1d1d', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--danger-text)', marginTop: '2px' }}>
                       {error.error}
                     </div>
                   </div>
@@ -311,10 +313,10 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           {uploadResult.successful_uploads > 0 && (
             <div style={{
               padding: '12px 16px',
-              background: '#eff6ff',
-              border: '1px solid #86efac',
+              background: 'var(--primary-bg)',
+              border: '1px solid var(--success-border)',
               borderRadius: '6px',
-              color: '#1e40af',
+              color: 'var(--primary-text)',
               fontSize: '14px',
               marginBottom: '16px',
             }}>
@@ -328,8 +330,8 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
               onClick={onClose}
               style={{
                 padding: '10px 24px',
-                background: '#3b82f6',
-                color: '#fff',
+                background: 'var(--primary)',
+                color: 'white',
                 border: 'none',
                 borderRadius: '6px',
                 fontSize: '14px',
@@ -357,13 +359,14 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
       padding: '20px',
     }}>
       <div style={{
-        background: '#fff',
+        background: 'var(--panel-bg)',
         borderRadius: '8px',
         width: '100%',
         maxWidth: '600px',
         maxHeight: '90vh',
         overflow: 'auto',
         padding: '24px',
+        border: '1px solid var(--border)',
       }}>
         <div style={{
           display: 'flex',
@@ -394,11 +397,11 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           onDragOver={(e) => { e.preventDefault(); setDragActive(true) }}
           onDragLeave={() => setDragActive(false)}
           style={{
-            border: dragActive ? '2px dashed #3b82f6' : '2px dashed #d1d5db',
+            border: dragActive ? '2px dashed var(--primary)' : '2px dashed var(--disabled-bg)',
             borderRadius: '8px',
             padding: '32px',
             textAlign: 'center',
-            background: dragActive ? '#f0f4ff' : '#f9fafb',
+            background: dragActive ? 'var(--primary-bg)' : 'var(--bg)',
             marginBottom: '24px',
             cursor: 'pointer',
             transition: 'all 0.2s',
@@ -416,10 +419,10 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           {file ? (
             <>
               <div style={{ fontSize: '48px', marginBottom: '12px' }}>📦</div>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1f2937', marginBottom: '4px' }}>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', marginBottom: '4px' }}>
                 {file.name}
               </div>
-              <div style={{ fontSize: '14px', color: '#6b7280' }}>
+              <div style={{ fontSize: '14px', color: 'var(--muted)' }}>
                 {formatFileSize(file.size)}
               </div>
               <button
@@ -427,8 +430,8 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                 style={{
                   marginTop: '12px',
                   padding: '6px 12px',
-                  background: '#ef4444',
-                  color: '#fff',
+                  background: 'var(--danger)',
+                  color: 'white',
                   border: 'none',
                   borderRadius: '4px',
                   fontSize: '12px',
@@ -441,10 +444,10 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
           ) : (
             <>
               <div style={{ fontSize: '48px', marginBottom: '12px' }}>📦</div>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1f2937', marginBottom: '8px' }}>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', marginBottom: '8px' }}>
                 Drop ZIP file here or click to browse
               </div>
-              <div style={{ fontSize: '14px', color: '#6b7280' }}>
+              <div style={{ fontSize: '14px', color: 'var(--muted)' }}>
                 Supports ZIP files up to 500MB
               </div>
             </>
@@ -454,7 +457,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
         {/* Collection Options */}
         {!existingCollectionId && (
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
+            <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-secondary)' }}>
               Collection Name *
             </label>
             <input
@@ -465,7 +468,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
               style={{
                 width: '100%',
                 padding: '10px 12px',
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--disabled-bg)',
                 borderRadius: '6px',
                 fontSize: '14px',
                 boxSizing: 'border-box',
@@ -476,7 +479,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
 
         {!existingCollectionId && (
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
+            <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-secondary)' }}>
               Collection Description (Optional)
             </label>
             <textarea
@@ -487,7 +490,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
               style={{
                 width: '100%',
                 padding: '10px 12px',
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--disabled-bg)',
                 borderRadius: '6px',
                 fontSize: '14px',
                 resize: 'vertical',
@@ -499,7 +502,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
 
         {/* Advanced Options */}
         <details style={{ marginBottom: '20px' }}>
-          <summary style={{ cursor: 'pointer', fontSize: '14px', fontWeight: 600, color: '#374151', marginBottom: '12px' }}>
+          <summary style={{ cursor: 'pointer', fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '12px' }}>
             ⚙️ Advanced Options
           </summary>
           <div style={{ paddingLeft: '12px', marginTop: '12px' }}>
@@ -511,7 +514,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                   onChange={(e) => setAutoDetectTypes(e.target.checked)}
                   style={{ marginRight: '8px' }}
                 />
-                <span style={{ fontSize: '14px', color: '#374151' }}>
+                <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
                   Auto-detect artifact types from file extensions
                 </span>
               </label>
@@ -520,7 +523,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
             {!autoDetectTypes && (
               <>
                 <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
+                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-secondary)' }}>
                     Default Artifact Type
                   </label>
                   <select
@@ -529,7 +532,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                     style={{
                       width: '100%',
                       padding: '8px 12px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '6px',
                       fontSize: '14px',
                     }}
@@ -547,7 +550,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
             )}
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
+              <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-secondary)' }}>
                 Generation Method
               </label>
               <select
@@ -556,7 +559,7 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
                 style={{
                   width: '100%',
                   padding: '8px 12px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--disabled-bg)',
                   borderRadius: '6px',
                   fontSize: '14px',
                 }}
@@ -574,10 +577,10 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
         {error && (
           <div style={{
             padding: '12px',
-            background: '#fef2f2',
-            border: '1px solid #fca5a5',
+            background: 'var(--danger-bg)',
+            border: '1px solid var(--danger-light)',
             borderRadius: '6px',
-            color: '#991b1b',
+            color: 'var(--danger-text)',
             fontSize: '14px',
             marginBottom: '16px',
           }}>
@@ -588,14 +591,14 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
         {/* Upload Progress */}
         {uploading && (
           <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '14px', color: '#6b7280', marginBottom: '8px' }}>
+            <div style={{ fontSize: '14px', color: 'var(--muted)', marginBottom: '8px' }}>
               Uploading... {uploadProgress}%
             </div>
-            <div style={{ height: '8px', background: '#e5e7eb', borderRadius: '4px', overflow: 'hidden' }}>
+            <div style={{ height: '8px', background: 'var(--border)', borderRadius: '4px', overflow: 'hidden' }}>
               <div
                 style={{
                   height: '100%',
-                  background: '#3b82f6',
+                  background: 'var(--primary)',
                   width: `${uploadProgress}%`,
                   transition: 'width 0.3s',
                 }}
@@ -611,8 +614,8 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
             disabled={uploading}
             style={{
               padding: '10px 24px',
-              background: '#f3f4f6',
-              color: '#374151',
+              background: 'var(--hover-bg)',
+              color: 'var(--text-secondary)',
               border: 'none',
               borderRadius: '6px',
               fontSize: '14px',
@@ -628,8 +631,8 @@ export default function BulkUploadModal({ onClose, onUploaded, existingCollectio
             disabled={uploading || !file || (!existingCollectionId && !collectionName.trim())}
             style={{
               padding: '10px 24px',
-              background: (uploading || !file || (!existingCollectionId && !collectionName.trim())) ? '#9ca3af' : '#3b82f6',
-              color: '#fff',
+              background: (uploading || !file || (!existingCollectionId && !collectionName.trim())) ? 'var(--muted)' : 'var(--primary)',
+              color: 'white',
               border: 'none',
               borderRadius: '6px',
               fontSize: '14px',

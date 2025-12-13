@@ -163,7 +163,7 @@ export default function UpdateProfilePanel({ onSaved, onCancel }: Props) {
 
   return (
     <div>
-      {error && <div style={{ color: '#c53030', background: '#fee2e2', padding: 8, borderRadius: 6 }}>{error}</div>}
+      {error && <div style={{ color: 'var(--danger-text)', background: 'var(--danger-bg)', padding: 8, borderRadius: 6 }}>{error}</div>}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <div style={{ flex: 1 }}>
@@ -187,9 +187,9 @@ export default function UpdateProfilePanel({ onSaved, onCancel }: Props) {
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-        <button onClick={handleSave} disabled={saving} style={{ padding: '10px 14px', background: '#2b6cb0', color: 'white', border: 'none', borderRadius: 6 }}>{saving ? 'Saving…' : 'Save'}</button>
-        <button onClick={() => onCancel?.()} style={{ padding: '10px 14px', borderRadius: 6 }}>Cancel</button>
-        <button onClick={handleDelete} style={{ padding: '10px 14px', borderRadius: 6, color: '#c53030', border: '1px solid #fecaca' }}>Delete account</button>
+        <button onClick={handleSave} disabled={saving} style={{ padding: '10px 14px', background: 'var(--primary-dark)', color: 'white', border: 'none', borderRadius: 6 }}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => onCancel?.()} style={{ padding: '10px 14px',color: 'white', borderRadius: 6 }}>Cancel</button>
+        <button onClick={handleDelete} style={{ padding: '10px 14px', borderRadius: 6, color: 'var(--danger-text)', border: '1px solid var(--danger-border)' }}>Delete account</button>
       </div>
     </div>
   )

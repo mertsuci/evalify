@@ -239,7 +239,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
                       onClick={() => setSelectedQuizId(quiz.id)}
                       style={{
                         padding: 16,
-                        border: selectedQuizId === quiz.id ? '2px solid #3b82f6' : '1px solid var(--border)',
+                        border: selectedQuizId === quiz.id ? '2px solid var(--primary)' : '1px solid var(--border)',
                         borderRadius: 8,
                         cursor: 'pointer',
                         background: selectedQuizId === quiz.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
@@ -267,7 +267,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
                           height: 20,
                           borderRadius: '50%',
                           border: '2px solid var(--border)',
-                          background: selectedQuizId === quiz.id ? '#3b82f6' : 'transparent',
+                          background: selectedQuizId === quiz.id ? 'var(--primary)' : 'transparent',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -287,7 +287,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
                   style={{
                     width: '100%',
                     padding: 12,
-                    background: selectedQuizId ? '#3b82f6' : '#d1d5db',
+                    background: selectedQuizId ? 'var(--primary)' : 'var(--disabled-bg)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,
@@ -354,7 +354,7 @@ const AddQuizModal: React.FC<AddQuizModalProps> = ({ isOpen, studyId, onClose, o
                       onClick={() => handleRemoveQuiz(quiz.id)}
                       style={{
                         padding: '8px 12px',
-                        background: '#ef4444',
+                        background: 'var(--danger)',
                         color: 'white',
                         border: 'none',
                         borderRadius: 6,

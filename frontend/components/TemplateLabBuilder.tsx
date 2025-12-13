@@ -643,8 +643,8 @@ export default function TemplateLabBuilder({
       <div
         key={question.id}
         style={{
-          background: isEditing ? '#f0f9ff' : 'var(--panel-bg)',
-          border: isEditing ? '2px solid #3b82f6' : '1px solid var(--border)',
+          background: isEditing ? 'var(--primary-bg)' : 'var(--panel-bg)',
+          border: isEditing ? '2px solid var(--primary)' : '1px solid var(--border)',
           borderRadius: '12px',
           marginBottom: '16px',
           overflow: 'hidden'
@@ -658,7 +658,7 @@ export default function TemplateLabBuilder({
             justifyContent: 'space-between',
             alignItems: 'center',
             cursor: 'pointer',
-            background: isEditing ? '#dbeafe' : 'transparent'
+            background: isEditing ? 'var(--info-bg)' : 'transparent'
           }}
           onClick={() => setEditingQuestionId(isEditing ? null : question.id)}
         >
@@ -724,9 +724,9 @@ export default function TemplateLabBuilder({
               onClick={(e) => { e.stopPropagation(); deleteQuestion(question.id) }}
               style={{
                 padding: '6px 10px',
-                background: '#fee2e2',
-                color: '#dc2626',
-                border: '1px solid #fecaca',
+                background: 'var(--danger-bg)',
+                color: 'var(--danger)',
+                border: '1px solid var(--danger-border)',
                 borderRadius: '4px',
                 cursor: 'pointer'
               }}
@@ -752,7 +752,7 @@ export default function TemplateLabBuilder({
                 style={{
                   width: '100%',
                   padding: '10px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--disabled-bg)',
                   borderRadius: '6px',
                   fontSize: '14px',
                   resize: 'vertical'
@@ -777,7 +777,7 @@ export default function TemplateLabBuilder({
                   style={{
                     width: '100%',
                     padding: '8px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px'
                   }}
@@ -811,7 +811,7 @@ export default function TemplateLabBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '6px',
                       fontSize: '14px'
                     }}
@@ -828,7 +828,7 @@ export default function TemplateLabBuilder({
                     style={{
                       width: '100%',
                       padding: '8px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '6px',
                       fontSize: '14px'
                     }}
@@ -856,7 +856,7 @@ export default function TemplateLabBuilder({
                       style={{
                         flex: 1,
                         padding: '8px',
-                        border: '1px solid #d1d5db',
+                        border: '1px solid var(--disabled-bg)',
                         borderRadius: '6px',
                         fontSize: '14px'
                       }}
@@ -869,8 +869,8 @@ export default function TemplateLabBuilder({
                       disabled={(question as MultipleChoiceQuestion).options.length <= 2}
                       style={{
                         padding: '8px 12px',
-                        background: '#fee2e2',
-                        color: '#dc2626',
+                        background: 'var(--danger-bg)',
+                        color: 'var(--danger)',
                         border: 'none',
                         borderRadius: '6px',
                         cursor: 'pointer',
@@ -888,8 +888,8 @@ export default function TemplateLabBuilder({
                   }}
                   style={{
                     padding: '8px 16px',
-                    background: '#f3f4f6',
-                    border: '1px solid #d1d5db',
+                    background: 'var(--hover-bg)',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     cursor: 'pointer',
                     fontSize: '13px'
@@ -923,7 +923,7 @@ export default function TemplateLabBuilder({
                   style={{
                     width: '100%',
                     padding: '8px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px'
                   }}
@@ -944,7 +944,7 @@ export default function TemplateLabBuilder({
                   style={{
                     width: '100%',
                     padding: '8px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px'
                   }}
@@ -973,8 +973,8 @@ export default function TemplateLabBuilder({
       if (isTaskMode && taskArtifacts.length > 0) {
         taskArtifacts.forEach((artifact, i) => {
           const filename = artifact.filename || artifact.title || `Artifact ${i + 1}`
-          result = result.replace(new RegExp(`\\{artifact${i + 1}\\}`, 'g'), `<strong style="color: #3b82f6;">${filename}</strong>`)
-          result = result.replace(new RegExp(`\\{artifact_${i + 1}\\}`, 'g'), `<strong style="color: #3b82f6;">${filename}</strong>`)
+          result = result.replace(new RegExp(`\\{artifact${i + 1}\\}`, 'g'), `<strong style="color: var(--primary);">${filename}</strong>`)
+          result = result.replace(new RegExp(`\\{artifact_${i + 1}\\}`, 'g'), `<strong style="color: var(--primary);">${filename}</strong>`)
         })
       } else {
         Object.entries(placeholderArtifacts).forEach(([key, value]) => {
@@ -987,7 +987,7 @@ export default function TemplateLabBuilder({
 
     return (
       <div style={{
-        background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
+        background: 'linear-gradient(180deg, var(--bg) 0%, var(--bg) 100%)',
         borderRadius: '12px',
         border: '1px solid var(--border)',
         overflow: 'hidden'
@@ -995,7 +995,7 @@ export default function TemplateLabBuilder({
         {/* Preview Header */}
         <div style={{
           padding: '16px 20px',
-          background: isTaskMode ? 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)' : '#1e293b',
+          background: isTaskMode ? 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)' : 'var(--text)',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
@@ -1024,7 +1024,7 @@ export default function TemplateLabBuilder({
             }}>
               <div style={{ 
                 fontWeight: '600', 
-                color: '#374151', 
+                color: 'var(--text-secondary)', 
                 fontSize: '14px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1035,8 +1035,8 @@ export default function TemplateLabBuilder({
                 {!canEditArtifacts && studyStatus !== 'draft' && (
                   <span style={{
                     fontSize: '11px',
-                    background: '#fef3c7',
-                    color: '#92400e',
+                    background: 'var(--warning-bg)',
+                    color: 'var(--warning-text)',
                     padding: '2px 8px',
                     borderRadius: '4px'
                   }}>
@@ -1052,7 +1052,7 @@ export default function TemplateLabBuilder({
                     alignItems: 'center',
                     gap: '6px',
                     padding: '6px 12px',
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                    background: 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
                     color: 'white',
                     border: 'none',
                     borderRadius: '6px',
@@ -1092,7 +1092,7 @@ export default function TemplateLabBuilder({
                           background: 'rgba(255, 255, 255, 0.25)',
                           backdropFilter: 'blur(12px)',
                           WebkitBackdropFilter: 'blur(12px)',
-                          color: '#dc2626',
+                          color: 'var(--danger)',
                           border: '1px solid rgba(220, 38, 38, 0.3)',
                           borderRadius: '50%',
                           width: '28px',
@@ -1113,7 +1113,7 @@ export default function TemplateLabBuilder({
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.background = 'rgba(255, 255, 255, 0.25)';
-                          e.currentTarget.style.color = '#dc2626';
+                          e.currentTarget.style.color = 'var(--danger)';
                           e.currentTarget.style.transform = 'scale(1)';
                         }}
                       >
@@ -1134,7 +1134,7 @@ export default function TemplateLabBuilder({
                       background: 'var(--bg)',
                       borderRadius: '4px',
                       fontSize: '11px',
-                      color: '#6b7280',
+                      color: 'var(--muted)',
                       textAlign: 'center',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -1156,10 +1156,10 @@ export default function TemplateLabBuilder({
                     onClick={openArtifactSelector}
                     style={{
                       padding: '8px 16px',
-                      background: 'white',
-                      border: '2px dashed #d1d5db',
+                      background: 'var(--panel-bg)',
+                      border: '2px dashed var(--disabled-bg)',
                       borderRadius: '8px',
-                      color: '#6b7280',
+                      color: 'var(--muted)',
                       fontSize: '13px',
                       cursor: 'pointer',
                       display: 'inline-flex',
@@ -1187,8 +1187,8 @@ export default function TemplateLabBuilder({
                 <div
                   key={i}
                   style={{
-                    background: 'white',
-                    border: '2px dashed #d1d5db',
+                    background: 'var(--panel-bg)',
+                    border: '2px dashed var(--disabled-bg)',
                     borderRadius: '8px',
                     padding: '32px 16px',
                     textAlign: 'center',
@@ -1199,10 +1199,10 @@ export default function TemplateLabBuilder({
                   <div style={{ fontSize: '32px', marginBottom: '8px' }}>
                     {canEditArtifacts ? '+' : '📄'}
                   </div>
-                  <div style={{ fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                  <div style={{ fontWeight: '600', color: 'var(--text-secondary)', fontSize: '14px' }}>
                     {canEditArtifacts ? 'Add Artifact' : `{artifact${i + 1}}`}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px' }}>
                     {canEditArtifacts ? 'Click to select' : 'No artifact assigned'}
                   </div>
                 </div>
@@ -1219,18 +1219,18 @@ export default function TemplateLabBuilder({
                 <div
                   key={i}
                   style={{
-                    background: 'white',
-                    border: '2px dashed #d1d5db',
+                    background: 'var(--panel-bg)',
+                    border: '2px dashed var(--disabled-bg)',
                     borderRadius: '8px',
                     padding: '32px 16px',
                     textAlign: 'center'
                   }}
                 >
                   <div style={{ fontSize: '32px', marginBottom: '8px' }}>📄</div>
-                  <div style={{ fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                  <div style={{ fontWeight: '600', color: 'var(--text-secondary)', fontSize: '14px' }}>
                     {`{artifact${i + 1}}`}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px' }}>
                     Artifact preview area
                   </div>
                 </div>
@@ -1241,17 +1241,17 @@ export default function TemplateLabBuilder({
           {/* Instructions */}
           {instructions && (
             <div style={{
-              background: 'white',
+              background: 'var(--panel-bg)',
               padding: '16px',
               borderRadius: '8px',
-              border: '1px solid #e5e7eb',
+              border: '1px solid var(--border)',
               marginBottom: '20px'
             }}>
-              <div style={{ fontWeight: '600', marginBottom: '8px', color: '#374151', fontSize: '14px' }}>
+              <div style={{ fontWeight: '600', marginBottom: '8px', color: 'var(--text-secondary)', fontSize: '14px' }}>
                 📋 Instructions
               </div>
               <div
-                style={{ color: '#4b5563', fontSize: '14px', lineHeight: '1.6' }}
+                style={{ color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.6' }}
                 dangerouslySetInnerHTML={{ __html: substitutePreviewPlaceholders(instructions) }}
               />
             </div>
@@ -1260,7 +1260,7 @@ export default function TemplateLabBuilder({
           {/* Questions Preview */}
           {questions.length > 0 && (
             <div>
-              <div style={{ fontWeight: '600', marginBottom: '12px', color: '#374151', fontSize: '14px' }}>
+              <div style={{ fontWeight: '600', marginBottom: '12px', color: 'var(--text-secondary)', fontSize: '14px' }}>
                 ❓ Questions ({questions.length})
               </div>
 
@@ -1268,16 +1268,16 @@ export default function TemplateLabBuilder({
                 <div
                   key={q.id}
                   style={{
-                    background: 'white',
+                    background: 'var(--panel-bg)',
                     padding: '16px',
                     borderRadius: '8px',
-                    border: '1px solid #e5e7eb',
+                    border: '1px solid var(--border)',
                     marginBottom: '12px'
                   }}
                 >
-                  <div style={{ fontWeight: '500', marginBottom: '12px', color: '#1f2937' }}>
+                  <div style={{ fontWeight: '500', marginBottom: '12px', color: 'var(--text)' }}>
                     {idx + 1}. <span dangerouslySetInnerHTML={{ __html: substitutePreviewPlaceholders(q.prompt || 'Untitled question') }} />
-                    {q.is_required && <span style={{ color: '#dc2626' }}> *</span>}
+                    {q.is_required && <span style={{ color: 'var(--danger)' }}> *</span>}
                   </div>
 
                   {/* Render question input based on type */}
@@ -1291,11 +1291,11 @@ export default function TemplateLabBuilder({
                             width: '40px',
                             height: '40px',
                             borderRadius: '8px',
-                            border: '2px solid #d1d5db',
-                            background: '#f9fafb',
+                            border: '2px solid var(--disabled-bg)',
+                            background: 'var(--bg)',
                             cursor: 'default',
                             fontWeight: '600',
-                            color: '#6b7280'
+                            color: 'var(--muted)'
                           }}
                         >
                           {(q as RatingQuestion).scale_min + i}
@@ -1313,7 +1313,7 @@ export default function TemplateLabBuilder({
                             disabled
                             style={{ width: '16px', height: '16px' }}
                           />
-                          <span style={{ color: '#4b5563' }}>{opt}</span>
+                          <span style={{ color: 'var(--text-secondary)' }}>{opt}</span>
                         </label>
                       ))}
                     </div>
@@ -1322,10 +1322,10 @@ export default function TemplateLabBuilder({
                   {q.type === 'annotation' && (
                     <div style={{
                       padding: '12px',
-                      background: '#fef3c7',
+                      background: 'var(--warning-bg)',
                       borderRadius: '6px',
                       fontSize: '13px',
-                      color: '#92400e'
+                      color: 'var(--warning-text)'
                     }}>
                       ✏️ {(q as AnnotationQuestion).annotation_hint || 'Highlight relevant sections in the artifact above'}
                     </div>
@@ -1339,9 +1339,9 @@ export default function TemplateLabBuilder({
                       style={{
                         width: '100%',
                         padding: '10px',
-                        border: '1px solid #d1d5db',
+                        border: '1px solid var(--disabled-bg)',
                         borderRadius: '6px',
-                        background: '#f9fafb',
+                        background: 'var(--bg)',
                         fontSize: '14px',
                         resize: 'none'
                       }}
@@ -1356,10 +1356,10 @@ export default function TemplateLabBuilder({
             <div style={{
               textAlign: 'center',
               padding: '32px',
-              color: '#9ca3af',
-              background: 'white',
+              color: 'var(--muted)',
+              background: 'var(--panel-bg)',
               borderRadius: '8px',
-              border: '1px dashed #d1d5db'
+              border: '1px dashed var(--disabled-bg)'
             }}>
               <div style={{ fontSize: '32px', marginBottom: '8px' }}>❓</div>
               <div>No questions added yet</div>
@@ -1420,13 +1420,13 @@ export default function TemplateLabBuilder({
             onClick={() => setShowPreview(!showPreview)}
             style={{
               padding: '10px 16px',
-              background: showPreview ? '#dbeafe' : 'transparent',
+              background: showPreview ? 'var(--info-bg)' : 'transparent',
               border: '1px solid var(--border)',
               borderRadius: '8px',
               cursor: 'pointer',
               fontWeight: '500',
               fontSize: '14px',
-              color: showPreview ? '#1d4ed8' : 'var(--text)'
+              color: showPreview ? 'var(--primary-text)' : 'var(--text)'
             }}
           >
             👁️ {showPreview ? 'Hide Preview' : 'Show Preview'}
@@ -1457,8 +1457,8 @@ export default function TemplateLabBuilder({
             style={{
               padding: '10px 24px',
               background: isTaskMode 
-                ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' 
-                : 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+                ? 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)' 
+                : 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -1506,7 +1506,7 @@ export default function TemplateLabBuilder({
                   style={{
                     width: '100%',
                     padding: '10px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px'
                   }}
@@ -1516,7 +1516,7 @@ export default function TemplateLabBuilder({
               <div>
                 <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
                   Task Type {isTaskMode && !canEditArtifacts && (
-                    <span style={{ fontSize: '11px', color: '#92400e', background: '#fef3c7', padding: '2px 6px', borderRadius: '4px', marginLeft: '8px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--warning-text)', background: 'var(--warning-bg)', padding: '2px 6px', borderRadius: '4px', marginLeft: '8px' }}>
                       🔒 Locked
                     </span>
                   )}
@@ -1528,10 +1528,10 @@ export default function TemplateLabBuilder({
                   style={{
                     width: '100%',
                     padding: '10px',
-                    border: '1px solid #d1d5db',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px',
-                    background: (isTaskMode && !canEditArtifacts) ? '#f3f4f6' : 'white',
+                    background: (isTaskMode && !canEditArtifacts) ? 'var(--hover-bg)' : 'white',
                     cursor: (isTaskMode && !canEditArtifacts) ? 'not-allowed' : 'pointer'
                   }}
                 >
@@ -1558,7 +1558,7 @@ export default function TemplateLabBuilder({
                 style={{
                   width: '100%',
                   padding: '10px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--disabled-bg)',
                   borderRadius: '6px',
                   fontSize: '14px',
                   resize: 'vertical'
@@ -1620,7 +1620,7 @@ export default function TemplateLabBuilder({
                 style={{
                   width: '120px',
                   padding: '8px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--disabled-bg)',
                   borderRadius: '6px',
                   fontSize: '14px'
                 }}
@@ -1642,11 +1642,11 @@ export default function TemplateLabBuilder({
 
             <div style={{
               padding: '12px',
-              background: '#fef3c7',
+              background: 'var(--warning-bg)',
               borderRadius: '8px',
               marginBottom: '12px',
               fontSize: '13px',
-              color: '#92400e'
+              color: 'var(--warning-text)'
             }}>
               💡 <strong>Placeholder Variables:</strong> Use {currentTaskConfig?.placeholderHint} in your instructions.
               They will be replaced with actual artifact filenames when tasks are created.
@@ -1660,7 +1660,7 @@ export default function TemplateLabBuilder({
               style={{
                 width: '100%',
                 padding: '12px',
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--disabled-bg)',
                 borderRadius: '6px',
                 fontSize: '14px',
                 resize: 'vertical'
@@ -1704,13 +1704,13 @@ export default function TemplateLabBuilder({
                   onClick={() => addQuestion(type)}
                   style={{
                     padding: '10px 16px',
-                    background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
-                    border: '1px solid #7dd3fc',
+                    background: 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)',
+                    border: '1px solid var(--cyan)',
                     borderRadius: '8px',
                     cursor: 'pointer',
                     fontSize: '13px',
                     fontWeight: '500',
-                    color: '#0369a1',
+                    color: 'var(--info-text)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px'
@@ -1726,10 +1726,10 @@ export default function TemplateLabBuilder({
               <div style={{
                 textAlign: 'center',
                 padding: '40px',
-                color: '#9ca3af',
-                background: '#f9fafb',
+                color: 'var(--muted)',
+                background: 'var(--bg)',
                 borderRadius: '8px',
-                border: '2px dashed #e5e7eb'
+                border: '2px dashed var(--border)'
               }}>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>❓</div>
                 <div style={{ fontWeight: '500', marginBottom: '8px' }}>No questions yet</div>
@@ -1768,7 +1768,7 @@ export default function TemplateLabBuilder({
           zIndex: 2000
         }}>
           <div style={{
-            background: 'white',
+            background: 'var(--panel-bg)',
             borderRadius: '16px',
             width: '95%',
             maxWidth: '1200px',
@@ -1781,22 +1781,22 @@ export default function TemplateLabBuilder({
             {/* Modal Header with Study Info */}
             <div style={{
               padding: '16px 24px',
-              borderBottom: '1px solid #e5e7eb',
+              borderBottom: '1px solid var(--border)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'
+              background: 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)'
             }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '600', color: '#111827', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '600', color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   📎 Select Artifacts
                 </h2>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '6px' }}>
-                  <span style={{ fontSize: '13px', color: '#6b7280' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--muted)' }}>
                     Task: <strong>{templateName || 'Untitled Task'}</strong>
                   </span>
                   {studyTitle && (
-                    <span style={{ fontSize: '13px', color: '#6b7280' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--muted)' }}>
                       Study: <strong>{studyTitle}</strong>
                     </span>
                   )}
@@ -1805,8 +1805,8 @@ export default function TemplateLabBuilder({
                     padding: '2px 8px',
                     borderRadius: '4px',
                     fontWeight: '500',
-                    background: studyStatus === 'draft' ? '#d1fae5' : '#fef3c7',
-                    color: studyStatus === 'draft' ? '#065f46' : '#92400e'
+                    background: studyStatus === 'draft' ? 'var(--success-bg)' : 'var(--warning-bg)',
+                    color: studyStatus === 'draft' ? 'var(--success-text)' : 'var(--warning-text)'
                   }}>
                     {studyStatus === 'draft' ? '✏️ Draft' : `🔒 ${studyStatus}`}
                   </span>
@@ -1819,7 +1819,7 @@ export default function TemplateLabBuilder({
                   border: 'none',
                   fontSize: '28px',
                   cursor: 'pointer',
-                  color: '#6b7280',
+                  color: 'var(--muted)',
                   lineHeight: 1
                 }}
               >
@@ -1832,13 +1832,13 @@ export default function TemplateLabBuilder({
               {/* Collections Sidebar */}
               <div style={{
                 width: '220px',
-                borderRight: '1px solid #e5e7eb',
-                background: '#f9fafb',
+                borderRight: '1px solid var(--border)',
+                background: 'var(--bg)',
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden'
               }}>
-                <div style={{ padding: '16px', fontWeight: '600', fontSize: '13px', color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                <div style={{ padding: '16px', fontWeight: '600', fontSize: '13px', color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>
                   COLLECTIONS
                 </div>
                 <div style={{ flex: 1, overflow: 'auto', padding: '8px' }}>
@@ -1853,8 +1853,8 @@ export default function TemplateLabBuilder({
                       alignItems: 'center',
                       gap: '8px',
                       marginBottom: '4px',
-                      background: selectedCollectionId === null ? '#3b82f6' : 'transparent',
-                      color: selectedCollectionId === null ? 'white' : '#374151'
+                      background: selectedCollectionId === null ? 'var(--primary)' : 'transparent',
+                      color: selectedCollectionId === null ? 'white' : 'var(--text-secondary)'
                     }}
                   >
                     <span>🟡</span>
@@ -1874,8 +1874,8 @@ export default function TemplateLabBuilder({
                         alignItems: 'center',
                         gap: '8px',
                         marginBottom: '4px',
-                        background: selectedCollectionId === col.id ? '#3b82f6' : 'transparent',
-                        color: selectedCollectionId === col.id ? 'white' : '#374151'
+                        background: selectedCollectionId === col.id ? 'var(--primary)' : 'transparent',
+                        color: selectedCollectionId === col.id ? 'white' : 'var(--text-secondary)'
                       }}
                     >
                       <span>📁</span>
@@ -1905,34 +1905,34 @@ export default function TemplateLabBuilder({
                 {/* Stats Row */}
                 <div style={{
                   padding: '16px 20px',
-                  borderBottom: '1px solid #e5e7eb',
+                  borderBottom: '1px solid var(--border)',
                   display: 'flex',
                   gap: '24px'
                 }}>
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#3b82f6' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: 'var(--primary)' }}>
                       {availableArtifacts.length}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Total Artifacts</div>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>Total Artifacts</div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#10b981' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: 'var(--success)' }}>
                       {selectedArtifactIds.size}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Selected</div>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>Selected</div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '24px', fontWeight: '700', color: '#8b5cf6' }}>
+                    <div style={{ fontSize: '24px', fontWeight: '700', color: 'var(--purple)' }}>
                       {currentTaskConfig?.artifactCount.max || 2}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#6b7280' }}>Max Allowed</div>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)' }}>Max Allowed</div>
                   </div>
                 </div>
 
                 {/* Search and Filters */}
                 <div style={{
                   padding: '12px 20px',
-                  borderBottom: '1px solid #e5e7eb',
+                  borderBottom: '1px solid var(--border)',
                   display: 'flex',
                   gap: '12px',
                   alignItems: 'center'
@@ -1945,7 +1945,7 @@ export default function TemplateLabBuilder({
                     style={{
                       flex: 1,
                       padding: '10px 14px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '8px',
                       fontSize: '14px'
                     }}
@@ -1955,10 +1955,10 @@ export default function TemplateLabBuilder({
                     onChange={(e) => setArtifactTypeFilter(e.target.value)}
                     style={{
                       padding: '10px 14px',
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--disabled-bg)',
                       borderRadius: '8px',
                       fontSize: '14px',
-                      background: 'white',
+                      background: 'var(--panel-bg)',
                       minWidth: '130px'
                     }}
                   >
@@ -1980,7 +1980,7 @@ export default function TemplateLabBuilder({
                     }}
                     style={{
                       padding: '10px 16px',
-                      background: '#3b82f6',
+                      background: 'var(--primary)',
                       color: 'white',
                       border: 'none',
                       borderRadius: '8px',
@@ -1996,12 +1996,12 @@ export default function TemplateLabBuilder({
                 {/* Artifacts Grid */}
                 <div style={{ flex: 1, overflow: 'auto', padding: '16px 20px' }}>
                   {loadingArtifacts ? (
-                    <div style={{ textAlign: 'center', padding: '60px', color: '#6b7280' }}>
+                    <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
                       <div style={{ fontSize: '32px', marginBottom: '12px' }}>⏳</div>
                       Loading artifacts...
                     </div>
                   ) : filteredArtifacts.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: '60px', color: '#6b7280' }}>
+                    <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
                       <div style={{ fontSize: '48px', marginBottom: '12px' }}>📂</div>
                       <div style={{ fontSize: '16px', fontWeight: '500' }}>No artifacts found</div>
                       <div style={{ fontSize: '13px', marginTop: '4px' }}>
@@ -2024,8 +2024,8 @@ export default function TemplateLabBuilder({
                             key={artifact.id}
                             onClick={() => canSelect && toggleArtifactSelection(artifact.id)}
                             style={{
-                              background: isSelected ? '#eff6ff' : 'white',
-                              border: isSelected ? '2px solid #3b82f6' : '1px solid #e5e7eb',
+                              background: isSelected ? 'var(--primary-bg)' : 'white',
+                              border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
                               borderRadius: '12px',
                               padding: '16px',
                               cursor: canSelect ? 'pointer' : 'not-allowed',
@@ -2038,9 +2038,9 @@ export default function TemplateLabBuilder({
                               <div style={{
                                 width: '20px',
                                 height: '20px',
-                                border: isSelected ? 'none' : '2px solid #d1d5db',
+                                border: isSelected ? 'none' : '2px solid var(--disabled-bg)',
                                 borderRadius: '4px',
-                                background: isSelected ? '#3b82f6' : 'white',
+                                background: isSelected ? 'var(--primary)' : 'white',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -2053,7 +2053,7 @@ export default function TemplateLabBuilder({
                                 <div style={{
                                   fontWeight: '600',
                                   fontSize: '14px',
-                                  color: '#111827',
+                                  color: 'var(--text)',
                                   marginBottom: '4px',
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
@@ -2061,7 +2061,7 @@ export default function TemplateLabBuilder({
                                 }}>
                                   {artifact.title || 'Untitled'}
                                 </div>
-                                <div style={{ fontSize: '12px', color: '#6b7280' }}>
+                                <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
                                   {artifact.description?.substring(0, 50) || 'No description'}
                                   {artifact.description?.length > 50 ? '...' : ''}
                                 </div>
@@ -2076,14 +2076,14 @@ export default function TemplateLabBuilder({
                                 padding: '3px 8px',
                                 borderRadius: '4px',
                                 fontWeight: '500',
-                                background: artifact.type === 'source_code' || artifact.type === 'code' ? '#ddd6fe' : 
-                                           artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? '#fecaca' :
-                                           artifact.type === 'image' ? '#fce7f3' :
-                                           artifact.type === 'uml_diagram' ? '#c7d2fe' : '#e0f2fe',
-                                color: artifact.type === 'source_code' || artifact.type === 'code' ? '#6d28d9' :
-                                       artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? '#dc2626' :
-                                       artifact.type === 'image' ? '#be185d' :
-                                       artifact.type === 'uml_diagram' ? '#4338ca' : '#0369a1'
+                                background: artifact.type === 'source_code' || artifact.type === 'code' ? 'var(--purple-bg)' : 
+                                           artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? 'var(--danger-border)' :
+                                           artifact.type === 'image' ? 'var(--pink-bg)' :
+                                           artifact.type === 'uml_diagram' ? 'var(--primary-border)' : 'var(--info-bg)',
+                                color: artifact.type === 'source_code' || artifact.type === 'code' ? 'var(--purple-text)' :
+                                       artifact.type === 'requirements_doc' || artifact.type === 'pdf' ? 'var(--danger)' :
+                                       artifact.type === 'image' ? 'var(--pink-text)' :
+                                       artifact.type === 'uml_diagram' ? 'var(--indigo)' : 'var(--info-text)'
                               }}>
                                 {artifact.type?.replace('_', ' ') || 'file'}
                               </span>
@@ -2095,8 +2095,8 @@ export default function TemplateLabBuilder({
                                   padding: '3px 8px',
                                   borderRadius: '4px',
                                   fontWeight: '500',
-                                  background: artifact.generation_method === 'human' ? '#fed7aa' : '#bbf7d0',
-                                  color: artifact.generation_method === 'human' ? '#c2410c' : '#166534'
+                                  background: artifact.generation_method === 'human' ? 'var(--warning-border)' : 'var(--success-bg)',
+                                  color: artifact.generation_method === 'human' ? 'var(--warning-text)' : 'var(--success-text)'
                                 }}>
                                   {artifact.generation_method === 'human' ? '👤 Human' : '🤖 AI'}
                                 </span>
@@ -2108,8 +2108,8 @@ export default function TemplateLabBuilder({
                                   fontSize: '10px',
                                   padding: '3px 8px',
                                   borderRadius: '4px',
-                                  background: '#e0e7ff',
-                                  color: '#3730a3'
+                                  background: 'var(--purple-bg)',
+                                  color: 'var(--indigo)'
                                 }}>
                                   {tag.tag_name}
                                 </span>
@@ -2118,7 +2118,7 @@ export default function TemplateLabBuilder({
 
                             {/* File size */}
                             {artifact.file_size && (
-                              <div style={{ fontSize: '11px', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <div style={{ fontSize: '11px', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <span>📄</span>
                                 {(artifact.file_size / 1024).toFixed(1)} KB
                               </div>
@@ -2135,21 +2135,21 @@ export default function TemplateLabBuilder({
             {/* Modal Footer */}
             <div style={{
               padding: '16px 24px',
-              borderTop: '1px solid #e5e7eb',
+              borderTop: '1px solid var(--border)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              background: '#f9fafb'
+              background: 'var(--bg)'
             }}>
-              <div style={{ fontSize: '14px', color: '#374151' }}>
-                <strong style={{ color: '#3b82f6' }}>{selectedArtifactIds.size}</strong> of <strong>{currentTaskConfig?.artifactCount.max || 2}</strong> artifacts selected
+              <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                <strong style={{ color: 'var(--primary)' }}>{selectedArtifactIds.size}</strong> of <strong>{currentTaskConfig?.artifactCount.max || 2}</strong> artifacts selected
                 {selectedArtifactIds.size > 0 && (
                   <button
                     onClick={() => setSelectedArtifactIds(new Set())}
                     style={{
                       background: 'transparent',
                       border: 'none',
-                      color: '#dc2626',
+                      color: 'var(--danger)',
                       fontSize: '13px',
                       cursor: 'pointer',
                       marginLeft: '12px'
@@ -2164,13 +2164,13 @@ export default function TemplateLabBuilder({
                   onClick={() => setShowArtifactSelector(false)}
                   style={{
                     padding: '10px 24px',
-                    background: 'white',
-                    border: '1px solid #d1d5db',
+                    background: 'var(--panel-bg)',
+                    border: '1px solid var(--disabled-bg)',
                     borderRadius: '8px',
                     fontSize: '14px',
                     fontWeight: '500',
                     cursor: 'pointer',
-                    color: '#374151'
+                    color: 'var(--text-secondary)'
                   }}
                 >
                   Cancel
@@ -2181,14 +2181,14 @@ export default function TemplateLabBuilder({
                   style={{
                     padding: '10px 24px',
                     background: selectedArtifactIds.size > 0 
-                      ? 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)'
-                      : '#e5e7eb',
+                      ? 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)'
+                      : 'var(--border)',
                     border: 'none',
                     borderRadius: '8px',
                     fontSize: '14px',
                     fontWeight: '500',
                     cursor: selectedArtifactIds.size > 0 ? 'pointer' : 'not-allowed',
-                    color: selectedArtifactIds.size > 0 ? 'white' : '#9ca3af'
+                    color: selectedArtifactIds.size > 0 ? 'white' : 'var(--muted)'
                   }}
                 >
                   Apply Selection ({selectedArtifactIds.size})

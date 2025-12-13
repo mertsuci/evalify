@@ -246,9 +246,9 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'list' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
+              border: inviteMode === 'list' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
               background: inviteMode === 'list' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'list' ? '#3b82f6' : 'inherit',
+              color: inviteMode === 'list' ? 'var(--primary)' : 'inherit',
               fontWeight: inviteMode === 'list' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -262,9 +262,9 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'manual' ? '2px solid #3b82f6' : '1px solid var(--menu-bg)',
+              border: inviteMode === 'manual' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
               background: inviteMode === 'manual' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'manual' ? '#3b82f6' : 'inherit',
+              color: inviteMode === 'manual' ? 'var(--primary)' : 'inherit',
               fontWeight: inviteMode === 'manual' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -297,7 +297,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               fontSize: 14
             }}
           />
-          <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
+          <div style={{ marginTop: 8, fontSize: 13, color: 'var(--muted)' }}>
             {emailCount > 0 ? `${emailCount} email(s) entered` : 'No emails entered yet'}
           </div>
         </div>
@@ -411,13 +411,13 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
             </div>
 
             {loading && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#666' }}>
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                 Loading reviewers...
               </div>
             )}
 
             {!loading && reviewers.length === 0 && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#666' }}>
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                 No reviewers found matching the criteria
               </div>
             )}
@@ -426,8 +426,8 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {reviewers.map(reviewer => {
                   const isSelected = selectedEmails.includes(reviewer.email)
-                  const statusColor = reviewer.invitation_status === 'assigned' ? '#28a745' :
-                                      reviewer.invitation_status === 'invited' ? '#ffc107' : '#6c757d'
+                  const statusColor = reviewer.invitation_status === 'assigned' ? 'var(--success)' :
+                                      reviewer.invitation_status === 'invited' ? 'var(--warning)' : 'var(--muted)'
 
                   return (
                     <div
@@ -435,7 +435,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
                       onClick={() => handleToggleReviewer(reviewer.email)}
                       style={{
                         padding: 12,
-                        border: `2px solid ${isSelected ? '#3b82f6' : 'var(--menu-bg)'}`,
+                        border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--menu-bg)'}`,
                         borderRadius: 8,
                         cursor: 'pointer',
                         background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'var(--menu-bg)',
@@ -459,7 +459,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
                         <div style={{ fontWeight: 600, marginBottom: 2 }}>
                           {reviewer.full_name}
                         </div>
-                        <div style={{ fontSize: 13, color: '#666' }}>
+                        <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                           {reviewer.email}
                         </div>
                       </div>
@@ -491,11 +491,11 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
 
       {/* Selection Summary */}
       {emailCount > 0 && (
-        <div style={{ padding: 12, background: 'rgba(59, 130, 246, 0.1)', borderRadius: 8, border: '1px solid #3b82f6' }}>
+        <div style={{ padding: 12, background: 'rgba(59, 130, 246, 0.1)', borderRadius: 8, border: '1px solid var(--primary)' }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {emailCount} {inviteMode === 'manual' ? 'email(s) entered' : 'reviewer(s) selected'}
           </div>
-          <div style={{ fontSize: 13, color: '#666' }}>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
             Ready to send invitations (both email and in-app notifications will be sent)
           </div>
         </div>
@@ -509,7 +509,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
           disabled={sending || emailCount === 0}
           style={{
             padding: '10px 20px',
-            background: '#3b82f6',
+            background: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: 8,

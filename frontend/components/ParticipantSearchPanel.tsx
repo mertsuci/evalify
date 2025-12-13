@@ -198,7 +198,7 @@ export default function ParticipantSearchPanel({
       <div style={{ 
         padding: 20, 
         borderBottom: '1px solid var(--border)', 
-        background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+        background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
         color: 'white'
       }}>
         <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -233,7 +233,7 @@ export default function ParticipantSearchPanel({
               padding: '10px 16px',
               borderRadius: 8,
               border: '1px solid var(--border)',
-              background: showFilters ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : 'var(--panel-bg)',
+              background: showFilters ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' : 'var(--panel-bg)',
               color: showFilters ? 'white' : 'var(--text)',
               cursor: 'pointer',
               fontWeight: 500,
@@ -245,7 +245,7 @@ export default function ParticipantSearchPanel({
             🎛️ Filters
             {activeFilterCount > 0 && (
               <span style={{
-                background: showFilters ? 'rgba(255,255,255,0.2)' : '#3b82f6',
+                background: showFilters ? 'rgba(255,255,255,0.2)' : 'var(--primary)',
                 color: 'white',
                 padding: '2px 8px',
                 borderRadius: 10,
@@ -275,8 +275,8 @@ export default function ParticipantSearchPanel({
                   padding: '4px 12px',
                   borderRadius: 6,
                   border: 'none',
-                  background: '#fee2e2',
-                  color: '#dc2626',
+                  background: 'var(--danger-bg)',
+                  color: 'var(--danger)',
                   cursor: 'pointer',
                   fontSize: 12,
                   fontWeight: 500
@@ -299,9 +299,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: programmingLanguages.includes(lang) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                      background: programmingLanguages.includes(lang) ? '#eff6ff' : 'var(--bg)',
-                      color: programmingLanguages.includes(lang) ? '#1d4ed8' : 'var(--text)',
+                      border: programmingLanguages.includes(lang) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: programmingLanguages.includes(lang) ? 'var(--primary-bg)' : 'var(--bg)',
+                      color: programmingLanguages.includes(lang) ? 'var(--primary-text)' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: programmingLanguages.includes(lang) ? 600 : 400
@@ -350,9 +350,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: expertiseAreas.includes(area) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                      background: expertiseAreas.includes(area) ? '#eff6ff' : 'var(--bg)',
-                      color: expertiseAreas.includes(area) ? '#1e40af' : 'var(--text)',
+                      border: expertiseAreas.includes(area) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: expertiseAreas.includes(area) ? 'var(--primary-bg)' : 'var(--bg)',
+                      color: expertiseAreas.includes(area) ? 'var(--primary-text)' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: expertiseAreas.includes(area) ? 600 : 400
@@ -377,9 +377,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: educationLevels.includes(level.value) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                      background: educationLevels.includes(level.value) ? '#eef2ff' : 'var(--bg)',
-                      color: educationLevels.includes(level.value) ? '#2563eb' : 'var(--text)',
+                      border: educationLevels.includes(level.value) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: educationLevels.includes(level.value) ? 'var(--purple-bg)' : 'var(--bg)',
+                      color: educationLevels.includes(level.value) ? 'var(--primary-dark)' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: educationLevels.includes(level.value) ? 600 : 400
@@ -404,9 +404,9 @@ export default function ParticipantSearchPanel({
                     style={{
                       padding: '6px 12px',
                       borderRadius: 16,
-                      border: spokenLanguages.includes(lang) ? '2px solid #f59e0b' : '1px solid var(--border)',
-                      background: spokenLanguages.includes(lang) ? '#fffbeb' : 'var(--bg)',
-                      color: spokenLanguages.includes(lang) ? '#b45309' : 'var(--text)',
+                      border: spokenLanguages.includes(lang) ? '2px solid var(--warning)' : '1px solid var(--border)',
+                      background: spokenLanguages.includes(lang) ? 'var(--warning-bg)' : 'var(--bg)',
+                      color: spokenLanguages.includes(lang) ? 'var(--warning-text)' : 'var(--text)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: spokenLanguages.includes(lang) ? 600 : 400
@@ -451,7 +451,7 @@ export default function ParticipantSearchPanel({
             Searching participants...
           </div>
         ) : error ? (
-          <div style={{ textAlign: 'center', padding: 40, color: '#dc2626' }}>
+          <div style={{ textAlign: 'center', padding: 40, color: 'var(--danger)' }}>
             {error}
           </div>
         ) : participants.length === 0 ? (
@@ -475,7 +475,7 @@ export default function ParticipantSearchPanel({
               <div style={{ fontSize: 14, color: 'var(--muted)' }}>
                 Found <strong>{participants.length}</strong> participants
                 {selected.length > 0 && (
-                  <span style={{ marginLeft: 8, color: '#3b82f6' }}>
+                  <span style={{ marginLeft: 8, color: 'var(--primary)' }}>
                     • <strong>{selected.length}</strong> selected
                   </span>
                 )}
@@ -520,8 +520,8 @@ export default function ParticipantSearchPanel({
                   onClick={() => toggleSelection(p.user_id)}
                   style={{
                     padding: 16,
-                    background: selected.includes(p.user_id) ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'var(--panel-bg)',
-                    border: selected.includes(p.user_id) ? '2px solid #3b82f6' : '1px solid var(--border)',
+                    background: selected.includes(p.user_id) ? 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)' : 'var(--panel-bg)',
+                    border: selected.includes(p.user_id) ? '2px solid var(--primary)' : '1px solid var(--border)',
                     borderRadius: 12,
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
@@ -534,8 +534,8 @@ export default function ParticipantSearchPanel({
                         height: 40,
                         borderRadius: '50%',
                         background: selected.includes(p.user_id) 
-                          ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' 
-                          : 'linear-gradient(135deg, #e5e7eb 0%, #d1d5db 100%)',
+                          ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' 
+                          : 'linear-gradient(135deg, var(--border) 0%, var(--disabled-bg) 100%)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -554,8 +554,8 @@ export default function ParticipantSearchPanel({
                       {p.background_info?.questionnaire_completed ? (
                         <span style={{
                           padding: '4px 8px',
-                          background: '#dbeafe',
-                          color: '#1e40af',
+                          background: 'var(--info-bg)',
+                          color: 'var(--primary-text)',
                           borderRadius: 12,
                           fontSize: 11,
                           fontWeight: 600
@@ -565,8 +565,8 @@ export default function ParticipantSearchPanel({
                       ) : (
                         <span style={{
                           padding: '4px 8px',
-                          background: '#f3f4f6',
-                          color: '#6b7280',
+                          background: 'var(--hover-bg)',
+                          color: 'var(--muted)',
                           borderRadius: 12,
                           fontSize: 11,
                           fontWeight: 500
@@ -584,11 +584,11 @@ export default function ParticipantSearchPanel({
                       {p.background_info.programming_languages?.slice(0, 4).map((pl, i) => (
                         <span key={i} style={{
                           padding: '3px 8px',
-                          background: '#eff6ff',
-                          border: '1px solid #93c5fd',
+                          background: 'var(--primary-bg)',
+                          border: '1px solid var(--primary-border)',
                           borderRadius: 12,
                           fontSize: 11,
-                          color: '#1e40af'
+                          color: 'var(--primary-text)'
                         }}>
                           {pl.language}
                         </span>
@@ -603,11 +603,11 @@ export default function ParticipantSearchPanel({
                       {p.background_info.expertise_areas?.slice(0, 2).map((area, i) => (
                         <span key={i} style={{
                           padding: '3px 8px',
-                          background: '#eff6ff',
-                          border: '1px solid #bfdbfe',
+                          background: 'var(--primary-bg)',
+                          border: '1px solid var(--info-bg)',
                           borderRadius: 12,
                           fontSize: 11,
-                          color: '#1d4ed8'
+                          color: 'var(--primary-text)'
                         }}>
                           {area}
                         </span>
@@ -617,11 +617,11 @@ export default function ParticipantSearchPanel({
                       {p.background_info.years_of_programming_experience && (
                         <span style={{
                           padding: '3px 8px',
-                          background: '#eef2ff',
-                          border: '1px solid #c7d2fe',
+                          background: 'var(--purple-bg)',
+                          border: '1px solid var(--primary-border)',
                           borderRadius: 12,
                           fontSize: 11,
-                          color: '#3b82f6'
+                          color: 'var(--primary)'
                         }}>
                           {p.background_info.years_of_programming_experience}+ yrs exp
                         </span>
@@ -654,7 +654,7 @@ export default function ParticipantSearchPanel({
               padding: '12px 24px',
               borderRadius: 8,
               border: 'none',
-              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
               color: 'white',
               cursor: 'pointer',
               fontWeight: 600,

@@ -65,7 +65,7 @@ const StartStudyConfirmModal: React.FC<StartStudyConfirmModalProps> = ({
         {/* Header */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+            background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-text) 100%)',
             padding: '24px 28px',
             color: 'white',
           }}
@@ -130,8 +130,8 @@ const StartStudyConfirmModal: React.FC<StartStudyConfirmModalProps> = ({
           {/* Warning box */}
           <div
             style={{
-              background: '#fef3c7',
-              border: '1px solid #f59e0b',
+              background: 'var(--warning-bg)',
+              border: '1px solid var(--warning)',
               borderRadius: 10,
               padding: 16,
               marginBottom: 24,
@@ -140,13 +140,13 @@ const StartStudyConfirmModal: React.FC<StartStudyConfirmModalProps> = ({
             <div style={{ display: 'flex', gap: 12 }}>
               <span style={{ fontSize: 24 }}>⚠️</span>
               <div>
-                <div style={{ fontWeight: 600, color: '#92400e', marginBottom: 6 }}>
+                <div style={{ fontWeight: 600, color: 'var(--warning-text)', marginBottom: 6 }}>
                   Important: This action cannot be undone
                 </div>
                 <ul style={{ 
                   margin: 0, 
                   paddingLeft: 20, 
-                  color: '#92400e',
+                  color: 'var(--warning-text)',
                   fontSize: 13,
                   lineHeight: 1.6,
                 }}>
@@ -226,9 +226,9 @@ const StartStudyConfirmModal: React.FC<StartStudyConfirmModalProps> = ({
               borderRadius: 8,
               border: 'none',
               background: confirmed && !isLoading
-                ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
-                : '#d1d5db',
-              color: confirmed && !isLoading ? 'white' : '#6b7280',
+                ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-text) 100%)'
+                : 'var(--disabled-bg)',
+              color: confirmed && !isLoading ? 'white' : 'var(--muted)',
               fontSize: 14,
               fontWeight: 600,
               cursor: confirmed && !isLoading ? 'pointer' : 'not-allowed',

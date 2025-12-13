@@ -91,11 +91,11 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
 
   const getStatusColor = (status: string) => {
     const s = status?.toLowerCase() || ''
-    if (s.includes('invited') || s.includes('pending')) return '#fbbf24'
-    if (s.includes('enrolled') || s.includes('approved')) return '#60a5fa'
-    if (s.includes('completed')) return '#3b82f6'
-    if (s.includes('rejected')) return '#ef4444'
-    return '#6b7280'
+    if (s.includes('invited') || s.includes('pending')) return 'var(--star-active)'
+    if (s.includes('enrolled') || s.includes('approved')) return 'var(--primary-light)'
+    if (s.includes('completed')) return 'var(--primary)'
+    if (s.includes('rejected')) return 'var(--danger)'
+    return 'var(--muted)'
   }
 
   return (
@@ -104,7 +104,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
         padding: '20px',
         maxWidth: '1200px',
         margin: '0 auto',
-        backgroundColor: '#ffffff',
+        backgroundColor: 'var(--panel-bg)',
         borderRadius: '8px',
         boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
       }}
@@ -115,7 +115,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
           justifyContent: 'space-between',
           alignItems: 'center',
           marginBottom: '24px',
-          borderBottom: '1px solid #e5e7eb',
+          borderBottom: '1px solid var(--border)',
           paddingBottom: '16px',
         }}
       >
@@ -123,7 +123,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
           <h2 style={{ margin: '0 0 4px 0', fontSize: '24px', fontWeight: '600' }}>
             👥 Study Participants
           </h2>
-          <p style={{ margin: 0, fontSize: '14px', color: '#6b7280' }}>
+          <p style={{ margin: 0, fontSize: '14px', color: 'var(--muted)' }}>
             {studyTitle}
           </p>
         </div>
@@ -131,8 +131,8 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
           onClick={onClose}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#f3f4f6',
-            border: '1px solid #d1d5db',
+            backgroundColor: 'var(--hover-bg)',
+            border: '1px solid var(--disabled-bg)',
             borderRadius: '6px',
             cursor: 'pointer',
             fontSize: '14px',
@@ -140,10 +140,10 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
             transition: 'all 0.2s',
           }}
           onMouseOver={(e) => {
-            e.currentTarget.style.backgroundColor = '#e5e7eb'
+            e.currentTarget.style.backgroundColor = 'var(--border)'
           }}
           onMouseOut={(e) => {
-            e.currentTarget.style.backgroundColor = '#f3f4f6'
+            e.currentTarget.style.backgroundColor = 'var(--hover-bg)'
           }}
         >
           ✕ Close
@@ -151,7 +151,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
       </div>
 
       {loading && (
-        <div style={{ textAlign: 'center', padding: '40px 20px', color: '#6b7280' }}>
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--muted)' }}>
           ⏳ Loading participants...
         </div>
       )}
@@ -160,10 +160,10 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
         <div
           style={{
             padding: '16px',
-            backgroundColor: '#fee2e2',
-            border: '1px solid #fca5a5',
+            backgroundColor: 'var(--danger-bg)',
+            border: '1px solid var(--danger-light)',
             borderRadius: '6px',
-            color: '#991b1b',
+            color: 'var(--danger-text)',
             marginBottom: '20px',
           }}
         >
@@ -172,7 +172,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
       )}
 
       {!loading && participants.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '40px 20px', color: '#6b7280' }}>
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--muted)' }}>
           No participants yet
         </div>
       )}
@@ -183,10 +183,10 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
             <div
               key={p.user_id}
               style={{
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--disabled-bg)',
                 borderRadius: '8px',
                 overflow: 'hidden',
-                backgroundColor: expandedId === p.user_id ? '#f9fafb' : '#ffffff',
+                backgroundColor: expandedId === p.user_id ? 'var(--bg)' : 'var(--panel-bg)',
                 transition: 'all 0.2s',
               }}
             >
@@ -222,12 +222,12 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                   </span>
 
                   {p.quiz_score !== null && typeof p.quiz_score !== 'undefined' && (
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#3b82f6' }}>
+                    <div style={{ fontSize: '14px', fontWeight: '600', color: 'var(--primary)' }}>
                       📊 {p.quiz_score}%
                     </div>
                   )}
 
-                  <div style={{ fontSize: '18px', color: '#6b7280' }}>
+                  <div style={{ fontSize: '18px', color: 'var(--muted)' }}>
                     {expandedId === p.user_id ? '▼' : '▶'}
                   </div>
                 </div>
@@ -252,8 +252,8 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                             {resp.selected_option !== null && (
                               <div>
                                 <strong>Q{idx + 1}:</strong> {resp.selected_option}
-                                {resp.is_correct === true && <span style={{ color: '#3b82f6', marginLeft: 8 }}>✔ Correct</span>}
-                                {resp.is_correct === false && <span style={{ color: '#ef4444', marginLeft: 8 }}>✖ Incorrect</span>}
+                                {resp.is_correct === true && <span style={{ color: 'var(--primary)', marginLeft: 8 }}>✔ Correct</span>}
+                                {resp.is_correct === false && <span style={{ color: 'var(--danger)', marginLeft: 8 }}>✖ Incorrect</span>}
                               </div>
                             )}
 
@@ -263,7 +263,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                 <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Participant's Answer:</div>
                                 <div style={{
                                   padding: 8,
-                                  background: '#f5f5f5',
+                                  background: 'var(--hover-bg)',
                                   borderLeft: '3px solid var(--accent)',
                                   fontSize: 13,
                                   fontFamily: 'monospace',
@@ -278,14 +278,14 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                   <div style={{ marginTop: 8 }}>
                                     <div style={{
                                       padding: 8,
-                                      background: '#dbeafe',
+                                      background: 'var(--info-bg)',
                                       borderRadius: 4,
-                                      border: '1px solid #93c5fd'
+                                      border: '1px solid var(--primary-border)'
                                     }}>
-                                      <div style={{ fontSize: 12, fontWeight: 600, color: '#1e40af', marginBottom: 4 }}>
+                                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary-text)', marginBottom: 4 }}>
                                         🤖 AI Grade: {resp.ai_score}/{resp.max_points} (Confidence: {resp.ai_confidence}%)
                                       </div>
-                                      <div style={{ fontSize: 12, color: '#1e40af' }}>{resp.ai_feedback}</div>
+                                      <div style={{ fontSize: 12, color: 'var(--primary-text)' }}>{resp.ai_feedback}</div>
 
                                       {/* Approval Buttons for AI Grades */}
                                       {resp.grading_status === 'ai_graded' && (
@@ -308,7 +308,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                             style={{
                                               flex: 1,
                                               padding: '4px 8px',
-                                              background: '#3b82f6',
+                                              background: 'var(--primary)',
                                               color: 'white',
                                               border: 'none',
                                               borderRadius: 4,
@@ -341,7 +341,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                                             style={{
                                               flex: 1,
                                               padding: '4px 8px',
-                                              background: '#f59e0b',
+                                              background: 'var(--warning)',
                                               color: 'white',
                                               border: 'none',
                                               borderRadius: 4,
@@ -368,8 +368,8 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                   {(p.enrollment_status === 'pending' || p.enrollment_status === 'quiz_completed') && (
                     <div style={{
                       padding: 12,
-                      background: '#fffbeb',
-                      border: '1px solid #fcd34d',
+                      background: 'var(--warning-bg)',
+                      border: '1px solid var(--warning)',
                       borderRadius: 6,
                       marginTop: 12
                     }}>
@@ -403,7 +403,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                           style={{
                             flex: 1,
                             padding: '8px 16px',
-                            background: '#3b82f6',
+                            background: 'var(--primary)',
                             color: 'white',
                             border: 'none',
                             borderRadius: 6,
@@ -420,7 +420,7 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                           style={{
                             flex: 1,
                             padding: '8px 16px',
-                            background: '#ef4444',
+                            background: 'var(--danger)',
                             color: 'white',
                             border: 'none',
                             borderRadius: 6,
@@ -439,22 +439,22 @@ const ViewParticipantsPanel: React.FC<ViewParticipantsPanelProps> = ({ studyId, 
                   {p.enrollment_status === 'enrolled' && (
                     <div style={{
                       padding: 12,
-                      background: '#dbeafe',
-                      border: '1px solid #86efac',
+                      background: 'var(--info-bg)',
+                      border: '1px solid var(--success-border)',
                       borderRadius: 6
                     }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#1e40af' }}>✔ Approved</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--primary-text)' }}>✔ Approved</div>
                     </div>
                   )}
 
                   {p.enrollment_status === 'rejected' && (
                     <div style={{
                       padding: 12,
-                      background: '#fee2e2',
-                      border: '1px solid #fca5a5',
+                      background: 'var(--danger-bg)',
+                      border: '1px solid var(--danger-light)',
                       borderRadius: 6
                     }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#991b1b' }}>✖ Rejected</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--danger-text)' }}>✖ Rejected</div>
                     </div>
                   )}
                 </div>

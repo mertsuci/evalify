@@ -57,7 +57,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   const [pageViewport, setPageViewport] = useState<pdfjsLib.PageViewport | null>(null);
   const [annotations, setAnnotations] = useState<StoredAnnotation[]>([]);
   const [tool, setTool] = useState<Tool>("pen");
-  const [color, setColor] = useState("#ffea00");
+  const [color, setColor] = useState("var(--warning)");
   const [lineWidth, setLineWidth] = useState(2);
   const [drawingPoints, setDrawingPoints] = useState<number[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -229,7 +229,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       const pts = (d.points || []).map((v: number, i: number) =>
         i % 2 === 0 ? v * w : v * h
       );
-      return { points: pts, color: d.color || "#ff0000", width: d.width || 2 };
+      return { points: pts, color: d.color || "var(--danger)", width: d.width || 2 };
     }
 
     if (ann.type === "rect" || ann.type === "highlight") {
@@ -242,7 +242,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         y: ny * h,
         width: nw * w,
         height: nh * h,
-        color: d.color || "#ffea00",
+        color: d.color || "var(--warning)",
         opacity: d.opacity ?? 0.3,
         strokeWidth: d.strokeWidth || 2,
       };
@@ -251,7 +251,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     if (ann.type === "comment") {
       const cx = (d.x || 0) * w;
       const cy = (d.y || 0) * h;
-      return { x: cx, y: cy, text: d.text || "", color: d.color || "#ff0044" };
+      return { x: cx, y: cy, text: d.text || "", color: d.color || "var(--danger)" };
     }
 
     return null;

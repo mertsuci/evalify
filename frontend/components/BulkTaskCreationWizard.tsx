@@ -241,8 +241,8 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
               width: '40px',
               height: '40px',
               borderRadius: '50%',
-              backgroundColor: currentStep >= step ? '#3b82f6' : '#e5e7eb',
-              color: currentStep >= step ? 'white' : '#9ca3af',
+              backgroundColor: currentStep >= step ? 'var(--primary)' : 'var(--border)',
+              color: currentStep >= step ? 'white' : 'var(--muted)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -253,7 +253,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             </div>
             <div style={{
               fontSize: '12px',
-              color: currentStep >= step ? '#1f2937' : '#9ca3af',
+              color: currentStep >= step ? 'var(--text)' : 'var(--muted)',
               fontWeight: currentStep === step ? '600' : '400'
             }}>
               {step === 1 ? 'Template' : step === 2 ? 'Files' : step === 3 ? 'Preview' : 'Results'}
@@ -263,7 +263,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             <div style={{
               width: '60px',
               height: '3px',
-              backgroundColor: currentStep > step ? '#3b82f6' : '#e5e7eb',
+              backgroundColor: currentStep > step ? 'var(--primary)' : 'var(--border)',
               marginBottom: '28px'
             }} />
           )}
@@ -274,19 +274,19 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
   const renderStep1 = () => (
     <div>
-      <h3 style={{ marginBottom: '16px', color: '#1f2937' }}>Step 1: Select Task Template</h3>
-      <p style={{ marginBottom: '20px', color: '#6b7280', fontSize: '14px' }}>
+      <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 1: Select Task Template</h3>
+      <p style={{ marginBottom: '20px', color: 'var(--muted)', fontSize: '14px' }}>
         Choose a task template that will be used to create multiple tasks from your CSV mappings.
       </p>
 
       {(!studies || studies.length === 0) ? (
-        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#fee2e2', borderRadius: '8px', color: '#991b1b' }}>
+        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: 'var(--danger-bg)', borderRadius: '8px', color: 'var(--danger-text)' }}>
             ⚠️ No studies available. Please create a study first.
         </div>
       ) : (
-        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#f3f4f6', borderRadius: '8px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#374151' }}>
-            Study <span style={{ color: '#ef4444' }}>*</span>
+        <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: 'var(--hover-bg)', borderRadius: '8px' }}>
+          <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: 'var(--text-secondary)' }}>
+            Study <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <select
             value={internalStudyId || ''}
@@ -294,10 +294,10 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             style={{
               width: '100%',
               padding: '10px',
-              border: '1px solid #d1d5db',
+              border: '1px solid var(--disabled-bg)',
               borderRadius: '6px',
               fontSize: '14px',
-              backgroundColor: 'white'
+              backgroundColor: 'var(--panel-bg)'
             }}
           >
             <option value="">-- Select a Study --</option>
@@ -309,16 +309,16 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       )}
 
       {loadingTemplates ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#6b7280' }}>
+        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
           Loading templates...
         </div>
       ) : templates.length === 0 ? (
         <div style={{
           textAlign: 'center',
           padding: '40px',
-          backgroundColor: '#fef3c7',
+          backgroundColor: 'var(--warning-bg)',
           borderRadius: '8px',
-          color: '#92400e'
+          color: 'var(--warning-text)'
         }}>
           <div style={{ fontSize: '48px', marginBottom: '16px' }}>📝</div>
           <div style={{ fontWeight: '600', marginBottom: '8px' }}>No templates available</div>
@@ -334,23 +334,23 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
               onClick={() => setSelectedTemplateId(template.id)}
               style={{
                 padding: '20px',
-                border: selectedTemplateId === template.id ? '3px solid #3b82f6' : '2px solid #e5e7eb',
+                border: selectedTemplateId === template.id ? '3px solid var(--primary)' : '2px solid var(--border)',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                backgroundColor: selectedTemplateId === template.id ? '#eff6ff' : 'white',
+                backgroundColor: selectedTemplateId === template.id ? 'var(--primary-bg)' : 'white',
                 transition: 'all 0.2s'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '12px' }}>
-                <div style={{ fontWeight: '600', fontSize: '16px', color: '#1f2937' }}>
+                <div style={{ fontWeight: '600', fontSize: '16px', color: 'var(--text)' }}>
                   {template.name}
                 </div>
                 {template.is_owner && (
                   <span style={{
                     fontSize: '10px',
                     padding: '3px 8px',
-                    backgroundColor: '#dbeafe',
-                    color: '#1e40af',
+                    backgroundColor: 'var(--info-bg)',
+                    color: 'var(--primary-text)',
                     borderRadius: '12px',
                     fontWeight: '600'
                   }}>
@@ -360,7 +360,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
               </div>
 
               {template.description && (
-                <div style={{ fontSize: '13px', color: '#6b7280', marginBottom: '12px' }}>
+                <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '12px' }}>
                   {template.description}
                 </div>
               )}
@@ -368,25 +368,25 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '12px' }}>
                 <span style={{
                   padding: '4px 8px',
-                  backgroundColor: '#f3f4f6',
+                  backgroundColor: 'var(--hover-bg)',
                   borderRadius: '4px',
-                  color: '#374151'
+                  color: 'var(--text-secondary)'
                 }}>
                   {template.task_type.replace('_', ' ')}
                 </span>
                 <span style={{
                   padding: '4px 8px',
-                  backgroundColor: '#f3f4f6',
+                  backgroundColor: 'var(--hover-bg)',
                   borderRadius: '4px',
-                  color: '#374151'
+                  color: 'var(--text-secondary)'
                 }}>
                   {template.evaluation_method}
                 </span>
                 <span style={{
                   padding: '4px 8px',
-                  backgroundColor: '#f3f4f6',
+                  backgroundColor: 'var(--hover-bg)',
                   borderRadius: '4px',
-                  color: '#374151'
+                  color: 'var(--text-secondary)'
                 }}>
                   Used {template.usage_count}x
                 </span>
@@ -395,7 +395,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
               <div style={{
                 marginTop: '12px',
                 fontSize: '12px',
-                color: '#9ca3af',
+                color: 'var(--muted)',
                 fontStyle: 'italic'
               }}>
                 By {template.creator_name}
@@ -411,7 +411,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             onClick={onCancel}
             style={{
               padding: '10px 20px',
-              backgroundColor: '#6b7280',
+              backgroundColor: 'var(--muted)',
               color: 'white',
               border: 'none',
               borderRadius: '6px',
@@ -428,7 +428,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           disabled={!canProceedToStep2}
           style={{
             padding: '10px 20px',
-            backgroundColor: canProceedToStep2 ? '#3b82f6' : '#d1d5db',
+            backgroundColor: canProceedToStep2 ? 'var(--primary)' : 'var(--disabled-bg)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -445,8 +445,8 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
   const renderStep2 = () => (
     <div>
-      <h3 style={{ marginBottom: '16px', color: '#1f2937' }}>Step 2: Upload Files</h3>
-      <p style={{ marginBottom: '20px', color: '#6b7280', fontSize: '14px' }}>
+      <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 2: Upload Files</h3>
+      <p style={{ marginBottom: '20px', color: 'var(--muted)', fontSize: '14px' }}>
         Upload your ZIP file containing artifacts and CSV file with task mappings.
       </p>
 
@@ -454,15 +454,15 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       {selectedTemplate && (
         <div style={{
           padding: '16px',
-          backgroundColor: '#eff6ff',
+          backgroundColor: 'var(--primary-bg)',
           borderRadius: '8px',
           marginBottom: '24px',
-          borderLeft: '4px solid #3b82f6'
+          borderLeft: '4px solid var(--primary)'
         }}>
-          <div style={{ fontWeight: '600', color: '#1e40af', marginBottom: '4px' }}>
+          <div style={{ fontWeight: '600', color: 'var(--primary-text)', marginBottom: '4px' }}>
             Selected Template: {selectedTemplate.name}
           </div>
-          <div style={{ fontSize: '13px', color: '#3b82f6' }}>
+          <div style={{ fontSize: '13px', color: 'var(--primary)' }}>
             Task Type: {selectedTemplate.task_type.replace('_', ' ')} |
             Evaluation Method: {selectedTemplate.evaluation_method}
           </div>
@@ -472,18 +472,18 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       {/* CSV Template Download */}
       <div style={{
         padding: '16px',
-        backgroundColor: '#fef3c7',
+        backgroundColor: 'var(--warning-bg)',
         borderRadius: '8px',
         marginBottom: '24px',
-        borderLeft: '4px solid #f59e0b'
+        borderLeft: '4px solid var(--warning)'
       }}>
-        <div style={{ fontWeight: '600', color: '#92400e', marginBottom: '8px' }}>
+        <div style={{ fontWeight: '600', color: 'var(--warning-text)', marginBottom: '8px' }}>
           📥 Simplified CSV Format
         </div>
-        <div style={{ fontSize: '13px', color: '#92400e', marginBottom: '8px' }}>
+        <div style={{ fontSize: '13px', color: 'var(--warning-text)', marginBottom: '8px' }}>
           CSV contains <strong>only artifact filenames</strong> - no headers needed!
           {selectedTemplate && (
-            <div style={{ marginTop: '8px', fontFamily: 'monospace', backgroundColor: 'white', padding: '8px', borderRadius: '4px', fontSize: '12px' }}>
+            <div style={{ marginTop: '8px', fontFamily: 'monospace', backgroundColor: 'var(--panel-bg)', padding: '8px', borderRadius: '4px', fontSize: '12px' }}>
               Example for {selectedTemplate.task_type}:<br/>
               {selectedTemplate.task_type === 'side_by_side' && 'file1.cpp,file2.cpp'}
               {selectedTemplate.task_type === 'three_way' && 'file1.java,file2.java,file3.java'}
@@ -496,7 +496,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           onClick={downloadCsvTemplate}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#f59e0b',
+            backgroundColor: 'var(--warning)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -511,7 +511,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
       {/* Collection name */}
       <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-secondary)' }}>
           Collection Name (Optional)
         </label>
         <input
@@ -522,27 +522,27 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           style={{
             width: '100%',
             padding: '10px',
-            border: '1px solid #d1d5db',
+            border: '1px solid var(--disabled-bg)',
             borderRadius: '6px',
             fontSize: '14px'
           }}
         />
-        <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
+        <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '4px' }}>
           If not specified, a default name will be generated
         </div>
       </div>
 
       {/* ZIP file upload */}
       <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-secondary)' }}>
           ZIP File (Artifacts) *
         </label>
         <div style={{
-          border: '2px dashed #d1d5db',
+          border: '2px dashed var(--disabled-bg)',
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: zipFile ? '#eff6ff' : 'white'
+          backgroundColor: zipFile ? 'var(--primary-bg)' : 'white'
         }}>
           <input
             type="file"
@@ -561,23 +561,23 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             {zipFile ? (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>✅</div>
-                <div style={{ fontWeight: '600', color: '#2563eb', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: 'var(--primary-dark)', marginBottom: '4px' }}>
                   {zipFile.name}
                 </div>
-                <div style={{ fontSize: '13px', color: '#6b7280' }}>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   {(zipFile.size / 1024 / 1024).toFixed(2)} MB
                 </div>
-                <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '8px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '8px' }}>
                   Click to change file
                 </div>
               </>
             ) : (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>📦</div>
-                <div style={{ fontWeight: '600', color: '#1f2937', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: 'var(--text)', marginBottom: '4px' }}>
                   Click to upload ZIP file
                 </div>
-                <div style={{ fontSize: '13px', color: '#6b7280' }}>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   ZIP file containing your artifacts
                 </div>
               </>
@@ -588,15 +588,15 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
       {/* CSV file upload */}
       <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>
+        <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-secondary)' }}>
           CSV File (Task Mappings) *
         </label>
         <div style={{
-          border: '2px dashed #d1d5db',
+          border: '2px dashed var(--disabled-bg)',
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: csvFile ? '#eff6ff' : 'white'
+          backgroundColor: csvFile ? 'var(--primary-bg)' : 'white'
         }}>
           <input
             type="file"
@@ -615,23 +615,23 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             {csvFile ? (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>✅</div>
-                <div style={{ fontWeight: '600', color: '#2563eb', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: 'var(--primary-dark)', marginBottom: '4px' }}>
                   {csvFile.name}
                 </div>
-                <div style={{ fontSize: '13px', color: '#6b7280' }}>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   {(csvFile.size / 1024).toFixed(2)} KB
                 </div>
-                <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '8px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '8px' }}>
                   Click to change file
                 </div>
               </>
             ) : (
               <>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>📊</div>
-                <div style={{ fontWeight: '600', color: '#1f2937', marginBottom: '4px' }}>
+                <div style={{ fontWeight: '600', color: 'var(--text)', marginBottom: '4px' }}>
                   Click to upload CSV file
                 </div>
-                <div style={{ fontSize: '13px', color: '#6b7280' }}>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   CSV file with artifact-to-task mappings
                 </div>
               </>
@@ -645,7 +645,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           onClick={() => setCurrentStep(1)}
           style={{
             padding: '10px 20px',
-            backgroundColor: '#6b7280',
+            backgroundColor: 'var(--muted)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -661,7 +661,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           disabled={!canProceedToStep3}
           style={{
             padding: '10px 20px',
-            backgroundColor: canProceedToStep3 ? '#3b82f6' : '#d1d5db',
+            backgroundColor: canProceedToStep3 ? 'var(--primary)' : 'var(--disabled-bg)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -678,48 +678,48 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
   const renderStep3 = () => (
     <div>
-      <h3 style={{ marginBottom: '16px', color: '#1f2937' }}>Step 3: Review & Submit</h3>
-      <p style={{ marginBottom: '20px', color: '#6b7280', fontSize: '14px' }}>
+      <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>Step 3: Review & Submit</h3>
+      <p style={{ marginBottom: '20px', color: 'var(--muted)', fontSize: '14px' }}>
         Review your selections and submit to create bulk tasks.
       </p>
 
       {/* Summary */}
       <div style={{
         padding: '20px',
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         borderRadius: '8px',
-        border: '1px solid #e5e7eb',
+        border: '1px solid var(--border)',
         marginBottom: '24px'
       }}>
-        <h4 style={{ marginBottom: '16px', color: '#1f2937' }}>Summary</h4>
+        <h4 style={{ marginBottom: '16px', color: 'var(--text)' }}>Summary</h4>
 
         <div style={{ display: 'grid', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#6b7280' }}>Template:</span>
-            <span style={{ fontWeight: '600', color: '#1f2937' }}>{selectedTemplate?.name}</span>
+            <span style={{ color: 'var(--muted)' }}>Template:</span>
+            <span style={{ fontWeight: '600', color: 'var(--text)' }}>{selectedTemplate?.name}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#6b7280' }}>Task Type:</span>
-            <span style={{ fontWeight: '600', color: '#1f2937' }}>
+            <span style={{ color: 'var(--muted)' }}>Task Type:</span>
+            <span style={{ fontWeight: '600', color: 'var(--text)' }}>
               {selectedTemplate?.task_type.replace('_', ' ')}
             </span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#6b7280' }}>ZIP File:</span>
-            <span style={{ fontWeight: '600', color: '#1f2937' }}>{zipFile?.name}</span>
+            <span style={{ color: 'var(--muted)' }}>ZIP File:</span>
+            <span style={{ fontWeight: '600', color: 'var(--text)' }}>{zipFile?.name}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: '#6b7280' }}>CSV File:</span>
-            <span style={{ fontWeight: '600', color: '#1f2937' }}>{csvFile?.name}</span>
+            <span style={{ color: 'var(--muted)' }}>CSV File:</span>
+            <span style={{ fontWeight: '600', color: 'var(--text)' }}>{csvFile?.name}</span>
           </div>
 
           {collectionName && (
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#6b7280' }}>Collection Name:</span>
-              <span style={{ fontWeight: '600', color: '#1f2937' }}>{collectionName}</span>
+              <span style={{ color: 'var(--muted)' }}>Collection Name:</span>
+              <span style={{ fontWeight: '600', color: 'var(--text)' }}>{collectionName}</span>
             </div>
           )}
         </div>
@@ -729,24 +729,24 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       {uploading && (
         <div style={{
           padding: '20px',
-          backgroundColor: '#eff6ff',
+          backgroundColor: 'var(--primary-bg)',
           borderRadius: '8px',
           marginBottom: '24px'
         }}>
-          <div style={{ fontWeight: '600', color: '#1e40af', marginBottom: '12px' }}>
+          <div style={{ fontWeight: '600', color: 'var(--primary-text)', marginBottom: '12px' }}>
             Creating tasks... {uploadProgress}%
           </div>
           <div style={{
             width: '100%',
             height: '8px',
-            backgroundColor: '#dbeafe',
+            backgroundColor: 'var(--info-bg)',
             borderRadius: '4px',
             overflow: 'hidden'
           }}>
             <div style={{
               width: `${uploadProgress}%`,
               height: '100%',
-              backgroundColor: '#3b82f6',
+              backgroundColor: 'var(--primary)',
               transition: 'width 0.3s'
             }} />
           </div>
@@ -757,15 +757,15 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       {error && (
         <div style={{
           padding: '16px',
-          backgroundColor: '#fee2e2',
+          backgroundColor: 'var(--danger-bg)',
           borderRadius: '8px',
           marginBottom: '24px',
-          borderLeft: '4px solid #ef4444'
+          borderLeft: '4px solid var(--danger)'
         }}>
-          <div style={{ fontWeight: '600', color: '#991b1b', marginBottom: '4px' }}>
+          <div style={{ fontWeight: '600', color: 'var(--danger-text)', marginBottom: '4px' }}>
             Error
           </div>
-          <div style={{ fontSize: '13px', color: '#dc2626' }}>
+          <div style={{ fontSize: '13px', color: 'var(--danger)' }}>
             {error}
           </div>
         </div>
@@ -777,7 +777,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           disabled={uploading}
           style={{
             padding: '10px 20px',
-            backgroundColor: uploading ? '#d1d5db' : '#6b7280',
+            backgroundColor: uploading ? 'var(--disabled-bg)' : 'var(--muted)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -793,7 +793,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           disabled={uploading}
           style={{
             padding: '10px 20px',
-            backgroundColor: uploading ? '#d1d5db' : '#3b82f6',
+            backgroundColor: uploading ? 'var(--disabled-bg)' : 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -810,23 +810,23 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
 
   const renderStep4 = () => (
     <div>
-      <h3 style={{ marginBottom: '16px', color: '#1f2937' }}>✅ Bulk Task Creation Complete!</h3>
+      <h3 style={{ marginBottom: '16px', color: 'var(--text)' }}>✅ Bulk Task Creation Complete!</h3>
 
       {result && (
         <>
           {/* Success summary */}
           <div style={{
             padding: '24px',
-            backgroundColor: '#eff6ff',
+            backgroundColor: 'var(--primary-bg)',
             borderRadius: '8px',
             marginBottom: '24px',
-            border: '1px solid #86efac'
+            border: '1px solid var(--success-border)'
           }}>
             <div style={{ fontSize: '48px', textAlign: 'center', marginBottom: '16px' }}>🎉</div>
-            <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: '600', color: '#2563eb', marginBottom: '8px' }}>
+            <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: '600', color: 'var(--primary-dark)', marginBottom: '8px' }}>
               Successfully created {result.successful_tasks} task{result.successful_tasks !== 1 ? 's' : ''}!
             </div>
-            <div style={{ textAlign: 'center', fontSize: '14px', color: '#6b7280' }}>
+            <div style={{ textAlign: 'center', fontSize: '14px', color: 'var(--muted)' }}>
               Collection: {result.collection_name}
             </div>
           </div>
@@ -834,33 +834,33 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           {/* Detailed stats */}
           <div style={{
             padding: '20px',
-            backgroundColor: 'white',
+            backgroundColor: 'var(--panel-bg)',
             borderRadius: '8px',
-            border: '1px solid #e5e7eb',
+            border: '1px solid var(--border)',
             marginBottom: '24px'
           }}>
-            <h4 style={{ marginBottom: '16px', color: '#1f2937' }}>Details</h4>
+            <h4 style={{ marginBottom: '16px', color: 'var(--text)' }}>Details</h4>
 
             <div style={{ display: 'grid', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#6b7280' }}>Artifacts Created:</span>
-                <span style={{ fontWeight: '600', color: '#1f2937' }}>{result.total_artifacts}</span>
+                <span style={{ color: 'var(--muted)' }}>Artifacts Created:</span>
+                <span style={{ fontWeight: '600', color: 'var(--text)' }}>{result.total_artifacts}</span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#6b7280' }}>CSV Rows Processed:</span>
-                <span style={{ fontWeight: '600', color: '#1f2937' }}>{result.total_csv_rows}</span>
+                <span style={{ color: 'var(--muted)' }}>CSV Rows Processed:</span>
+                <span style={{ fontWeight: '600', color: 'var(--text)' }}>{result.total_csv_rows}</span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#6b7280' }}>Successful Tasks:</span>
-                <span style={{ fontWeight: '600', color: '#3b82f6' }}>{result.successful_tasks}</span>
+                <span style={{ color: 'var(--muted)' }}>Successful Tasks:</span>
+                <span style={{ fontWeight: '600', color: 'var(--primary)' }}>{result.successful_tasks}</span>
               </div>
 
               {result.failed_tasks > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#6b7280' }}>Failed Tasks:</span>
-                  <span style={{ fontWeight: '600', color: '#ef4444' }}>{result.failed_tasks}</span>
+                  <span style={{ color: 'var(--muted)' }}>Failed Tasks:</span>
+                  <span style={{ fontWeight: '600', color: 'var(--danger)' }}>{result.failed_tasks}</span>
                 </div>
               )}
             </div>
@@ -870,15 +870,15 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           {result.errors && result.errors.length > 0 && (
             <div style={{
               padding: '16px',
-              backgroundColor: '#fef3c7',
+              backgroundColor: 'var(--warning-bg)',
               borderRadius: '8px',
               marginBottom: '24px',
-              border: '1px solid #fbbf24'
+              border: '1px solid var(--star-active)'
             }}>
-              <h4 style={{ marginBottom: '12px', color: '#92400e' }}>⚠️ Errors</h4>
+              <h4 style={{ marginBottom: '12px', color: 'var(--warning-text)' }}>⚠️ Errors</h4>
               <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
                 {result.errors.map((err, index) => (
-                  <div key={index} style={{ fontSize: '13px', color: '#92400e', marginBottom: '8px' }}>
+                  <div key={index} style={{ fontSize: '13px', color: 'var(--warning-text)', marginBottom: '8px' }}>
                     • Row {err.row}: {err.error}
                   </div>
                 ))}
@@ -902,7 +902,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           }}
           style={{
             padding: '10px 20px',
-            backgroundColor: '#3b82f6',
+            backgroundColor: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
@@ -919,7 +919,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
             onClick={onCancel}
             style={{
               padding: '10px 20px',
-              backgroundColor: '#6b7280',
+              backgroundColor: 'var(--muted)',
               color: 'white',
               border: 'none',
               borderRadius: '6px',
@@ -940,17 +940,17 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
       maxWidth: '900px',
       margin: '0 auto',
       padding: '20px',
-      backgroundColor: '#f9fafb',
+      backgroundColor: 'var(--bg)',
       borderRadius: '8px'
     }}>
-      <h2 style={{ marginBottom: '24px', color: '#1f2937', textAlign: 'center' }}>
+      <h2 style={{ marginBottom: '24px', color: 'var(--text)', textAlign: 'center' }}>
         🚀 Bulk Task Creation Wizard
       </h2>
 
       {renderStepIndicator()}
 
       <div style={{
-        backgroundColor: 'white',
+        backgroundColor: 'var(--panel-bg)',
         padding: '32px',
         borderRadius: '8px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)'

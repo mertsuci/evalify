@@ -394,7 +394,7 @@ export default function CollectionManagementPanel({ allArtifacts, onRefresh }: P
             <div style={styles.emptyContent}>
               <span style={{ fontSize: 64 }}>📦</span>
               <h3>No artifacts found</h3>
-              <p style={{ color: '#6b7280', marginTop: 8 }}>
+              <p style={{ color: 'var(--muted)', marginTop: 8 }}>
                 {searchTerm
                   ? 'Try adjusting your search'
                   : selectedCollectionId
@@ -512,8 +512,8 @@ function ArtifactCard({
       onClick={onSelect}
       style={{
         ...styles.card,
-        borderColor: selected ? '#3b82f6' : '#e5e7eb',
-        backgroundColor: selected ? '#f0f9ff' : 'white',
+        borderColor: selected ? 'var(--primary)' : 'var(--border)',
+        backgroundColor: selected ? 'var(--primary-bg)' : 'var(--panel-bg)',
       }}
     >
       <div style={styles.cardHeader}>
@@ -587,8 +587,8 @@ function ArtifactListItem({
       onClick={onSelect}
       style={{
         ...styles.listItem,
-        borderColor: selected ? '#3b82f6' : '#e5e7eb',
-        backgroundColor: selected ? '#f0f9ff' : 'white',
+        borderColor: selected ? 'var(--primary)' : 'var(--border)',
+        backgroundColor: selected ? 'var(--primary-bg)' : 'var(--panel-bg)',
       }}
     >
       <input type="checkbox" checked={selected} onChange={onSelect} style={styles.checkbox} />
@@ -638,18 +638,18 @@ const styles: Record<string, React.CSSProperties> = {
   container: {
     display: 'flex',
     height: '100%',
-    backgroundColor: '#f9fafb',
+    backgroundColor: 'var(--bg)',
   },
   sidebar: {
     width: 280,
-    backgroundColor: 'white',
-    borderRight: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    borderRight: '1px solid var(--border)',
     display: 'flex',
     flexDirection: 'column',
   },
   sidebarHeader: {
     padding: '20px 16px',
-    borderBottom: '1px solid #e5e7eb',
+    borderBottom: '1px solid var(--border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -658,11 +658,11 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: 16,
     fontWeight: 700,
-    color: '#111827',
+    color: 'var(--text)',
   },
   createBtn: {
     padding: '6px 12px',
-    backgroundColor: '#3b82f6',
+    backgroundColor: 'var(--primary)',
     color: 'white',
     border: 'none',
     borderRadius: 6,
@@ -686,8 +686,8 @@ const styles: Record<string, React.CSSProperties> = {
     borderLeft: '3px solid transparent',
   },
   collectionItemActive: {
-    backgroundColor: '#f0f9ff',
-    borderLeftColor: '#3b82f6',
+    backgroundColor: 'var(--primary-bg)',
+    borderLeftColor: 'var(--primary)',
   },
   collectionIcon: {
     fontSize: 20,
@@ -699,14 +699,14 @@ const styles: Record<string, React.CSSProperties> = {
   collectionName: {
     fontSize: 14,
     fontWeight: 600,
-    color: '#111827',
+    color: 'var(--text)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
   collectionDesc: {
     fontSize: 12,
-    color: '#6b7280',
+    color: 'var(--muted)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -720,8 +720,8 @@ const styles: Record<string, React.CSSProperties> = {
   collectionCount: {
     fontSize: 12,
     fontWeight: 600,
-    color: '#6b7280',
-    backgroundColor: '#f3f4f6',
+    color: 'var(--muted)',
+    backgroundColor: 'var(--hover-bg)',
     padding: '2px 8px',
     borderRadius: 12,
   },
@@ -733,7 +733,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     border: 'none',
     backgroundColor: 'transparent',
-    color: '#ef4444',
+    color: 'var(--danger)',
     fontSize: 20,
     cursor: 'pointer',
     borderRadius: 4,
@@ -741,7 +741,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   divider: {
     height: 1,
-    backgroundColor: '#e5e7eb',
+    backgroundColor: 'var(--border)',
     margin: '8px 16px',
   },
   emptyState: {
@@ -752,12 +752,12 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: 14,
     fontWeight: 500,
-    color: '#6b7280',
+    color: 'var(--muted)',
   },
   emptyHint: {
     margin: '4px 0 0',
     fontSize: 12,
-    color: '#9ca3af',
+    color: 'var(--muted)',
   },
   main: {
     flex: 1,
@@ -767,24 +767,24 @@ const styles: Record<string, React.CSSProperties> = {
   },
   header: {
     padding: '24px',
-    backgroundColor: 'white',
-    borderBottom: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    borderBottom: '1px solid var(--border)',
   },
   title: {
     margin: 0,
     fontSize: 24,
     fontWeight: 700,
-    color: '#111827',
+    color: 'var(--text)',
   },
   subtitle: {
     margin: '4px 0 0',
     fontSize: 14,
-    color: '#6b7280',
+    color: 'var(--muted)',
   },
   toolbar: {
     padding: '16px 24px',
-    backgroundColor: 'white',
-    borderBottom: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    borderBottom: '1px solid var(--border)',
     display: 'flex',
     gap: 12,
     flexWrap: 'wrap',
@@ -792,49 +792,49 @@ const styles: Record<string, React.CSSProperties> = {
   searchInput: {
     flex: '1 1 300px',
     padding: '8px 12px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     fontSize: 14,
   },
   select: {
     padding: '8px 12px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     fontSize: 14,
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     cursor: 'pointer',
   },
   viewToggle: {
     display: 'flex',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     overflow: 'hidden',
   },
   viewBtn: {
     padding: '8px 12px',
     border: 'none',
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     cursor: 'pointer',
     fontSize: 16,
     transition: 'all 0.2s',
   },
   viewBtnActive: {
-    backgroundColor: '#3b82f6',
+    backgroundColor: 'var(--primary)',
     color: 'white',
   },
   actions: {
     padding: '12px 24px',
-    backgroundColor: 'white',
-    borderBottom: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    borderBottom: '1px solid var(--border)',
     display: 'flex',
     gap: 12,
     alignItems: 'center',
   },
   actionBtn: {
     padding: '8px 16px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     fontSize: 14,
     fontWeight: 500,
     cursor: 'pointer',
@@ -844,7 +844,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 16px',
     border: 'none',
     borderRadius: 6,
-    backgroundColor: '#3b82f6',
+    backgroundColor: 'var(--primary)',
     color: 'white',
     fontSize: 14,
     fontWeight: 600,
@@ -854,8 +854,8 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 16px',
     border: 'none',
     borderRadius: 6,
-    backgroundColor: '#fee2e2',
-    color: '#dc2626',
+    backgroundColor: 'var(--danger-bg)',
+    color: 'var(--danger)',
     fontSize: 14,
     fontWeight: 600,
     cursor: 'pointer',
@@ -868,8 +868,8 @@ const styles: Record<string, React.CSSProperties> = {
     top: '100%',
     left: 0,
     marginTop: 4,
-    backgroundColor: 'white',
-    border: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    border: '1px solid var(--border)',
     borderRadius: 8,
     boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
     minWidth: 200,
@@ -901,8 +901,8 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 12,
   },
   card: {
-    backgroundColor: 'white',
-    border: '2px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    border: '2px solid var(--border)',
     borderRadius: 12,
     padding: 16,
     cursor: 'pointer',
@@ -921,7 +921,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: '0 0 8px',
     fontSize: 14,
     fontWeight: 600,
-    color: '#111827',
+    color: 'var(--text)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -943,8 +943,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11,
     padding: '4px 8px',
     borderRadius: 4,
-    backgroundColor: '#f3f4f6',
-    color: '#6b7280',
+    backgroundColor: 'var(--hover-bg)',
+    color: 'var(--muted)',
   },
   cardFooter: {
     display: 'flex',
@@ -953,7 +953,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   fileSize: {
     fontSize: 12,
-    color: '#6b7280',
+    color: 'var(--muted)',
   },
   checkbox: {
     width: 18,
@@ -972,8 +972,8 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 16,
     padding: '12px 16px',
-    backgroundColor: 'white',
-    border: '1px solid #e5e7eb',
+    backgroundColor: 'var(--panel-bg)',
+    border: '1px solid var(--border)',
     borderRadius: 8,
     cursor: 'pointer',
     transition: 'all 0.2s',
@@ -986,7 +986,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: '0 0 4px',
     fontSize: 14,
     fontWeight: 600,
-    color: '#111827',
+    color: 'var(--text)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -998,7 +998,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   metaText: {
     fontSize: 12,
-    color: '#6b7280',
+    color: 'var(--muted)',
   },
   modal: {
     position: 'fixed',
@@ -1014,7 +1014,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: 20,
   },
   modalContent: {
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     borderRadius: 12,
     padding: 24,
     maxWidth: 500,
@@ -1024,21 +1024,21 @@ const styles: Record<string, React.CSSProperties> = {
     margin: '0 0 20px',
     fontSize: 20,
     fontWeight: 700,
-    color: '#111827',
+    color: 'var(--text)',
   },
   label: {
     display: 'block',
     marginBottom: 16,
     fontSize: 14,
     fontWeight: 600,
-    color: '#374151',
+    color: 'var(--text)',
   },
   input: {
     display: 'block',
     width: '100%',
     marginTop: 6,
     padding: '8px 12px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     fontSize: 14,
   },
@@ -1047,7 +1047,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: '100%',
     marginTop: 6,
     padding: '8px 12px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     fontSize: 14,
     resize: 'vertical',
@@ -1060,9 +1060,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   cancelBtn: {
     padding: '8px 16px',
-    border: '1px solid #d1d5db',
+    border: '1px solid var(--border)',
     borderRadius: 6,
-    backgroundColor: 'white',
+    backgroundColor: 'var(--panel-bg)',
     fontSize: 14,
     fontWeight: 500,
     cursor: 'pointer',
@@ -1071,7 +1071,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 20px',
     border: 'none',
     borderRadius: 6,
-    backgroundColor: '#3b82f6',
+    backgroundColor: 'var(--primary)',
     color: 'white',
     fontSize: 14,
     fontWeight: 600,
@@ -1083,13 +1083,13 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 60,
-    color: '#6b7280',
+    color: 'var(--muted)',
   },
   spinner: {
     width: 40,
     height: 40,
-    border: '4px solid #e5e7eb',
-    borderTopColor: '#3b82f6',
+    border: '4px solid var(--border)',
+    borderTopColor: 'var(--primary)',
     borderRadius: '50%',
     animation: 'spin 1s linear infinite',
     marginBottom: 16,

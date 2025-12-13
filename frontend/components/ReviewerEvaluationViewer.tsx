@@ -370,7 +370,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
     }
 
     if (content === 'ERROR_LOADING_CONTENT') {
-      return <div style={{ padding: 20, textAlign: 'center', color: '#ef4444' }}>Failed to load content</div>;
+      return <div style={{ padding: 20, textAlign: 'center', color: 'var(--danger)' }}>Failed to load content</div>;
     }
 
     if (content === 'UNSUPPORTED_FILE_TYPE') {
@@ -394,7 +394,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               position: 'absolute', 
               top: 8, 
               right: 8, 
-              background: '#f59e0b', 
+              background: 'var(--warning)', 
               color: 'white', 
               padding: '4px 8px', 
               borderRadius: 12,
@@ -428,7 +428,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               background: 'rgba(245, 158, 11, 0.1)',
               borderRadius: 8,
               fontSize: 13,
-              color: '#f59e0b'
+              color: 'var(--warning)'
             }}>
               💬 Showing {artifactAnnotations.length} participant annotation{artifactAnnotations.length !== 1 ? 's' : ''} on this PDF
             </div>
@@ -443,8 +443,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       <div style={{ 
         fontFamily: 'monospace', 
         fontSize: 13, 
-        background: '#1e1e1e', 
-        color: '#d4d4d4',
+        background: 'var(--code-bg)', 
+        color: 'var(--code-text)',
         borderRadius: 8,
         overflow: 'auto',
         maxHeight: 500
@@ -459,15 +459,15 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               style={{ 
                 display: 'flex',
                 background: lineAnnotations.length > 0 ? 'rgba(245, 158, 11, 0.15)' : undefined,
-                borderLeft: lineAnnotations.length > 0 ? '3px solid #f59e0b' : '3px solid transparent'
+                borderLeft: lineAnnotations.length > 0 ? '3px solid var(--warning)' : '3px solid transparent'
               }}
             >
               <span style={{ 
                 width: 50, 
                 padding: '2px 8px', 
                 textAlign: 'right', 
-                color: '#858585',
-                borderRight: '1px solid #404040',
+                color: 'var(--muted)',
+                borderRight: '1px solid var(--border)',
                 userSelect: 'none',
                 flexShrink: 0
               }}>
@@ -485,7 +485,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               {lineAnnotations.length > 0 && (
                 <span style={{ 
                   padding: '2px 8px', 
-                  color: '#f59e0b',
+                  color: 'var(--warning)',
                   fontSize: 11
                 }}>
                   💬 {lineAnnotations.length}
@@ -581,7 +581,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             width: '52px',
             height: '52px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+            background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -601,7 +601,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 borderRadius: 6,
                 fontSize: 12,
                 fontWeight: 600,
-                color: '#d97706'
+                color: 'var(--warning-border)'
               }}>
                 📚 {details.study.title}
               </span>
@@ -633,7 +633,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           />
           {isReviewCompleted && (
             <span style={{ 
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)',
               color: 'white', 
               padding: '8px 16px', 
               borderRadius: 20,
@@ -691,11 +691,11 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               padding: '14px 24px',
               background: activeTab === tab.id ? 'rgba(245, 158, 11, 0.1)' : 'transparent',
               border: 'none',
-              borderBottom: activeTab === tab.id ? '3px solid #f59e0b' : '3px solid transparent',
+              borderBottom: activeTab === tab.id ? '3px solid var(--warning)' : '3px solid transparent',
               borderRadius: '8px 8px 0 0',
               cursor: 'pointer',
               fontWeight: activeTab === tab.id ? 600 : 500,
-              color: activeTab === tab.id ? '#d97706' : 'var(--muted)',
+              color: activeTab === tab.id ? 'var(--warning-border)' : 'var(--muted)',
               display: 'flex',
               alignItems: 'center',
               gap: 10,
@@ -705,7 +705,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             onMouseEnter={(e) => {
               if (activeTab !== tab.id) {
                 e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)';
-                e.currentTarget.style.color = '#f59e0b';
+                e.currentTarget.style.color = 'var(--warning)';
               }
             }}
             onMouseLeave={(e) => {
@@ -720,7 +720,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             {tab.count !== undefined && (
               <span style={{
                 background: activeTab === tab.id 
-                  ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                  ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)' 
                   : 'var(--panel-bg)',
                 color: activeTab === tab.id ? 'white' : 'var(--muted)',
                 padding: '3px 10px',
@@ -755,7 +755,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   width: 32,
                   height: 32,
                   borderRadius: 8,
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -765,7 +765,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 <span style={{
                   marginLeft: 'auto',
                   background: 'rgba(245, 158, 11, 0.1)',
-                  color: '#d97706',
+                  color: 'var(--warning-border)',
                   padding: '4px 10px',
                   borderRadius: 8,
                   fontSize: 12,
@@ -780,7 +780,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     style={{
                       padding: 14,
                       background: selectedArtifactId === artifact.id 
-                        ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                        ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)' 
                         : 'var(--panel-bg)',
                       color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
                       border: selectedArtifactId === artifact.id ? 'none' : '1px solid var(--border)',
@@ -810,7 +810,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         borderRadius: 4,
                         fontSize: 10,
                         fontWeight: 600,
-                        color: selectedArtifactId === artifact.id ? 'white' : '#d97706'
+                        color: selectedArtifactId === artifact.id ? 'white' : 'var(--warning-border)'
                       }}>
                         💬 {getAnnotationsForArtifact(artifact.id).length}
                       </span>
@@ -853,7 +853,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         borderRadius: 8,
                         fontSize: 12,
                         fontWeight: 600,
-                        color: '#d97706',
+                        color: 'var(--warning-border)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 6
@@ -879,7 +879,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 width: 40,
                 height: 40,
                 borderRadius: 12,
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -927,7 +927,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                             width: 28,
                             height: 28,
                             borderRadius: 8,
-                            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                            background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -937,7 +937,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           }}>{index + 1}</span>
                           <span style={{ 
                             background: 'rgba(245, 158, 11, 0.1)',
-                            color: '#d97706',
+                            color: 'var(--warning-border)',
                             padding: '6px 12px',
                             borderRadius: 8,
                             fontSize: 13,
@@ -962,7 +962,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       {annotation.highlighted_text && (
                         <div style={{ 
                           background: 'rgba(245, 158, 11, 0.08)',
-                          borderLeft: '4px solid #f59e0b',
+                          borderLeft: '4px solid var(--warning)',
                           padding: 16,
                           marginBottom: 16,
                           fontFamily: 'monospace',
@@ -1001,7 +1001,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1063,7 +1063,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     <div style={{ 
                       fontSize: 32, 
                       fontWeight: 700, 
-                      color: '#3b82f6',
+                      color: 'var(--primary)',
                       marginBottom: 4
                     }}>
                       +{codeEdits.reduce((sum, e) => sum + e.lines_added, 0)}
@@ -1077,7 +1077,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       justifyContent: 'center',
                       gap: 6
                     }}>
-                      <span style={{ color: '#3b82f6' }}>↑</span> Lines Added
+                      <span style={{ color: 'var(--primary)' }}>↑</span> Lines Added
                     </div>
                   </div>
                   <div style={{
@@ -1091,7 +1091,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     <div style={{ 
                       fontSize: 32, 
                       fontWeight: 700, 
-                      color: '#ef4444',
+                      color: 'var(--danger)',
                       marginBottom: 4
                     }}>
                       -{codeEdits.reduce((sum, e) => sum + e.lines_removed, 0)}
@@ -1105,7 +1105,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       justifyContent: 'center',
                       gap: 6
                     }}>
-                      <span style={{ color: '#ef4444' }}>↓</span> Lines Removed
+                      <span style={{ color: 'var(--danger)' }}>↓</span> Lines Removed
                     </div>
                   </div>
                   <div style={{
@@ -1119,7 +1119,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     <div style={{ 
                       fontSize: 32, 
                       fontWeight: 700, 
-                      color: '#f59e0b',
+                      color: 'var(--warning)',
                       marginBottom: 4
                     }}>
                       {codeEdits.length}
@@ -1133,7 +1133,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       justifyContent: 'center',
                       gap: 6
                     }}>
-                      <span style={{ color: '#f59e0b' }}>📄</span> Files Edited
+                      <span style={{ color: 'var(--warning)' }}>📄</span> Files Edited
                     </div>
                   </div>
                 </div>
@@ -1147,7 +1147,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         background: 'var(--bg)',
                         padding: 24,
                         borderRadius: 16,
-                        border: selectedCodeEdit?.id === edit.id ? '2px solid #f59e0b' : '1px solid var(--border)',
+                        border: selectedCodeEdit?.id === edit.id ? '2px solid var(--warning)' : '1px solid var(--border)',
                         boxShadow: selectedCodeEdit?.id === edit.id 
                           ? '0 8px 24px rgba(245, 158, 11, 0.15)' 
                           : '0 2px 8px rgba(0,0,0,0.04)',
@@ -1184,7 +1184,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           <span style={{
                             padding: '6px 12px',
                             background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)',
-                            color: '#3b82f6',
+                            color: 'var(--primary)',
                             borderRadius: 8,
                             fontSize: 12,
                             fontWeight: 700
@@ -1194,7 +1194,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           <span style={{
                             padding: '6px 12px',
                             background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                            color: '#ef4444',
+                            color: 'var(--danger)',
                             borderRadius: 8,
                             fontSize: 12,
                             fontWeight: 700
@@ -1217,7 +1217,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           width: '100%',
                           padding: '12px 16px',
                           background: selectedCodeEdit?.id === edit.id 
-                            ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                            ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)' 
                             : 'var(--panel-bg)',
                           color: selectedCodeEdit?.id === edit.id ? 'white' : 'var(--text)',
                           border: selectedCodeEdit?.id === edit.id ? 'none' : '1px solid var(--border)',
@@ -1245,7 +1245,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         }}>
                           {/* Original */}
                           <div style={{
-                            background: '#1e1e1e',
+                            background: 'var(--code-bg)',
                             borderRadius: 12,
                             overflow: 'hidden',
                             boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
@@ -1256,7 +1256,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                               borderBottom: '1px solid rgba(255,255,255,0.1)',
                               fontSize: 13,
                               fontWeight: 600,
-                              color: '#ef4444',
+                              color: 'var(--danger)',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 8
@@ -1268,7 +1268,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                               padding: 16,
                               fontSize: 13,
                               fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-                              color: '#d4d4d4',
+                              color: 'var(--code-text)',
                               overflow: 'auto',
                               maxHeight: 400,
                               whiteSpace: 'pre-wrap',
@@ -1281,7 +1281,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
                           {/* Edited */}
                           <div style={{
-                            background: '#1e1e1e',
+                            background: 'var(--code-bg)',
                             borderRadius: 12,
                             overflow: 'hidden',
                             boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
@@ -1292,7 +1292,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                               borderBottom: '1px solid rgba(255,255,255,0.1)',
                               fontSize: 13,
                               fontWeight: 600,
-                              color: '#3b82f6',
+                              color: 'var(--primary)',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 8
@@ -1304,7 +1304,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                               padding: 16,
                               fontSize: 13,
                               fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-                              color: '#d4d4d4',
+                              color: 'var(--code-text)',
                               overflow: 'auto',
                               maxHeight: 400,
                               whiteSpace: 'pre-wrap',
@@ -1353,7 +1353,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   width: 52,
                   height: 52,
                   borderRadius: 14,
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1396,7 +1396,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     onClick={startReview}
                     style={{
                       padding: '14px 40px',
-                      background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                      background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                       color: 'white',
                       border: 'none',
                       borderRadius: 12,
@@ -1430,7 +1430,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           display: 'flex',
                           alignItems: 'center',
                           gap: 8,
-                          color: '#d97706',
+                          color: 'var(--warning-border)',
                           transition: 'all 0.3s ease'
                         }}
                       >
@@ -1465,7 +1465,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           flex: 1, 
                           cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
                           height: 8,
-                          accentColor: '#f59e0b'
+                          accentColor: 'var(--warning)'
                         }}
                       />
                       <div style={{ 
@@ -1480,7 +1480,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           : qualityScore >= 4 
                             ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
                             : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                        color: qualityScore >= 7 ? '#3b82f6' : qualityScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: qualityScore >= 7 ? 'var(--primary)' : qualityScore >= 4 ? 'var(--warning)' : 'var(--danger)'
                       }}>
                         {qualityScore}
                       </div>
@@ -1513,7 +1513,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           flex: 1, 
                           cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
                           height: 8,
-                          accentColor: '#f59e0b'
+                          accentColor: 'var(--warning)'
                         }}
                       />
                       <div style={{ 
@@ -1528,7 +1528,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           : consistencyScore >= 4 
                             ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
                             : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                        color: consistencyScore >= 7 ? '#3b82f6' : consistencyScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: consistencyScore >= 7 ? 'var(--primary)' : consistencyScore >= 4 ? 'var(--warning)' : 'var(--danger)'
                       }}>
                         {consistencyScore}
                       </div>
@@ -1561,7 +1561,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           flex: 1, 
                           cursor: (isReviewCompleted && !isEditMode) ? 'not-allowed' : 'pointer',
                           height: 8,
-                          accentColor: '#f59e0b'
+                          accentColor: 'var(--warning)'
                         }}
                       />
                       <div style={{ 
@@ -1576,7 +1576,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           : completenessScore >= 4 
                             ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)'
                             : 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                        color: completenessScore >= 7 ? '#3b82f6' : completenessScore >= 4 ? '#f59e0b' : '#ef4444'
+                        color: completenessScore >= 7 ? 'var(--primary)' : completenessScore >= 4 ? 'var(--warning)' : 'var(--danger)'
                       }}>
                         {completenessScore}
                       </div>
@@ -1644,7 +1644,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                           padding: '16px 32px',
                           background: submitting 
                             ? 'var(--muted)' 
-                            : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                            : 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                           color: 'white',
                           border: 'none',
                           borderRadius: 12,
@@ -1663,18 +1663,18 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   {/* Completed status - only show when not in edit mode */}
                   {isReviewCompleted && !isEditMode && (
                     <div style={{
-                      background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)',
+                      background: 'linear-gradient(135deg, var(--success-bg) 0%, var(--success-light) 100%)',
                       padding: 28,
                       borderRadius: 16,
                       textAlign: 'center',
-                      border: '2px solid #10b981',
+                      border: '2px solid var(--success)',
                       boxShadow: '0 4px 16px rgba(16, 185, 129, 0.15)'
                     }}>
                       <div style={{
                         width: 64,
                         height: 64,
                         borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #34d399 0%, #10b981 100%)',
+                        background: 'linear-gradient(135deg, var(--success-light) 0%, var(--success) 100%)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1685,7 +1685,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                       }}>
                         ✓
                       </div>
-                      <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: 18, color: '#065f46' }}>
+                      <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: 18, color: 'var(--success-text)' }}>
                         Review Submitted Successfully!
                       </p>
                       <div style={{
@@ -1695,7 +1695,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         borderRadius: 30,
                         marginTop: 8
                       }}>
-                        <span style={{ fontSize: 14, color: '#047857', fontWeight: 600 }}>
+                        <span style={{ fontSize: 14, color: 'var(--success-text)', fontWeight: 600 }}>
                           Average Score: <span style={{ fontSize: 18, fontWeight: 700 }}>{((qualityScore + consistencyScore + completenessScore) / 3).toFixed(1)}</span>/10
                         </span>
                       </div>

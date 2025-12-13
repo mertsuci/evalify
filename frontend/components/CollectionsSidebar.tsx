@@ -155,7 +155,7 @@ export default function CollectionsSidebar({
               Loading...
             </div>
           ) : error ? (
-            <div style={{ textAlign: 'center', padding: 20, color: '#c53030', fontSize: 13 }}>
+            <div style={{ textAlign: 'center', padding: 20, color: 'var(--danger-text)', fontSize: 13 }}>
               {error}
             </div>
           ) : (
@@ -346,7 +346,7 @@ export default function CollectionsSidebar({
             position: 'fixed',
             left: contextMenu.x,
             top: contextMenu.y,
-            background: 'white',
+            background: 'var(--panel-bg)',
             border: '1px solid var(--border)',
             borderRadius: 8,
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
@@ -392,7 +392,7 @@ export default function CollectionsSidebar({
               textAlign: 'left',
               cursor: 'pointer',
               fontSize: 14,
-              color: '#c53030',
+              color: 'var(--danger-text)',
               borderRadius: '0 0 8px 8px',
             }}
             onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(197, 48, 48, 0.1)')}

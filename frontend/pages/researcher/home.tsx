@@ -104,10 +104,10 @@ const GlobalAIModal: React.FC<GlobalAIModalProps> = ({ show, description, loadin
         <div style={{ padding: 20 }}>
           <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>Description</label>
           <textarea autoFocus value={description} onChange={(e) => onDescriptionChange(e.target.value)} placeholder="Describe the artifact you want AI to create" style={{ width: '100%', minHeight: 140, padding: 12, borderRadius: 6, border: '1px solid var(--border)' }} />
-          {error && <div style={{ marginTop: 12, color: '#dc2626' }}>⚠️ {error}</div>}
+          {error && <div style={{ marginTop: 12, color: 'var(--danger)' }}>⚠️ {error}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-            <button onClick={onClose} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid var(--border)', background: '#f3f4f6', color: '#111827' }}>Cancel</button>
-            <button onClick={onCreate} disabled={loading || !description.trim()} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'var(--panel-bg)' }}>{loading ? 'Creating...' : '✨ Create'}</button>
+            <button onClick={onClose} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--hover-bg)', color: 'white' }}>Cancel</button>
+            <button onClick={onCreate} disabled={loading || !description.trim()} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'white' }}>{loading ? 'Creating...' : '✨ Create'}</button>
           </div>
         </div>
       </div>
@@ -695,7 +695,7 @@ const clearAuth = () => {
   const isActive = (panel: typeof selectedPanel) => selectedPanel === panel
   const subItemStyle = (panel: typeof selectedPanel): React.CSSProperties => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--contrast-text)', borderColor: 'var(--accent)' } : { color: 'var(--contrast-text)'}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'white', borderColor: 'var(--accent)' } : { color: 'var(--text)'}),
   })
 
   // avoid TypeScript narrowing inside JSX blocks
@@ -1730,7 +1730,7 @@ const clearAuth = () => {
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  background: '#ef4444',
+                  background: 'var(--danger)',
                   color: 'white',
                   fontSize: 10,
                   fontWeight: 700,
@@ -1752,7 +1752,7 @@ const clearAuth = () => {
                   <span>Notifications</span>
                   {unreadCount > 0 && (
                     <span style={{
-                      background: '#ef4444',
+                      background: 'var(--danger)',
                       color: 'white',
                       fontSize: 11,
                       padding: '3px 8px',
@@ -1795,7 +1795,7 @@ const clearAuth = () => {
                               width: 8,
                               height: 8,
                               borderRadius: '50%',
-                              background: '#3b82f6',
+                              background: 'var(--primary)',
                               display: 'inline-block'
                             }} />
                           )}
@@ -1818,7 +1818,7 @@ const clearAuth = () => {
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: 6,
-                                background: '#3b82f6',
+                                background: 'var(--primary)',
                                 color: 'white',
                                 border: 'none',
                                 cursor: 'pointer',
@@ -1837,7 +1837,7 @@ const clearAuth = () => {
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: 6,
-                                background: '#ef4444',
+                                background: 'var(--danger)',
                                 color: 'white',
                                 border: 'none',
                                 cursor: 'pointer',
@@ -1877,7 +1877,7 @@ const clearAuth = () => {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)',
+                background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1906,7 +1906,7 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('welcome') ? { 
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)', 
                     color: 'white',
                     boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
@@ -1931,7 +1931,7 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('artifacts') ? { 
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)', 
                     color: 'white',
                     boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
@@ -1956,7 +1956,7 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('quizzes') ? { 
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)', 
                     color: 'white',
                     boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
@@ -1981,7 +1981,7 @@ const clearAuth = () => {
                 style={{
                   ...sideStyles.sectionTitle,
                   ...(isActive('tasks') ? { 
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 100%)', 
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)', 
                     color: 'white',
                     boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
                   } : {}),
@@ -2017,7 +2017,7 @@ const clearAuth = () => {
                 </span>
                 <span style={{ 
                   fontSize: 9, 
-                  background: 'linear-gradient(135deg, #8b5cf6, #a855f7)', 
+                  background: 'linear-gradient(135deg, var(--purple), var(--purple-dark))', 
                   color: 'white', 
                   padding: '2px 6px', 
                   borderRadius: 4,
@@ -2092,7 +2092,7 @@ const clearAuth = () => {
                   </button>
                   <button onClick={() => { clearAuth(); clearUser(); router.push('/?logged_out=1') }} style={{ 
                     ...sideStyles.subItem, 
-                    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                    background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger) 100%)', 
                     color: 'white', 
                     border: 'none',
                     display: 'flex', 
@@ -2128,7 +2128,7 @@ const clearAuth = () => {
                   padding: '2px 8px',
                   borderRadius: 10,
                   background: 'rgba(59, 130, 246, 0.1)',
-                  color: '#3b82f6',
+                  color: 'var(--primary)',
                   fontWeight: 500,
                 }}>{projects.length}</span>
               </div>
@@ -2150,7 +2150,7 @@ const clearAuth = () => {
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
                   >
-                    <span style={{ fontSize: 10, color: '#3b82f6' }}>●</span>
+                    <span style={{ fontSize: 10, color: 'var(--primary)' }}>●</span>
                     {r.title}
                   </div>
                 ))}
@@ -2202,7 +2202,7 @@ const clearAuth = () => {
                 <button
                     aria-label="Upload New Artifact"
                     title="Upload New Artifact"
-                    style={{ padding: '8px 16px', background: 'var(--accent)', color: 'var(--panel-bg)', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                    style={{ padding: '8px 16px', background: 'var(--accent)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
                     onClick={() => setShowUploadModal(true)}
                   >
                     + New Artifact
@@ -2210,7 +2210,7 @@ const clearAuth = () => {
                 <button
                   aria-label="Bulk Upload Artifacts"
                   title="Bulk Upload Artifacts from ZIP"
-                  style={{ padding: '8px 16px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, marginLeft: '8px' }}
+                  style={{ padding: '8px 16px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, marginLeft: '8px' }}
                   onClick={() => setShowBulkUploadModal(true)}
                 >
                   📦 Bulk Upload
@@ -2218,7 +2218,7 @@ const clearAuth = () => {
                 <button
                   aria-label="New artifact with AI"
                   title="New artifact with AI"
-                  style={{ padding: '8px 16px', background: 'linear-gradient(135deg, var(--accent), #9c27b0)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                  style={{ padding: '8px 16px', background: 'linear-gradient(135deg, var(--accent), var(--purple-dark))', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
                   onClick={() => { setShowGlobalAIModal(true); setAIGlobalDescription(''); setAIGlobalError(null); }}
                 >
                   ✨ New artifact with AI
@@ -2266,7 +2266,7 @@ const clearAuth = () => {
               <div style={contentStyles.panelCard}>
                 {/* Dashboard Header */}
                 <div style={{ 
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #3b82f6 50%, #3b82f6 100%)',
+                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary) 50%, var(--primary) 100%)',
                   margin: -24,
                   marginBottom: 24,
                   padding: '32px 24px',
@@ -2451,16 +2451,16 @@ const clearAuth = () => {
                     {/* Total Studies */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                      background: 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #bae6fd',
+                      border: '1px solid var(--primary-border)',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📊</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#0369a1' }}>{studies.length}</div>
-                      <div style={{ fontSize: 13, color: '#0c4a6e', fontWeight: 600, marginTop: 4 }}>Total Studies</div>
-                      <div style={{ fontSize: 11, color: '#0369a1', marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--info-text)' }}>{studies.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--info-text)', fontWeight: 600, marginTop: 4 }}>Total Studies</div>
+                      <div style={{ fontSize: 11, color: 'var(--info-text)', marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <span>🟢 {studies.filter(s => s.status === 'active' || s.status === 'in_progress').length} active</span>
                         <span>⏸️ {studies.filter(s => s.status === 'paused').length} paused</span>
                       </div>
@@ -2469,18 +2469,18 @@ const clearAuth = () => {
                     {/* Total Participants */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                      background: 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #93c5fd',
+                      border: '1px solid var(--primary-border)',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>👥</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#1e40af' }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--primary-text)' }}>
                         {studies.reduce((total, study) => total + (study.total_participants || 0), 0)}
                       </div>
-                      <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginTop: 4 }}>Total Participants</div>
-                      <div style={{ fontSize: 11, color: '#1e40af', marginTop: 6 }}>
+                      <div style={{ fontSize: 13, color: 'var(--success-text)', fontWeight: 600, marginTop: 4 }}>Total Participants</div>
+                      <div style={{ fontSize: 11, color: 'var(--primary-text)', marginTop: 6 }}>
                         ✅ {studies.reduce((total, study) => total + (study.approved_participants || 0), 0)} approved
                       </div>
                     </div>
@@ -2488,22 +2488,22 @@ const clearAuth = () => {
                     {/* Completion Rate */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                      background: 'linear-gradient(135deg, var(--purple-bg) 0%, var(--purple-bg) 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #c7d2fe',
+                      border: '1px solid var(--primary-border)',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📈</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#3b82f6' }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--primary)' }}>
                         {(() => {
                           const totalP = studies.reduce((t, s) => t + (s.total_participants || 0), 0);
                           const completedP = studies.reduce((t, s) => t + (s.completed_participants || 0), 0);
                           return totalP > 0 ? Math.round((completedP / totalP) * 100) : 0;
                         })()}%
                       </div>
-                      <div style={{ fontSize: 13, color: '#581c87', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
-                      <div style={{ fontSize: 11, color: '#3b82f6', marginTop: 6 }}>
+                      <div style={{ fontSize: 13, color: 'var(--purple-text)', fontWeight: 600, marginTop: 4 }}>Completion Rate</div>
+                      <div style={{ fontSize: 11, color: 'var(--primary)', marginTop: 6 }}>
                         {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)} completed
                       </div>
                     </div>
@@ -2511,16 +2511,16 @@ const clearAuth = () => {
                     {/* Active Tasks */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+                      background: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #fed7aa',
+                      border: '1px solid var(--warning-border)',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>✅</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#c2410c' }}>{evaluationTasks.length}</div>
-                      <div style={{ fontSize: 13, color: '#7c2d12', fontWeight: 600, marginTop: 4 }}>Active Tasks</div>
-                      <div style={{ fontSize: 11, color: '#c2410c', marginTop: 6 }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--warning-text)' }}>{evaluationTasks.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--warning-text)', fontWeight: 600, marginTop: 4 }}>Active Tasks</div>
+                      <div style={{ fontSize: 11, color: 'var(--warning-text)', marginTop: 6 }}>
                         📝 {quizzes.length} quizzes
                       </div>
                     </div>
@@ -2528,16 +2528,16 @@ const clearAuth = () => {
                     {/* Total Artifacts */}
                     <div style={{ 
                       padding: 20, 
-                      background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                      background: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)',
                       borderRadius: 12, 
-                      border: '1px solid #fcd34d',
+                      border: '1px solid var(--warning)',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
                       <div style={{ position: 'absolute', right: -10, top: -10, fontSize: 50, opacity: 0.15 }}>📁</div>
-                      <div style={{ fontSize: 32, fontWeight: 800, color: '#92400e' }}>{allArtifacts.length}</div>
-                      <div style={{ fontSize: 13, color: '#78350f', fontWeight: 600, marginTop: 4 }}>Artifacts</div>
-                      <div style={{ fontSize: 11, color: '#92400e', marginTop: 6 }}>
+                      <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--warning-text)' }}>{allArtifacts.length}</div>
+                      <div style={{ fontSize: 13, color: 'var(--warning-text)', fontWeight: 600, marginTop: 4 }}>Artifacts</div>
+                      <div style={{ fontSize: 11, color: 'var(--warning-text)', marginTop: 6 }}>
                         🤖 {allArtifacts.filter(a => a.generation_method === 'ai_generated').length} AI generated
                       </div>
                     </div>
@@ -2566,31 +2566,31 @@ const clearAuth = () => {
                       borderRadius: 8
                     }}>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#8b5cf6' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--purple)' }}>
                           {studies.reduce((t, s) => t + (s.invited_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>📨 Invited</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#6b7280' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--muted)' }}>
                           {studies.reduce((t, s) => t + (s.not_started_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>⏸️ Not Started</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--warning)' }}>
                           {studies.reduce((t, s) => t + (s.in_progress_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>🔄 In Progress</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--success)' }}>
                           {studies.reduce((t, s) => t + (s.completed_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>✅ Completed</div>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
+                        <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--danger)' }}>
                           {studies.reduce((t, s) => t + (s.dropped_participants || s.rejected_participants || 0), 0)}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>❌ Dropped</div>
@@ -2621,11 +2621,11 @@ const clearAuth = () => {
                               {study.title}
                             </div>
                             <div style={{ flex: 1, height: 24, background: 'var(--bg)', borderRadius: 6, overflow: 'hidden', display: 'flex' }}>
-                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: '#10b981' }} title={`Completed: ${completed}`} />}
-                              {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: '#f59e0b' }} title={`In Progress: ${inProgress}`} />}
-                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: '#6b7280' }} title={`Not Started: ${notStarted}`} />}
-                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: '#8b5cf6' }} title={`Invited: ${invited}`} />}
-                              {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: '#ef4444' }} title={`Dropped: ${dropped}`} />}
+                              {completedPct > 0 && <div style={{ width: `${completedPct}%`, background: 'var(--success)' }} title={`Completed: ${completed}`} />}
+                              {inProgressPct > 0 && <div style={{ width: `${inProgressPct}%`, background: 'var(--warning)' }} title={`In Progress: ${inProgress}`} />}
+                              {notStartedPct > 0 && <div style={{ width: `${notStartedPct}%`, background: 'var(--muted)' }} title={`Not Started: ${notStarted}`} />}
+                              {invitedPct > 0 && <div style={{ width: `${invitedPct}%`, background: 'var(--purple)' }} title={`Invited: ${invited}`} />}
+                              {droppedPct > 0 && <div style={{ width: `${droppedPct}%`, background: 'var(--danger)' }} title={`Dropped: ${dropped}`} />}
                             </div>
                             <div style={{ minWidth: 50, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{total}</div>
                           </div>
@@ -2640,11 +2640,11 @@ const clearAuth = () => {
                     
                     {/* Legend */}
                     <div style={{ display: 'flex', gap: 12, marginTop: 16, fontSize: 11, flexWrap: 'wrap', justifyContent: 'center' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#10b981', borderRadius: 2 }}></span> Completed</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#f59e0b', borderRadius: 2 }}></span> In Progress</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#6b7280', borderRadius: 2 }}></span> Not Started</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#8b5cf6', borderRadius: 2 }}></span> Invited</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: '#ef4444', borderRadius: 2 }}></span> Dropped</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: 'var(--success)', borderRadius: 2 }}></span> Completed</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: 'var(--warning)', borderRadius: 2 }}></span> In Progress</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: 'var(--muted)', borderRadius: 2 }}></span> Not Started</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: 'var(--purple)', borderRadius: 2 }}></span> Invited</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, background: 'var(--danger)', borderRadius: 2 }}></span> Dropped</span>
                     </div>
                   </div>
                 </div>
@@ -2667,7 +2667,7 @@ const clearAuth = () => {
                           });
                           const sorted = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
                           const max = Math.max(...sorted.map(([_, c]) => c), 1);
-                          const colors = ['#3b82f6', '#3b82f6', '#f59e0b', '#3b82f6', '#ef4444'];
+                          const colors = ['var(--primary)', 'var(--primary)', 'var(--warning)', 'var(--primary)', 'var(--danger)'];
                           return sorted.map(([type, count], i) => (
                             <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                               <div style={{ minWidth: 100, fontSize: 12, fontWeight: 500 }}>{type.replace(/_/g, ' ')}</div>
@@ -2688,7 +2688,7 @@ const clearAuth = () => {
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ 
                             width: 80, height: 80, borderRadius: '50%', 
-                            background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
+                            background: 'linear-gradient(135deg, var(--primary), var(--primary))',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
                           }}>
@@ -2699,7 +2699,7 @@ const clearAuth = () => {
                         <div style={{ textAlign: 'center' }}>
                           <div style={{ 
                             width: 80, height: 80, borderRadius: '50%', 
-                            background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+                            background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 24, fontWeight: 700, color: 'white', marginBottom: 8
                           }}>
@@ -2734,8 +2734,8 @@ const clearAuth = () => {
                             <Bar dataKey="count" fill="url(#blueGradient)" radius={[4, 4, 0, 0]} />
                             <defs>
                               <linearGradient id="blueGradient" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#60a5fa" />
-                                <stop offset="100%" stopColor="#3b82f6" />
+                                <stop offset="0%" stopColor="var(--primary-light)" />
+                                <stop offset="100%" stopColor="var(--primary)" />
                               </linearGradient>
                             </defs>
                           </BarChart>
@@ -2759,8 +2759,8 @@ const clearAuth = () => {
                             <Bar dataKey="participants" fill="url(#greenGradient)" radius={[4, 4, 0, 0]} />
                             <defs>
                               <linearGradient id="greenGradient" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#60a5fa" />
-                                <stop offset="100%" stopColor="#3b82f6" />
+                                <stop offset="0%" stopColor="var(--primary-light)" />
+                                <stop offset="100%" stopColor="var(--primary)" />
                               </linearGradient>
                             </defs>
                           </BarChart>
@@ -2780,7 +2780,7 @@ const clearAuth = () => {
                       onClick={() => setSelectedPanel('create')}
                       style={{
                         padding: '12px 20px',
-                        background: 'linear-gradient(135deg, #3b82f6, #3b82f6)',
+                        background: 'linear-gradient(135deg, var(--primary), var(--primary))',
                         color: 'white',
                         border: 'none',
                         borderRadius: 8,
@@ -2997,7 +2997,7 @@ const clearAuth = () => {
                               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                                 {/* View button - always shown (read-only view) */}
                                 <button 
-                                  style={{ ...contentStyles.secondaryBtn, background: '#6b7280', color: 'white' }} 
+                                  style={{ ...contentStyles.secondaryBtn, background: 'var(--muted)', color: 'white' }} 
                                   onClick={() => openStudyWithData('study', true)}
                                   title="View study details (read-only)"
                                 >👁️ View</button>
@@ -3013,28 +3013,28 @@ const clearAuth = () => {
                                 ) : isActive ? (
                                   // Active: Recruit button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#22c55e', color: 'white', flex: 1 }} 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--success)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Manage participant recruitment"
                                   >👥 Recruit</button>
                                 ) : isInProgress ? (
                                   // In Progress: Monitor button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#3b82f6', color: 'white', flex: 1 }} 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--primary)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Monitor study progress"
                                   >📊 Monitor</button>
                                 ) : isPaused ? (
                                   // Paused: Manage button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#f59e0b', color: 'white', flex: 1 }} 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--warning)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Manage paused study"
                                   >▶️ Manage</button>
                                 ) : isCompleted ? (
                                   // Completed: Results button
                                   <button 
-                                    style={{ ...contentStyles.secondaryBtn, background: '#3b82f6', color: 'white', flex: 1 }} 
+                                    style={{ ...contentStyles.secondaryBtn, background: 'var(--primary)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="View study results"
                                   >📈 Results</button>
@@ -3097,19 +3097,19 @@ const clearAuth = () => {
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Quizzes</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary)' }}>
                         {quizzes.reduce((sum, q) => sum + (q.question_count || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>📝 Total Questions</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary)' }}>
                         {quizzes.reduce((sum, q) => sum + (q.total_participants || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>👥 Total Participants</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#2563eb' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary-dark)' }}>
                         {quizzes.reduce((sum, q) => sum + (q.completed_count || 0), 0)}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Completed Assessments</div>
@@ -3190,7 +3190,7 @@ const clearAuth = () => {
                                       console.log('Settings button clicked, quiz:', quiz)
                                       setQuizToEdit(quiz)
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: 'var(--primary)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Edit Quiz Settings"
                                   >
                                     ⚙️ Settings
@@ -3215,7 +3215,7 @@ const clearAuth = () => {
                                         alert('Failed to load quiz questions: ' + (error.message || error));
                                       }
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#2563eb', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: 'var(--primary-dark)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Edit Questions"
                                   >
                                     ✏️ Questions
@@ -3225,7 +3225,7 @@ const clearAuth = () => {
                                       console.log('Results button clicked, quiz:', quiz)
                                       setQuizToShowResults(quiz)
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: 'var(--primary)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="View Results"
                                   >
                                     📊 Results
@@ -3236,7 +3236,7 @@ const clearAuth = () => {
                                         handleDeleteQuiz(quiz.id);
                                       }
                                     }}
-                                    style={{ padding: '6px 10px', fontSize: 12, background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+                                    style={{ padding: '6px 10px', fontSize: 12, background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
                                     title="Delete Quiz"
                                   >
                                     🗑️ Delete
@@ -3603,7 +3603,7 @@ const clearAuth = () => {
                                   borderRadius: 8,
                                   color: 'white',
                                   border: 'none',
-                                  background: '#f59e0b',
+                                  background: 'var(--warning)',
                                   cursor: 'pointer',
                                   fontSize: 14,
                                   fontWeight: 600
@@ -3618,7 +3618,7 @@ const clearAuth = () => {
                                   borderRadius: 8,
                                   color: 'white',
                                   border: 'none',
-                                  background: '#ef4444',
+                                  background: 'var(--danger)',
                                   cursor: 'pointer',
                                   fontSize: 14,
                                   fontWeight: 600
@@ -3636,7 +3636,7 @@ const clearAuth = () => {
                                 borderRadius: 8,
                                 color: 'white',
                                 border: 'none',
-                                background: '#3b82f6',
+                                background: 'var(--primary)',
                                 cursor: 'pointer',
                                 fontSize: 14,
                                 fontWeight: 600
@@ -3661,19 +3661,19 @@ const clearAuth = () => {
                       </div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary)' }}>
                         {displayArtifacts.filter(a => a.type === 'source_code').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>💻 Source Code</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#3b82f6' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary)' }}>
                         {displayArtifacts.filter(a => a.type === 'test_case').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>✅ Test Cases</div>
                     </div>
                     <div style={{ flex: 1, minWidth: 150, padding: '16px 20px', background: 'var(--panel-bg)', borderRadius: 8, boxShadow: 'var(--card-shadow)' }}>
-                      <div style={{ fontSize: 28, fontWeight: 700, color: '#2563eb' }}>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--primary-dark)' }}>
                         {displayArtifacts.filter(a => a.generation_method === 'ai_generated').length}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>🤖 AI Generated</div>
@@ -3754,8 +3754,8 @@ const clearAuth = () => {
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: 6,
-                                border: selectedTags.includes(tag) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                                background: selectedTags.includes(tag) ? '#3b82f6' : 'var(--bg)',
+                                border: selectedTags.includes(tag) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                                background: selectedTags.includes(tag) ? 'var(--primary)' : 'var(--bg)',
                                 color: selectedTags.includes(tag) ? 'white' : 'var(--text)',
                                 fontSize: 12,
                                 fontWeight: 500,
@@ -3783,8 +3783,8 @@ const clearAuth = () => {
                   <div style={{
                     padding: '12px 16px',
                     marginBottom: 12,
-                    background: '#dbeafe',
-                    border: '2px solid #3b82f6',
+                    background: 'var(--info-bg)',
+                    border: '2px solid var(--primary)',
                     borderRadius: 8,
                     display: 'flex',
                     alignItems: 'center',
@@ -3792,7 +3792,7 @@ const clearAuth = () => {
                     flexWrap: 'wrap',
                     gap: 12
                   }}>
-                    <div style={{ fontWeight: 600, fontSize: 14, color: '#1e40af' }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--primary-text)' }}>
                       {selectedArtifactIds.length} artifact{selectedArtifactIds.length > 1 ? 's' : ''} selected
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -3803,9 +3803,9 @@ const clearAuth = () => {
                           fontSize: 13,
                           fontWeight: 600,
                           borderRadius: 6,
-                          border: '1px solid #3b82f6',
+                          border: '1px solid var(--primary)',
                           background: 'white',
-                          color: '#3b82f6',
+                          color: 'var(--primary)',
                           cursor: 'pointer'
                         }}
                       >
@@ -3845,7 +3845,7 @@ const clearAuth = () => {
                           fontWeight: 600,
                           borderRadius: 6,
                           border: 'none',
-                          background: '#ef4444',
+                          background: 'var(--danger)',
                           color: 'white',
                           cursor: 'pointer'
                         }}
@@ -4072,7 +4072,7 @@ const clearAuth = () => {
                                     fontSize: '13px',
                                     borderRadius: '8px',
                                     border: 'none',
-                                    background: 'linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%)',
+                                    background: 'linear-gradient(180deg, var(--primary-light) 0%, var(--primary) 100%)',
                                     color: 'white',
                                     cursor: 'pointer',
                                     display: 'flex',
@@ -4104,7 +4104,7 @@ const clearAuth = () => {
                                     fontSize: '13px',
                                     borderRadius: '8px',
                                     border: 'none',
-                                    background: 'linear-gradient(180deg, #93c5fd 0%, #60a5fa 100%)',
+                                    background: 'linear-gradient(180deg, var(--primary-border) 0%, var(--primary-light) 100%)',
                                     color: 'white',
                                     cursor: 'pointer',
                                     display: 'flex',
@@ -4138,7 +4138,7 @@ const clearAuth = () => {
                                     fontSize: '13px',
                                     borderRadius: '8px',
                                     border: 'none',
-                                    background: 'linear-gradient(180deg, #fca5a5 0%, #ef4444 100%)',
+                                    background: 'linear-gradient(180deg, var(--danger-light) 0%, var(--danger) 100%)',
                                     color: 'white',
                                     cursor: 'pointer',
                                     display: 'flex',
@@ -4171,7 +4171,7 @@ const clearAuth = () => {
                                     fontSize: '13px',
                                     borderRadius: '8px',
                                     border: 'none',
-                                    background: 'linear-gradient(180deg, #a5b4fc 0%, #6366f1 100%)',
+                                    background: 'linear-gradient(180deg, var(--indigo-light) 0%, var(--indigo) 100%)',
                                     color: 'white',
                                     cursor: 'pointer',
                                     display: 'flex',
@@ -4395,24 +4395,24 @@ const clearAuth = () => {
                         maxWidth: 500,
                         boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
                       }}>
-                        <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 700, color: '#ef4444' }}>
+                        <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 700, color: 'var(--danger)' }}>
                           ⚠️ Permanently Delete Artifacts?
                         </h3>
 
                         <div style={{
                           padding: 16,
-                          background: '#fee2e2',
-                          border: '1px solid #fecaca',
+                          background: 'var(--danger-bg)',
+                          border: '1px solid var(--danger-border)',
                           borderRadius: 8,
                           marginBottom: 20
                         }}>
-                          <p style={{ margin: '0 0 12px', fontSize: 14, color: '#991b1b', fontWeight: 600 }}>
+                          <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--danger-text)', fontWeight: 600 }}>
                             You are about to <strong>permanently delete {selectedArtifactIds.length} artifact(s)</strong>.
                           </p>
-                          <p style={{ margin: 0, fontSize: 13, color: '#7f1d1d' }}>
+                          <p style={{ margin: 0, fontSize: 13, color: 'var(--danger-text)' }}>
                             This action <strong>CANNOT be undone</strong>. The artifacts will be removed from:
                           </p>
-                          <ul style={{ margin: '8px 0 0 20px', fontSize: 13, color: '#7f1d1d' }}>
+                          <ul style={{ margin: '8px 0 0 20px', fontSize: 13, color: 'var(--danger-text)' }}>
                             <li>All collections</li>
                             <li>All studies</li>
                             <li>The system database</li>
@@ -4458,7 +4458,7 @@ const clearAuth = () => {
                               padding: '10px 20px',
                               borderRadius: 8,
                               border: 'none',
-                              background: '#ef4444',
+                              background: 'var(--danger)',
                               color: 'white',
                               cursor: 'pointer',
                               fontSize: 14,
@@ -4677,16 +4677,16 @@ const clearAuth = () => {
                                           borderRadius: 4,
                                           fontSize: 11,
                                           fontWeight: 600,
-                                          background: task.study_status === 'draft' ? '#f3f4f6' :
-                                                      task.study_status === 'active' ? '#dbeafe' :
-                                                      task.study_status === 'in_progress' ? '#dbeafe' :
-                                                      task.study_status === 'paused' ? '#fef3c7' :
-                                                      task.study_status === 'completed' ? '#d1fae5' : '#e0e7ff',
-                                          color: task.study_status === 'draft' ? '#374151' :
-                                                 task.study_status === 'active' ? '#1e40af' :
-                                                 task.study_status === 'in_progress' ? '#1e40af' :
-                                                 task.study_status === 'paused' ? '#92400e' :
-                                                 task.study_status === 'completed' ? '#065f46' : '#2563eb'
+                                          background: task.study_status === 'draft' ? 'var(--hover-bg)' :
+                                                      task.study_status === 'active' ? 'var(--info-bg)' :
+                                                      task.study_status === 'in_progress' ? 'var(--info-bg)' :
+                                                      task.study_status === 'paused' ? 'var(--warning-bg)' :
+                                                      task.study_status === 'completed' ? 'var(--success-bg)' : 'var(--purple-bg)',
+                                          color: task.study_status === 'draft' ? 'var(--text-secondary)' :
+                                                 task.study_status === 'active' ? 'var(--primary-text)' :
+                                                 task.study_status === 'in_progress' ? 'var(--primary-text)' :
+                                                 task.study_status === 'paused' ? 'var(--warning-text)' :
+                                                 task.study_status === 'completed' ? 'var(--success-text)' : 'var(--primary-dark)'
                                         }}>
                                           {task.study_status === 'in_progress' ? 'In Progress' : 
                                            task.study_status.charAt(0).toUpperCase() + task.study_status.slice(1)}
@@ -4707,14 +4707,14 @@ const clearAuth = () => {
                                       display: 'inline-block',
                                       padding: '4px 12px',
                                       borderRadius: 6,
-                                      background: task.task_type === 'side_by_side' ? '#dbeafe' :
-                                                 task.task_type === 'three_way' ? '#fef3c7' :
-                                                 task.task_type === 'single_artifact' ? '#d1fae5' :
-                                                 task.task_type === 'comparative' ? '#e0e7ff' : '#e0e7ff',
-                                      color: task.task_type === 'side_by_side' ? '#1e40af' :
-                                             task.task_type === 'three_way' ? '#92400e' :
-                                             task.task_type === 'single_artifact' ? '#065f46' :
-                                             task.task_type === 'comparative' ? '#2563eb' : '#4338ca',
+                                      background: task.task_type === 'side_by_side' ? 'var(--info-bg)' :
+                                                 task.task_type === 'three_way' ? 'var(--warning-bg)' :
+                                                 task.task_type === 'single_artifact' ? 'var(--success-bg)' :
+                                                 task.task_type === 'comparative' ? 'var(--purple-bg)' : 'var(--purple-bg)',
+                                      color: task.task_type === 'side_by_side' ? 'var(--primary-text)' :
+                                             task.task_type === 'three_way' ? 'var(--warning-text)' :
+                                             task.task_type === 'single_artifact' ? 'var(--success-text)' :
+                                             task.task_type === 'comparative' ? 'var(--primary-dark)' : 'var(--indigo)',
                                       fontSize: 12,
                                       fontWeight: 600
                                     }}
@@ -4731,8 +4731,8 @@ const clearAuth = () => {
                                       display: 'inline-block',
                                       padding: '4px 12px',
                                       borderRadius: 6,
-                                      background: '#f3f4f6',
-                                      color: '#374151',
+                                      background: 'var(--hover-bg)',
+                                      color: 'var(--text-secondary)',
                                       fontSize: 12,
                                       fontWeight: 500
                                     }}
@@ -4746,8 +4746,8 @@ const clearAuth = () => {
                                         display: 'inline-block',
                                         padding: '4px 12px',
                                         borderRadius: 6,
-                                        background: '#fee2e2',
-                                        color: '#991b1b',
+                                        background: 'var(--danger-bg)',
+                                        color: 'var(--danger-text)',
                                         fontSize: 12,
                                         fontWeight: 500
                                       }}
@@ -4895,8 +4895,8 @@ const clearAuth = () => {
                       style={{
                         padding: '4px 10px',
                         borderRadius: 4,
-                        background: '#dbeafe',
-                        color: '#1e40af',
+                        background: 'var(--info-bg)',
+                        color: 'var(--primary-text)',
                         fontSize: 11,
                         fontWeight: 500,
                       }}
@@ -4982,8 +4982,8 @@ const clearAuth = () => {
               {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (
                 <div
                   style={{
-                    background: '#1e1e1e',
-                    color: '#d4d4d4',
+                    background: 'var(--code-bg)',
+                    color: 'var(--code-text)',
                     padding: 16,
                     borderRadius: 8,
                     fontSize: 13,
@@ -4996,7 +4996,7 @@ const clearAuth = () => {
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div style={{ marginBottom: 12, fontSize: 12, color: '#888', borderBottom: '1px solid #333', paddingBottom: 8 }}>
+                  <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--muted)', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
                     📄 {previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || 'Text File'} - Preview Mode
                   </div>
                   {artifactPreviewContent}
@@ -5029,7 +5029,7 @@ const clearAuth = () => {
                 }}
                 style={{
                   padding: '8px 16px',
-                  background: '#3b82f6',
+                  background: 'var(--primary)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5044,7 +5044,7 @@ const clearAuth = () => {
                 onClick={() => handleDownloadArtifact(previewArtifact)}
                 style={{
                   padding: '8px 16px',
-                  background: '#3b82f6',
+                  background: 'var(--primary)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5069,7 +5069,7 @@ const clearAuth = () => {
                 }}
                 style={{
                   padding: '8px 16px',
-                  background: '#ef4444',
+                  background: 'var(--danger)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5189,7 +5189,7 @@ const clearAuth = () => {
                 disabled={!selectedStudyForTask}
                 style={{
                   padding: '8px 16px',
-                  background: selectedStudyForTask ? '#3b82f6' : '#d1d5db',
+                  background: selectedStudyForTask ? 'var(--primary)' : 'var(--disabled-bg)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5297,7 +5297,7 @@ const clearAuth = () => {
                 disabled={!selectedStudyForQuiz}
                 style={{
                   padding: '8px 16px',
-                  background: selectedStudyForQuiz ? '#3b82f6' : '#d1d5db',
+                  background: selectedStudyForQuiz ? 'var(--primary)' : 'var(--disabled-bg)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5421,7 +5421,7 @@ const clearAuth = () => {
                 disabled={!selectedQuizIdForStudy}
                 style={{
                   padding: '8px 16px',
-                  background: selectedQuizIdForStudy ? '#3b82f6' : '#d1d5db',
+                  background: selectedQuizIdForStudy ? 'var(--primary)' : 'var(--disabled-bg)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -5440,7 +5440,7 @@ const clearAuth = () => {
                 }}
                 style={{
                   padding: '8px 16px',
-                  background: '#3b82f6',
+                  background: 'var(--primary)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,

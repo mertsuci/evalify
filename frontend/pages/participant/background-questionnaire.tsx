@@ -538,7 +538,7 @@ export default function BackgroundQuestionnaire() {
             fontSize: 28, 
             fontWeight: 700, 
             marginBottom: 8,
-            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+            background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent'
           }}>
@@ -555,7 +555,7 @@ export default function BackgroundQuestionnaire() {
                 flex: 1,
                 height: 6,
                 borderRadius: 3,
-                background: s <= step ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
+                background: s <= step ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' : 'var(--border)',
                 transition: 'background 0.3s ease'
               }} />
             ))}
@@ -577,7 +577,7 @@ export default function BackgroundQuestionnaire() {
               fontSize: 32, 
               fontWeight: 700, 
               marginBottom: 12,
-              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               textAlign: 'center'
@@ -614,7 +614,7 @@ export default function BackgroundQuestionnaire() {
                 onDrop={handleDrop}
                 onClick={() => document.getElementById('cv-file-input')?.click()}
                 style={{
-                  border: `2px dashed ${dragActive ? '#3b82f6' : cvFile ? '#3b82f6' : 'var(--border)'}`,
+                  border: `2px dashed ${dragActive ? 'var(--primary)' : cvFile ? 'var(--primary)' : 'var(--border)'}`,
                   borderRadius: 12,
                   padding: 40,
                   textAlign: 'center',
@@ -634,7 +634,7 @@ export default function BackgroundQuestionnaire() {
                 {cvFile ? (
                   <div>
                     <div style={{ fontSize: 48, marginBottom: 12 }}>✅</div>
-                    <p style={{ fontWeight: 600, color: '#3b82f6', marginBottom: 4 }}>{cvFile.name}</p>
+                    <p style={{ fontWeight: 600, color: 'var(--primary)', marginBottom: 4 }}>{cvFile.name}</p>
                     <p style={{ color: 'var(--muted)', fontSize: 14 }}>
                       {(cvFile.size / 1024).toFixed(1)} KB • Click to change file
                     </p>
@@ -657,10 +657,10 @@ export default function BackgroundQuestionnaire() {
                 <div style={{
                   marginTop: 16,
                   padding: 12,
-                  background: '#fee2e2',
-                  border: '1px solid #fecaca',
+                  background: 'var(--danger-bg)',
+                  border: '1px solid var(--danger-border)',
                   borderRadius: 8,
-                  color: '#991b1b',
+                  color: 'var(--danger-text)',
                   fontSize: 14
                 }}>
                   ⚠️ {cvError}
@@ -672,10 +672,10 @@ export default function BackgroundQuestionnaire() {
                 <div style={{
                   marginTop: 16,
                   padding: 12,
-                  background: '#dbeafe',
-                  border: '1px solid #93c5fd',
+                  background: 'var(--info-bg)',
+                  border: '1px solid var(--info-border)',
                   borderRadius: 8,
-                  color: '#1e40af',
+                  color: 'var(--info-text)',
                   fontSize: 14
                 }}>
                   ✅ CV successfully parsed! Your information has been filled. Redirecting...
@@ -694,9 +694,9 @@ export default function BackgroundQuestionnaire() {
                     borderRadius: 10,
                     border: 'none',
                     background: cvParsing 
-                      ? '#e5e7eb' 
-                      : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                    color: cvParsing ? '#9ca3af' : 'white',
+                      ? 'var(--border)' 
+                      : 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
+                    color: cvParsing ? 'var(--muted)' : 'white',
                     cursor: cvParsing ? 'not-allowed' : 'pointer',
                     fontWeight: 600,
                     fontSize: 16,
@@ -713,7 +713,7 @@ export default function BackgroundQuestionnaire() {
                         display: 'inline-block',
                         width: 20,
                         height: 20,
-                        border: '2px solid #9ca3af',
+                        border: '2px solid var(--muted)',
                         borderTopColor: 'transparent',
                         borderRadius: '50%',
                         animation: 'spin 1s linear infinite'
@@ -777,10 +777,10 @@ export default function BackgroundQuestionnaire() {
         {error && (
           <div style={{
             padding: 16,
-            background: '#fee2e2',
-            border: '1px solid #fecaca',
+            background: 'var(--danger-bg)',
+            border: '1px solid var(--danger-border)',
             borderRadius: 8,
-            color: '#991b1b',
+            color: 'var(--danger-text)',
             marginBottom: 24
           }}>
             {error}
@@ -980,8 +980,8 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newProgLang.language ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
-                        color: newProgLang.language ? 'white' : '#9ca3af',
+                        background: newProgLang.language ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' : 'var(--border)',
+                        color: newProgLang.language ? 'white' : 'var(--muted)',
                         cursor: newProgLang.language ? 'pointer' : 'not-allowed',
                         fontWeight: 500
                       }}
@@ -998,19 +998,19 @@ export default function BackgroundQuestionnaire() {
                         alignItems: 'center',
                         gap: 8,
                         padding: '8px 12px',
-                        background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                        border: '1px solid #93c5fd',
+                        background: 'var(--primary-bg)',
+                        border: '1px solid var(--primary-border)',
                         borderRadius: 8
                       }}>
                         <span style={{ fontWeight: 500 }}>{pl.language}</span>
-                        <span style={{ fontSize: 12, color: '#1e40af' }}>({pl.level}, {pl.years}yr)</span>
+                        <span style={{ fontSize: 12, color: 'var(--primary-text)' }}>({pl.level}, {pl.years}yr)</span>
                         <button
                           onClick={() => removeProgrammingLanguage(pl.language)}
                           style={{
                             background: 'none',
                             border: 'none',
                             cursor: 'pointer',
-                            color: '#dc2626',
+                            color: 'var(--danger)',
                             fontSize: 16,
                             padding: 0,
                             lineHeight: 1
@@ -1067,8 +1067,8 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newFramework.name ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
-                        color: newFramework.name ? 'white' : '#9ca3af',
+                        background: newFramework.name ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' : 'var(--border)',
+                        color: newFramework.name ? 'white' : 'var(--muted)',
                         cursor: newFramework.name ? 'pointer' : 'not-allowed',
                         fontWeight: 500
                       }}
@@ -1084,19 +1084,19 @@ export default function BackgroundQuestionnaire() {
                         alignItems: 'center',
                         gap: 8,
                         padding: '8px 12px',
-                        background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                        border: '1px solid #bfdbfe',
+                        background: 'var(--primary-bg)',
+                        border: '1px solid var(--primary-border)',
                         borderRadius: 8
                       }}>
                         <span style={{ fontWeight: 500 }}>{ft.name}</span>
-                        <span style={{ fontSize: 12, color: '#1d4ed8' }}>({ft.level})</span>
+                        <span style={{ fontSize: 12, color: 'var(--primary-text)' }}>({ft.level})</span>
                         <button
                           onClick={() => removeFramework(ft.name)}
                           style={{
                             background: 'none',
                             border: 'none',
                             cursor: 'pointer',
-                            color: '#dc2626',
+                            color: 'var(--danger)',
                             fontSize: 16,
                             padding: 0,
                             lineHeight: 1
@@ -1129,9 +1129,9 @@ export default function BackgroundQuestionnaire() {
                     style={{
                       padding: '10px 16px',
                       borderRadius: 20,
-                      border: formData.expertise_areas.includes(area) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                      background: formData.expertise_areas.includes(area) ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'var(--bg)',
-                      color: formData.expertise_areas.includes(area) ? '#1e40af' : 'var(--text)',
+                      border: formData.expertise_areas.includes(area) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: formData.expertise_areas.includes(area) ? 'var(--primary-bg)' : 'var(--bg)',
+                      color: formData.expertise_areas.includes(area) ? 'var(--primary-text)' : 'var(--text)',
                       cursor: 'pointer',
                       fontWeight: formData.expertise_areas.includes(area) ? 600 : 400,
                       transition: 'all 0.2s ease'
@@ -1260,8 +1260,8 @@ export default function BackgroundQuestionnaire() {
                         padding: '10px 16px',
                         borderRadius: 8,
                         border: 'none',
-                        background: newSpokenLang.language ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)' : '#e5e7eb',
-                        color: newSpokenLang.language ? 'white' : '#9ca3af',
+                        background: newSpokenLang.language ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)' : 'var(--border)',
+                        color: newSpokenLang.language ? 'white' : 'var(--muted)',
                         cursor: newSpokenLang.language ? 'pointer' : 'not-allowed',
                         fontWeight: 500
                       }}
@@ -1277,19 +1277,19 @@ export default function BackgroundQuestionnaire() {
                         alignItems: 'center',
                         gap: 8,
                         padding: '8px 12px',
-                        background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
-                        border: '1px solid #c7d2fe',
+                        background: 'var(--primary-bg)',
+                        border: '1px solid var(--primary-border)',
                         borderRadius: 8
                       }}>
                         <span style={{ fontWeight: 500 }}>{sl.language}</span>
-                        <span style={{ fontSize: 12, color: '#3b82f6' }}>({sl.proficiency})</span>
+                        <span style={{ fontSize: 12, color: 'var(--primary)' }}>({sl.proficiency})</span>
                         <button
                           onClick={() => removeSpokenLanguage(sl.language)}
                           style={{
                             background: 'none',
                             border: 'none',
                             cursor: 'pointer',
-                            color: '#dc2626',
+                            color: 'var(--danger)',
                             fontSize: 16,
                             padding: 0,
                             lineHeight: 1
@@ -1358,9 +1358,9 @@ export default function BackgroundQuestionnaire() {
                         style={{
                           padding: '10px 16px',
                           borderRadius: 20,
-                          border: formData.preferred_study_types.includes(type.value) ? '2px solid #3b82f6' : '1px solid var(--border)',
-                          background: formData.preferred_study_types.includes(type.value) ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'var(--bg)',
-                          color: formData.preferred_study_types.includes(type.value) ? '#1e40af' : 'var(--text)',
+                          border: formData.preferred_study_types.includes(type.value) ? '2px solid var(--primary)' : '1px solid var(--border)',
+                          background: formData.preferred_study_types.includes(type.value) ? 'var(--primary-bg)' : 'var(--bg)',
+                          color: formData.preferred_study_types.includes(type.value) ? 'var(--primary-text)' : 'var(--text)',
                           cursor: 'pointer',
                           fontWeight: formData.preferred_study_types.includes(type.value) ? 600 : 400,
                           transition: 'all 0.2s ease'
@@ -1450,7 +1450,7 @@ export default function BackgroundQuestionnaire() {
                     padding: '12px 32px',
                     borderRadius: 8,
                     border: 'none',
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                     color: 'white',
                     cursor: 'pointer',
                     fontWeight: 600,
@@ -1468,10 +1468,10 @@ export default function BackgroundQuestionnaire() {
                     borderRadius: 8,
                     border: 'none',
                     background: (saving || formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) 
-                      ? '#e5e7eb' 
-                      : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                      ? 'var(--border)' 
+                      : 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                     color: (saving || formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) 
-                      ? '#9ca3af' 
+                      ? 'var(--muted)' 
                       : 'white',
                     cursor: (saving || formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) 
                       ? 'not-allowed' 
@@ -1487,7 +1487,7 @@ export default function BackgroundQuestionnaire() {
           </div>
           
           {step === 5 && (formData.programming_languages.length === 0 || formData.spoken_languages.length === 0 || !formData.education_level) && (
-            <p style={{ color: '#dc2626', fontSize: 13, marginTop: 12, textAlign: 'right' }}>
+            <p style={{ color: 'var(--danger)', fontSize: 13, marginTop: 12, textAlign: 'right' }}>
               Please complete required fields: Education Level, at least one Programming Language, and at least one Spoken Language
             </p>
           )}

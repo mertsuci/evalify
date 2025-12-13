@@ -102,7 +102,7 @@ export default function TagInput({
                 gap: 6,
                 padding: '4px 10px',
                 borderRadius: 6,
-                background: '#3b82f6',
+                background: 'var(--primary)',
                 color: 'white',
                 fontSize: 12,
                 fontWeight: 500,

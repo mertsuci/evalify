@@ -142,7 +142,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           }}
           style={{
             padding: '10px 20px',
-            background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+            background: 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
             color: 'white',
             border: 'none',
             borderRadius: '8px',
@@ -179,7 +179,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             }}
             style={{
               padding: '12px 24px',
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
+              background: 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -211,8 +211,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                     <span style={{
                       fontSize: '10px',
                       padding: '2px 6px',
-                      backgroundColor: '#dbeafe',
-                      color: '#1e40af',
+                      backgroundColor: 'var(--info-bg)',
+                      color: 'var(--primary-text)',
                       borderRadius: '4px',
                       fontWeight: '600',
                       marginTop: '4px',
@@ -228,7 +228,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                       onClick={() => handleEditTemplate(template)}
                       style={{
                         padding: '4px 8px',
-                        background: '#3b82f6',
+                        background: 'var(--primary)',
                         color: 'white',
                         border: 'none',
                         borderRadius: '4px',
@@ -243,7 +243,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                       onClick={() => handleDeleteTemplate(template.id)}
                       style={{
                         padding: '4px 8px',
-                        background: '#ef4444',
+                        background: 'var(--danger)',
                         color: 'white',
                         border: 'none',
                         borderRadius: '4px',
@@ -267,8 +267,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
                 <span style={{
                   padding: '4px 8px',
-                  background: '#dbeafe',
-                  color: '#1e40af',
+                  background: 'var(--info-bg)',
+                  color: 'var(--primary-text)',
                   borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: '500'
@@ -277,8 +277,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 </span>
                 <span style={{
                   padding: '4px 8px',
-                  background: '#dbeafe',
-                  color: '#1e40af',
+                  background: 'var(--info-bg)',
+                  color: 'var(--primary-text)',
                   borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: '500'
@@ -288,8 +288,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 {template.is_public && (
                   <span style={{
                     padding: '4px 8px',
-                    background: '#fef3c7',
-                    color: '#92400e',
+                    background: 'var(--warning-bg)',
+                    color: 'var(--warning-text)',
                     borderRadius: '4px',
                     fontSize: '11px',
                     fontWeight: '500'
@@ -325,7 +325,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
             }}
             style={{
                 padding: '10px 20px',
-                background: '#f59e0b',
+                background: 'var(--warning)',
                 color: 'white',
                 border: 'none',
                 borderRadius: '8px',
@@ -361,7 +361,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                   transition: 'all 0.2s'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#3b82f6'
+                  e.currentTarget.style.borderColor = 'var(--primary)'
                   e.currentTarget.style.transform = 'translateY(-2px)'
                 }}
                 onMouseLeave={(e) => {
@@ -423,7 +423,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 }}
                 onMouseEnter={(e) => {
                   if (!study.status || study.status === 'draft') {
-                    e.currentTarget.style.borderColor = '#3b82f6'
+                    e.currentTarget.style.borderColor = 'var(--primary)'
                     e.currentTarget.style.transform = 'translateY(-2px)'
                   }
                 }}
@@ -440,8 +440,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                       borderRadius: '12px',
                       fontSize: '11px',
                       fontWeight: '600',
-                      background: study.status === 'draft' ? '#dbeafe' : '#f3f4f6',
-                      color: study.status === 'draft' ? '#1d4ed8' : '#6b7280'
+                      background: study.status === 'draft' ? 'var(--info-bg)' : 'var(--hover-bg)',
+                      color: study.status === 'draft' ? 'var(--primary-text)' : 'var(--muted)'
                     }}>
                       {study.status}
                     </span>
@@ -451,7 +451,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                   {study.description || 'No description'}
                 </div>
                 {study.status && study.status !== 'draft' && (
-                  <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '8px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--danger)', marginTop: '8px' }}>
                     ⚠️ Only draft studies can have tasks added
                   </div>
                 )}
@@ -527,7 +527,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
               onClick={() => setActiveTab('bulk')}
               style={{
                 padding: '12px 24px',
-                background: activeTab === 'bulk' ? '#f59e0b' : 'transparent',
+                background: activeTab === 'bulk' ? 'var(--warning)' : 'transparent',
                 color: activeTab === 'bulk' ? 'white' : 'var(--text)',
                 border: 'none',
                 borderRadius: '8px 8px 0 0',
@@ -535,7 +535,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 fontWeight: '600',
                 fontSize: '14px',
                 marginBottom: '-2px',
-                borderBottom: activeTab === 'bulk' ? '2px solid #f59e0b' : '2px solid transparent'
+                borderBottom: activeTab === 'bulk' ? '2px solid var(--warning)' : '2px solid transparent'
               }}
             >
               🚀 Bulk Creation
@@ -544,7 +544,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
               onClick={() => setActiveTab('individual')}
               style={{
                 padding: '12px 24px',
-                background: activeTab === 'individual' ? '#3b82f6' : 'transparent',
+                background: activeTab === 'individual' ? 'var(--primary)' : 'transparent',
                 color: activeTab === 'individual' ? 'white' : 'var(--text)',
                 border: 'none',
                 borderRadius: '8px 8px 0 0',
@@ -552,7 +552,7 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                 fontWeight: '600',
                 fontSize: '14px',
                 marginBottom: '-2px',
-                borderBottom: activeTab === 'individual' ? '2px solid #3b82f6' : '2px solid transparent'
+                borderBottom: activeTab === 'individual' ? '2px solid var(--primary)' : '2px solid transparent'
               }}
             >
               ➕ Individual Task

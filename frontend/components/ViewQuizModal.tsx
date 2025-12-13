@@ -205,8 +205,8 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
                 }}
                 onMouseOver={(e) => {
                   const target = e.currentTarget as HTMLButtonElement
-                  target.style.background = '#f3f4f6'
-                  target.style.borderColor = '#3b82f6'
+                  target.style.background = 'var(--hover-bg)'
+                  target.style.borderColor = 'var(--primary)'
                 }}
                 onMouseOut={(e) => {
                   const target = e.currentTarget as HTMLButtonElement
@@ -343,7 +343,7 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
                           key={optIdx}
                           style={{
                             padding: '4px 0',
-                            color: q.correct_index === optIdx ? '#3b82f6' : 'var(--text)',
+                            color: q.correct_index === optIdx ? 'var(--primary)' : 'var(--text)',
                             fontWeight: q.correct_index === optIdx ? 600 : 400
                           }}
                         >
@@ -360,8 +360,8 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
                     <span style={{
                       display: 'inline-block',
                       padding: '4px 8px',
-                      background: q.correct_answer === 'true' ? '#d1fae5' : 'var(--bg)',
-                      color: q.correct_answer === 'true' ? '#065f46' : 'var(--text)',
+                      background: q.correct_answer === 'true' ? 'var(--success-bg)' : 'var(--bg)',
+                      color: q.correct_answer === 'true' ? 'var(--success-text)' : 'var(--text)',
                       borderRadius: 4,
                       marginRight: 8,
                       fontWeight: q.correct_answer === 'true' ? 600 : 400
@@ -371,8 +371,8 @@ const ViewQuizModal: React.FC<ViewQuizModalProps> = ({ isOpen, studyId, onClose 
                     <span style={{
                       display: 'inline-block',
                       padding: '4px 8px',
-                      background: q.correct_answer === 'false' ? '#d1fae5' : 'var(--bg)',
-                      color: q.correct_answer === 'false' ? '#065f46' : 'var(--text)',
+                      background: q.correct_answer === 'false' ? 'var(--success-bg)' : 'var(--bg)',
+                      color: q.correct_answer === 'false' ? 'var(--success-text)' : 'var(--text)',
                       borderRadius: 4,
                       fontWeight: q.correct_answer === 'false' ? 600 : 400
                     }}>

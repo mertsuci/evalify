@@ -96,13 +96,13 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Participants</div>
         </div>
         <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>
             {study.tasks?.length || 0}
           </div>
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Evaluation Tasks</div>
         </div>
         <div style={{ padding: 20, background: 'var(--bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>
             {study.hasQuiz ? '1' : '0'}
           </div>
           <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Active Quiz</div>
@@ -171,21 +171,21 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
     const getStatusBadge = (status?: string) => {
       switch (status) {
         case 'active':
-          return { bg: '#dbeafe', color: '#1e40af', text: 'Active' };
+          return { bg: 'var(--status-active-bg)', color: 'var(--status-active-text)', text: 'Active' };
         case 'approved':
-          return { bg: '#dbeafe', color: '#1e40af', text: 'Approved' };
+          return { bg: 'var(--status-active-bg)', color: 'var(--status-active-text)', text: 'Approved' };
         case 'quiz_completed':
-          return { bg: '#fef3c7', color: '#92400e', text: 'Pending Review' };
+          return { bg: 'var(--status-pending-bg)', color: 'var(--status-pending-text)', text: 'Pending Review' };
         case 'invited':
-          return { bg: '#f3f4f6', color: '#4b5563', text: 'Invited' };
+          return { bg: 'var(--status-completed-bg)', color: 'var(--status-completed-text)', text: 'Invited' };
         case 'completed':
-          return { bg: '#f3f4f6', color: '#374151', text: 'Completed' };
+          return { bg: 'var(--status-completed-bg)', color: 'var(--status-completed-text)', text: 'Completed' };
         case 'rejected':
-          return { bg: '#fee2e2', color: '#991b1b', text: 'Rejected' };
+          return { bg: 'var(--status-rejected-bg)', color: 'var(--status-rejected-text)', text: 'Rejected' };
         case 'dropped':
-          return { bg: '#fef3c7', color: '#854d0e', text: 'Dropped' };
+          return { bg: 'var(--warning-bg)', color: 'var(--warning-text)', text: 'Dropped' };
         default:
-          return { bg: '#f3f4f6', color: '#4b5563', text: status || 'Unknown' };
+          return { bg: 'var(--status-completed-bg)', color: 'var(--status-completed-text)', text: status || 'Unknown' };
       }
     };
 
@@ -245,7 +245,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         {p.quiz_score !== null && p.quiz_score !== undefined ? (
-                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? '#1e40af' : '#991b1b' }}>
+                          <span style={{ fontWeight: 600, color: p.quiz_score >= 50 ? 'var(--primary-text)' : 'var(--danger-text)' }}>
                             {p.quiz_score.toFixed(1)}%
                           </span>
                         ) : (
@@ -259,7 +259,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                               onClick={() => handleApprove(p.participant_id)}
                               style={{
                                 padding: '6px 12px',
-                                background: '#3b82f6',
+                                background: 'var(--primary)',
                                 color: 'white',
                                 border: 'none',
                                 borderRadius: 6,
@@ -274,7 +274,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                               onClick={() => handleReject(p.participant_id)}
                               style={{
                                 padding: '6px 12px',
-                                background: '#ef4444',
+                                background: 'var(--danger)',
                                 color: 'white',
                                 border: 'none',
                                 borderRadius: 6,
@@ -313,7 +313,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
           onClick={onAddTask}
           style={{
             padding: '8px 16px',
-            background: '#3b82f6',
+            background: 'var(--primary)',
             color: 'white',
             border: 'none',
             borderRadius: 8,
@@ -336,7 +336,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                 <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>{t.title}</div>
                 {t.description && <div style={{ fontSize: 14, color: 'var(--muted)' }}>{t.description}</div>}
               </div>
-              <button style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'white', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>
+              <button style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--panel-bg)', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>
                 Edit
               </button>
             </div>
@@ -361,7 +361,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
             onClick={onCreateQuiz}
             style={{
               padding: '8px 16px',
-              background: '#3b82f6',
+              background: 'var(--primary)',
               color: 'white',
               border: 'none',
               borderRadius: 8,
@@ -378,13 +378,13 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
       </div>
 
       {study.hasQuiz && study.activeQuiz ? (
-        <div style={{ padding: 20, border: '1px solid #3b82f6', borderRadius: 8, background: '#eff6ff', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ padding: 20, border: '1px solid var(--primary)', borderRadius: 8, background: 'var(--primary-bg)', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
               <div style={{ fontSize: 32 }}>📝</div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 18, color: '#1e40af', marginBottom: 4 }}>{study.activeQuiz.title}</div>
-                <div style={{ fontSize: 14, color: '#1e3a8a' }}>
+                <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--primary-text)', marginBottom: 4 }}>{study.activeQuiz.title}</div>
+                <div style={{ fontSize: 14, color: 'var(--primary-text)' }}>
                   {study.activeQuiz.description || 'No description provided.'}
                 </div>
               </div>
@@ -394,9 +394,9 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
                 onClick={() => onViewQuiz && onViewQuiz()}
                 style={{
                   padding: '6px 12px',
-                  background: 'white',
-                  color: '#1e40af',
-                  border: '1px solid #bfdbfe',
+                  background: 'var(--panel-bg)',
+                  color: 'var(--primary-text)',
+                  border: '1px solid var(--primary-border)',
                   borderRadius: 6,
                   cursor: 'pointer',
                   fontWeight: 600,
@@ -408,18 +408,18 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
             </div>
           </div>
           
-          <div style={{ display: 'flex', gap: 24, marginTop: 8, paddingTop: 16, borderTop: '1px solid #bfdbfe' }}>
+          <div style={{ display: 'flex', gap: 24, marginTop: 8, paddingTop: 16, borderTop: '1px solid var(--primary-border)' }}>
             <div>
-              <div style={{ fontSize: 12, color: '#60a5fa', fontWeight: 600, textTransform: 'uppercase' }}>Questions</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#1e3a8a' }}>{study.activeQuiz.question_count || 0}</div>
+              <div style={{ fontSize: 12, color: 'var(--primary-light)', fontWeight: 600, textTransform: 'uppercase' }}>Questions</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--primary-text)' }}>{study.activeQuiz.question_count || 0}</div>
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#60a5fa', fontWeight: 600, textTransform: 'uppercase' }}>Time Limit</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#1e3a8a' }}>{study.activeQuiz.time_limit_minutes ? `${study.activeQuiz.time_limit_minutes} min` : 'None'}</div>
+              <div style={{ fontSize: 12, color: 'var(--primary-light)', fontWeight: 600, textTransform: 'uppercase' }}>Time Limit</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--primary-text)' }}>{study.activeQuiz.time_limit_minutes ? `${study.activeQuiz.time_limit_minutes} min` : 'None'}</div>
             </div>
             <div>
-              <div style={{ fontSize: 12, color: '#60a5fa', fontWeight: 600, textTransform: 'uppercase' }}>Passing Score</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#1e3a8a' }}>{study.activeQuiz.passing_threshold ? `${study.activeQuiz.passing_threshold}%` : 'None'}</div>
+              <div style={{ fontSize: 12, color: 'var(--primary-light)', fontWeight: 600, textTransform: 'uppercase' }}>Passing Score</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--primary-text)' }}>{study.activeQuiz.passing_threshold ? `${study.activeQuiz.passing_threshold}%` : 'None'}</div>
             </div>
           </div>
         </div>
@@ -484,7 +484,7 @@ const StudyPanel: React.FC<StudyPanelProps> = ({
       </div>
 
       {/* Content */}
-      <div style={{ padding: 24, overflowY: 'auto', flex: 1, background: '#f9fafb' }}>
+      <div style={{ padding: 24, overflowY: 'auto', flex: 1, background: 'var(--bg)' }}>
         {activeTab === 'overview' && renderOverview()}
         {activeTab === 'participants' && renderParticipants()}
         {activeTab === 'tasks' && renderTasks()}

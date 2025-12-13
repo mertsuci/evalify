@@ -57,15 +57,15 @@ const QuizAttemptDetailsModal: React.FC<{
 
   const renderAnswer = (question: Question) => {
     const isCorrect = question.is_correct
-    const bgColor = isCorrect ? '#dbeafe' : '#fee2e2' // light green or light red
-    const textColor = isCorrect ? '#1e40af' : '#991b1b'
-    const borderColor = isCorrect ? '#22c55e' : '#ef4444'
+    const bgColor = isCorrect ? 'var(--info-bg)' : 'var(--danger-bg)' // light green or light red
+    const textColor = isCorrect ? 'var(--primary-text)' : 'var(--danger-text)'
+    const borderColor = isCorrect ? 'var(--success)' : 'var(--danger)'
 
     if (question.type === 'multiple_choice') {
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            <strong style={{ color: '#1e40af' }}>✓ Correct Answer:</strong> {question.correct_answer}
+            <strong style={{ color: 'var(--primary-text)' }}>✓ Correct Answer:</strong> {question.correct_answer}
           </div>
           <div
             style={{
@@ -85,7 +85,7 @@ const QuizAttemptDetailsModal: React.FC<{
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            <strong style={{ color: '#1e40af' }}>✓ Correct Answer:</strong> {String(question.correct_answer).toUpperCase()}
+            <strong style={{ color: 'var(--primary-text)' }}>✓ Correct Answer:</strong> {String(question.correct_answer).toUpperCase()}
           </div>
           <div
             style={{
@@ -105,7 +105,7 @@ const QuizAttemptDetailsModal: React.FC<{
       return (
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
-            <strong style={{ color: '#1e40af' }}>✓ Expected Answer:</strong> {question.correct_answer}
+            <strong style={{ color: 'var(--primary-text)' }}>✓ Expected Answer:</strong> {question.correct_answer}
           </div>
           <div
             style={{
@@ -127,14 +127,14 @@ const QuizAttemptDetailsModal: React.FC<{
                 marginTop: 8,
                 padding: 10,
                 borderRadius: 4,
-                background: '#f0f9ff',
-                border: '1px solid #bfdbfe',
+                background: 'var(--primary-bg)',
+                border: '1px solid var(--info-bg)',
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e40af', marginBottom: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary-text)', marginBottom: 4 }}>
                 🤖 AI Evaluation Explanation:
               </div>
-              <div style={{ fontSize: 12, color: '#1e40af' }}>{question.ai_explanation}</div>
+              <div style={{ fontSize: 12, color: 'var(--primary-text)' }}>{question.ai_explanation}</div>
             </div>
           )}
         </div>
@@ -188,7 +188,7 @@ const QuizAttemptDetailsModal: React.FC<{
 
         {loading && <div style={{ textAlign: 'center', padding: 20 }}>Loading attempt details...</div>}
         {error && (
-          <div style={{ padding: 12, background: '#fee2e2', borderRadius: 6, color: '#991b1b' }}>
+          <div style={{ padding: 12, background: 'var(--danger-bg)', borderRadius: 6, color: 'var(--danger-text)' }}>
             Error: {error}
           </div>
         )}
@@ -196,8 +196,8 @@ const QuizAttemptDetailsModal: React.FC<{
         {!loading && details && (
           <div style={{ display: 'grid', gap: 16 }}>
             {details.questions.map((q, idx) => {
-              const bgColor = q.is_correct ? '#dbeafe' : '#fee2e2'
-              const borderColor = q.is_correct ? '#22c55e' : '#ef4444'
+              const bgColor = q.is_correct ? 'var(--info-bg)' : 'var(--danger-bg)'
+              const borderColor = q.is_correct ? 'var(--success)' : 'var(--danger)'
 
               return (
                 <div
@@ -220,7 +220,7 @@ const QuizAttemptDetailsModal: React.FC<{
                       style={{
                         padding: '6px 10px',
                         borderRadius: 4,
-                        background: q.is_correct ? '#1e40af' : '#991b1b',
+                        background: q.is_correct ? 'var(--primary-text)' : 'var(--danger-text)',
                         color: 'white',
                         fontSize: 12,
                         fontWeight: 600,

@@ -82,38 +82,38 @@ const TASK_TYPE_CONFIG: Record<string, { icon: string; label: string; color: str
   'single_artifact': { 
     icon: '◉', 
     label: 'Single Artifact', 
-    color: '#10b981',
-    gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+    color: 'var(--success)',
+    gradient: 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)'
   },
   'side_by_side': { 
     icon: '◫', 
     label: 'Side by Side', 
-    color: '#3b82f6',
-    gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
+    color: 'var(--primary)',
+    gradient: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)'
   },
   'three_way': { 
     icon: '⬡', 
     label: 'Three Way', 
-    color: '#f59e0b',
-    gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+    color: 'var(--warning)',
+    gradient: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)'
   },
   'four_way': { 
     icon: '⊞', 
     label: 'Four Way', 
-    color: '#8b5cf6',
-    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)'
+    color: 'var(--purple)',
+    gradient: 'linear-gradient(135deg, var(--purple) 0%, var(--purple) 100%)'
   },
   'sequential': { 
     icon: '→', 
     label: 'Sequential', 
-    color: '#6366f1',
-    gradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+    color: 'var(--indigo)',
+    gradient: 'linear-gradient(135deg, var(--indigo) 0%, var(--indigo) 100%)'
   },
   'comparative': { 
     icon: '⇄', 
     label: 'Comparative', 
-    color: '#ec4899',
-    gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)'
+    color: 'var(--pink)',
+    gradient: 'linear-gradient(135deg, var(--pink) 0%, var(--pink) 100%)'
   }
 }
 
@@ -212,7 +212,7 @@ export default function TaskParticipantPreview({
   // Null safety check - MUST be after all hooks
   if (!task) {
     return (
-      <div style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+      <div style={{ padding: '24px', textAlign: 'center', color: 'var(--muted)' }}>
         No task data available
       </div>
     )
@@ -265,11 +265,11 @@ export default function TaskParticipantPreview({
           alignItems: 'center', 
           justifyContent: 'center', 
           height: '100%',
-          background: '#fef2f2'
+          background: 'var(--danger-bg)'
         }}>
           <div style={{ textAlign: 'center', padding: '20px' }}>
             <div style={{ fontSize: '36px', marginBottom: '8px', opacity: 0.5 }}>⚠️</div>
-            <div style={{ color: '#dc2626', fontWeight: '600', fontSize: '14px' }}>Unable to Load</div>
+            <div style={{ color: 'var(--danger)', fontWeight: '600', fontSize: '14px' }}>Unable to Load</div>
           </div>
         </div>
       )
@@ -278,7 +278,7 @@ export default function TaskParticipantPreview({
     // PDF
     if (content.startsWith('blob:') && (ext === 'pdf' || artifact.type === 'application/pdf')) {
       return (
-        <div style={{ width: '100%', minHeight: '100%', display: 'flex', justifyContent: 'center', background: '#525659', padding: '20px' }}>
+        <div style={{ width: '100%', minHeight: '100%', display: 'flex', justifyContent: 'center', background: 'var(--code-bg)', padding: '20px' }}>
           <PdfAnnotationViewer
             artifactId={artifact.id}
             fileUrl={content}
@@ -310,19 +310,19 @@ export default function TaskParticipantPreview({
     // Code/text with line numbers
     const lines = content.split('\n')
     return (
-      <div style={{ display: 'flex', height: '100%', background: '#0d1117' }}>
+      <div style={{ display: 'flex', height: '100%', background: 'var(--code-bg)' }}>
         {/* Line numbers */}
         <div style={{
           padding: '16px 0',
           minWidth: '48px',
           textAlign: 'right',
-          background: '#161b22',
-          color: '#484f58',
+          background: 'var(--code-bg)',
+          color: 'var(--muted)',
           fontSize: '12px',
           fontFamily: '"SF Mono", ui-monospace, monospace',
           lineHeight: '1.5',
           userSelect: 'none',
-          borderRight: '1px solid #30363d',
+          borderRight: '1px solid var(--border)',
           overflow: 'hidden'
         }}>
           {lines.map((_, i) => <div key={i} style={{ paddingRight: '10px' }}>{i + 1}</div>)}
@@ -335,7 +335,7 @@ export default function TaskParticipantPreview({
           fontFamily: '"SF Mono", ui-monospace, monospace',
           lineHeight: '1.5',
           whiteSpace: 'pre',
-          color: '#e6edf3',
+          color: 'var(--code-text)',
           flex: 1,
           overflow: 'auto'
         }}>
@@ -437,8 +437,8 @@ export default function TaskParticipantPreview({
             {task.time_limit_minutes && (
               <div style={{
                 padding: '10px 16px',
-                background: '#fef2f2',
-                color: '#dc2626',
+                background: 'var(--danger-bg)',
+                color: 'var(--danger)',
                 borderRadius: '10px',
                 fontSize: '14px',
                 fontWeight: '600',
@@ -452,8 +452,8 @@ export default function TaskParticipantPreview({
             {task.is_required && (
               <div style={{
                 padding: '10px 16px',
-                background: '#dbeafe',
-                color: '#1e40af',
+                background: 'var(--info-bg)',
+                color: 'var(--primary-text)',
                 borderRadius: '10px',
                 fontSize: '13px',
                 fontWeight: '600'
@@ -610,7 +610,7 @@ export default function TaskParticipantPreview({
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+              background: 'linear-gradient(135deg, var(--indigo) 0%, var(--indigo) 100%)',
               color: 'white',
               display: 'flex',
               alignItems: 'center',
@@ -654,7 +654,7 @@ export default function TaskParticipantPreview({
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+              background: 'linear-gradient(135deg, var(--purple) 0%, var(--purple) 100%)',
               color: 'white',
               display: 'flex',
               alignItems: 'center',
@@ -718,7 +718,7 @@ export default function TaskParticipantPreview({
                         lineHeight: '1.5'
                       }}>
                         <span dangerouslySetInnerHTML={{ __html: substituteText(q.prompt) }} />
-                        {isRequired && <span style={{ color: '#ef4444', marginLeft: '6px' }}>*</span>}
+                        {isRequired && <span style={{ color: 'var(--danger)', marginLeft: '6px' }}>*</span>}
                       </div>
                       <div style={{
                         marginTop: '8px',
@@ -830,14 +830,14 @@ export default function TaskParticipantPreview({
                     {questionType === 'annotation' && (
                       <div style={{
                         padding: '18px 22px',
-                        background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                        background: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)',
                         borderRadius: '12px',
                         fontSize: '15px',
-                        color: '#92400e',
+                        color: 'var(--warning-text)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '14px',
-                        border: '1px solid #fcd34d'
+                        border: '1px solid var(--warning)'
                       }}>
                         <span style={{ fontSize: '22px' }}>✏️</span>
                         <div>
@@ -906,17 +906,17 @@ export default function TaskParticipantPreview({
           border: '1px solid var(--border)'
         }}>
           {task.randomize_artifacts && (
-            <div style={{ padding: '8px 14px', background: '#fef3c7', color: '#92400e', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
+            <div style={{ padding: '8px 14px', background: 'var(--warning-bg)', color: 'var(--warning-text)', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
               🔀 Artifact order will be randomized
             </div>
           )}
           {task.blinded && (
-            <div style={{ padding: '8px 14px', background: '#e0e7ff', color: '#3730a3', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
+            <div style={{ padding: '8px 14px', background: 'var(--purple-bg)', color: 'var(--indigo)', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
               🔒 Blinded evaluation - artifact names hidden
             </div>
           )}
           {task.allow_skip && (
-            <div style={{ padding: '8px 14px', background: '#d1fae5', color: '#065f46', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
+            <div style={{ padding: '8px 14px', background: 'var(--success-bg)', color: 'var(--success-text)', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}>
               ⏭️ This task can be skipped
             </div>
           )}

@@ -24,6 +24,51 @@
 	--primary-bg: #eff6ff;      /* Very light blue background */
 	--primary-border: #93c5fd;  /* Blue border */
 	--primary-text: #1e40af;    /* Dark blue text */
+	
+	/* Success colors (green) */
+	--success-bg: #ecfdf5;      /* Light green background */
+	--success-border: #86efac;  /* Green border */
+	--success-text: #065f46;    /* Dark green text */
+	--success-light: #4ade80;   /* Light green */
+	
+	/* Danger/Error colors (red) */
+	--danger-bg: #fef2f2;       /* Light red background */
+	--danger-border: #fecaca;   /* Red border */
+	--danger-text: #991b1b;     /* Dark red text */
+	--danger-light: #f87171;    /* Light red */
+	
+	/* Warning colors (amber/yellow) */
+	--warning: #f59e0b;         /* Warning amber */
+	--warning-bg: #fffbeb;      /* Light amber background */
+	--warning-border: #fcd34d;  /* Amber border */
+	--warning-text: #92400e;    /* Dark amber text */
+	--warning-light: #fbbf24;   /* Light amber */
+	
+	/* Info colors (blue) - aliases to primary for consistency */
+	--info: var(--primary);
+	--info-bg: var(--primary-bg);
+	--info-border: var(--primary-border);
+	--info-text: var(--primary-text);
+	
+	/* Code/Editor colors */
+	--code-bg: #1e1e1e;         /* VS Code dark background */
+	--code-text: #d4d4d4;       /* VS Code light text */
+	
+	/* Purple/Violet colors (for special features like template lab) */
+	--purple: #8b5cf6;          /* Primary purple */
+	--purple-dark: #6366f1;     /* Darker purple for gradients */
+	--purple-bg: #f5f3ff;       /* Light purple background */
+	--purple-text: #5b21b6;     /* Dark purple text */
+	
+	/* Status badge colors */
+	--status-active-bg: #dbeafe;
+	--status-active-text: #1e40af;
+	--status-pending-bg: #fef3c7;
+	--status-pending-text: #92400e;
+	--status-completed-bg: #f3f4f6;
+	--status-completed-text: #374151;
+	--status-rejected-bg: #fee2e2;
+	--status-rejected-text: #991b1b;
 }
 
 html[data-theme="dark"] {
@@ -50,6 +95,51 @@ html[data-theme="dark"] {
 	--primary-bg: #1e3a5f;      /* Dark blue background */
 	--primary-border: #3b82f6;  /* Blue border */
 	--primary-text: #93c5fd;    /* Light blue text for dark mode */
+	
+	/* Success colors (green - dark mode) */
+	--success-bg: #064e3b;      /* Dark green background */
+	--success-border: #059669;  /* Green border */
+	--success-text: #a7f3d0;    /* Light green text */
+	--success-light: #34d399;   /* Light green */
+	
+	/* Danger/Error colors (red - dark mode) */
+	--danger-bg: #450a0a;       /* Dark red background */
+	--danger-border: #dc2626;   /* Red border */
+	--danger-text: #fecaca;     /* Light red text */
+	--danger-light: #f87171;    /* Light red */
+	
+	/* Warning colors (amber/yellow - dark mode) */
+	--warning: #fbbf24;         /* Warning amber */
+	--warning-bg: #451a03;      /* Dark amber background */
+	--warning-border: #d97706;  /* Amber border */
+	--warning-text: #fde68a;    /* Light amber text */
+	--warning-light: #fbbf24;   /* Light amber */
+	
+	/* Info colors (blue) - aliases to primary for consistency */
+	--info: var(--primary);
+	--info-bg: var(--primary-bg);
+	--info-border: var(--primary-border);
+	--info-text: var(--primary-text);
+	
+	/* Code/Editor colors - same for dark mode */
+	--code-bg: #1e1e1e;
+	--code-text: #d4d4d4;
+	
+	/* Purple/Violet colors (for special features like template lab - dark mode) */
+	--purple: #a78bfa;          /* Primary purple - lighter for dark mode */
+	--purple-dark: #8b5cf6;     /* Darker purple for gradients */
+	--purple-bg: #2e1065;       /* Dark purple background */
+	--purple-text: #c4b5fd;     /* Light purple text */
+	
+	/* Status badge colors (dark mode) */
+	--status-active-bg: #1e3a5f;
+	--status-active-text: #93c5fd;
+	--status-pending-bg: #451a03;
+	--status-pending-text: #fde68a;
+	--status-completed-bg: #334155;
+	--status-completed-text: #e2e8f0;
+	--status-rejected-bg: #450a0a;
+	--status-rejected-text: #fecaca;
 }
 
 /* Force light mode for authentication pages */
@@ -472,4 +562,404 @@ input::placeholder, textarea::placeholder {
 
 .pdf-annotation-viewer .textLayer ::selection {
 	background: rgba(0, 0, 255, 0.2) !important;
+}
+
+/* ========================================
+   GLOBAL BUTTON STYLES (Dark/Light Mode Safe)
+   ======================================== */
+
+/* Base button reset - ensures all buttons work with theme */
+button {
+	color: var(--text);
+}
+
+/* Primary action button - always has white text on colored background */
+.btn-action-primary {
+	background: var(--primary) !important;
+	color: white !important;
+	border: none !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.btn-action-primary:hover:not(:disabled) {
+	background: var(--primary-dark) !important;
+	box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.btn-action-primary:disabled {
+	background: var(--muted) !important;
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+/* Secondary outline button */
+.btn-action-secondary {
+	background: transparent !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.btn-action-secondary:hover:not(:disabled) {
+	background: var(--hover-bg) !important;
+	border-color: var(--primary) !important;
+	color: var(--primary) !important;
+}
+
+/* Danger/Delete button */
+.btn-action-danger {
+	background: var(--danger) !important;
+	color: white !important;
+	border: none !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.btn-action-danger:hover:not(:disabled) {
+	background: var(--danger-light) !important;
+	box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+/* Success button */
+.btn-action-success {
+	background: var(--success) !important;
+	color: white !important;
+	border: none !important;
+	padding: 10px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.btn-action-success:hover:not(:disabled) {
+	background: var(--success-light) !important;
+}
+
+/* Ghost button - minimal styling */
+.btn-ghost {
+	background: transparent !important;
+	color: var(--muted) !important;
+	border: none !important;
+	padding: 8px 12px;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+	background: var(--hover-bg) !important;
+	color: var(--text) !important;
+}
+
+/* Link styled button */
+.btn-link {
+	background: transparent !important;
+	color: var(--link) !important;
+	border: none !important;
+	padding: 4px 8px;
+	cursor: pointer;
+	text-decoration: none;
+	font-weight: 500;
+}
+
+.btn-link:hover:not(:disabled) {
+	text-decoration: underline;
+}
+
+/* ========================================
+   FORM INPUT STYLES (Dark/Light Mode Safe)
+   ======================================== */
+
+/* Text input styling */
+.input-field {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	padding: 10px 12px;
+	border-radius: 6px;
+	width: 100%;
+	font-size: 14px;
+	transition: border-color 0.2s ease;
+}
+
+.input-field:focus {
+	outline: none;
+	border-color: var(--primary) !important;
+	box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.input-field::placeholder {
+	color: var(--muted);
+}
+
+/* Select dropdown */
+.select-field {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	padding: 10px 12px;
+	border-radius: 6px;
+	width: 100%;
+	font-size: 14px;
+	cursor: pointer;
+}
+
+/* Textarea */
+.textarea-field {
+	background: var(--panel-bg) !important;
+	color: var(--text) !important;
+	border: 1px solid var(--border) !important;
+	padding: 12px;
+	border-radius: 6px;
+	width: 100%;
+	font-size: 14px;
+	resize: vertical;
+	min-height: 100px;
+}
+
+/* ========================================
+   BADGE/TAG STYLES (Dark/Light Mode Safe)
+   ======================================== */
+
+.badge {
+	padding: 4px 12px;
+	border-radius: 16px;
+	font-size: 12px;
+	font-weight: 600;
+	display: inline-block;
+}
+
+.badge-primary {
+	background: var(--primary-bg);
+	color: var(--primary-text);
+	border: 1px solid var(--primary-border);
+}
+
+.badge-success {
+	background: var(--success-bg);
+	color: var(--success-text);
+	border: 1px solid var(--success-border);
+}
+
+.badge-warning {
+	background: var(--warning-bg);
+	color: var(--warning-text);
+	border: 1px solid var(--warning-border);
+}
+
+.badge-danger {
+	background: var(--danger-bg);
+	color: var(--danger-text);
+	border: 1px solid var(--danger-border);
+}
+
+.badge-muted {
+	background: var(--hover-bg);
+	color: var(--muted);
+	border: 1px solid var(--border);
+}
+
+/* Solid badges (for status indicators on colored backgrounds) */
+.badge-solid-primary {
+	background: var(--primary);
+	color: white;
+}
+
+.badge-solid-success {
+	background: var(--success);
+	color: white;
+}
+
+.badge-solid-warning {
+	background: var(--warning);
+	color: white;
+}
+
+.badge-solid-danger {
+	background: var(--danger);
+	color: white;
+}
+
+/* ========================================
+   MODAL STYLES (Dark/Light Mode Safe)
+   ======================================== */
+
+.modal-overlay {
+	position: fixed;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.5);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 9999;
+	padding: 20px;
+}
+
+.modal-content {
+	background: var(--panel-bg);
+	border-radius: 12px;
+	width: 100%;
+	max-width: 600px;
+	max-height: 90vh;
+	overflow: auto;
+	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+	border: 1px solid var(--border);
+}
+
+.modal-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 20px;
+	border-bottom: 1px solid var(--border);
+}
+
+.modal-body {
+	padding: 20px;
+}
+
+.modal-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	padding: 16px 20px;
+	border-top: 1px solid var(--border);
+}
+
+/* ========================================
+   ALERT/MESSAGE BOX STYLES
+   ======================================== */
+
+.alert {
+	padding: 12px 16px;
+	border-radius: 8px;
+	font-size: 14px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.alert-info {
+	background: var(--info-bg);
+	color: var(--info-text);
+	border: 1px solid var(--info-border);
+}
+
+.alert-success {
+	background: var(--success-bg);
+	color: var(--success-text);
+	border: 1px solid var(--success-border);
+}
+
+.alert-warning {
+	background: var(--warning-bg);
+	color: var(--warning-text);
+	border: 1px solid var(--warning-border);
+}
+
+.alert-danger {
+	background: var(--danger-bg);
+	color: var(--danger-text);
+	border: 1px solid var(--danger-border);
+}
+
+/* ========================================
+   LIST/TABLE STYLES (Dark/Light Mode Safe)
+   ======================================== */
+
+.list-item {
+	padding: 12px 16px;
+	background: var(--panel-bg);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	transition: all 0.2s ease;
+}
+
+.list-item:hover {
+	background: var(--hover-bg);
+	border-color: var(--primary);
+}
+
+.list-item-selected {
+	background: var(--primary-bg) !important;
+	border-color: var(--primary) !important;
+}
+
+/* Table styles */
+.table-container {
+	background: var(--panel-bg);
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	overflow: hidden;
+}
+
+.table-header {
+	background: var(--bg);
+	font-weight: 600;
+	color: var(--text);
+}
+
+.table-row {
+	border-bottom: 1px solid var(--border);
+}
+
+.table-row:last-child {
+	border-bottom: none;
+}
+
+.table-cell {
+	padding: 12px 16px;
+	color: var(--text);
+}
+
+/* ========================================
+   EMPTY STATE / LOADING STYLES
+   ======================================== */
+
+.empty-state {
+	text-align: center;
+	padding: 40px 20px;
+	color: var(--muted);
+}
+
+.loading-state {
+	text-align: center;
+	padding: 40px 20px;
+	color: var(--muted);
+}
+
+/* ========================================
+   HELPER TEXT STYLES
+   ======================================== */
+
+.text-secondary {
+	color: var(--muted) !important;
+}
+
+.text-primary {
+	color: var(--primary) !important;
+}
+
+.text-error {
+	color: var(--danger) !important;
+}
+
+.text-warning {
+	color: var(--warning) !important;
+}
+
+.text-info {
+	color: var(--link) !important;
 }

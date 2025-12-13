@@ -597,8 +597,8 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
             style={{
               padding: 12,
               borderRadius: 8,
-              background: '#fed7d7',
-              color: '#c53030',
+              background: 'var(--danger-bg)',
+              color: 'var(--danger-text)',
               marginBottom: 20,
               fontSize: 14,
             }}

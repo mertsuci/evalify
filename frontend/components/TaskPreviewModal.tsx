@@ -54,38 +54,38 @@ const TASK_TYPE_CONFIG: Record<string, { icon: string; label: string; color: str
   'single_artifact': { 
     icon: '◉', 
     label: 'Single Artifact', 
-    color: '#10b981',
-    gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+    color: 'var(--success)',
+    gradient: 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)'
   },
   'side_by_side': { 
     icon: '◫', 
     label: 'Side by Side', 
-    color: '#3b82f6',
-    gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
+    color: 'var(--primary)',
+    gradient: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)'
   },
   'three_way': { 
     icon: '⬡', 
     label: 'Three Way', 
-    color: '#f59e0b',
-    gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+    color: 'var(--warning)',
+    gradient: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)'
   },
   'four_way': { 
     icon: '⊞', 
     label: 'Four Way', 
-    color: '#8b5cf6',
-    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)'
+    color: 'var(--purple)',
+    gradient: 'linear-gradient(135deg, var(--purple) 0%, var(--purple) 100%)'
   },
   'sequential': { 
     icon: '→', 
     label: 'Sequential', 
-    color: '#6366f1',
-    gradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+    color: 'var(--indigo)',
+    gradient: 'linear-gradient(135deg, var(--indigo) 0%, var(--indigo) 100%)'
   },
   'comparative': { 
     icon: '⇄', 
     label: 'Comparative', 
-    color: '#ec4899',
-    gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)'
+    color: 'var(--pink)',
+    gradient: 'linear-gradient(135deg, var(--pink) 0%, var(--pink) 100%)'
   }
 }
 
@@ -271,7 +271,7 @@ export default function TaskPreviewModal({
 
     // Code/text preview
     return (
-      <div style={{ background: '#0d1117', borderRadius: '6px', margin: '8px', overflow: 'hidden' }}>
+      <div style={{ background: 'var(--code-bg)', borderRadius: '6px', margin: '8px', overflow: 'hidden' }}>
         <pre style={{
           margin: 0,
           padding: '10px',
@@ -280,7 +280,7 @@ export default function TaskPreviewModal({
           whiteSpace: 'pre-wrap',
           maxHeight: '80px',
           overflow: 'auto',
-          color: '#e6edf3'
+          color: 'var(--code-text)'
         }}>
           {content.substring(0, 200)}{content.length > 200 ? '...' : ''}
         </pre>
@@ -488,7 +488,7 @@ export default function TaskPreviewModal({
               style={{
                 padding: '12px 20px',
                 borderRadius: '10px',
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+                background: 'linear-gradient(135deg, var(--purple) 0%, var(--purple) 100%)',
                 border: 'none',
                 color: 'white',
                 fontSize: '14px',
@@ -608,10 +608,10 @@ export default function TaskPreviewModal({
                 Settings
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {task.is_required && <span style={{ padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Required</span>}
-                {task.randomize_artifacts && <span style={{ padding: '4px 8px', background: '#fef3c7', color: '#92400e', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Random</span>}
-                {task.blinded && <span style={{ padding: '4px 8px', background: '#e0e7ff', color: '#3730a3', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Blinded</span>}
-                {task.allow_skip && <span style={{ padding: '4px 8px', background: '#d1fae5', color: '#065f46', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Skippable</span>}
+                {task.is_required && <span style={{ padding: '4px 8px', background: 'var(--info-bg)', color: 'var(--primary-text)', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Required</span>}
+                {task.randomize_artifacts && <span style={{ padding: '4px 8px', background: 'var(--warning-bg)', color: 'var(--warning-text)', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Random</span>}
+                {task.blinded && <span style={{ padding: '4px 8px', background: 'var(--purple-bg)', color: 'var(--indigo)', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Blinded</span>}
+                {task.allow_skip && <span style={{ padding: '4px 8px', background: 'var(--success-bg)', color: 'var(--success-text)', borderRadius: '5px', fontSize: '11px', fontWeight: '600' }}>Skippable</span>}
                 {!task.is_required && !task.randomize_artifacts && !task.blinded && !task.allow_skip && (
                   <span style={{ fontSize: '13px', color: 'var(--muted)' }}>Default</span>
                 )}
@@ -777,7 +777,7 @@ export default function TaskPreviewModal({
                         <div style={{ flex: 1 }}>
                           <div style={{ fontWeight: '600', color: 'var(--text)', fontSize: '14px', lineHeight: '1.5' }}>
                             {q.prompt}
-                            {q.is_required !== false && <span style={{ color: '#ef4444', marginLeft: '4px' }}>*</span>}
+                            {q.is_required !== false && <span style={{ color: 'var(--danger)', marginLeft: '4px' }}>*</span>}
                           </div>
                           <div style={{ 
                             display: 'flex', 

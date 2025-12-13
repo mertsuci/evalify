@@ -361,16 +361,16 @@ export default function ReviewerHome() {
 
   const subItemStyle = (panel: PanelType) => ({
     ...sideStyles.subItem,
-    ...(isActive(panel) ? { background: 'var(--accent)', color: 'var(--panel-bg)' } : {}),
+    ...(isActive(panel) ? { background: 'var(--accent)', color: 'white' } : {}),
   })
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'pending': return '#fbbf24'
-      case 'in_progress': return '#3b82f6'
-      case 'completed': return '#3b82f6'
-      case 'rejected': return '#ef4444'
-      default: return '#6b7280'
+      case 'pending': return 'var(--star-active)'
+      case 'in_progress': return 'var(--primary)'
+      case 'completed': return 'var(--primary)'
+      case 'rejected': return 'var(--danger)'
+      default: return 'var(--muted)'
     }
   }
 
@@ -407,7 +407,7 @@ export default function ReviewerHome() {
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  background: '#ef4444',
+                  background: 'var(--danger)',
                   color: 'white',
                   borderRadius: '50%',
                   width: 18,
@@ -481,7 +481,7 @@ export default function ReviewerHome() {
                             width: 8,
                             height: 8,
                             borderRadius: '50%',
-                            background: '#f59e0b',
+                            background: 'var(--warning)',
                             flexShrink: 0
                           }} />
                         )}
@@ -554,7 +554,7 @@ export default function ReviewerHome() {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -580,7 +580,7 @@ export default function ReviewerHome() {
               style={{
                 ...sideStyles.sectionTitle,
                 ...(isActive('welcome') ? { 
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)', 
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
                 } : {}),
@@ -602,7 +602,7 @@ export default function ReviewerHome() {
               style={{
                 ...sideStyles.sectionTitle,
                 ...(isActive('invitations') ? { 
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)', 
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
                 } : {}),
@@ -616,7 +616,7 @@ export default function ReviewerHome() {
                 <span>Study Invitations</span>
                 {invitations.length > 0 && (
                   <span style={{
-                    background: '#ef4444',
+                    background: 'var(--danger)',
                     color: 'white',
                     padding: '2px 8px',
                     borderRadius: 12,
@@ -634,7 +634,7 @@ export default function ReviewerHome() {
               style={{
                 ...sideStyles.sectionTitle,
                 ...(isActive('studies') || isActive('study-detail') ? { 
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)', 
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
                 } : {}),
@@ -663,7 +663,7 @@ export default function ReviewerHome() {
               style={{
                 ...sideStyles.sectionTitle,
                 ...(isActive('reviews') ? { 
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                  background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)', 
                   color: 'white',
                   boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
                 } : {}),
@@ -712,7 +712,7 @@ export default function ReviewerHome() {
                     onClick={() => { clearUser(); router.push('/?logged_out=1') }} 
                     style={{ 
                       ...sideStyles.subItem, 
-                      background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', 
+                      background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger) 100%)', 
                       color: 'white', 
                       border: 'none',
                       display: 'flex', 
@@ -735,7 +735,7 @@ export default function ReviewerHome() {
               {/* Welcome Header */}
               <div style={{
                 ...contentStyles.panelCard,
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                 color: 'white',
                 border: 'none'
               }}>
@@ -757,9 +757,9 @@ export default function ReviewerHome() {
                 <div 
                   style={{ 
                     padding: 24, 
-                    background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)', 
+                    background: 'linear-gradient(135deg, var(--warning-bg) 0%, var(--warning-bg) 100%)', 
                     borderRadius: 16, 
-                    border: '1px solid #f59e0b',
+                    border: '1px solid var(--warning)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
                   }}
@@ -769,13 +769,13 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#92400e' }}>{invitations.length}</div>
-                      <div style={{ color: '#b45309', fontWeight: 600, fontSize: 14 }}>Pending Invitations</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: 'var(--warning-text)' }}>{invitations.length}</div>
+                      <div style={{ color: 'var(--warning-text)', fontWeight: 600, fontSize: 14 }}>Pending Invitations</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>📬</div>
                   </div>
                   {invitations.length > 0 && (
-                    <div style={{ marginTop: 12, padding: '6px 12px', background: 'rgba(146, 64, 14, 0.1)', borderRadius: 8, fontSize: 12, color: '#92400e' }}>
+                    <div style={{ marginTop: 12, padding: '6px 12px', background: 'rgba(146, 64, 14, 0.1)', borderRadius: 8, fontSize: 12, color: 'var(--warning-text)' }}>
                       Action required
                     </div>
                   )}
@@ -784,9 +784,9 @@ export default function ReviewerHome() {
                 <div 
                   style={{ 
                     padding: 24, 
-                    background: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)', 
+                    background: 'linear-gradient(135deg, var(--info-bg) 0%, var(--info-bg) 100%)', 
                     borderRadius: 16, 
-                    border: '1px solid #3b82f6',
+                    border: '1px solid var(--primary)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
                   }}
@@ -796,8 +796,8 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#1e40af' }}>{studies.length}</div>
-                      <div style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 14 }}>Active Studies</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: 'var(--primary-text)' }}>{studies.length}</div>
+                      <div style={{ color: 'var(--primary-text)', fontWeight: 600, fontSize: 14 }}>Active Studies</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>📚</div>
                   </div>
@@ -806,9 +806,9 @@ export default function ReviewerHome() {
                 <div 
                   style={{ 
                     padding: 24, 
-                    background: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)', 
+                    background: 'linear-gradient(135deg, var(--success-bg) 0%, var(--success-light) 100%)', 
                     borderRadius: 16, 
-                    border: '1px solid #3b82f6',
+                    border: '1px solid var(--primary)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
                   }}
@@ -818,8 +818,8 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#065f46' }}>{reviews.filter(r => r.status === 'approved' || r.status === 'completed').length}</div>
-                      <div style={{ color: '#1d4ed8', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: 'var(--success-text)' }}>{reviews.filter(r => r.status === 'approved' || r.status === 'completed').length}</div>
+                      <div style={{ color: 'var(--primary-text)', fontWeight: 600, fontSize: 14 }}>Completed Reviews</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>✅</div>
                   </div>
@@ -828,9 +828,9 @@ export default function ReviewerHome() {
                 <div 
                   style={{ 
                     padding: 24, 
-                    background: 'linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%)', 
+                    background: 'linear-gradient(135deg, var(--pink-bg) 0%, var(--pink-light) 100%)', 
                     borderRadius: 16, 
-                    border: '1px solid #ec4899',
+                    border: '1px solid var(--pink)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease'
                   }}
@@ -840,8 +840,8 @@ export default function ReviewerHome() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <div style={{ fontSize: 36, fontWeight: 'bold', color: '#9d174d' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress' || r.status === 'in_review').length}</div>
-                      <div style={{ color: '#be185d', fontWeight: 600, fontSize: 14 }}>Pending Reviews</div>
+                      <div style={{ fontSize: 36, fontWeight: 'bold', color: 'var(--pink-text)' }}>{reviews.filter(r => r.status === 'pending' || r.status === 'in_progress' || r.status === 'in_review').length}</div>
+                      <div style={{ color: 'var(--pink-text)', fontWeight: 600, fontSize: 14 }}>Pending Reviews</div>
                     </div>
                     <div style={{ fontSize: 32, opacity: 0.5 }}>⏳</div>
                   </div>
@@ -899,7 +899,7 @@ export default function ReviewerHome() {
                               onClick={() => acceptInvitation(inv.id)}
                               style={{
                                 padding: '6px 12px',
-                                background: '#3b82f6',
+                                background: 'var(--primary)',
                                 color: 'white',
                                 border: 'none',
                                 borderRadius: 6,
@@ -915,8 +915,8 @@ export default function ReviewerHome() {
                               style={{
                                 padding: '6px 12px',
                                 background: 'transparent',
-                                color: '#ef4444',
-                                border: '1px solid #ef4444',
+                                color: 'var(--danger)',
+                                border: '1px solid var(--danger)',
                                 borderRadius: 6,
                                 cursor: 'pointer',
                                 fontSize: 12,
@@ -982,8 +982,8 @@ export default function ReviewerHome() {
                             <span style={{ 
                               padding: '4px 10px', 
                               borderRadius: 20, 
-                              background: study.status === 'active' ? '#d1fae5' : '#e5e7eb',
-                              color: study.status === 'active' ? '#065f46' : '#6b7280',
+                              background: study.status === 'active' ? 'var(--success-bg)' : 'var(--border)',
+                              color: study.status === 'active' ? 'var(--success-text)' : 'var(--muted)',
                               fontSize: 11,
                               fontWeight: 500
                             }}>
@@ -1194,7 +1194,7 @@ export default function ReviewerHome() {
                             onClick={() => acceptInvitation(inv.id)}
                             style={{ 
                               padding: '10px 20px', 
-                              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
+                              background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)', 
                               color: 'white', 
                               border: 'none', 
                               borderRadius: 8, 
@@ -1210,8 +1210,8 @@ export default function ReviewerHome() {
                             style={{ 
                               padding: '10px 20px', 
                               background: 'var(--panel-bg)', 
-                              color: '#ef4444', 
-                              border: '1px solid #ef4444', 
+                              color: 'var(--danger)', 
+                              border: '1px solid var(--danger)', 
                               borderRadius: 8, 
                               cursor: 'pointer',
                               fontWeight: 500
@@ -1258,7 +1258,7 @@ export default function ReviewerHome() {
                         boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                       }}
                       onClick={() => openStudyDetail(study)}
-                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#f59e0b'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(245, 158, 11, 0.2)'; }}
+                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--warning)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(245, 158, 11, 0.2)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.05)'; }}
                     >
                       <h3 style={{ margin: '0 0 8px 0' }}>{study.title}</h3>
@@ -1269,8 +1269,8 @@ export default function ReviewerHome() {
                         <span style={{ 
                           padding: '4px 10px', 
                           borderRadius: 20, 
-                          background: study.status === 'active' ? '#d1fae5' : '#e5e7eb',
-                          color: study.status === 'active' ? '#065f46' : '#6b7280',
+                          background: study.status === 'active' ? 'var(--success-bg)' : 'var(--border)',
+                          color: study.status === 'active' ? 'var(--success-text)' : 'var(--muted)',
                           fontWeight: 500
                         }}>
                           {study.status}
@@ -1348,7 +1348,7 @@ export default function ReviewerHome() {
                   padding: 20,
                   textAlign: 'center'
                 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700, color: '#f59e0b' }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--warning)' }}>
                     {studyEvaluations.length}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Total Evaluations</div>
@@ -1360,7 +1360,7 @@ export default function ReviewerHome() {
                   padding: 20,
                   textAlign: 'center'
                 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6' }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--primary)' }}>
                     {studyEvaluations.filter(e => e.my_review_status === 'approved').length}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Reviewed</div>
@@ -1372,7 +1372,7 @@ export default function ReviewerHome() {
                   padding: 20,
                   textAlign: 'center'
                 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6' }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--primary)' }}>
                     {studyEvaluations.filter(e => !e.my_review_id).length}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Pending Review</div>
@@ -1469,10 +1469,10 @@ export default function ReviewerHome() {
                             height: 48,
                             borderRadius: '50%',
                             background: isReviewed 
-                              ? 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'
+                              ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)'
                               : isPending
-                                ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                                : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                                ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)'
+                                : 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1486,7 +1486,7 @@ export default function ReviewerHome() {
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                               <span style={{ 
-                                background: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)', 
+                                background: 'linear-gradient(135deg, var(--hover-bg) 0%, var(--border) 100%)', 
                                 padding: '4px 12px', 
                                 borderRadius: 20,
                                 fontSize: 13,
@@ -1497,8 +1497,8 @@ export default function ReviewerHome() {
                               <span style={{ 
                                 padding: '4px 10px', 
                                 borderRadius: 20, 
-                                background: isReviewed ? '#d1fae5' : isPending ? '#fef3c7' : '#dbeafe',
-                                color: isReviewed ? '#065f46' : isPending ? '#92400e' : '#1e40af',
+                                background: isReviewed ? 'var(--success-bg)' : isPending ? 'var(--warning-bg)' : 'var(--info-bg)',
+                                color: isReviewed ? 'var(--success-text)' : isPending ? 'var(--warning-text)' : 'var(--primary-text)',
                                 fontSize: 11,
                                 fontWeight: 600,
                                 textTransform: 'uppercase',
@@ -1521,7 +1521,7 @@ export default function ReviewerHome() {
                           style={{ 
                             padding: '10px 20px', 
                             background: isPending 
-                              ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' 
+                              ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)' 
                               : 'var(--panel-bg)', 
                             color: isPending ? 'white' : 'var(--text)', 
                             border: isPending ? 'none' : '1px solid var(--border)',
@@ -1662,7 +1662,7 @@ export default function ReviewerHome() {
                         }}
                         style={{
                           padding: '8px 14px',
-                          background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                          background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
                           border: 'none',
                           borderRadius: 8,
                           color: 'white',
@@ -1732,7 +1732,7 @@ export default function ReviewerHome() {
                                   style={{ 
                                       padding: '4px 10px', 
                                       borderRadius: 12, 
-                                      background: (r.status === 'approved' || r.status === 'completed') ? '#10b981' : r.status === 'in_review' ? '#3b82f6' : '#fbbf24',
+                                      background: (r.status === 'approved' || r.status === 'completed') ? 'var(--success)' : r.status === 'in_review' ? 'var(--primary)' : 'var(--star-active)',
                                       color: 'white',
                                       fontSize: 12,
                                       fontWeight: 500
@@ -1744,7 +1744,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.quality_score !== null && r.quality_score !== undefined ? (r.quality_score >= 7 ? '#3b82f6' : r.quality_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.quality_score !== null && r.quality_score !== undefined ? (r.quality_score >= 7 ? 'var(--primary)' : r.quality_score >= 4 ? 'var(--warning)' : 'var(--danger)') : 'var(--muted)'
                               }}>
                                 {r.quality_score !== null && r.quality_score !== undefined ? r.quality_score : '-'}
                               </span>
@@ -1752,7 +1752,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.consistency_score !== null && r.consistency_score !== undefined ? (r.consistency_score >= 7 ? '#3b82f6' : r.consistency_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.consistency_score !== null && r.consistency_score !== undefined ? (r.consistency_score >= 7 ? 'var(--primary)' : r.consistency_score >= 4 ? 'var(--warning)' : 'var(--danger)') : 'var(--muted)'
                               }}>
                                 {r.consistency_score !== null && r.consistency_score !== undefined ? r.consistency_score : '-'}
                               </span>
@@ -1760,7 +1760,7 @@ export default function ReviewerHome() {
                             <td style={{ padding: 12, textAlign: 'center' }}>
                               <span style={{ 
                                 fontWeight: 600, 
-                                color: r.completeness_score !== null && r.completeness_score !== undefined ? (r.completeness_score >= 7 ? '#3b82f6' : r.completeness_score >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: r.completeness_score !== null && r.completeness_score !== undefined ? (r.completeness_score >= 7 ? 'var(--primary)' : r.completeness_score >= 4 ? 'var(--warning)' : 'var(--danger)') : 'var(--muted)'
                               }}>
                                 {r.completeness_score !== null && r.completeness_score !== undefined ? r.completeness_score : '-'}
                               </span>
@@ -1769,7 +1769,7 @@ export default function ReviewerHome() {
                               <span style={{ 
                                 fontWeight: 700, 
                                 fontSize: 15,
-                                color: avgScore !== '-' ? (parseFloat(avgScore as string) >= 7 ? '#3b82f6' : parseFloat(avgScore as string) >= 4 ? '#f59e0b' : '#ef4444') : 'var(--muted)'
+                                color: avgScore !== '-' ? (parseFloat(avgScore as string) >= 7 ? 'var(--primary)' : parseFloat(avgScore as string) >= 4 ? 'var(--warning)' : 'var(--danger)') : 'var(--muted)'
                               }}>
                                 {avgScore}
                               </span>
@@ -1779,7 +1779,7 @@ export default function ReviewerHome() {
                                 onClick={() => setViewingEvaluationId(r.evaluation_id)}
                                 style={{ 
                                   padding: '6px 14px', 
-                                  background: (r.status === 'approved' || r.status === 'completed') ? 'var(--bg)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', 
+                                  background: (r.status === 'approved' || r.status === 'completed') ? 'var(--bg)' : 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)', 
                                   color: (r.status === 'approved' || r.status === 'completed') ? 'var(--text)' : 'white', 
                                   border: (r.status === 'approved' || r.status === 'completed') ? '1px solid var(--border)' : 'none',
                                   borderRadius: 6, 

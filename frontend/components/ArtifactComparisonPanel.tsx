@@ -234,8 +234,8 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
           margin: 0,
           fontSize: '13px',
           fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-          background: '#1e1e1e',
-          color: '#d4d4d4',
+          background: 'var(--code-bg)',
+          color: 'var(--code-text)',
           padding: '16px',
           borderRadius: '4px',
           overflow: 'auto',
@@ -248,7 +248,7 @@ const ArtifactComparison: React.FC<ArtifactComparisonProps> = ({
     }
 
     return (
-      <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontSize: '14px' }}>
+      <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)', fontSize: '14px' }}>
         ⏳ Loading content...
       </div>
     );

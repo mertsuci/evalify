@@ -432,7 +432,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                 onClick={handleSave}
                 style={{
                   padding: '8px 16px',
-                  background: '#3b82f6',
+                  background: 'var(--primary)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -451,7 +451,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                 }}
                 style={{
                   padding: '8px 16px',
-                  background: '#ef4444',
+                  background: 'var(--danger)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 6,
@@ -485,7 +485,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                   onClick={() => onEdit(task)}
                   style={{
                     padding: '8px 16px',
-                    background: '#3b82f6',
+                    background: 'var(--primary)',
                     color: 'white',
                     border: 'none',
                     borderRadius: 6,
@@ -551,8 +551,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
           ) : (
             <span style={{
               padding: '4px 8px',
-              background: '#dbeafe',
-              color: '#1e40af',
+              background: 'var(--info-bg)',
+              color: 'var(--primary-text)',
               borderRadius: 4,
               fontSize: 12,
               fontWeight: 500
@@ -600,10 +600,10 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
           ) : (
             <span style={{
               padding: '4px 8px',
-              background: editingTask.evaluation_method === 'multiple_choice' ? '#dbeafe' :
-                         editingTask.evaluation_method === 'rating' ? '#dbeafe' : '#fef3c7',
-              color: editingTask.evaluation_method === 'multiple_choice' ? '#1e40af' :
-                     editingTask.evaluation_method === 'rating' ? '#1e40af' : '#92400e',
+              background: editingTask.evaluation_method === 'multiple_choice' ? 'var(--info-bg)' :
+                         editingTask.evaluation_method === 'rating' ? 'var(--info-bg)' : 'var(--warning-bg)',
+              color: editingTask.evaluation_method === 'multiple_choice' ? 'var(--primary-text)' :
+                     editingTask.evaluation_method === 'rating' ? 'var(--primary-text)' : 'var(--warning-text)',
               borderRadius: 4,
               fontSize: 12,
               fontWeight: 500
@@ -651,8 +651,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             {editingTask.randomize_artifacts && (
               <span style={{
                 padding: '4px 8px',
-                background: '#fef3c7',
-                color: '#92400e',
+                background: 'var(--warning-bg)',
+                color: 'var(--warning-text)',
                 borderRadius: 4,
                 fontSize: 12,
                 fontWeight: 500
@@ -664,8 +664,8 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             {editingTask.time_limit_minutes && (
               <span style={{
                 padding: '4px 8px',
-                background: '#fef3c7',
-                color: '#92400e',
+                background: 'var(--warning-bg)',
+                color: 'var(--warning-text)',
                 borderRadius: 4,
                 fontSize: 12,
                 fontWeight: 500
@@ -823,7 +823,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                     }}
                     style={{
                       padding: '8px 16px',
-                      background: 'linear-gradient(135deg, var(--accent), #9c27b0)',
+                      background: 'linear-gradient(135deg, var(--accent), var(--purple-dark))',
                       color: 'white',
                       border: 'none',
                       borderRadius: 6,
@@ -940,16 +940,16 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
             {/* Evaluation Method Selection for Multiple Choice */}
             {editingTask.evaluation_method === 'multiple_choice' && (
               <div style={{
-                background: '#dbeafe',
+                background: 'var(--info-bg)',
                 padding: '16px',
                 borderRadius: '8px',
                 marginBottom: '16px',
-                border: '1px solid #3b82f6'
+                border: '1px solid var(--primary)'
               }}>
-                <h4 style={{ margin: '0 0 12px 0', fontSize: 15, color: '#1e40af' }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: 15, color: 'var(--primary-text)' }}>
                   🔘 Select the best artifact
                 </h4>
-                <p style={{ margin: '0 0 16px 0', fontSize: 13, color: '#1e40af' }}>
+                <p style={{ margin: '0 0 16px 0', fontSize: 13, color: 'var(--primary-text)' }}>
                   Choose one artifact that you think performs the best:
                 </p>
               </div>
@@ -1012,7 +1012,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                               width: '12px',
                               height: '12px',
                               borderRadius: '50%',
-                              background: 'white'
+                              background: 'var(--panel-bg)'
                             }} />
                           )}
                         </div>
@@ -1033,7 +1033,7 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
                               style={{
                                 fontSize: '24px',
                                 cursor: 'pointer',
-                                color: (artifactRatings[artifact.id] || 0) >= star ? '#fbbf24' : '#d1d5db',
+                                color: (artifactRatings[artifact.id] || 0) >= star ? 'var(--star-active)' : 'var(--star-inactive)',
                                 transition: 'all 0.2s',
                                 userSelect: 'none'
                               }}
@@ -1141,13 +1141,13 @@ const EvaluationTaskPreview: React.FC<EvaluationTaskPreviewProps> = ({
 
             {/* Preview Note */}
             <div style={{
-              background: '#fef3c7',
+              background: 'var(--warning-bg)',
               padding: '16px',
               borderRadius: '8px',
-              border: '1px solid #f59e0b',
+              border: '1px solid var(--warning)',
               textAlign: 'center'
             }}>
-              <div style={{ fontSize: 14, color: '#92400e', fontWeight: 500 }}>
+              <div style={{ fontSize: 14, color: 'var(--warning-text)', fontWeight: 500 }}>
                 ℹ️ This is a preview of how participants will see and interact with the evaluation task.
               </div>
             </div>
@@ -1224,7 +1224,7 @@ const ArtifactPreviewCard: React.FC<{
           onClick={onRemove}
           style={{
             padding: '4px 8px',
-            background: '#ef4444',
+            background: 'var(--danger)',
             color: 'white',
             border: 'none',
             borderRadius: '4px',
@@ -1278,7 +1278,7 @@ const ArtifactPreviewCard: React.FC<{
           <div style={{
             padding: '40px',
             textAlign: 'center',
-            color: '#ef4444',
+            color: 'var(--danger)',
             fontSize: '14px'
           }}>
             ❌ İçerik yüklenirken hata oluştu
@@ -1288,8 +1288,8 @@ const ArtifactPreviewCard: React.FC<{
             margin: 0,
             fontSize: '12px',
             fontFamily: 'Monaco, Menlo, monospace',
-            background: '#1e1e1e',
-            color: '#d4d4d4',
+            background: 'var(--code-bg)',
+            color: 'var(--code-text)',
             padding: '12px',
             borderRadius: '4px',
             overflow: 'auto',
@@ -1387,7 +1387,7 @@ const ArtifactContent: React.FC<{
       <div style={{
         padding: '40px',
         textAlign: 'center',
-        color: '#ef4444',
+        color: 'var(--danger)',
         fontSize: '14px'
       }}>
         ❌ İçerik yüklenirken hata oluştu
@@ -1401,8 +1401,8 @@ const ArtifactContent: React.FC<{
         margin: 0,
         fontSize: '13px',
         fontFamily: 'Monaco, Menlo, monospace',
-        background: '#1e1e1e',
-        color: '#d4d4d4',
+        background: 'var(--code-bg)',
+        color: 'var(--code-text)',
         padding: '16px',
         borderRadius: '4px',
         overflow: 'visible',
@@ -1577,8 +1577,8 @@ const AIArtifactModal: React.FC<{
             <div style={{
               marginTop: '12px',
               padding: '12px',
-              background: '#fee2e2',
-              color: '#dc2626',
+              background: 'var(--danger-bg)',
+              color: 'var(--danger)',
               borderRadius: '6px',
               fontSize: '14px'
             }}>

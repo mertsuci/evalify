@@ -83,7 +83,7 @@ const QuizBuilderPanel: React.FC<QuizBuilderPanelProps> = ({
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={handleSave}
-              style={{ background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, padding: '10px 20px', cursor: 'pointer', fontWeight: 600 }}
+              style={{ background: 'var(--primary)', color: 'white', border: 'none', borderRadius: 6, padding: '10px 20px', cursor: 'pointer', fontWeight: 600 }}
             >
               Save Quiz
             </button>
@@ -110,7 +110,7 @@ const QuizBuilderPanel: React.FC<QuizBuilderPanelProps> = ({
                   <div style={{ position: 'absolute', top: 12, right: 12 }}>
                     <button
                       onClick={() => deleteQuestion(question.id)}
-                      style={{ background: '#ef4444', color: 'white', border: 'none', borderRadius: 4, padding: '4px 8px', cursor: 'pointer', fontSize: 12 }}
+                      style={{ background: 'var(--danger)', color: 'white', border: 'none', borderRadius: 4, padding: '4px 8px', cursor: 'pointer', fontSize: 12 }}
                     >
                       Delete
                     </button>

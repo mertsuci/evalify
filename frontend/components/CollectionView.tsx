@@ -175,7 +175,7 @@ export default function CollectionView({ collectionId, onRefresh }: Props) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#c53030',
+          color: 'var(--danger)',
         }}
       >
         {error}
@@ -367,8 +367,8 @@ export default function CollectionView({ collectionId, onRefresh }: Props) {
                     padding: '8px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: '#fed7d7',
-                    color: '#c53030',
+                    background: 'var(--danger-bg)',
+                    color: 'var(--danger)',
                     cursor: 'pointer',
                     fontSize: 13,
                     fontWeight: 600,

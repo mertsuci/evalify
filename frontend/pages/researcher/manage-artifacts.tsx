@@ -422,7 +422,7 @@ export default function ManageArtifactsPage() {
                 style={{
                   textAlign: 'center',
                   padding: 60,
-                  color: '#c53030',
+                  color: 'var(--danger)',
                 }}
               >
                 {error}
