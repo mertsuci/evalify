@@ -1788,7 +1788,8 @@ const clearAuth = () => {
                           marginBottom: 4,
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 8
+                          gap: 8,
+                          color: 'var(--text)'
                         }}>
                           {!notif.is_read && (
                             <span style={{
@@ -5902,6 +5903,7 @@ const notificationStyles = {
     justifyContent: 'space-between',
     alignItems: 'center',
     background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+    color: 'var(--text)'
   } as React.CSSProperties,
   body: { 
     maxHeight: 540,

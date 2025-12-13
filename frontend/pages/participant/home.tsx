@@ -607,7 +607,8 @@ export default function ParticipantHome() {
                           marginBottom: 4,
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 8
+                          gap: 8,
+                          color: 'var(--text)'
                         }}>
                           {!notif.is_read && (
                             <span style={{
@@ -2020,6 +2021,6 @@ const notificationStyles = {
     boxShadow: 'var(--card-shadow)',
     zIndex: 50,
   } as React.CSSProperties,
-  header: { padding: '10px 12px', borderBottom: '1px solid var(--border)', fontWeight: 700 } as React.CSSProperties,
+  header: { padding: '10px 12px', borderBottom: '1px solid var(--border)', fontWeight: 700, color: 'var(--text)' } as React.CSSProperties,
   body: { padding: 12, minHeight: 120 } as React.CSSProperties,
 }

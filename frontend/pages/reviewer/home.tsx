@@ -439,7 +439,7 @@ export default function ReviewerHome() {
                 boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
                 zIndex: 1000
               }}>
-                <div style={{ padding: 16, borderBottom: '1px solid var(--border)', fontWeight: 600 }}>
+                <div style={{ padding: 16, borderBottom: '1px solid var(--border)', fontWeight: 600, color: 'var(--text)' }}>
                   Notifications
                 </div>
                 {notifications.length === 0 ? (
@@ -466,7 +466,7 @@ export default function ReviewerHome() {
                           {notif.type === 'reviewer_invitation' ? '📬' : '🔔'}
                         </span>
                         <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: notif.is_read ? 400 : 600, fontSize: 13 }}>
+                          <div style={{ fontWeight: notif.is_read ? 400 : 600, fontSize: 13, color: 'var(--text)' }}>
                             {notif.title}
                           </div>
                           <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
