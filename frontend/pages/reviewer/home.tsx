@@ -8,6 +8,7 @@ import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ReviewerEvaluationViewer from '../../components/ReviewerEvaluationViewer'
+import InfoButton from '../../components/InfoButton'
 import { saveAs } from 'file-saver'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -526,6 +527,19 @@ export default function ReviewerHome() {
                 fontSize: 16,
               }}>📋</span>
               <span>Menu</span>
+              <InfoButton
+                title="Reviewer Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View your review statistics and pending tasks.</p>
+                    <p><strong>Invitations:</strong> Accept or decline study review invitations from researchers.</p>
+                    <p><strong>My Studies:</strong> Access studies you're reviewing and view participant evaluations.</p>
+                    <p><strong>My Reviews:</strong> See all reviews you've completed and their status.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
             
             <div

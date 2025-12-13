@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
+import InfoButton from './InfoButton';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -617,6 +618,19 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <InfoButton
+            title="Reviewer Evaluation Guide"
+            content={
+              <div>
+                <p style={{ marginTop: 0 }}><strong>Artifacts:</strong> View the materials evaluated by the participant.</p>
+                <p><strong>Annotations:</strong> Review comments and notes made by the participant.</p>
+                <p><strong>Code Edits:</strong> See any code changes made during the evaluation.</p>
+                <p><strong>Your Review:</strong> Provide quality scores and feedback on the participant's work.</p>
+                <p style={{ marginBottom: 0, fontSize: 12, color: 'var(--muted)' }}>💡 Tip: Use the tabs to navigate between different sections of the evaluation.</p>
+              </div>
+            }
+            position="left"
+          />
           {isReviewCompleted && (
             <span style={{ 
               background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',

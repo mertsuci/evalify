@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import ParticipantEvaluationView from '../../components/ParticipantEvaluationView'
+import InfoButton from '../../components/InfoButton'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -634,6 +635,19 @@ export default function ParticipantHome() {
                 fontSize: 16,
               }}>📋</span>
               <span>Menu</span>
+              <InfoButton
+                title="Participant Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View your participation statistics and active studies.</p>
+                    <p><strong>My Studies:</strong> Access studies you're participating in and their evaluation tasks.</p>
+                    <p><strong>Invitations:</strong> Accept or decline study participation invitations.</p>
+                    <p><strong>Background Info:</strong> Provide your educational and professional background information.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
 
             <div

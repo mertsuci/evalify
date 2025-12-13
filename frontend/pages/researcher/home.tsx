@@ -10,6 +10,7 @@ import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
 import CreateStudyPanel from '../../components/CreateStudyPanel'
+import InfoButton from '../../components/InfoButton'
 import { useArtifacts } from '../../contexts/ArtifactsContext'
 import StudyPanel from '../../components/StudyPanel'
 import { useStudies } from '../../contexts/StudiesContext'
@@ -1830,6 +1831,20 @@ const clearAuth = () => {
                 fontSize: 16,
               }}>📋</span>
               <span>Menu</span>
+              <InfoButton
+                title="Researcher Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View your study analytics and overview.</p>
+                    <p><strong>Artifacts:</strong> Manage code artifacts, collections, and annotations for your studies.</p>
+                    <p><strong>My Quizzes:</strong> Create and manage quizzes for participant background assessment.</p>
+                    <p><strong>My Studies:</strong> Create, configure, and manage your research studies.</p>
+                    <p><strong>Tasks:</strong> Create and manage evaluation tasks for participants.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
 
             {/* Dashboard - Main analytics and overview */}

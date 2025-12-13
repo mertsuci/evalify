@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
+import InfoButton from './InfoButton';
 import dynamic from 'next/dynamic';
 
 // Dynamically import Monaco Editor to avoid SSR issues
@@ -563,6 +564,20 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           )}
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <InfoButton
+            title="Evaluation Guide"
+            content={
+              <div>
+                <p style={{ marginTop: 0 }}><strong>View Artifacts:</strong> Click on any artifact to view and interact with it.</p>
+                <p><strong>Add Annotations:</strong> Select text and click the annotation button to add notes or comments.</p>
+                <p><strong>Edit Code:</strong> For code artifacts, use the editor to make changes and improvements.</p>
+                <p><strong>Answer Questions:</strong> Complete all rating criteria questions at the bottom.</p>
+                <p><strong>Navigation:</strong> Use arrow keys or buttons to move between tasks.</p>
+                <p style={{ marginBottom: 0, fontSize: 12, color: 'var(--muted)' }}>💡 Tip: Your progress is automatically saved as you work.</p>
+              </div>
+            }
+            position="left"
+          />
           <div style={{ 
             padding: '8px 16px', 
             background: 'rgba(59, 130, 246, 0.1)', 

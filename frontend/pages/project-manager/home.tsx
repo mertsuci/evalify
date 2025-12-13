@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useNotification } from '../../contexts/NotificationContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import UpdateProfileForm from '../../components/UpdateProfileForm'
+import InfoButton from '../../components/InfoButton'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -543,6 +544,19 @@ export default function ProjectManagerHome() {
                 fontSize: 16,
               }}>👔</span>
               <span>Menu</span>
+              <InfoButton
+                title="Project Manager Navigation"
+                content={
+                  <div>
+                    <p style={{ marginTop: 0 }}><strong>Dashboard:</strong> View overall project metrics, researchers, and studies.</p>
+                    <p><strong>Researchers:</strong> Manage researcher accounts and send project invitations.</p>
+                    <p><strong>Studies:</strong> Monitor all research studies across the project.</p>
+                    <p><strong>Artifacts:</strong> View and manage all artifacts uploaded by researchers.</p>
+                    <p style={{ marginBottom: 0 }}><strong>Profile:</strong> Update your personal information and preferences.</p>
+                  </div>
+                }
+                position="right"
+              />
             </div>
 
             <button 
