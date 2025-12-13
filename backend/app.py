@@ -7281,6 +7281,17 @@ def get_evaluation_tasks():
                             "file_size": art["file_size"]
                         })
                     
+                    # Handle legacy format: if rating_criteria is object like {"scale": "1-5"}, convert to empty array
+                    raw_criteria = task.get("rating_criteria")
+                    if isinstance(raw_criteria, list):
+                        rating_criteria = raw_criteria
+                    elif isinstance(raw_criteria, dict) and "scale" not in raw_criteria:
+                        # Single question object - wrap in array
+                        rating_criteria = [raw_criteria]
+                    else:
+                        # Legacy {"scale": "..."} format or None - use empty array
+                        rating_criteria = []
+                    
                     result.append({
                         "id": task["id"],
                         "study_id": task["study_id"],
@@ -7293,8 +7304,7 @@ def get_evaluation_tasks():
                         "max_artifacts": 2 if task["task_type"] in ["side_by_side", "comparative"] else 3,
                         "blinded": False,  # Default for now
                         "rating_scale": "1-5",  # Default for now
-                        "rating_questions": [],
-                        "rating_criteria": task.get("rating_criteria") if isinstance(task.get("rating_criteria"), list) else [],  # Ensure array
+                        "rating_criteria": rating_criteria,  # Properly formatted questions array
                         "time_limit": task["time_limit_minutes"] or 0,
                         "instructions": task["instructions"],
                         "artifacts": artifacts,
@@ -7434,7 +7444,7 @@ def create_evaluation_task():
                     evaluation_method_mapping.get(data["comparisonMode"], "multiple_choice"),
                     data.get("timeLimit", 0),
                     data.get("instructions", ""),
-                    json.dumps({"scale": data.get("ratingScale", "1-5")})
+                    json.dumps(data.get("ratingQuestions", []))  # Store questions array properly
                 ))
 
                 task_result = cursor.fetchone()
@@ -7471,7 +7481,7 @@ def create_evaluation_task():
                     "max_artifacts": data.get("maxArtifacts", 2),
                     "blinded": data.get("blinded", False),
                     "rating_scale": data.get("ratingScale", "1-5"),
-                    "rating_questions": data.get("ratingQuestions", []),
+                    "rating_criteria": data.get("ratingQuestions", []),  # Use rating_criteria consistently
                     "time_limit": data.get("timeLimit", 0),
                     "instructions": data.get("instructions", ""),
                     "created_at": task_result["created_at"].isoformat(),
@@ -10395,6 +10405,17 @@ def get_participant_evaluation_tasks():
                 # Convert to list of dicts and format the data
                 result = []
                 for task in tasks:
+                    # Handle legacy format: if rating_criteria is object like {"scale": "1-5"}, convert to empty array
+                    raw_criteria = task.get("rating_criteria")
+                    if isinstance(raw_criteria, list):
+                        rating_criteria = raw_criteria
+                    elif isinstance(raw_criteria, dict) and "scale" not in raw_criteria:
+                        # Single question object - wrap in array
+                        rating_criteria = [raw_criteria]
+                    else:
+                        # Legacy {"scale": "..."} format or None - use empty array
+                        rating_criteria = []
+                    
                     result.append({
                         "id": task["id"],
                         "study_id": task["study_id"],
@@ -10406,7 +10427,7 @@ def get_participant_evaluation_tasks():
                         "evaluation_method": task["evaluation_method"],
                         "time_limit_minutes": task["time_limit_minutes"],
                         "instructions": task["instructions"],
-                        "rating_criteria": task["rating_criteria"],
+                        "rating_criteria": rating_criteria,  # Properly formatted questions array
                         "is_required": task["is_required"],
                         "evaluation_id": task["evaluation_id"],
                         "evaluation_status": task["evaluation_status"],
@@ -11044,6 +11065,227 @@ def complete_evaluation(evaluation_id):
     except Exception as e:
         logging.exception("Error completing evaluation: %s", str(e))
         return jsonify({"detail": "Failed to complete evaluation"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/save-progress/", methods=["POST"])
+def save_evaluation_progress(evaluation_id):
+    """
+    Save partial evaluation responses without completing the evaluation.
+    Allows participants to save their progress and resume later.
+    
+    Input: 
+    Headers: Authorization: Bearer <token>
+    Body: {
+        "question_responses": {
+            "question_id_1": {"type": "likert", "value": 4},
+            "question_id_2": {"type": "text", "value": "Some text response"}
+        },
+        "time_spent_seconds": 120
+    }
+    
+    Returns (200): {
+        "success": true,
+        "saved_responses": 2,
+        "time_spent_seconds": 120
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied - evaluation belongs to another participant
+        404: Evaluation not found
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+        
+        try:
+            data = request.get_json(silent=True) or {}
+        except Exception as json_err:
+            logging.warning(f"JSON parse error in save_evaluation_progress: {json_err}")
+            data = {}
+        
+        question_responses = data.get('question_responses', {})
+        time_spent_seconds = data.get('time_spent_seconds')
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if evaluation exists and belongs to user
+                cursor.execute("""
+                    SELECT id, participant_id, status 
+                    FROM evalify_schema.evaluations 
+                    WHERE id = %s
+                """, (evaluation_id,))
+                eval_check = cursor.fetchone()
+                
+                if not eval_check:
+                    return jsonify({"detail": "Evaluation not found"}), 404
+                
+                if eval_check['participant_id'] != current_user_id:
+                    return jsonify({"detail": "Access denied - evaluation belongs to another participant"}), 403
+                
+                if eval_check['status'] == 'completed':
+                    return jsonify({"detail": "Evaluation already completed"}), 400
+
+                saved_count = 0
+                # Save question responses
+                if question_responses:
+                    for question_id, response_data in question_responses.items():
+                        try:
+                            cursor.execute("""
+                                INSERT INTO evalify_schema.evaluation_task_responses 
+                                (evaluation_id, question_id, question_type, response_value)
+                                VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (evaluation_id, question_id) 
+                                DO UPDATE SET 
+                                    response_value = EXCLUDED.response_value,
+                                    updated_at = CURRENT_TIMESTAMP
+                            """, (
+                                evaluation_id,
+                                question_id,
+                                response_data.get('type', 'unknown'),
+                                json.dumps(response_data.get('value'))
+                            ))
+                            saved_count += 1
+                        except Exception as resp_err:
+                            logging.warning(f"Error saving response for question {question_id}: {resp_err}")
+
+                # Update status to in_progress and save time spent
+                update_fields = ["status = 'in_progress'"]
+                update_values = []
+                if time_spent_seconds is not None:
+                    update_fields.append("time_spent_seconds = %s")
+                    update_values.append(time_spent_seconds)
+                
+                update_values.extend([evaluation_id, current_user_id])
+                cursor.execute(f"""
+                    UPDATE evalify_schema.evaluations 
+                    SET {', '.join(update_fields)}
+                    WHERE id = %s AND participant_id = %s
+                """, tuple(update_values))
+                
+                conn.commit()
+                
+                return jsonify({
+                    "success": True,
+                    "saved_responses": saved_count,
+                    "time_spent_seconds": time_spent_seconds
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error saving evaluation progress: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error saving evaluation progress: %s", str(e))
+        return jsonify({"detail": "Failed to save progress"}), 500
+
+
+@app.route("/api/evaluations/<int:evaluation_id>/responses/", methods=["GET"])
+def get_evaluation_responses(evaluation_id):
+    """
+    Get saved responses for an evaluation.
+    Allows participants to resume an in-progress evaluation.
+    
+    Headers: Authorization: Bearer <token>
+    
+    Returns (200): {
+        "evaluation_id": 1,
+        "status": "in_progress",
+        "time_spent_seconds": 120,
+        "responses": {
+            "question_id_1": {"type": "likert", "value": 4},
+            "question_id_2": {"type": "text", "value": "Some text response"}
+        }
+    }
+    
+    Errors:
+        401: Authentication required
+        403: Access denied
+        404: Evaluation not found
+        500: Database error
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Check if evaluation exists and belongs to user
+                cursor.execute("""
+                    SELECT id, participant_id, status, time_spent_seconds
+                    FROM evalify_schema.evaluations 
+                    WHERE id = %s
+                """, (evaluation_id,))
+                eval_check = cursor.fetchone()
+                
+                if not eval_check:
+                    return jsonify({"detail": "Evaluation not found"}), 404
+                
+                if eval_check['participant_id'] != current_user_id:
+                    return jsonify({"detail": "Access denied"}), 403
+
+                # Get saved responses
+                cursor.execute("""
+                    SELECT question_id, question_type, response_value
+                    FROM evalify_schema.evaluation_task_responses
+                    WHERE evaluation_id = %s
+                """, (evaluation_id,))
+                response_rows = cursor.fetchall()
+                
+                responses = {}
+                for row in response_rows:
+                    # Parse response_value from JSON if it's a string
+                    value = row['response_value']
+                    if isinstance(value, str):
+                        try:
+                            value = json.loads(value)
+                        except json.JSONDecodeError:
+                            pass
+                    
+                    responses[row['question_id']] = {
+                        "type": row['question_type'],
+                        "value": value
+                    }
+                
+                return jsonify({
+                    "evaluation_id": evaluation_id,
+                    "status": eval_check['status'],
+                    "time_spent_seconds": eval_check.get('time_spent_seconds'),
+                    "responses": responses
+                }), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error getting evaluation responses: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting evaluation responses: %s", str(e))
+        return jsonify({"detail": "Failed to get responses"}), 500
 
 
 #================================================================    

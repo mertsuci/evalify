@@ -330,10 +330,88 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
     setEditMode(prev => ({ ...prev, [artifactId]: false }));
   };
 
+  // Load saved question responses for resuming evaluations
+  const loadSavedResponses = async () => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/evaluations/${evaluationId}/responses/`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.responses && Object.keys(data.responses).length > 0) {
+          // Convert saved responses to component state format
+          const loadedResponses: {[key: string]: any} = {};
+          Object.entries(data.responses).forEach(([questionId, responseData]: [string, any]) => {
+            loadedResponses[questionId] = responseData.value;
+          });
+          setQuestionResponses(loadedResponses);
+          console.log('Loaded saved responses:', loadedResponses);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading saved responses:', err);
+    }
+  };
+
+  // Save progress without completing
+  const saveProgress = async () => {
+    try {
+      const token = getAuthToken();
+      
+      // Prepare question responses in the format backend expects
+      const formattedResponses: {[key: string]: {type: string, value: any}} = {};
+      Object.entries(questionResponses).forEach(([questionId, value]) => {
+        const question = task.rating_criteria?.find((q: any) => q.id === questionId);
+        if (question) {
+          formattedResponses[questionId] = {
+            type: question.type,
+            value: value
+          };
+        }
+      });
+      
+      const res = await fetch(`${API}/api/evaluations/${evaluationId}/save-progress/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'X-User-Id': token } : {}),
+        },
+        body: JSON.stringify({
+          time_spent_seconds: timeSpentSeconds,
+          question_responses: formattedResponses
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to save progress');
+      }
+
+      const result = await res.json();
+      console.log('Progress saved:', result);
+      return true;
+    } catch (e) {
+      console.error('Error saving progress:', e);
+      return false;
+    }
+  };
+
+  // Auto-save progress every 30 seconds
+  useEffect(() => {
+    const autoSaveInterval = setInterval(() => {
+      if (Object.keys(questionResponses).length > 0) {
+        saveProgress();
+      }
+    }, 30000); // 30 seconds
+
+    return () => clearInterval(autoSaveInterval);
+  }, [questionResponses, timeSpentSeconds, evaluationId]);
+
   // Load content for all artifacts
   useEffect(() => {
     artifacts.forEach(artifact => loadArtifactContent(artifact));
     loadCodeEdits();
+    loadSavedResponses(); // Load any previously saved responses
   }, [artifacts]);
 
   // Load existing annotations
@@ -1178,8 +1256,37 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
         justifyContent: 'flex-end',
         gap: 12
       }}>
+          <button
+          onClick={async () => {
+            const saved = await saveProgress();
+            if (saved) {
+              alert('Progress saved successfully!');
+            } else {
+              alert('Failed to save progress');
+            }
+          }}
+          disabled={Object.keys(questionResponses).length === 0}
+          style={{
+            padding: '12px 24px',
+            background: 'var(--panel-bg)',
+            color: Object.keys(questionResponses).length === 0 ? 'var(--text-muted)' : 'var(--text)',
+            border: '1px solid var(--border)',
+            borderRadius: 6,
+            cursor: Object.keys(questionResponses).length === 0 ? 'not-allowed' : 'pointer',
+            fontWeight: 600,
+            opacity: Object.keys(questionResponses).length === 0 ? 0.5 : 1
+          }}
+        >
+          💾 Save Progress
+        </button>
         <button
-          onClick={onClose}
+          onClick={async () => {
+            // Save progress before closing
+            if (Object.keys(questionResponses).length > 0) {
+              await saveProgress();
+            }
+            onClose();
+          }}
           style={{
             padding: '12px 24px',
             background: 'var(--panel-bg)',

@@ -39,6 +39,7 @@ interface TaskInput {
   instructions?: string
   rating_criteria?: any[]
   time_limit_minutes?: number
+  time_limit?: number  // Alias for time_limit_minutes from backend
   is_required?: boolean
   randomize_artifacts?: boolean
   allow_skip?: boolean
@@ -51,7 +52,9 @@ interface TaskInput {
 interface Props {
   existingTemplate?: TemplateInput | null
   existingTask?: TaskInput | null  // For edit-task mode
-  mode?: 'create' | 'edit' | 'edit-task'
+  mode?: 'create' | 'edit' | 'edit-task' | 'create-task'
+  studyId?: number | null  // For create-task mode
+  studyTitle?: string  // For create-task mode
   onSaved?: (template: any) => void
   onCancel?: () => void
 }
@@ -60,6 +63,8 @@ export default function TemplateLabBuilder({
   existingTemplate = null,
   existingTask = null,
   mode = 'create',
+  studyId: propStudyId = null,
+  studyTitle: propStudyTitle = '',
   onSaved,
   onCancel
 }: Props) {
@@ -103,8 +108,9 @@ export default function TemplateLabBuilder({
   // Saving state
   const [saving, setSaving] = useState(false)
 
-  // Determine if we're editing a task
-  const isTaskMode = mode === 'edit-task'
+  // Determine if we're in task mode (edit or create)
+  const isTaskMode = mode === 'edit-task' || mode === 'create-task'
+  const isCreateTaskMode = mode === 'create-task'
 
   // Load existing template if editing
   useEffect(() => {
@@ -136,7 +142,8 @@ export default function TemplateLabBuilder({
       setTemplateDescription(existingTask.description || '')
       setInstructions(existingTask.instructions || '')
       setTaskType(existingTask.task_type as TaskType || 'side_by_side')
-      setTimeLimitMinutes(existingTask.time_limit_minutes || '')
+      // Handle both time_limit and time_limit_minutes field names
+      setTimeLimitMinutes(existingTask.time_limit_minutes || existingTask.time_limit || '')
       setIsRequired(existingTask.is_required ?? true)
       setRandomizeArtifacts(existingTask.randomize_artifacts ?? false)
       setAllowSkip(existingTask.allow_skip ?? false)
@@ -155,12 +162,19 @@ export default function TemplateLabBuilder({
       const loadedQuestions = ratingCriteriaToQuestions(existingTask.rating_criteria || [])
       setQuestions(loadedQuestions)
     }
-  }, [existingTask, mode])
+    
+    // Initialize for create-task mode
+    if (mode === 'create-task') {
+      setStudyId(propStudyId)
+      setStudyTitle(propStudyTitle)
+      setStudyStatus('draft')  // New tasks can only be created for draft studies
+    }
+  }, [existingTask, mode, propStudyId, propStudyTitle])
 
   const currentTaskConfig = getTaskTypeConfig(taskType)
 
-  // Determine if artifacts can be edited (only in draft status)
-  const canEditArtifacts = isTaskMode && studyStatus === 'draft'
+  // Determine if artifacts can be edited (in create mode or draft status for edit)
+  const canEditArtifacts = isTaskMode && (isCreateTaskMode || studyStatus === 'draft')
 
   // Fetch available artifacts for selection (using same endpoint as Artifact Library)
   const fetchAvailableArtifacts = useCallback(async () => {
@@ -521,9 +535,100 @@ export default function TemplateLabBuilder({
     }
   }
 
+  // Create new task (for create-task mode)
+  const handleCreateTask = async () => {
+    if (!templateName.trim()) {
+      addNotification('Task title is required', 'error')
+      return
+    }
+
+    if (!instructions.trim()) {
+      addNotification('Instructions are required', 'error')
+      return
+    }
+
+    if (!studyId) {
+      addNotification('Study ID is required', 'error')
+      return
+    }
+
+    // Validate artifact count for task type
+    const config = getTaskTypeConfig(taskType)
+    if (config && taskArtifacts.length < config.artifactCount.min) {
+      addNotification(`${config.label} requires at least ${config.artifactCount.min} artifact(s)`, 'error')
+      return
+    }
+    if (config && taskArtifacts.length > config.artifactCount.max) {
+      addNotification(`${config.label} allows at most ${config.artifactCount.max} artifacts`, 'error')
+      return
+    }
+
+    // Derive evaluation method from questions
+    const evaluationMethod = deriveEvaluationMethod(questions)
+
+    // Map task type to backend format
+    const taskTypeMapping: Record<string, string> = {
+      'single': 'single',
+      'side-by-side': 'side-by-side',
+      'three-way': 'three-way'
+    }
+
+    // Map evaluation method to comparison mode for backend
+    const comparisonModeMapping: Record<string, string> = {
+      'multiple-choice': 'multiple-choice',
+      'rating': 'rating',
+      'mixed': 'custom'
+    }
+
+    const taskData: any = {
+      study_id: studyId,
+      title: templateName,
+      description: templateDescription,
+      taskType: taskTypeMapping[taskType] || taskType,
+      comparisonMode: comparisonModeMapping[evaluationMethod] || evaluationMethod,
+      instructions: instructions,
+      timeLimit: timeLimitMinutes || 0,
+      ratingScale: '1-5',
+      ratingQuestions: questionsToRatingCriteria(questions),
+      artifacts: taskArtifacts.map(a => a.id)
+    }
+
+    setSaving(true)
+
+    try {
+      const response = await fetch(`${API}/api/evaluation-tasks/`, {
+        method: 'POST',
+        headers: {
+          'X-User-Id': getAuthToken(),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify(taskData)
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || 'Failed to create task')
+      }
+
+      const createdTask = await response.json()
+
+      addNotification('Task created successfully', 'success')
+
+      if (onSaved) onSaved(createdTask)
+
+    } catch (error: any) {
+      addNotification(error.message || 'Failed to create task', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // Unified save handler
   const handleSave = () => {
-    if (isTaskMode) {
+    if (isCreateTaskMode) {
+      handleCreateTask()
+    } else if (isTaskMode) {
       handleSaveTask()
     } else {
       handleSaveTemplate()
@@ -1270,6 +1375,7 @@ export default function TemplateLabBuilder({
 
   // Get header title based on mode
   const getHeaderTitle = () => {
+    if (isCreateTaskMode) return '➕ Create New Task'
     if (isTaskMode) return '✏️ Edit Task'
     if (mode === 'edit') return '✏️ Edit Template'
     return '✨ Create New Template'
@@ -1277,6 +1383,7 @@ export default function TemplateLabBuilder({
 
   // Get header subtitle based on mode
   const getHeaderSubtitle = () => {
+    if (isCreateTaskMode) return `Create a new evaluation task${studyTitle ? ` for "${studyTitle}"` : ''}`
     if (isTaskMode) return 'Modify task settings, instructions, and questions'
     return 'Build an evaluation template with rich question types'
   }
@@ -1284,6 +1391,7 @@ export default function TemplateLabBuilder({
   // Get save button text based on mode
   const getSaveButtonText = () => {
     if (saving) return '💾 Saving...'
+    if (isCreateTaskMode) return '✨ Create Task'
     if (isTaskMode) return '💾 Update Task'
     if (mode === 'edit') return '💾 Update Template'
     return '💾 Save Template'

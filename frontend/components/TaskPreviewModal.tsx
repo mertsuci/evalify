@@ -32,6 +32,7 @@ interface Task {
   artifacts?: Artifact[]
   study_id?: number
   study_title?: string
+  study_status?: 'draft' | 'recruitment' | 'in_progress' | 'completed' | 'archived'
   created_at?: string
 }
 
@@ -363,7 +364,7 @@ export default function TaskPreviewModal({
             >
               ⚙️ View Details
             </button>
-            {onEdit && (
+            {onEdit && task.study_status === 'draft' && (
               <button
                 onClick={() => onEdit(task)}
                 style={{
@@ -500,7 +501,7 @@ export default function TaskPreviewModal({
             >
               👁️ Participant Preview
             </button>
-            {onEdit && (
+            {onEdit && task.study_status === 'draft' && (
               <button
                 onClick={() => onEdit(task)}
                 style={{

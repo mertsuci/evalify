@@ -3,7 +3,6 @@ import { useNotification } from '../contexts/NotificationContext'
 import TaskTemplateBuilder from './TaskTemplateBuilder'
 import TemplateLabBuilder from './TemplateLabBuilder'
 import BulkTaskCreationWizard from './BulkTaskCreationWizard'
-import TaskConfigurationPanel from './TaskConfigurationPanel'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -388,39 +387,27 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
         <div>
           <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600' }}>Individual Task Creation</h3>
           <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: 'var(--muted)' }}>
-            Create a single evaluation task
+            Create a single evaluation task for a study
           </p>
         </div>
-        <button
-            onClick={() => {
-                setSelectedStudyId(null)
-                setShowIndividualTaskPanel(true)
-            }}
-            style={{
-                padding: '10px 20px',
-                background: '#3b82f6',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                fontWeight: '600',
-                fontSize: '14px'
-            }}
-        >
-            Create Task
-        </button>
       </div>
 
-      {!selectedStudyId ? (
+      {/* Always show study selector */}
+      {studies.length > 0 ? (
         <div>
-          <p style={{ fontSize: '14px', marginBottom: '16px', color: 'var(--text)' }}>
-            Select a study to create a task for:
+          <p style={{ fontSize: '14px', marginBottom: '16px', color: 'var(--text)', fontWeight: '500' }}>
+            📚 Select a study to create a task for:
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
             {studies.map((study) => (
               <div
                 key={study.id}
                 onClick={() => {
+                  // Only allow creating tasks for draft studies
+                  if (study.status && study.status !== 'draft') {
+                    addNotification('Tasks can only be added to studies in draft status', 'info')
+                    return
+                  }
                   setSelectedStudyId(study.id)
                   setShowIndividualTaskPanel(true)
                 }}
@@ -430,27 +417,61 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
                   borderRadius: '12px',
                   boxShadow: 'var(--card-shadow)',
                   border: '2px solid var(--border)',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
+                  cursor: study.status && study.status !== 'draft' ? 'not-allowed' : 'pointer',
+                  transition: 'all 0.2s',
+                  opacity: study.status && study.status !== 'draft' ? 0.6 : 1
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#3b82f6'
-                  e.currentTarget.style.transform = 'translateY(-2px)'
+                  if (!study.status || study.status === 'draft') {
+                    e.currentTarget.style.borderColor = '#3b82f6'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                  }
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border)'
                   e.currentTarget.style.transform = 'translateY(0)'
                 }}
               >
-                <div style={{ fontWeight: '600', marginBottom: '8px' }}>{study.title}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                  <div style={{ fontWeight: '600' }}>{study.title}</div>
+                  {study.status && (
+                    <span style={{
+                      padding: '2px 8px',
+                      borderRadius: '12px',
+                      fontSize: '11px',
+                      fontWeight: '600',
+                      background: study.status === 'draft' ? '#dbeafe' : '#f3f4f6',
+                      color: study.status === 'draft' ? '#1d4ed8' : '#6b7280'
+                    }}>
+                      {study.status}
+                    </span>
+                  )}
+                </div>
                 <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   {study.description || 'No description'}
                 </div>
+                {study.status && study.status !== 'draft' && (
+                  <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '8px' }}>
+                    ⚠️ Only draft studies can have tasks added
+                  </div>
+                )}
               </div>
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div style={{ 
+          padding: '40px', 
+          textAlign: 'center', 
+          background: 'var(--panel-bg)', 
+          borderRadius: '12px',
+          border: '1px solid var(--border)'
+        }}>
+          <p style={{ color: 'var(--muted)', margin: 0 }}>
+            No studies available. Create a study first to add tasks.
+          </p>
+        </div>
+      )}
     </div>
   )
 
@@ -648,56 +669,31 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           <div style={{
             background: 'var(--panel-bg)',
             borderRadius: '12px',
-            maxWidth: '1000px',
+            maxWidth: '1400px',
             width: '100%',
             maxHeight: '95vh',
             overflow: 'auto',
             boxShadow: '0 10px 40px rgba(0, 0, 0, 0.3)'
           }}>
-            <div style={{
-              padding: '16px 20px',
-              borderBottom: '1px solid var(--border)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              position: 'sticky',
-              top: 0,
-              background: 'var(--panel-bg)',
-              zIndex: 10
-            }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>{editingTask ? 'Edit Evaluation Task' : 'Create Evaluation Task'}</h2>
-              <button
-                onClick={() => {
-                  setShowIndividualTaskPanel(false)
-                  setSelectedStudyId(null)
-                  if (onCloseEditing) onCloseEditing()
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  fontSize: 24,
-                  cursor: 'pointer',
-                  color: 'var(--text)',
-                  padding: '0 8px'
-                }}
-              >
-                ×
-              </button>
-            </div>
             <div style={{ padding: 20 }}>
-              <TaskConfigurationPanel
+              <TemplateLabBuilder
+                mode={editingTask ? 'edit-task' : 'create-task'}
+                existingTask={editingTask ? {
+                  ...editingTask,
+                  task_type: editingTask.task_type as any,
+                  study_status: editingTask.study_status || 'draft'
+                } : null}
                 studyId={selectedStudyId}
-                studies={studies}
-                initialTask={editingTask}
-                onCancel={() => {
-                  setShowIndividualTaskPanel(false)
-                  setSelectedStudyId(null)
-                  if (onCloseEditing) onCloseEditing()
-                }}
-                onCreated={() => {
+                studyTitle={studies.find(s => s.id === selectedStudyId)?.title || ''}
+                onSaved={() => {
                   setShowIndividualTaskPanel(false)
                   setSelectedStudyId(null)
                   if (onTaskCreated) onTaskCreated()
+                  if (onCloseEditing) onCloseEditing()
+                }}
+                onCancel={() => {
+                  setShowIndividualTaskPanel(false)
+                  setSelectedStudyId(null)
                   if (onCloseEditing) onCloseEditing()
                 }}
               />

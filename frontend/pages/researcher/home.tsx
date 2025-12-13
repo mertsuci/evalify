@@ -213,6 +213,11 @@ export default function ResearcherHome() {
   const [editingTask, setEditingTask] = useState<any | null>(null)
   const [showTaskEditor, setShowTaskEditor] = useState(false)  // For TemplateLabBuilder task editing
   const [configuringStudyId, setConfiguringStudyId] = useState<number | null>(null)
+  
+  // Direct task creation state (for Create & Add Tasks from study creation)
+  const [showDirectTaskCreator, setShowDirectTaskCreator] = useState(false)
+  const [directTaskStudyId, setDirectTaskStudyId] = useState<number | null>(null)
+  const [directTaskStudyTitle, setDirectTaskStudyTitle] = useState<string>('')
 
   // My Tasks state
   const [myTasks, setMyTasks] = useState<any[]>([])
@@ -2800,8 +2805,11 @@ const clearAuth = () => {
                     
                     // Handle next action
                     if (action === 'add-tasks') {
-                      setConfiguringStudyId(c.id);
-                      setSelectedPanel('configure');
+                      // Open TemplateLabBuilder in create-task mode with study pre-selected
+                      setDirectTaskStudyId(c.id);
+                      setDirectTaskStudyTitle(c.title || c.name || 'New Study');
+                      setShowDirectTaskCreator(true);
+                      setSelectedPanel('manage');
                     } else {
                       setSelectedPanel('manage');
                     }
@@ -3205,8 +3213,10 @@ const clearAuth = () => {
                 onCreateQuiz={handleCreateQuiz}
                 onAddQuiz={() => setShowAddQuizModal(true)}
                 onAddTask={() => { 
-                  setConfiguringStudyId(openedStudy.id);
-                  setSelectedPanel('configure');
+                  // Open TemplateLabBuilder in create-task mode with study pre-selected
+                  setDirectTaskStudyId(openedStudy.id);
+                  setDirectTaskStudyTitle(openedStudy.title || openedStudy.name || 'Study');
+                  setShowDirectTaskCreator(true);
                 }}
                 onEditTask={(taskId) => {
                   setConfiguringStudyId(openedStudy.id);
@@ -5375,6 +5385,40 @@ const clearAuth = () => {
             onCancel={() => {
               setShowTaskEditor(false);
               setEditingTask(null);
+            }}
+          />
+        </div>
+      )}
+
+      {/* Direct Task Creator Modal - Full screen TemplateLabBuilder for creating new tasks with study pre-selected */}
+      {showDirectTaskCreator && directTaskStudyId && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'var(--bg)',
+          zIndex: 1000,
+          overflow: 'auto',
+          padding: '24px'
+        }}>
+          <TemplateLabBuilder
+            mode="create-task"
+            studyId={directTaskStudyId}
+            studyTitle={directTaskStudyTitle}
+            onSaved={() => {
+              setShowDirectTaskCreator(false);
+              setDirectTaskStudyId(null);
+              setDirectTaskStudyTitle('');
+              // Refresh studies and tasks to update data
+              refreshStudies();
+              refreshEvaluationTasks();
+            }}
+            onCancel={() => {
+              setShowDirectTaskCreator(false);
+              setDirectTaskStudyId(null);
+              setDirectTaskStudyTitle('');
             }}
           />
         </div>
