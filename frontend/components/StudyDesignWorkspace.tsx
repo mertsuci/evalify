@@ -5,6 +5,7 @@ import ReviewerInvitePanel from './ReviewerInvitePanel';
 import StartStudyConfirmModal from './StartStudyConfirmModal';
 import TaskStudyGroups, { EvaluationTask } from './TaskStudyGroups';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
+import { saveAs } from 'file-saver';
 
 // Import centralized types and utilities
 import {
@@ -3975,12 +3976,496 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
     );
   };
 
+  // Render Results Summary for completed studies with export functionality
+  const renderResultsSummary = () => {
+    const overallCompletion = monitorData?.completionPercentage || 0;
+    const monitorParticipants = monitorData?.participants || [];
+    const taskCount = study.tasks?.length || study.task_count || 0;
+    
+    // Export to CSV
+    const handleExportCSV = () => {
+      const csvContent = [
+        // Study Information Section
+        'STUDY RESULTS REPORT',
+        '',
+        'Study Information',
+        `Study Title,"${study.title}"`,
+        `Description,"${study.description || 'N/A'}"`,
+        `Status,${study.status}`,
+        `Created,${study.created_at ? new Date(study.created_at).toLocaleDateString() : 'N/A'}`,
+        `Total Tasks,${taskCount}`,
+        `Total Artifacts,${studyArtifacts.length}`,
+        `Overall Completion,${Math.round(overallCompletion)}%`,
+        '',
+        // Participants Section
+        'PARTICIPANTS',
+        'Name,Email,Status,Tasks Completed,Total Tasks,Completion %,Enrolled At',
+        ...monitorParticipants.map(p => [
+          `"${p.name || 'Unknown'}"`,
+          `"${p.email}"`,
+          p.status,
+          p.tasks_completed,
+          p.tasks_total,
+          `${Math.round(p.completion_pct || 0)}%`,
+          p.enrolled_at ? new Date(p.enrolled_at).toLocaleDateString() : 'N/A'
+        ].join(',')),
+        '',
+        // Reviewers Section (if any)
+        'REVIEWERS',
+        'Name,Email,Status,Assigned At',
+        ...studyReviewers.map(r => [
+          `"${r.name || 'Unknown'}"`,
+          `"${r.email}"`,
+          r.status || 'active',
+          r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'
+        ].join(','))
+      ].join('\n');
+      
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+      saveAs(blob, `study_results_${study.title.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.csv`);
+    };
+    
+    // Export to PDF
+    const handleExportPDF = async () => {
+      const jsPDF = (await import('jspdf')).default;
+      const { default: autoTable } = await import('jspdf-autotable');
+      
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      let yPos = 20;
+      
+      // Title
+      doc.setFontSize(20);
+      doc.setTextColor(59, 130, 246);
+      doc.text('Study Results Report', pageWidth / 2, yPos, { align: 'center' });
+      yPos += 10;
+      
+      // Study title
+      doc.setFontSize(14);
+      doc.setTextColor(0);
+      doc.text(study.title, pageWidth / 2, yPos, { align: 'center' });
+      yPos += 8;
+      
+      // Export date
+      doc.setFontSize(9);
+      doc.setTextColor(100);
+      doc.text(`Exported: ${new Date().toLocaleString()}`, pageWidth / 2, yPos, { align: 'center' });
+      yPos += 15;
+      
+      // Study Information Box
+      doc.setFontSize(12);
+      doc.setTextColor(59, 130, 246);
+      doc.text('Study Information', 14, yPos);
+      yPos += 8;
+      
+      doc.setFontSize(10);
+      doc.setTextColor(0);
+      doc.text(`Status: ${study.status?.toUpperCase()}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Description: ${study.description || 'N/A'}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Total Tasks: ${taskCount}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Total Artifacts: ${studyArtifacts.length}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Total Participants: ${monitorParticipants.length}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Total Reviewers: ${studyReviewers.length}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Overall Completion: ${Math.round(overallCompletion)}%`, 14, yPos);
+      yPos += 15;
+      
+      // Participants Table
+      if (monitorParticipants.length > 0) {
+        doc.setFontSize(12);
+        doc.setTextColor(59, 130, 246);
+        doc.text('Participants', 14, yPos);
+        yPos += 5;
+        
+        autoTable(doc, {
+          startY: yPos,
+          head: [['Name', 'Email', 'Status', 'Progress', 'Tasks']],
+          body: monitorParticipants.map(p => [
+            p.name || 'Unknown',
+            p.email,
+            p.status,
+            `${Math.round(p.completion_pct || 0)}%`,
+            `${p.tasks_completed}/${p.tasks_total}`
+          ]),
+          styles: { fontSize: 8 },
+          headStyles: { fillColor: [59, 130, 246] }
+        });
+        
+        yPos = (doc as any).lastAutoTable.finalY + 15;
+      }
+      
+      // Reviewers Table
+      if (studyReviewers.length > 0) {
+        // Check if we need a new page
+        if (yPos > 250) {
+          doc.addPage();
+          yPos = 20;
+        }
+        
+        doc.setFontSize(12);
+        doc.setTextColor(59, 130, 246);
+        doc.text('Reviewers', 14, yPos);
+        yPos += 5;
+        
+        autoTable(doc, {
+          startY: yPos,
+          head: [['Name', 'Email', 'Status', 'Assigned At']],
+          body: studyReviewers.map(r => [
+            r.name || 'Unknown',
+            r.email,
+            r.status || 'active',
+            r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'
+          ]),
+          styles: { fontSize: 8 },
+          headStyles: { fillColor: [99, 102, 241] }
+        });
+      }
+      
+      doc.save(`study_results_${study.title.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
+    };
+    
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {/* Header with Export Buttons */}
+        <div style={{ 
+          display: 'flex', 
+          justifyContent: 'space-between', 
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 16
+        }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>📊 Results Summary</h2>
+            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 14 }}>
+              Study completed - View and export final results
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              onClick={handleExportCSV}
+              style={{
+                padding: '10px 16px',
+                background: 'var(--bg)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                color: 'var(--text)',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                transition: 'all 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = '#3b82f6';
+                e.currentTarget.style.color = '#3b82f6';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border)';
+                e.currentTarget.style.color = 'var(--text)';
+              }}
+            >
+              📄 Export CSV
+            </button>
+            <button
+              onClick={handleExportPDF}
+              style={{
+                padding: '10px 16px',
+                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                border: 'none',
+                borderRadius: 8,
+                color: 'white',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 2px 4px rgba(59, 130, 246, 0.3)',
+                transition: 'all 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-1px)';
+                e.currentTarget.style.boxShadow = '0 4px 8px rgba(59, 130, 246, 0.4)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 2px 4px rgba(59, 130, 246, 0.3)';
+              }}
+            >
+              📕 Export PDF
+            </button>
+          </div>
+        </div>
+        
+        {/* Completion Status Banner */}
+        <div style={{ 
+          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', 
+          borderRadius: 16, 
+          padding: 24, 
+          color: 'white'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <div>
+              <div style={{ fontSize: 14, opacity: 0.9, marginBottom: 4 }}>Study Status</div>
+              <div style={{ fontSize: 28, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                ✅ Completed
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 700 }}>{Math.round(overallCompletion)}%</div>
+                <div style={{ fontSize: 12, opacity: 0.9 }}>Completion</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 700 }}>{monitorParticipants.length}</div>
+                <div style={{ fontSize: 12, opacity: 0.9 }}>Participants</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 700 }}>{studyReviewers.length}</div>
+                <div style={{ fontSize: 12, opacity: 0.9 }}>Reviewers</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        {/* Quick Stats */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
+          <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
+              {taskCount}
+            </div>
+            <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Evaluation Tasks</div>
+          </div>
+          <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
+              {studyArtifacts.length}
+            </div>
+            <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Artifacts</div>
+          </div>
+          <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#3b82f6', marginBottom: 4 }}>
+              {completedParticipants.length}
+            </div>
+            <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Completed Participants</div>
+          </div>
+          <div style={{ padding: 20, background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 32, fontWeight: 700, color: '#6366f1', marginBottom: 4 }}>
+              {studyReviewers.length}
+            </div>
+            <div style={{ color: 'var(--muted)', fontWeight: 600 }}>Reviewers</div>
+          </div>
+        </div>
+        
+        {/* Participants Summary Table */}
+        {monitorParticipants.length > 0 && (
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            overflow: 'hidden'
+          }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>👥 Participants ({monitorParticipants.length})</h3>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: 'var(--bg)' }}>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Participant</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Status</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Progress</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Tasks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monitorParticipants.slice(0, 10).map((p, idx) => {
+                    const completionPct = p.completion_pct || 0;
+                    return (
+                      <tr key={p.user_id} style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}>
+                        <td style={{ padding: '12px 16px' }}>
+                          <div style={{ fontWeight: 500 }}>{p.name || 'Unknown'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email}</div>
+                        </td>
+                        <td style={{ padding: '12px 16px' }}>
+                          <span style={{
+                            padding: '4px 10px',
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            background: p.status === 'completed' ? '#dbeafe' : '#f3f4f6',
+                            color: p.status === 'completed' ? '#1e40af' : '#6b7280',
+                            textTransform: 'capitalize'
+                          }}>
+                            {p.status}
+                          </span>
+                        </td>
+                        <td style={{ padding: '12px 16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div style={{ flex: 1, maxWidth: 120, height: 6, background: '#e5e7eb', borderRadius: 3, overflow: 'hidden' }}>
+                              <div style={{ height: '100%', width: `${completionPct}%`, background: '#3b82f6', borderRadius: 3 }} />
+                            </div>
+                            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{Math.round(completionPct)}%</span>
+                          </div>
+                        </td>
+                        <td style={{ padding: '12px 16px', fontSize: 13 }}>
+                          {p.tasks_completed}/{p.tasks_total}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {monitorParticipants.length > 10 && (
+              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', textAlign: 'center' }}>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>+ {monitorParticipants.length - 10} more participants (see full list in export)</span>
+              </div>
+            )}
+          </div>
+        )}
+        
+        {/* Reviewers Summary Table */}
+        {studyReviewers.length > 0 && (
+          <div style={{ 
+            background: 'var(--panel-bg)', 
+            borderRadius: 12, 
+            border: '1px solid var(--border)',
+            overflow: 'hidden'
+          }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>🔍 Reviewers ({studyReviewers.length})</h3>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: 'var(--bg)' }}>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Reviewer</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Status</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Assigned</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {studyReviewers.slice(0, 5).map((r, idx) => (
+                    <tr key={r.user_id || idx} style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}>
+                      <td style={{ padding: '12px 16px' }}>
+                        <div style={{ fontWeight: 500 }}>{r.name || 'Unknown'}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.email}</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{
+                          padding: '4px 10px',
+                          borderRadius: 12,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: '#ede9fe',
+                          color: '#6366f1',
+                          textTransform: 'capitalize'
+                        }}>
+                          {r.status || 'active'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
+                        {r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {studyReviewers.length > 5 && (
+              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', textAlign: 'center' }}>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>+ {studyReviewers.length - 5} more reviewers (see full list in export)</span>
+              </div>
+            )}
+          </div>
+        )}
+        
+        {/* Actions */}
+        <div style={{ 
+          background: 'var(--panel-bg)', 
+          borderRadius: 12, 
+          padding: 20, 
+          border: '1px solid var(--border)',
+          display: 'flex',
+          gap: 12,
+          flexWrap: 'wrap'
+        }}>
+          <button
+            onClick={() => setActiveSection('monitor')}
+            style={{
+              padding: '10px 20px',
+              background: 'var(--bg)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              color: 'var(--text)',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+          >
+            📈 View Detailed Progress
+          </button>
+          <button
+            onClick={() => setActiveSection('participants')}
+            style={{
+              padding: '10px 20px',
+              background: 'var(--bg)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              color: 'var(--text)',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+          >
+            👥 View All Participants
+          </button>
+          {canTakeAction && onArchiveStudy && (
+            <button
+              onClick={onArchiveStudy}
+              style={{
+                padding: '10px 20px',
+                background: '#6b7280',
+                border: 'none',
+                borderRadius: 8,
+                color: 'white',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              📦 Archive Study
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // Render content based on active section
   const renderContent = () => {
     switch (activeSection) {
       case 'overview':
         // For Active status, show unified participants view
         if (isActive) return renderUnifiedParticipants();
+        // For Completed status, show results summary with export
+        if (isCompleted) return renderResultsSummary();
         return renderOverview();
       case 'tasks':
         return renderTasks();
