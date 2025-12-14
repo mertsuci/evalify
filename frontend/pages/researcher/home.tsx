@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks' | 'studyResults';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -51,6 +51,7 @@ import QuizResultsPage from '../../components/QuizResultsPage'
 import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
+import StudyResultsPanel from '../../components/StudyResultsPanel'
 import ReviewerInvitePanel from '../../components/ReviewerInvitePanel'
 import ParticipantSearchPanel from '../../components/ParticipantSearchPanel'
 import { StudyStatus } from '../../types/study';
@@ -115,7 +116,11 @@ const GlobalAIModal: React.FC<GlobalAIModalProps> = ({ show, description, loadin
   );
 };
 
-export default function ResearcherHome() {
+interface ResearcherHomeProps {
+  initialPanel?: PanelType;
+}
+
+export default function ResearcherHome({ initialPanel = 'welcome' }: ResearcherHomeProps) {
   const { artifacts, refreshArtifacts } = useArtifacts();
   const { addNotification } = useNotification();
   // State to hold artifacts for all projects
@@ -169,7 +174,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user, clearUser } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
+  const [selectedPanel, setSelectedPanel] = useState<PanelType>(initialPanel)
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [studyViewMode, setStudyViewMode] = useState(false) // true = read-only view, false = action mode
   const [menuOpen, setMenuOpen] = useState(false)
@@ -2156,6 +2161,9 @@ useEffect(() => {
                   <button onClick={() => setSelectedPanel('configure')} style={{...subItemStyle('configure'), display: 'flex', alignItems: 'center', gap: 8}}>
                     <span>🔧</span> Configure Tasks
                   </button>
+                  <button onClick={() => setSelectedPanel('studyResults')} style={{...subItemStyle('studyResults'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>📈</span> Study Results
+                  </button>
                 </div>
               )}
             </div>
@@ -2947,6 +2955,11 @@ useEffect(() => {
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+            {selectedPanel === 'studyResults' && (
+              <div style={contentStyles.panelCard}>
+                <StudyResultsPanel getAuthToken={getAuthToken} />
               </div>
             )}
 
@@ -5981,4 +5994,3 @@ const notificationStyles = {
     overflowY: 'auto',
   } as React.CSSProperties,
 }
-

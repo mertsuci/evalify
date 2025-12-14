@@ -284,6 +284,23 @@ export default function EvaluationResultPage() {
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
           <p style={{ color: 'var(--muted)' }}>Failed to load evaluation details</p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              onClick={() => {
+                router.push('/researcher/evaluation-results');
+              }}
+              style={{
+                padding: '10px 16px',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              ← Back to Study Results
+            </button>
           <button
             onClick={() => {
               const sidRaw = Array.isArray(studyId) ? studyId[0] : studyId;
@@ -335,6 +352,7 @@ export default function EvaluationResultPage() {
           >
             ← Go Back
           </button>
+          </div>
         </div>
       </div>
     );
@@ -368,40 +386,7 @@ export default function EvaluationResultPage() {
             </p>
           </div>
           <button
-            onClick={() => {
-              const sidRaw = Array.isArray(studyId) ? studyId[0] : studyId;
-              const sidNum = sidRaw ? Number(sidRaw) : null;
-
-              // If this page was opened from another window, ask opener to open the study (fast, no reload)
-              try {
-                if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
-                  window.opener.postMessage({ type: 'open-study', studyId: sidNum }, window.location.origin);
-                  try { window.close(); } catch (e) {}
-                  return;
-                }
-              } catch (e) {
-                // ignore
-              }
-
-              // Fallback: check localStorage token placed by opener
-              try {
-                const stored = typeof window !== 'undefined' ? localStorage.getItem('lastOpenedStudyForEval') : null;
-                if (stored) {
-                  const obj = JSON.parse(stored);
-                  if (obj && obj.id) {
-                    router.push(`/researcher/home?studyId=${obj.id}`);
-                    try { localStorage.removeItem('lastOpenedStudyForEval'); } catch (e) {}
-                    return;
-                  }
-                }
-              } catch (e) {
-                // ignore
-              }
-
-              // final fallback: if we have studyId, navigate by query, else router.back()
-              if (sidNum) router.push(`/researcher/home?studyId=${sidNum}`);
-              else router.back();
-            }}
+            onClick={() => router.push('/researcher/evaluation-results')}
             style={{
               padding: '10px 20px',
               background: 'var(--card-bg)',
@@ -413,7 +398,7 @@ export default function EvaluationResultPage() {
               fontSize: 14
             }}
           >
-            ← Back to Study
+            ← Back to Study Results
           </button>
         </div>
 

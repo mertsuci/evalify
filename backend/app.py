@@ -19189,6 +19189,237 @@ def remove_researcher_from_pm(researcher_id):
         return jsonify({"detail": "Failed to remove researcher"}), 500
 
 
+@app.route("/api/researcher/evaluation-results/", methods=["GET"])
+def get_researcher_evaluation_results():
+    """Return evaluation review results for the researcher's studies."""
+    try:
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        if current_user["role"] not in ("researcher", "admin"):
+            return jsonify({"detail": "Researcher access required"}), 403
+
+        study_id = request.args.get("study_id", type=int)
+        status_filter = request.args.get("status", type=str)
+        score_metric = (request.args.get("score_metric") or "average").lower()
+        min_score = request.args.get("min_score", type=float)
+        allowed_statuses = {
+            "pending",
+            "in_review",
+            "approved",
+            "rejected",
+            "flagged",
+            "completed",
+        }
+        allowed_metrics = {"average", "quality", "consistency", "completeness"}
+
+        if status_filter:
+            status_filter = status_filter.lower()
+            if status_filter not in allowed_statuses:
+                return jsonify({"detail": "Invalid status filter"}), 400
+
+        if score_metric not in allowed_metrics:
+            return jsonify({"detail": "Invalid score metric"}), 400
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                score_sum = "COALESCE(er.quality_score, 0) + COALESCE(er.consistency_score, 0) + COALESCE(er.completeness_score, 0)"
+                score_count = "(CASE WHEN er.quality_score IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN er.consistency_score IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN er.completeness_score IS NOT NULL THEN 1 ELSE 0 END)"
+                avg_score_expr = f"({score_sum}) / NULLIF({score_count}, 0)"
+
+                query = [
+                    "SELECT",
+                    "    er.id AS review_id,",
+                    "    er.status AS review_status,",
+                    "    er.quality_score,",
+                    "    er.consistency_score,",
+                    "    er.completeness_score,",
+                    f"    {avg_score_expr} AS average_score,",
+                    "    er.review_notes,",
+                    "    er.reviewed_at,",
+                    "    er.created_at AS review_created_at,",
+                    "    e.id AS evaluation_id,",
+                    "    e.status AS evaluation_status,",
+                    "    e.completed_at AS evaluation_completed_at,",
+                    "    e.started_at AS evaluation_started_at,",
+                    "    e.time_spent_seconds,",
+                    "    et.id AS task_id,",
+                    "    et.title AS task_title,",
+                    "    et.task_type,",
+                    "    et.evaluation_method,",
+                    "    s.id AS study_id,",
+                    "    s.title AS study_title,",
+                    "    s.status AS study_status,",
+                    "    p.id AS participant_id,",
+                    "    p.email AS participant_email,",
+                    "    p.first_name AS participant_first_name,",
+                    "    p.last_name AS participant_last_name,",
+                    "    r.id AS reviewer_id,",
+                    "    r.email AS reviewer_email,",
+                    "    r.first_name AS reviewer_first_name,",
+                    "    r.last_name AS reviewer_last_name",
+                    "FROM evalify_schema.evaluation_reviews er",
+                    "JOIN evalify_schema.evaluations e ON er.evaluation_id = e.id",
+                    "JOIN evalify_schema.evaluation_tasks et ON e.task_id = et.id",
+                    "JOIN evalify_schema.studies s ON et.study_id = s.id",
+                    "LEFT JOIN evalify_schema.users p ON e.participant_id = p.id",
+                    "LEFT JOIN evalify_schema.users r ON er.reviewer_id = r.id",
+                    "WHERE s.created_by = %s",
+                ]
+
+                params: List[Any] = [current_user["id"]]
+                if study_id:
+                    query.append("AND s.id = %s")
+                    params.append(study_id)
+                if status_filter:
+                    query.append("AND er.status = %s")
+                    params.append(status_filter)
+                if min_score is not None:
+                    if score_metric == "average":
+                        query.append(f"AND {score_count} > 0 AND {avg_score_expr} >= %s")
+                    elif score_metric == "quality":
+                        query.append("AND er.quality_score IS NOT NULL AND er.quality_score >= %s")
+                    elif score_metric == "consistency":
+                        query.append("AND er.consistency_score IS NOT NULL AND er.consistency_score >= %s")
+                    elif score_metric == "completeness":
+                        query.append("AND er.completeness_score IS NOT NULL AND er.completeness_score >= %s")
+                    params.append(min_score)
+
+                query.append(
+                    "ORDER BY COALESCE(er.reviewed_at, er.created_at) DESC, er.id DESC"
+                )
+
+                cursor.execute("\n".join(query), params)
+                rows = cursor.fetchall()
+
+            results = []
+            study_summary: Dict[int, Dict[str, Any]] = {}
+            summary_counts = {
+                "total_results": 0,
+                "completed_reviews": 0,
+                "average_quality": [],
+                "average_consistency": [],
+                "average_completeness": [],
+                "average_overall": [],
+            }
+
+            for row in rows:
+                study_summary.setdefault(
+                    row["study_id"],
+                    {
+                        "id": row["study_id"],
+                        "title": row["study_title"],
+                        "status": row["study_status"],
+                        "result_count": 0,
+                        "last_reviewed_at": None,
+                    },
+                )
+                study_entry = study_summary[row["study_id"]]
+                study_entry["result_count"] += 1
+                last_reviewed = row["reviewed_at"] or row["review_created_at"]
+                if last_reviewed:
+                    last_iso = last_reviewed.isoformat()
+                    if not study_entry["last_reviewed_at"] or last_iso > study_entry["last_reviewed_at"]:
+                        study_entry["last_reviewed_at"] = last_iso
+
+                summary_counts["total_results"] += 1
+                if row["review_status"] == "completed":
+                    summary_counts["completed_reviews"] += 1
+
+                if row["quality_score"] is not None:
+                    summary_counts["average_quality"].append(float(row["quality_score"]))
+                if row["consistency_score"] is not None:
+                    summary_counts["average_consistency"].append(float(row["consistency_score"]))
+                if row["completeness_score"] is not None:
+                    summary_counts["average_completeness"].append(float(row["completeness_score"]))
+                if row.get("average_score") is not None:
+                    summary_counts["average_overall"].append(float(row["average_score"]))
+
+                participant_name = (
+                    f"{(row.get('participant_first_name') or '').strip()} "
+                    f"{(row.get('participant_last_name') or '').strip()}"
+                ).strip()
+                if not participant_name:
+                    participant_name = row.get("participant_email")
+
+                reviewer_name = (
+                    f"{(row.get('reviewer_first_name') or '').strip()} "
+                    f"{(row.get('reviewer_last_name') or '').strip()}"
+                ).strip()
+                if not reviewer_name:
+                    reviewer_name = row.get("reviewer_email")
+
+                results.append({
+                    "review_id": row["review_id"],
+                    "status": row["review_status"],
+                    "quality_score": float(row["quality_score"]) if row["quality_score"] is not None else None,
+                    "consistency_score": float(row["consistency_score"]) if row["consistency_score"] is not None else None,
+                    "completeness_score": float(row["completeness_score"]) if row["completeness_score"] is not None else None,
+                    "average_score": float(row["average_score"]) if row.get("average_score") is not None else None,
+                    "review_notes": row.get("review_notes"),
+                    "reviewed_at": row["reviewed_at"].isoformat() if row["reviewed_at"] else None,
+                    "created_at": row["review_created_at"].isoformat() if row["review_created_at"] else None,
+                    "evaluation": {
+                        "id": row["evaluation_id"],
+                        "status": row["evaluation_status"],
+                        "completed_at": row["evaluation_completed_at"].isoformat() if row["evaluation_completed_at"] else None,
+                        "started_at": row["evaluation_started_at"].isoformat() if row["evaluation_started_at"] else None,
+                        "time_spent_seconds": row["time_spent_seconds"],
+                    },
+                    "study": {
+                        "id": row["study_id"],
+                        "title": row["study_title"],
+                        "status": row["study_status"],
+                    },
+                    "task": {
+                        "id": row["task_id"],
+                        "title": row["task_title"],
+                        "task_type": row["task_type"],
+                        "evaluation_method": row["evaluation_method"],
+                    },
+                    "participant": {
+                        "id": row["participant_id"],
+                        "email": row.get("participant_email"),
+                        "name": participant_name,
+                    },
+                    "reviewer": {
+                        "id": row["reviewer_id"],
+                        "email": row.get("reviewer_email"),
+                        "name": reviewer_name,
+                    },
+                })
+
+            def _avg(values: List[float]) -> Optional[float]:
+                return round(sum(values) / len(values), 2) if values else None
+
+            response = {
+                "results": results,
+                "studies": list(study_summary.values()),
+                "summary": {
+                    "total_results": summary_counts["total_results"],
+                    "completed_reviews": summary_counts["completed_reviews"],
+                    "average_quality_score": _avg(summary_counts["average_quality"]),
+                    "average_consistency_score": _avg(summary_counts["average_consistency"]),
+                    "average_completeness_score": _avg(summary_counts["average_completeness"]),
+                    "overall_average_score": _avg(summary_counts["average_overall"]),
+                },
+            }
+
+            return jsonify(response), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error getting evaluation results: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error getting evaluation results: %s", str(e))
+        return jsonify({"detail": "Failed to get evaluation results"}), 500
+
+
 @app.route("/api/researcher/pm-invitations/", methods=["GET"])
 def get_researcher_pm_invitations():
     """
