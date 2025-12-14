@@ -6,6 +6,8 @@ import {
   RatingQuestion,
   MultipleChoiceQuestion,
   AnnotationQuestion,
+  AnnotationHQuestion,
+  CodeEditQuestion,
   TextQuestion,
   TaskType,
   EvaluationMethod,
@@ -15,7 +17,11 @@ import {
   questionsToRatingCriteria,
   ratingCriteriaToQuestions,
   deriveEvaluationMethod,
-  LabTemplate
+  LabTemplate,
+  ANNOTATION_COLORS,
+  AnnotationColor,
+  AnnotationHValidation,
+  AnnotationHColorDefinitions
 } from '../types/templateLab'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -330,6 +336,36 @@ export default function TemplateLabBuilder({
         break
       case 'annotation':
         newQuestion = { ...baseQuestion, type: 'annotation', annotation_hint: 'Highlight important sections' }
+        break
+      case 'annotation_h':
+        newQuestion = { 
+          ...baseQuestion, 
+          type: 'annotation_h', 
+          prompt: 'Highlight and comment on relevant sections',
+          artifact_ids: taskArtifacts.map(a => a.id), // Default to all task artifacts
+          validation: {
+            min_highlights: 1,
+            require_comments: true,
+            allowed_colors: ['red', 'yellow', 'green', 'blue', 'purple'] as AnnotationColor[]
+          },
+          color_definitions: {}
+        }
+        break
+      case 'code_edit':
+        newQuestion = { 
+          ...baseQuestion, 
+          type: 'code_edit', 
+          prompt: 'Edit and improve the code',
+          artifact_ids: taskArtifacts.filter(a => {
+            const ext = a.filename?.split('.').pop()?.toLowerCase() || '';
+            const codeExts = ['py', 'java', 'js', 'jsx', 'ts', 'tsx', 'cpp', 'c', 'h', 'cs', 'go', 'rs', 'rb', 'php'];
+            return codeExts.includes(ext);
+          }).map(a => a.id),
+          allow_line_comments: true,
+          require_summary: false,
+          min_changes: 0,
+          max_changes: undefined
+        }
         break
       case 'text':
         newQuestion = { ...baseQuestion, type: 'text', placeholder: 'Enter your response...' }
@@ -667,6 +703,8 @@ export default function TemplateLabBuilder({
               {question.type === 'rating' && '⭐'}
               {question.type === 'multiple_choice' && '🔘'}
               {question.type === 'annotation' && '✏️'}
+              {question.type === 'annotation_h' && '🎨'}
+              {question.type === 'code_edit' && '💻'}
               {question.type === 'text' && '📝'}
             </span>
             <div>
@@ -928,6 +966,267 @@ export default function TemplateLabBuilder({
                     fontSize: '14px'
                   }}
                 />
+              </div>
+            )}
+
+            {question.type === 'annotation_h' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {/* Color Palette Info */}
+                <div>
+                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', fontSize: '13px' }}>
+                    🎨 Highlight Colors
+                  </label>
+                  <div style={{ 
+                    display: 'flex', 
+                    flexWrap: 'wrap', 
+                    gap: '8px',
+                    padding: '12px',
+                    background: 'var(--bg)',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border)'
+                  }}>
+                    {Object.entries(ANNOTATION_COLORS).map(([color, info]) => {
+                      const q = question as AnnotationHQuestion
+                      const allowedColors = q.validation?.allowed_colors || ['red', 'yellow', 'green', 'blue', 'purple']
+                      const isAllowed = allowedColors.includes(color as AnnotationColor)
+                      return (
+                        <label 
+                          key={color}
+                          style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            gap: '6px',
+                            padding: '6px 10px',
+                            background: isAllowed ? `${info.hex}20` : 'var(--disabled-bg)',
+                            border: `2px solid ${isAllowed ? info.hex : 'var(--border)'}`,
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            opacity: isAllowed ? 1 : 0.5
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isAllowed}
+                            onChange={(e) => {
+                              const currentAllowed = q.validation?.allowed_colors || ['red', 'yellow', 'green', 'blue', 'purple']
+                              const newAllowed = e.target.checked
+                                ? [...currentAllowed, color as AnnotationColor]
+                                : currentAllowed.filter(c => c !== color)
+                              updateQuestion(question.id, {
+                                validation: { ...q.validation, allowed_colors: newAllowed }
+                              })
+                            }}
+                            style={{ width: '14px', height: '14px' }}
+                          />
+                          <span style={{ 
+                            width: '12px', 
+                            height: '12px', 
+                            background: info.hex, 
+                            borderRadius: '3px',
+                            display: 'inline-block'
+                          }} />
+                          <span style={{ fontSize: '12px', fontWeight: '500' }}>{info.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '6px' }}>
+                    Select which colors participants can use for highlighting
+                  </div>
+                </div>
+
+                {/* Validation Settings */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                  <div>
+                    <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
+                      Min Highlights
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={(question as AnnotationHQuestion).validation?.min_highlights || 0}
+                      onChange={(e) => {
+                        const q = question as AnnotationHQuestion
+                        updateQuestion(question.id, {
+                          validation: { ...q.validation, min_highlights: parseInt(e.target.value) || 0 }
+                        })
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '8px',
+                        border: '1px solid var(--disabled-bg)',
+                        borderRadius: '6px',
+                        fontSize: '14px'
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
+                      Max Highlights (0 = unlimited)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={(question as AnnotationHQuestion).validation?.max_highlights || 0}
+                      onChange={(e) => {
+                        const q = question as AnnotationHQuestion
+                        updateQuestion(question.id, {
+                          validation: { ...q.validation, max_highlights: parseInt(e.target.value) || 0 }
+                        })
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '8px',
+                        border: '1px solid var(--disabled-bg)',
+                        borderRadius: '6px',
+                        fontSize: '14px'
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="checkbox"
+                    checked={(question as AnnotationHQuestion).validation?.require_comments !== false}
+                    onChange={(e) => {
+                      const q = question as AnnotationHQuestion
+                      updateQuestion(question.id, {
+                        validation: { ...q.validation, require_comments: e.target.checked }
+                      })
+                    }}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span style={{ fontSize: '13px' }}>Require comments on each highlight</span>
+                </label>
+
+                {/* Custom Color Definitions */}
+                <div>
+                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', fontSize: '13px' }}>
+                    📝 Custom Color Meanings (Optional)
+                  </label>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '8px' }}>
+                    Override default color meanings for this question
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {Object.entries(ANNOTATION_COLORS).map(([color, info]) => {
+                      const q = question as AnnotationHQuestion
+                      const allowedColors = q.validation?.allowed_colors || ['red', 'yellow', 'green', 'blue', 'purple']
+                      if (!allowedColors.includes(color as AnnotationColor)) return null
+                      return (
+                        <div key={color} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ 
+                            width: '16px', 
+                            height: '16px', 
+                            background: info.hex, 
+                            borderRadius: '4px',
+                            flexShrink: 0
+                          }} />
+                          <input
+                            type="text"
+                            value={q.color_definitions?.[color as AnnotationColor] || ''}
+                            onChange={(e) => {
+                              updateQuestion(question.id, {
+                                color_definitions: { ...q.color_definitions, [color]: e.target.value }
+                              })
+                            }}
+                            placeholder={info.description}
+                            style={{
+                              flex: 1,
+                              padding: '6px 10px',
+                              border: '1px solid var(--disabled-bg)',
+                              borderRadius: '6px',
+                              fontSize: '13px'
+                            }}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Preview Box */}
+                <div style={{
+                  padding: '16px',
+                  background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%)',
+                  borderRadius: '8px',
+                  border: '2px dashed var(--primary)'
+                }}>
+                  <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>
+                    💡 Participants will see a file-type-aware annotation interface:
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '12px', color: 'var(--text)' }}>
+                    <li><strong>PDF files:</strong> Adobe-like text highlighting with comment popups</li>
+                    <li><strong>Code files:</strong> IDE-like line/block selection with syntax highlighting</li>
+                    <li><strong>Text files:</strong> Rich text selection with inline comments</li>
+                    <li><strong>Images:</strong> Region selection with comment pins</li>
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {/* Code Edit Question Editor */}
+            {question.type === 'code_edit' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {/* Line Comments Toggle */}
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={(question as CodeEditQuestion).allow_line_comments !== false}
+                    onChange={(e) => updateQuestion(question.id, { allow_line_comments: e.target.checked })}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span style={{ fontSize: '13px' }}>Allow inline comments on code lines</span>
+                </label>
+
+                {/* Require Summary Toggle */}
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={(question as CodeEditQuestion).require_summary === true}
+                    onChange={(e) => updateQuestion(question.id, { require_summary: e.target.checked })}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span style={{ fontSize: '13px' }}>Require edit summary before submission</span>
+                </label>
+
+                {/* Minimum Changes */}
+                <div>
+                  <label style={{ display: 'block', marginBottom: '6px', fontWeight: '500', fontSize: '13px' }}>
+                    Minimum Changes (0 = no minimum)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={(question as CodeEditQuestion).min_changes || 0}
+                    onChange={(e) => updateQuestion(question.id, { min_changes: parseInt(e.target.value) || 0 })}
+                    style={{
+                      width: '100px',
+                      padding: '8px',
+                      border: '1px solid var(--disabled-bg)',
+                      borderRadius: '6px',
+                      fontSize: '14px'
+                    }}
+                  />
+                </div>
+
+                {/* Preview Box */}
+                <div style={{
+                  padding: '16px',
+                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%)',
+                  borderRadius: '8px',
+                  border: '2px dashed var(--success)'
+                }}>
+                  <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>
+                    💻 Participants will be able to:
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '12px', color: 'var(--text)' }}>
+                    <li>Edit code directly in an IDE-like editor with syntax highlighting</li>
+                    <li>See their changes in a diff view (lines added/removed)</li>
+                    <li>Add inline comments explaining their changes</li>
+                    <li>Reviewers will see the exact edits with diff highlighting</li>
+                  </ul>
+                </div>
               </div>
             )}
 
@@ -1696,7 +1995,9 @@ export default function TemplateLabBuilder({
               {[
                 { type: 'rating' as const, icon: '⭐', label: 'Rating Scale' },
                 { type: 'multiple_choice' as const, icon: '🔘', label: 'Multiple Choice' },
-                { type: 'annotation' as const, icon: '✏️', label: 'Annotation' },
+                { type: 'annotation' as const, icon: '✏️', label: 'Basic Annotation' },
+                { type: 'annotation_h' as const, icon: '🎨', label: 'Highlight & Comment' },
+                { type: 'code_edit' as const, icon: '💻', label: 'Code Edit' },
                 { type: 'text' as const, icon: '📝', label: 'Free Text' }
               ].map(({ type, icon, label }) => (
                 <button

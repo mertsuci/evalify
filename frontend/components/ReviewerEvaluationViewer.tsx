@@ -2,6 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
 import InfoButton from './InfoButton';
+import AnnotationQuestionRenderer from './AnnotationQuestionRenderer';
+import { 
+  AnnotationHQuestion, 
+  AnnotationEntry, 
+  ANNOTATION_COLORS 
+} from '../types/templateLab';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -981,6 +987,300 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Template Lab Question Responses Section */}
+            {details.task.rating_criteria && details.task.rating_criteria.length > 0 && details.participant_work.question_responses && (
+              <div style={{ marginTop: '32px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                  <span style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 18,
+                    boxShadow: '0 4px 12px rgba(139, 92, 246, 0.25)'
+                  }}>📋</span>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Template Lab Responses</h3>
+                    <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+                      Responses to structured evaluation questions
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  {details.task.rating_criteria.map((question: any, index: number) => {
+                    const questionId = question.id || `q${index}`;
+                    const response = details.participant_work.question_responses?.[questionId];
+                    const questionType = question.type || 'unknown';
+
+                    return (
+                      <div 
+                        key={questionId}
+                        style={{
+                          background: 'var(--bg)',
+                          padding: 24,
+                          borderRadius: 16,
+                          border: '1px solid var(--border)',
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                        }}
+                      >
+                        {/* Question Header */}
+                        <div style={{ 
+                          display: 'flex', 
+                          justifyContent: 'space-between', 
+                          alignItems: 'flex-start', 
+                          marginBottom: 16 
+                        }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: 8, 
+                              marginBottom: 8 
+                            }}>
+                              <span style={{
+                                padding: '4px 10px',
+                                background: 'var(--primary-bg)',
+                                borderRadius: 6,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: 'var(--primary)'
+                              }}>
+                                {questionType === 'rating' ? '⭐ Rating' :
+                                 questionType === 'multiple_choice' ? '☑️ Multiple Choice' :
+                                 questionType === 'text' ? '📝 Text' :
+                                 questionType === 'annotation' ? '✏️ Annotation' :
+                                 questionType === 'annotation_h' ? '🎨 Highlight & Comment' :
+                                 questionType === 'code_edit' ? '💻 Code Edit' : questionType}
+                              </span>
+                              {question.is_required && (
+                                <span style={{ color: 'var(--danger)', fontSize: 11 }}>Required</span>
+                              )}
+                            </div>
+                            <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+                              {question.prompt || question.criterion}
+                            </h4>
+                          </div>
+                        </div>
+
+                        {/* Response Content */}
+                        {!response ? (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'var(--panel-bg)', 
+                            borderRadius: 8,
+                            color: 'var(--muted)',
+                            fontStyle: 'italic',
+                            textAlign: 'center'
+                          }}>
+                            No response provided
+                          </div>
+                        ) : questionType === 'annotation_h' ? (
+                          <AnnotationQuestionRenderer
+                            question={question as AnnotationHQuestion}
+                            artifacts={details.artifacts}
+                            annotations={(response.value || []) as AnnotationEntry[]}
+                            onAnnotationsChange={() => {}} // Read-only
+                            readOnly={true}
+                          />
+                        ) : questionType === 'rating' ? (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(234, 179, 8, 0.1) 100%)',
+                            borderRadius: 12,
+                            border: '1px solid rgba(245, 158, 11, 0.2)'
+                          }}>
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: 12 
+                            }}>
+                              <span style={{ fontSize: 28 }}>⭐</span>
+                              <span style={{ 
+                                fontSize: 24, 
+                                fontWeight: 700,
+                                color: 'var(--warning-border)'
+                              }}>
+                                {response.value}
+                              </span>
+                              <span style={{ color: 'var(--muted)', fontSize: 14 }}>
+                                / {question.scale_max || 5}
+                              </span>
+                            </div>
+                          </div>
+                        ) : questionType === 'multiple_choice' ? (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'var(--panel-bg)',
+                            borderRadius: 12
+                          }}>
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: 8 
+                            }}>
+                              <span style={{ fontSize: 18 }}>☑️</span>
+                              <span style={{ fontWeight: 600 }}>
+                                {Array.isArray(response.value) 
+                                  ? response.value.join(', ') 
+                                  : response.value}
+                              </span>
+                            </div>
+                          </div>
+                        ) : questionType === 'text' ? (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'var(--panel-bg)',
+                            borderRadius: 12,
+                            whiteSpace: 'pre-wrap',
+                            lineHeight: 1.6
+                          }}>
+                            {response.value || 'No text provided'}
+                          </div>
+                        ) : questionType === 'code_edit' ? (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%)',
+                            borderRadius: 12,
+                            border: '1px solid var(--success)'
+                          }}>
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: 8,
+                              marginBottom: 12
+                            }}>
+                              <span style={{ fontSize: 20 }}>💻</span>
+                              <span style={{ fontWeight: 600, color: 'var(--success-text)' }}>
+                                Code Edits ({Array.isArray(response.value) ? response.value.length : 0} file{Array.isArray(response.value) && response.value.length !== 1 ? 's' : ''})
+                              </span>
+                            </div>
+                            
+                            {/* Show inline code edits */}
+                            {Array.isArray(response.value) && response.value.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                {response.value.map((edit: any, editIdx: number) => {
+                                  const artifact = details?.artifacts?.find((a: any) => a.id === edit.artifact_id);
+                                  return (
+                                    <div 
+                                      key={editIdx}
+                                      style={{
+                                        background: 'var(--bg)',
+                                        borderRadius: 8,
+                                        overflow: 'hidden',
+                                        border: '1px solid var(--border)'
+                                      }}
+                                    >
+                                      <div style={{
+                                        padding: '10px 14px',
+                                        background: 'var(--success)',
+                                        color: 'white',
+                                        fontWeight: 600,
+                                        fontSize: 13,
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center'
+                                      }}>
+                                        <span>📄 {artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`}</span>
+                                        <div style={{ display: 'flex', gap: 8 }}>
+                                          {edit.lines_added > 0 && (
+                                            <span style={{ 
+                                              padding: '2px 6px', 
+                                              background: 'rgba(255,255,255,0.2)', 
+                                              borderRadius: 4,
+                                              fontSize: 11 
+                                            }}>
+                                              +{edit.lines_added}
+                                            </span>
+                                          )}
+                                          {edit.lines_removed > 0 && (
+                                            <span style={{ 
+                                              padding: '2px 6px', 
+                                              background: 'rgba(255,255,255,0.2)', 
+                                              borderRadius: 4,
+                                              fontSize: 11 
+                                            }}>
+                                              -{edit.lines_removed}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {edit.edit_summary && (
+                                        <div style={{
+                                          padding: '8px 14px',
+                                          background: 'rgba(16, 185, 129, 0.1)',
+                                          borderBottom: '1px solid var(--border)',
+                                          fontSize: 12,
+                                          color: 'var(--muted)'
+                                        }}>
+                                          <strong>Summary:</strong> {edit.edit_summary}
+                                        </div>
+                                      )}
+                                      <div style={{ 
+                                        maxHeight: 300, 
+                                        overflow: 'auto',
+                                        fontSize: 12,
+                                        fontFamily: 'Monaco, Menlo, monospace'
+                                      }}>
+                                        {/* Simple diff display */}
+                                        <pre style={{
+                                          margin: 0,
+                                          padding: 12,
+                                          background: 'var(--code-bg)',
+                                          color: 'var(--code-text)',
+                                          whiteSpace: 'pre-wrap',
+                                          wordBreak: 'break-word'
+                                        }}>
+                                          {edit.edited_content?.slice(0, 1000) || 'No content'}
+                                          {edit.edited_content?.length > 1000 && '\n... (truncated)'}
+                                        </pre>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                                No code edits were made for this question.
+                              </div>
+                            )}
+                            
+                            <div style={{ 
+                              marginTop: 12,
+                              fontSize: 12, 
+                              color: 'var(--muted)',
+                              padding: '8px 12px',
+                              background: 'var(--bg)',
+                              borderRadius: 6
+                            }}>
+                              💡 For full diff view, see the "Code Edits" tab above.
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ 
+                            padding: 16, 
+                            background: 'var(--panel-bg)',
+                            borderRadius: 12 
+                          }}>
+                            <pre style={{ 
+                              margin: 0, 
+                              fontSize: 12,
+                              overflow: 'auto' 
+                            }}>
+                              {JSON.stringify(response.value, null, 2)}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
