@@ -311,7 +311,7 @@ function CodeEditQuestionDisplay({ response, artifacts }: {
 
 // Component for displaying Code Edits Tab - merges both legacy code_edits table data AND Template Lab code_edit question responses
 interface CodeEditsTabContentProps {
-  codeEdits: CodeEditData[];
+  codeEdits: CodeEdit[];
   details: EvaluationDetails | null;
   artifacts: any[];
 }
@@ -322,12 +322,15 @@ function CodeEditsTabContent({ codeEdits, details, artifacts }: CodeEditsTabCont
   // Extract code_edit question responses from Template Lab
   const questionCodeEdits = React.useMemo(() => {
     if (!details?.participant_work?.question_responses) return [];
-    return details.participant_work.question_responses
-      .filter((r: any) => r.question_type === 'code_edit' && r.response_data)
-      .map((r: any) => {
-        const data = r.response_data;
+    
+    // question_responses is an object with questionId as key
+    const responses = details.participant_work.question_responses;
+    return Object.entries(responses)
+      .filter(([_, r]: [string, any]) => r.type === 'code_edit' && r.value)
+      .map(([questionId, r]: [string, any]) => {
+        const data = r.value;
         // Find artifact info
-        const artifactId = data.artifact_id || r.artifact_id;
+        const artifactId = data.artifact_id;
         const artifact = artifacts.find((a: any) => a.id === artifactId);
         
         // Parse edits
@@ -339,13 +342,13 @@ function CodeEditsTabContent({ codeEdits, details, artifacts }: CodeEditsTabCont
         
         return {
           type: 'question' as const,
-          id: `q-${r.id}`,
-          questionId: r.question_id,
-          questionText: r.question_text,
+          id: `q-${questionId}`,
+          questionId: parseInt(questionId),
+          questionText: data.question_text || `Question #${questionId}`,
           artifactId,
           artifactFilename: artifact?.filename || artifact?.title || `Artifact #${artifactId}`,
           edits,
-          updatedAt: r.updated_at || r.created_at
+          updatedAt: r.created_at
         };
       });
   }, [details, artifacts]);
