@@ -12530,9 +12530,15 @@ def get_evaluation_details_for_researcher(study_id, evaluation_id):
                             except:
                                 pass
                         
+                        # Extract nested value for complex types (annotation_h, code_edit)
+                        # These are stored as {"type": "...", "value": [...], "submitted_at": "..."}
+                        actual_value = response_value
+                        if isinstance(response_value, dict) and "value" in response_value:
+                            actual_value = response_value["value"]
+                        
                         responses_dict[resp["question_id"]] = {
                             "type": resp["question_type"],
-                            "value": response_value,
+                            "value": actual_value,
                             "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
                         }
                     except Exception as parse_err:
