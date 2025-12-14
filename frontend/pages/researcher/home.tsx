@@ -2286,7 +2286,16 @@ useEffect(() => {
                 : selectedPanel === 'configure' ? 'Configure Artifact Evaluation Tasks'
                 : selectedPanel === 'artifacts' ? 'Artifact Library'
                 : selectedPanel === 'tasks' ? 'My Tasks'
-                : 'Account'}
+                : selectedPanel === 'quizzes' ? 'My Quizzes'
+                : selectedPanel === 'studyResults' ? 'Study Results'
+                : selectedPanel === 'study' ? 'Study Details'
+                : selectedPanel === 'createQuiz' ? 'Create Quiz'
+                : selectedPanel === 'quizBuilder' ? 'Quiz Builder'
+                : selectedPanel === 'quizTaking' ? 'Take Quiz'
+                : selectedPanel === 'viewParticipants' ? 'Participants'
+                : selectedPanel === 'profile' ? 'Profile'
+                : selectedPanel === 'account' ? 'Account'
+                : 'Welcome'}
             </h2>
             {selectedPanel === 'manage' && (
               <button
@@ -4282,7 +4291,7 @@ useEffect(() => {
                                     borderRadius: '8px',
                                     border: 'none',
                                     background: 'linear-gradient(180deg, var(--indigo-light) 0%, var(--indigo) 100%)',
-                                    color: 'white',
+                                    color: 'var(--text)',
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',

@@ -337,7 +337,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
                 border: selectedTemplateId === template.id ? '3px solid var(--primary)' : '2px solid var(--border)',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                backgroundColor: selectedTemplateId === template.id ? 'var(--primary-bg)' : 'white',
+                backgroundColor: selectedTemplateId === template.id ? 'var(--primary-bg)' : 'var(--panel-bg)',
                 transition: 'all 0.2s'
               }}
             >
@@ -429,8 +429,8 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           style={{
             padding: '10px 20px',
             backgroundColor: canProceedToStep2 ? 'var(--primary)' : 'var(--disabled-bg)',
-            color: 'white',
-            border: 'none',
+            color: 'var(--text)',
+            border: '2px solid var(--border)',
             borderRadius: '6px',
             cursor: canProceedToStep2 ? 'pointer' : 'not-allowed',
             fontSize: '14px',
@@ -542,7 +542,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: zipFile ? 'var(--primary-bg)' : 'white'
+          backgroundColor: zipFile ? 'var(--primary-bg)' : 'var(--panel-bg)'
         }}>
           <input
             type="file"
@@ -596,7 +596,7 @@ export default function BulkTaskCreationWizard({ studyId, studies, onComplete, o
           borderRadius: '8px',
           padding: '24px',
           textAlign: 'center',
-          backgroundColor: csvFile ? 'var(--primary-bg)' : 'white'
+          backgroundColor: csvFile ? 'var(--primary-bg)' : 'var(--panel-bg)'
         }}>
           <input
             type="file"

@@ -995,18 +995,18 @@ export default function TemplateLabBuilder({
         {/* Preview Header */}
         <div style={{
           padding: '16px 20px',
-          background: isTaskMode ? 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)' : 'var(--text)',
+          background: isTaskMode ? 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)' : 'var(--bg)',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
           gap: '12px'
         }}>
-          <span style={{ fontSize: '20px' }}>{isTaskMode ? '📋' : '👁️'}</span>
+          <span style={{ fontSize: '20px', color: 'var(--panel-bg)' }}>{isTaskMode ? '📋' : '👁️'}</span>
           <div>
-            <div style={{ fontWeight: '600', fontSize: '15px' }}>
+            <div style={{ fontWeight: '600', fontSize: '15px', color: 'var(--text)' }}>
               {isTaskMode ? 'Task Preview' : 'Participant Preview'}
             </div>
-            <div style={{ fontSize: '12px', opacity: 0.8 }}>
+            <div style={{ fontSize: '12px', opacity: 0.8, color: 'var(--text)' }}>
               {isTaskMode ? 'Preview with actual artifacts' : 'How participants will see this task'}
             </div>
           </div>
@@ -1459,8 +1459,7 @@ export default function TemplateLabBuilder({
               background: isTaskMode 
                 ? 'linear-gradient(135deg, var(--success) 0%, var(--success) 100%)' 
                 : 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
-              color: 'white',
-              border: 'none',
+              border: '1px solid var(--border)',
               borderRadius: '8px',
               cursor: 'pointer',
               fontWeight: '600',

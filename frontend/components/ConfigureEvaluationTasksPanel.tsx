@@ -143,8 +143,8 @@ export default function ConfigureEvaluationTasksPanel({ studies, editingTask, on
           style={{
             padding: '10px 20px',
             background: 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
-            color: 'white',
-            border: 'none',
+            color: 'var(--text)',
+            border: '2px solid var(--border)',
             borderRadius: '8px',
             cursor: 'pointer',
             fontWeight: '600',
