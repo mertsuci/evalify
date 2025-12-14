@@ -5610,7 +5610,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                         {(evaluationDetails.task.rating_criteria || []).map((question: any, index: number) => {
-                          const questionId = question.id || `q${index}`;
+                          const questionId = String(question.id || `q${index}`);
                           const response = evaluationDetails.participant_work?.question_responses?.[questionId];
                           const questionType = question.type || 'unknown';
 
