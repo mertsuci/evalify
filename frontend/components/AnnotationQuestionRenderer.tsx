@@ -5,9 +5,12 @@ import {
   AnnotationEntry, 
   AnnotationHQuestion,
   AnnotationHColorDefinitions,
-  AnnotationLocation
+  AnnotationLocation,
+  AnnotationLocationPdf,
+  AnnotationLocationImage
 } from '../types/templateLab'
 import AnnotationCommentPopup, { ColorPaletteSelector, CommentInputModal, FloatingAnnotationToolbar, HighlightToast } from './AnnotationCommentPopup'
+import PdfAnnotationViewer, { StoredAnnotation } from './PdfAnnotationViewer'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -418,23 +421,19 @@ export default function AnnotationQuestionRenderer({
             onAnnotationLeave={() => setHoveredAnnotation(null)}
           />
         ) : fileType === 'pdf' ? (
-          <PdfAnnotationView
+          <RichPdfAnnotationView
             artifactId={selectedArtifact.id}
-            annotations={artifactAnnotations}
-            selectedColor={selectedColor}
-            onAddAnnotation={!readOnly ? addAnnotation : undefined}
-            onAnnotationHover={handleAnnotationHover}
-            onAnnotationLeave={() => setHoveredAnnotation(null)}
+            annotations={annotations}
+            onAnnotationsChange={onAnnotationsChange}
+            readOnly={readOnly}
           />
         ) : fileType === 'image' ? (
-          <ImageAnnotationView
+          <RichImageAnnotationView
             artifactId={selectedArtifact.id}
             artifactFilename={selectedArtifact.filename || selectedArtifact.title}
-            annotations={artifactAnnotations}
-            selectedColor={selectedColor}
-            onAddAnnotation={!readOnly ? addAnnotation : undefined}
-            onAnnotationHover={handleAnnotationHover}
-            onAnnotationLeave={() => setHoveredAnnotation(null)}
+            annotations={annotations}
+            onAnnotationsChange={onAnnotationsChange}
+            readOnly={readOnly}
           />
         ) : (
           <div style={{ 
@@ -595,6 +594,7 @@ function CodeAnnotationView({
   onAnnotationLeave
 }: CodeAnnotationViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const codeContentRef = useRef<HTMLDivElement>(null)  // Ref for actual code content area
   const [showToolbar, setShowToolbar] = useState(false)
   const [toolbarPosition, setToolbarPosition] = useState({ x: 0, y: 0 })
   const [currentSelection, setCurrentSelection] = useState<{
@@ -644,21 +644,68 @@ function CodeAnnotationView({
     // Get selection range relative to container
     const range = selection.getRangeAt(0)
     
-    // Check if selection is within our container
-    if (!containerRef.current?.contains(range.commonAncestorContainer)) {
+    // Check if selection is within our code content container
+    if (!codeContentRef.current?.contains(range.commonAncestorContainer)) {
       return
     }
 
-    // Calculate character offsets
-    const preSelectionRange = range.cloneRange()
-    preSelectionRange.selectNodeContents(containerRef.current!)
-    preSelectionRange.setEnd(range.startContainer, range.startOffset)
-    const charStart = preSelectionRange.toString().length
-    const charEnd = charStart + selectedText.length
-
-    // Calculate line numbers
-    const lineStart = getLineFromOffset(charStart)
-    const lineEnd = getLineFromOffset(charEnd - 1)
+    // Calculate character offsets by finding the actual position in the source code
+    // We need to map from the DOM selection to the original content string
+    const lines = content.split('\n')
+    
+    // Find which line(s) the selection is in by walking through pre elements
+    let charStart = 0
+    let charEnd = 0
+    let lineStart = 1
+    let lineEnd = 1
+    let foundStart = false
+    let foundEnd = false
+    
+    // Get all pre elements (one per line)
+    const preElements = codeContentRef.current!.querySelectorAll('pre')
+    let currentCharOffset = 0
+    
+    for (let lineIdx = 0; lineIdx < preElements.length; lineIdx++) {
+      const preEl = preElements[lineIdx]
+      const lineText = lines[lineIdx] || ''
+      const lineLength = lineText.length
+      
+      // Check if selection starts in this line
+      if (!foundStart && preEl.contains(range.startContainer)) {
+        // Calculate offset within this line
+        const lineRange = document.createRange()
+        lineRange.selectNodeContents(preEl)
+        lineRange.setEnd(range.startContainer, range.startOffset)
+        const offsetInLine = lineRange.toString().length
+        
+        charStart = currentCharOffset + Math.min(offsetInLine, lineLength)
+        lineStart = lineIdx + 1
+        foundStart = true
+      }
+      
+      // Check if selection ends in this line
+      if (!foundEnd && preEl.contains(range.endContainer)) {
+        const lineRange = document.createRange()
+        lineRange.selectNodeContents(preEl)
+        lineRange.setEnd(range.endContainer, range.endOffset)
+        const offsetInLine = lineRange.toString().length
+        
+        charEnd = currentCharOffset + Math.min(offsetInLine, lineLength)
+        lineEnd = lineIdx + 1
+        foundEnd = true
+      }
+      
+      currentCharOffset += lineLength + 1 // +1 for newline
+      
+      if (foundStart && foundEnd) break
+    }
+    
+    // Fallback if we couldn't find proper positions
+    if (!foundStart || !foundEnd) {
+      setShowToolbar(false)
+      setCurrentSelection(null)
+      return
+    }
 
     // Get selection rectangle for toolbar position
     const rect = range.getBoundingClientRect()
@@ -952,7 +999,7 @@ function CodeAnnotationView({
         </div>
 
         {/* Code content */}
-        <div style={{ padding: '8px 0' }}>
+        <div ref={codeContentRef} style={{ padding: '8px 0' }}>
           {renderHighlightedContent()}
         </div>
       </div>
@@ -1238,132 +1285,164 @@ function TextAnnotationView({
   )
 }
 
-// PDF Annotation View - Uses region-based highlighting with semantic colors
-interface PdfAnnotationViewProps {
+// Rich PDF Annotation View - Uses full-featured PdfAnnotationViewer with Konva drawing tools
+// This replaces the simple region-based view with pen, rect, highlight, and comment tools
+interface RichPdfAnnotationViewProps {
   artifactId: number
   annotations: AnnotationEntry[]
-  selectedColor: AnnotationColor
-  onAddAnnotation?: (location: AnnotationLocation, selectedText?: string) => void
-  onAnnotationHover: (annotation: AnnotationEntry, event: React.MouseEvent) => void
-  onAnnotationLeave: () => void
+  onAnnotationsChange: (annotations: AnnotationEntry[]) => void
+  readOnly?: boolean
 }
 
-function PdfAnnotationView({
+// Convert StoredAnnotation (from PdfAnnotationViewer) to AnnotationEntry (for annotation_h system)
+function storedAnnotationToEntry(ann: StoredAnnotation, artifactId: number): AnnotationEntry {
+  // Map PdfAnnotationViewer annotation types to annotation colors
+  const colorFromData = ann.data?.color || 'var(--warning)'
+  let color: AnnotationColor = 'yellow' // default
+  
+  // Try to map CSS variable colors to AnnotationColor
+  if (colorFromData.includes('danger') || colorFromData.includes('red') || colorFromData === '#FF6B6B') {
+    color = 'red'
+  } else if (colorFromData.includes('warning') || colorFromData.includes('yellow') || colorFromData === '#FFD93D') {
+    color = 'yellow'
+  } else if (colorFromData.includes('success') || colorFromData.includes('green') || colorFromData === '#6BCF7F') {
+    color = 'green'
+  } else if (colorFromData.includes('info') || colorFromData.includes('blue') || colorFromData === '#4D96FF') {
+    color = 'blue'
+  } else if (colorFromData.includes('purple') || colorFromData === '#B983FF') {
+    color = 'purple'
+  }
+
+  // Build location from annotation data
+  const location: AnnotationLocationPdf = {
+    file_type: 'pdf',
+    page: ann.page_number,
+    coordinates: {
+      x: ann.data?.x || 0,
+      y: ann.data?.y || 0,
+      width: ann.data?.width || 0,
+      height: ann.data?.height || 0
+    },
+    text_content: ann.data?.text || undefined
+  }
+
+  // Store additional info in location for reconstruction
+  const enrichedLocation = {
+    ...location,
+    _pdfAnnotationType: ann.type, // pen, rect, highlight, comment
+    _pdfAnnotationData: ann.data  // original data for reconstruction
+  }
+
+  return {
+    annotation_id: String(ann.id),
+    artifact_id: artifactId,
+    color,
+    comment: ann.data?.text || '', // For comment annotations
+    location: enrichedLocation as AnnotationLocation,
+    created_at: ann.created_at || new Date().toISOString(),
+    updated_at: ann.updated_at
+  }
+}
+
+// Convert AnnotationEntry back to StoredAnnotation for PdfAnnotationViewer
+function entryToStoredAnnotation(entry: AnnotationEntry): StoredAnnotation {
+  const loc = entry.location as any
+
+  // If we have the original PDF annotation data, use it
+  if (loc._pdfAnnotationType && loc._pdfAnnotationData) {
+    return {
+      id: entry.annotation_id,
+      artifact_id: entry.artifact_id,
+      page_number: loc.page || 1,
+      type: loc._pdfAnnotationType,
+      data: loc._pdfAnnotationData,
+      created_at: entry.created_at,
+      updated_at: entry.updated_at
+    }
+  }
+
+  // Otherwise, create a basic rect annotation from the location
+  const colorHex = ANNOTATION_COLORS[entry.color]?.hex || '#FFD93D'
+  
+  return {
+    id: entry.annotation_id,
+    artifact_id: entry.artifact_id,
+    page_number: loc.page || 1,
+    type: 'rect',
+    data: {
+      x: loc.coordinates?.x || 0,
+      y: loc.coordinates?.y || 0,
+      width: loc.coordinates?.width || 0.1,
+      height: loc.coordinates?.height || 0.1,
+      color: colorHex,
+      opacity: 0.3,
+      strokeWidth: 2
+    },
+    created_at: entry.created_at,
+    updated_at: entry.updated_at
+  }
+}
+
+function RichPdfAnnotationView({
   artifactId,
   annotations,
-  selectedColor,
-  onAddAnnotation,
-  onAnnotationHover,
-  onAnnotationLeave
-}: PdfAnnotationViewProps) {
+  onAnnotationsChange,
+  readOnly = false
+}: RichPdfAnnotationViewProps) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [currentPage, setCurrentPage] = useState(1)
-  const [numPages, setNumPages] = useState(1)
-  const [isDrawing, setIsDrawing] = useState(false)
-  const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null)
-  const [drawEnd, setDrawEnd] = useState<{ x: number; y: number } | null>(null)
-  const containerRef = React.useRef<HTMLDivElement>(null)
-  const [containerSize, setContainerSize] = useState({ width: 600, height: 800 })
+  const [error, setError] = useState<string | null>(null)
 
-  const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+  // Convert AnnotationEntry[] to StoredAnnotation[] for PdfAnnotationViewer
+  const storedAnnotations: StoredAnnotation[] = annotations
+    .filter(a => a.location.file_type === 'pdf')
+    .map(a => entryToStoredAnnotation(a))
 
-  // Fetch PDF URL - use preview endpoint (not download which returns ZIP)
+  // Fetch PDF URL
   useEffect(() => {
+    let isMounted = true
     const fetchPdf = async () => {
       setLoading(true)
+      setError(null)
       try {
         const token = localStorage.getItem('userId') || ''
-        // Use preview endpoint - returns actual file content inline
         const res = await fetch(`${API}/api/artifacts/${artifactId}/preview`, {
           headers: token ? { 'X-User-Id': token } : {}
         })
+        if (!isMounted) return
+
         if (res.ok) {
           const contentType = res.headers.get('Content-Type') || ''
-          // Only accept PDF content
-          if (contentType.includes('pdf') || contentType.includes('application/pdf')) {
-            const blob = await res.blob()
-            setPdfUrl(URL.createObjectURL(blob))
-          } else {
-            console.warn('Preview did not return PDF, got:', contentType)
-            // Try to get blob anyway for non-PDF responses
-            const blob = await res.blob()
-            setPdfUrl(URL.createObjectURL(blob))
-          }
+          const blob = await res.blob()
+          if (!isMounted) return
+          setPdfUrl(URL.createObjectURL(blob))
         } else {
-          console.error('Failed to fetch PDF preview:', res.status)
+          setError(`Failed to load PDF (${res.status})`)
         }
       } catch (err) {
+        if (!isMounted) return
         console.error('Failed to load PDF:', err)
+        setError('Failed to load PDF')
       } finally {
-        setLoading(false)
+        if (isMounted) setLoading(false)
       }
     }
     fetchPdf()
     return () => {
+      isMounted = false
       if (pdfUrl) URL.revokeObjectURL(pdfUrl)
     }
   }, [artifactId])
 
-  // Get annotations for current page
-  const pageAnnotations = annotations.filter(a => {
-    if (a.location.file_type !== 'pdf') return false
-    return (a.location as any).page === currentPage
-  })
-
-  // Handle mouse events for drawing regions
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!onAddAnnotation) return
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return
+  // Handle annotations change from PdfAnnotationViewer
+  const handleStoredAnnotationsChange = useCallback((newStoredAnnotations: StoredAnnotation[]) => {
+    // Convert StoredAnnotation[] back to AnnotationEntry[]
+    const newEntries = newStoredAnnotations.map(sa => storedAnnotationToEntry(sa, artifactId))
     
-    const x = (e.clientX - rect.left) / rect.width
-    const y = (e.clientY - rect.top) / rect.height
-    
-    setIsDrawing(true)
-    setDrawStart({ x, y })
-    setDrawEnd({ x, y })
-  }
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDrawing || !drawStart) return
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    
-    const x = (e.clientX - rect.left) / rect.width
-    const y = (e.clientY - rect.top) / rect.height
-    
-    setDrawEnd({ x, y })
-  }
-
-  const handleMouseUp = () => {
-    if (!isDrawing || !drawStart || !drawEnd || !onAddAnnotation) {
-      setIsDrawing(false)
-      setDrawStart(null)
-      setDrawEnd(null)
-      return
-    }
-
-    // Calculate normalized region
-    const x = Math.min(drawStart.x, drawEnd.x)
-    const y = Math.min(drawStart.y, drawEnd.y)
-    const width = Math.abs(drawEnd.x - drawStart.x)
-    const height = Math.abs(drawEnd.y - drawStart.y)
-
-    // Minimum selection size (1% of width/height)
-    if (width > 0.01 && height > 0.01) {
-      onAddAnnotation({
-        file_type: 'pdf',
-        page: currentPage,
-        coordinates: { x, y, width, height },
-        text_content: `Page ${currentPage} region`
-      })
-    }
-
-    setIsDrawing(false)
-    setDrawStart(null)
-    setDrawEnd(null)
-  }
+    // Merge with non-PDF annotations (in case there are any)
+    const nonPdfAnnotations = annotations.filter(a => a.location.file_type !== 'pdf')
+    onAnnotationsChange([...nonPdfAnnotations, ...newEntries])
+  }, [artifactId, annotations, onAnnotationsChange])
 
   if (loading) {
     return (
@@ -1374,147 +1453,352 @@ function PdfAnnotationView({
     )
   }
 
-  if (!pdfUrl) {
+  if (error || !pdfUrl) {
     return (
       <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)' }}>
         <div style={{ fontSize: '48px', marginBottom: '12px' }}>❌</div>
-        <div>Failed to load PDF</div>
+        <div>{error || 'Failed to load PDF'}</div>
       </div>
     )
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Page navigation */}
-      <div style={{
-        padding: '8px 16px',
-        background: 'var(--bg)',
-        borderBottom: '1px solid var(--border)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: '12px'
-      }}>
-        <button
-          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-          disabled={currentPage <= 1}
-          style={{
-            padding: '6px 12px',
-            border: '1px solid var(--border)',
-            borderRadius: '6px',
-            background: 'var(--panel-bg)',
-            cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
-            opacity: currentPage <= 1 ? 0.5 : 1
-          }}
-        >
-          ← Prev
-        </button>
-        <span style={{ fontSize: '13px', color: 'var(--text)' }}>
-          Page {currentPage}
-        </span>
-        <button
-          onClick={() => setCurrentPage(p => p + 1)}
-          style={{
-            padding: '6px 12px',
-            border: '1px solid var(--border)',
-            borderRadius: '6px',
-            background: 'var(--panel-bg)',
-            cursor: 'pointer'
-          }}
-        >
-          Next →
-        </button>
-      </div>
+    <div style={{ 
+      height: '550px', 
+      position: 'relative',
+      border: '1px solid var(--border)',
+      borderRadius: '8px',
+      overflow: 'hidden'
+    }}>
+      <PdfAnnotationViewer
+        artifactId={artifactId}
+        fileUrl={pdfUrl}
+        mode={readOnly ? 'reviewer' : 'editor'}
+        inMemoryMode={!readOnly}
+        externalAnnotations={storedAnnotations}
+        onAnnotationsChange={handleStoredAnnotationsChange}
+      />
+    </div>
+  )
+}
 
-      {/* PDF with overlay */}
-      <div 
-        ref={containerRef}
-        style={{
-          flex: 1,
-          position: 'relative',
-          overflow: 'auto',
-          background: '#525659',
-          display: 'flex',
-          justifyContent: 'center',
-          padding: '20px'
-        }}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => {
-          if (isDrawing) {
-            setIsDrawing(false)
-            setDrawStart(null)
-            setDrawEnd(null)
+// Rich Image Annotation View - Converts image to PDF view or uses direct image annotation
+interface RichImageAnnotationViewProps {
+  artifactId: number
+  artifactFilename: string
+  annotations: AnnotationEntry[]
+  onAnnotationsChange: (annotations: AnnotationEntry[]) => void
+  readOnly?: boolean
+}
+
+function RichImageAnnotationView({
+  artifactId,
+  artifactFilename,
+  annotations,
+  onAnnotationsChange,
+  readOnly = false
+}: RichImageAnnotationViewProps) {
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [isPdfMode, setIsPdfMode] = useState(false)
+
+  // Convert AnnotationEntry[] to StoredAnnotation[] - treating image as page 1
+  const storedAnnotations: StoredAnnotation[] = annotations
+    .filter(a => a.location.file_type === 'image' || a.location.file_type === 'pdf')
+    .map(a => {
+      const entry = entryToStoredAnnotation(a)
+      // Ensure page_number is 1 for images treated as PDFs
+      entry.page_number = 1
+      return entry
+    })
+
+  // Fetch the artifact - backend may serve PDF version for images
+  useEffect(() => {
+    let isMounted = true
+    const fetchArtifact = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const token = localStorage.getItem('userId') || ''
+        const res = await fetch(`${API}/api/artifacts/${artifactId}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {}
+        })
+        if (!isMounted) return
+
+        if (res.ok) {
+          const contentType = res.headers.get('Content-Type') || ''
+          const blob = await res.blob()
+          if (!isMounted) return
+          
+          // Check if backend returned PDF (converted from image)
+          if (contentType.includes('pdf')) {
+            setPdfUrl(URL.createObjectURL(blob))
+            setIsPdfMode(true)
+          } else if (contentType.startsWith('image/')) {
+            // Image file - use PdfAnnotationViewer anyway by creating image URL
+            // The viewer can handle images as single-page documents
+            setPdfUrl(URL.createObjectURL(blob))
+            setIsPdfMode(false)
+          } else {
+            setPdfUrl(URL.createObjectURL(blob))
+            setIsPdfMode(false)
           }
-        }}
-      >
-        {/* PDF embed */}
-        <embed
-          src={`${pdfUrl}#page=${currentPage}`}
-          type="application/pdf"
-          style={{
-            width: '100%',
-            height: '600px',
-            maxWidth: '800px',
-            pointerEvents: onAddAnnotation ? 'none' : 'auto'
-          }}
+        } else {
+          setError(`Failed to load image (${res.status})`)
+        }
+      } catch (err) {
+        if (!isMounted) return
+        console.error('Failed to load image:', err)
+        setError('Failed to load image')
+      } finally {
+        if (isMounted) setLoading(false)
+      }
+    }
+    fetchArtifact()
+    return () => {
+      isMounted = false
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+    }
+  }, [artifactId])
+
+  // Handle annotations change
+  const handleStoredAnnotationsChange = useCallback((newStoredAnnotations: StoredAnnotation[]) => {
+    const newEntries = newStoredAnnotations.map(sa => {
+      const entry = storedAnnotationToEntry(sa, artifactId)
+      // Mark as image type if not in PDF mode
+      if (!isPdfMode && entry.location.file_type === 'pdf') {
+        (entry.location as any).file_type = 'image'
+      }
+      return entry
+    })
+    
+    // Merge with non-image/pdf annotations
+    const otherAnnotations = annotations.filter(a => 
+      a.location.file_type !== 'image' && a.location.file_type !== 'pdf'
+    )
+    onAnnotationsChange([...otherAnnotations, ...newEntries])
+  }, [artifactId, annotations, onAnnotationsChange, isPdfMode])
+
+  if (loading) {
+    return (
+      <div style={{ padding: '60px', textAlign: 'center', color: 'var(--muted)' }}>
+        <div style={{ fontSize: '24px', marginBottom: '12px' }}>⏳</div>
+        <div>Loading image...</div>
+      </div>
+    )
+  }
+
+  if (error || !pdfUrl) {
+    return (
+      <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)' }}>
+        <div style={{ fontSize: '48px', marginBottom: '12px' }}>❌</div>
+        <div>{error || 'Failed to load image'}</div>
+      </div>
+    )
+  }
+
+  // If backend returned PDF (converted from image), use PdfAnnotationViewer
+  if (isPdfMode) {
+    return (
+      <div style={{ 
+        height: '550px', 
+        position: 'relative',
+        border: '1px solid var(--border)',
+        borderRadius: '8px',
+        overflow: 'hidden'
+      }}>
+        <PdfAnnotationViewer
+          artifactId={artifactId}
+          fileUrl={pdfUrl}
+          mode={readOnly ? 'reviewer' : 'editor'}
+          inMemoryMode={!readOnly}
+          externalAnnotations={storedAnnotations}
+          onAnnotationsChange={handleStoredAnnotationsChange}
         />
+      </div>
+    )
+  }
 
-        {/* Annotation overlay */}
-        <div style={{
-          position: 'absolute',
-          top: '20px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '100%',
-          maxWidth: '800px',
-          height: '600px',
-          pointerEvents: onAddAnnotation ? 'auto' : 'none'
-        }}>
-          {/* Existing annotations */}
-          {pageAnnotations.map(ann => {
-            const loc = ann.location as any
-            const coords = loc.coordinates || { x: 0, y: 0, width: 0, height: 0 }
-            return (
-              <div
-                key={ann.annotation_id}
-                style={{
-                  position: 'absolute',
-                  left: `${coords.x * 100}%`,
-                  top: `${coords.y * 100}%`,
-                  width: `${coords.width * 100}%`,
-                  height: `${coords.height * 100}%`,
-                  background: `${ANNOTATION_COLORS[ann.color].hex}30`,
-                  border: `2px solid ${ANNOTATION_COLORS[ann.color].hex}`,
-                  borderRadius: '4px',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => onAnnotationHover(ann, e)}
-                onMouseLeave={onAnnotationLeave}
-              />
-            )
-          })}
+  // Fallback: Display image with simple region selection (similar to old ImageAnnotationView)
+  // This is used when backend doesn't convert to PDF
+  return (
+    <ImageAnnotationViewFallback
+      artifactId={artifactId}
+      imageUrl={pdfUrl}
+      artifactFilename={artifactFilename}
+      annotations={annotations}
+      onAnnotationsChange={onAnnotationsChange}
+      readOnly={readOnly}
+    />
+  )
+}
 
-          {/* Drawing preview */}
-          {isDrawing && drawStart && drawEnd && (
-            <div style={{
-              position: 'absolute',
-              left: `${Math.min(drawStart.x, drawEnd.x) * 100}%`,
-              top: `${Math.min(drawStart.y, drawEnd.y) * 100}%`,
-              width: `${Math.abs(drawEnd.x - drawStart.x) * 100}%`,
-              height: `${Math.abs(drawEnd.y - drawStart.y) * 100}%`,
-              background: `${ANNOTATION_COLORS[selectedColor].hex}30`,
-              border: `2px dashed ${ANNOTATION_COLORS[selectedColor].hex}`,
-              borderRadius: '4px',
+// Fallback image annotation view for when PDF conversion isn't available
+interface ImageAnnotationViewFallbackProps {
+  artifactId: number
+  imageUrl: string
+  artifactFilename: string
+  annotations: AnnotationEntry[]
+  onAnnotationsChange: (annotations: AnnotationEntry[]) => void
+  readOnly?: boolean
+}
+
+function ImageAnnotationViewFallback({
+  artifactId,
+  imageUrl,
+  artifactFilename,
+  annotations,
+  onAnnotationsChange,
+  readOnly = false
+}: ImageAnnotationViewFallbackProps) {
+  const [isDrawing, setIsDrawing] = useState(false)
+  const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null)
+  const [drawEnd, setDrawEnd] = useState<{ x: number; y: number } | null>(null)
+  const [selectedColor] = useState<AnnotationColor>('yellow')
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  const imageAnnotations = annotations.filter(a => a.location.file_type === 'image')
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (readOnly || !imageRef.current) return
+    const rect = imageRef.current.getBoundingClientRect()
+    const x = (e.clientX - rect.left) / rect.width
+    const y = (e.clientY - rect.top) / rect.height
+    setIsDrawing(true)
+    setDrawStart({ x, y })
+    setDrawEnd({ x, y })
+  }
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDrawing || !drawStart || !imageRef.current) return
+    const rect = imageRef.current.getBoundingClientRect()
+    const x = (e.clientX - rect.left) / rect.width
+    const y = (e.clientY - rect.top) / rect.height
+    setDrawEnd({ x, y })
+  }
+
+  const handleMouseUp = () => {
+    if (!isDrawing || !drawStart || !drawEnd) {
+      setIsDrawing(false)
+      setDrawStart(null)
+      setDrawEnd(null)
+      return
+    }
+
+    const x = Math.min(drawStart.x, drawEnd.x)
+    const y = Math.min(drawStart.y, drawEnd.y)
+    const width = Math.abs(drawEnd.x - drawStart.x)
+    const height = Math.abs(drawEnd.y - drawStart.y)
+
+    if (width > 0.01 && height > 0.01) {
+      const newAnnotation: AnnotationEntry = {
+        annotation_id: `img_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        artifact_id: artifactId,
+        color: selectedColor,
+        comment: '',
+        location: {
+          file_type: 'image',
+          shape: 'rect',
+          coordinates: { x, y, width, height }
+        } as AnnotationLocationImage,
+        created_at: new Date().toISOString()
+      }
+      onAnnotationsChange([...annotations, newAnnotation])
+    }
+
+    setIsDrawing(false)
+    setDrawStart(null)
+    setDrawEnd(null)
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{
+        flex: 1,
+        position: 'relative',
+        overflow: 'auto',
+        background: '#1e1e1e',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: '20px'
+      }}>
+        <div style={{ position: 'relative', display: 'inline-block' }}>
+          <img
+            ref={imageRef}
+            src={imageUrl}
+            alt={artifactFilename}
+            style={{
+              maxWidth: '100%',
+              maxHeight: '500px',
+              objectFit: 'contain',
+              userSelect: 'none',
               pointerEvents: 'none'
-            }} />
-          )}
+            }}
+            draggable={false}
+          />
+
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              cursor: readOnly ? 'default' : 'crosshair'
+            }}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={() => {
+              if (isDrawing) {
+                setIsDrawing(false)
+                setDrawStart(null)
+                setDrawEnd(null)
+              }
+            }}
+          >
+            {imageAnnotations.map(ann => {
+              const loc = ann.location as AnnotationLocationImage
+              const coords = loc.coordinates || { x: 0, y: 0, width: 0, height: 0 }
+              return (
+                <div
+                  key={ann.annotation_id}
+                  style={{
+                    position: 'absolute',
+                    left: `${coords.x * 100}%`,
+                    top: `${coords.y * 100}%`,
+                    width: `${(coords.width || 0) * 100}%`,
+                    height: `${(coords.height || 0) * 100}%`,
+                    background: `${ANNOTATION_COLORS[ann.color].hex}30`,
+                    border: `2px solid ${ANNOTATION_COLORS[ann.color].hex}`,
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    pointerEvents: 'auto'
+                  }}
+                />
+              )
+            })}
+
+            {isDrawing && drawStart && drawEnd && (
+              <div style={{
+                position: 'absolute',
+                left: `${Math.min(drawStart.x, drawEnd.x) * 100}%`,
+                top: `${Math.min(drawStart.y, drawEnd.y) * 100}%`,
+                width: `${Math.abs(drawEnd.x - drawStart.x) * 100}%`,
+                height: `${Math.abs(drawEnd.y - drawStart.y) * 100}%`,
+                background: `${ANNOTATION_COLORS[selectedColor].hex}30`,
+                border: `2px dashed ${ANNOTATION_COLORS[selectedColor].hex}`,
+                borderRadius: '4px',
+                pointerEvents: 'none'
+              }} />
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Instructions */}
-      {onAddAnnotation && (
+      {!readOnly && (
         <div style={{
           padding: '8px 16px',
           background: 'var(--primary-bg)',
@@ -1523,11 +1807,21 @@ function PdfAnnotationView({
           color: 'var(--primary)',
           textAlign: 'center'
         }}>
-          💡 Click and drag to draw a highlight region on the PDF
+          💡 Click and drag to draw a highlight region on the image
         </div>
       )}
     </div>
   )
+}
+
+// Keep the old interface for backward compatibility, but it's no longer used
+interface PdfAnnotationViewProps {
+  artifactId: number
+  annotations: AnnotationEntry[]
+  selectedColor: AnnotationColor
+  onAddAnnotation?: (location: AnnotationLocation, selectedText?: string) => void
+  onAnnotationHover: (annotation: AnnotationEntry, event: React.MouseEvent) => void
+  onAnnotationLeave: () => void
 }
 
 // Image Annotation View - Uses region-based highlighting

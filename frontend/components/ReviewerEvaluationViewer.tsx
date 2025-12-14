@@ -127,6 +127,503 @@ interface Props {
   onReviewSubmitted?: () => void;
 }
 
+// Component to display code_edit question responses with proper diff view
+function CodeEditQuestionDisplay({ response, artifacts }: { 
+  response: { type: string; value: any; created_at?: string }; 
+  artifacts: Artifact[];
+}) {
+  const [expandedEdits, setExpandedEdits] = useState<{[key: number]: boolean}>({});
+
+  const toggleEdit = (idx: number) => {
+    setExpandedEdits(prev => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const edits = Array.isArray(response.value) ? response.value : [];
+
+  if (edits.length === 0) {
+    return (
+      <div style={{ 
+        padding: 24, 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12,
+        textAlign: 'center',
+        color: 'var(--muted)'
+      }}>
+        <span style={{ fontSize: 32, display: 'block', marginBottom: 8 }}>📝</span>
+        No code edits were made for this question.
+      </div>
+    );
+  }
+
+  // Calculate total lines
+  const totalAdded = edits.reduce((sum: number, e: any) => sum + (e.lines_added || 0), 0);
+  const totalRemoved = edits.reduce((sum: number, e: any) => sum + (e.lines_removed || 0), 0);
+
+  return (
+    <div style={{ 
+      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+      borderRadius: 12,
+      border: '1px solid var(--success)',
+      overflow: 'hidden'
+    }}>
+      {/* Summary Header */}
+      <div style={{ 
+        padding: '16px 20px',
+        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)',
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 22 }}>💻</span>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>
+              Code Edits
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {edits.length} file{edits.length !== 1 ? 's' : ''} modified
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <span style={{ 
+            padding: '6px 12px', 
+            background: 'rgba(34, 197, 94, 0.15)', 
+            color: '#22c55e',
+            borderRadius: 8,
+            fontSize: 13,
+            fontWeight: 700
+          }}>
+            +{totalAdded} lines
+          </span>
+          <span style={{ 
+            padding: '6px 12px', 
+            background: 'rgba(239, 68, 68, 0.15)', 
+            color: '#ef4444',
+            borderRadius: 8,
+            fontSize: 13,
+            fontWeight: 700
+          }}>
+            -{totalRemoved} lines
+          </span>
+        </div>
+      </div>
+
+      {/* Code Edits List */}
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {edits.map((edit: any, idx: number) => {
+          const artifact = artifacts.find(a => a.id === edit.artifact_id);
+          const filename = artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`;
+          const isExpanded = expandedEdits[idx];
+
+          return (
+            <div 
+              key={idx}
+              style={{
+                background: 'var(--bg)',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                overflow: 'hidden'
+              }}
+            >
+              {/* File Header */}
+              <button
+                onClick={() => toggleEdit(idx)}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  background: isExpanded 
+                    ? 'linear-gradient(135deg, var(--success) 0%, #059669 100%)' 
+                    : 'var(--panel-bg)',
+                  color: isExpanded ? 'white' : 'var(--text)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 16 }}>📄</span>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{filename}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ 
+                    padding: '3px 8px', 
+                    background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(34, 197, 94, 0.15)', 
+                    color: isExpanded ? 'white' : '#22c55e',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700
+                  }}>
+                    +{edit.lines_added || 0}
+                  </span>
+                  <span style={{ 
+                    padding: '3px 8px', 
+                    background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(239, 68, 68, 0.15)', 
+                    color: isExpanded ? 'white' : '#ef4444',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700
+                  }}>
+                    -{edit.lines_removed || 0}
+                  </span>
+                  <span style={{ fontSize: 14 }}>
+                    {isExpanded ? '🔼' : '🔽'}
+                  </span>
+                </div>
+              </button>
+
+              {/* Edit Summary */}
+              {edit.edit_summary && (
+                <div style={{
+                  padding: '8px 16px',
+                  background: 'rgba(16, 185, 129, 0.08)',
+                  borderBottom: isExpanded ? '1px solid var(--border)' : 'none',
+                  fontSize: 12,
+                  color: 'var(--muted)'
+                }}>
+                  <strong>Summary:</strong> {edit.edit_summary}
+                </div>
+              )}
+
+              {/* Diff View - Only shown when expanded */}
+              {isExpanded && (
+                <div style={{ maxHeight: 500, overflow: 'auto' }}>
+                  <CodeDiffViewer
+                    originalContent={edit.original_content || ''}
+                    editedContent={edit.edited_content || ''}
+                    filename={filename}
+                    maxHeight={450}
+                    viewMode="side-by-side"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Component for displaying Code Edits Tab - merges both legacy code_edits table data AND Template Lab code_edit question responses
+interface CodeEditsTabContentProps {
+  codeEdits: CodeEditData[];
+  details: EvaluationDetails | null;
+  artifacts: any[];
+}
+
+function CodeEditsTabContent({ codeEdits, details, artifacts }: CodeEditsTabContentProps) {
+  const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
+  
+  // Extract code_edit question responses from Template Lab
+  const questionCodeEdits = React.useMemo(() => {
+    if (!details?.participant_work?.question_responses) return [];
+    return details.participant_work.question_responses
+      .filter((r: any) => r.question_type === 'code_edit' && r.response_data)
+      .map((r: any) => {
+        const data = r.response_data;
+        // Find artifact info
+        const artifactId = data.artifact_id || r.artifact_id;
+        const artifact = artifacts.find((a: any) => a.id === artifactId);
+        
+        // Parse edits
+        const edits = Array.isArray(data.edits) ? data.edits : 
+                      (data.edited_content ? [{
+                        original_content: data.original_content || '',
+                        edited_content: data.edited_content || ''
+                      }] : []);
+        
+        return {
+          type: 'question' as const,
+          id: `q-${r.id}`,
+          questionId: r.question_id,
+          questionText: r.question_text,
+          artifactId,
+          artifactFilename: artifact?.filename || artifact?.title || `Artifact #${artifactId}`,
+          edits,
+          updatedAt: r.updated_at || r.created_at
+        };
+      });
+  }, [details, artifacts]);
+
+  // Convert legacy code edits to common format
+  const legacyCodeEdits = React.useMemo(() => {
+    return codeEdits.map(edit => ({
+      type: 'legacy' as const,
+      id: `l-${edit.id}`,
+      artifactId: edit.artifact_id,
+      artifactFilename: edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`,
+      edits: [{
+        original_content: edit.original_content || '',
+        edited_content: edit.edited_content || '',
+        lines_added: edit.lines_added,
+        lines_removed: edit.lines_removed,
+        edit_summary: edit.edit_summary
+      }],
+      linesAdded: edit.lines_added,
+      linesRemoved: edit.lines_removed,
+      participantName: edit.participant_name,
+      updatedAt: edit.updated_at
+    }));
+  }, [codeEdits]);
+
+  // Combine both sources
+  const allCodeEdits = [...questionCodeEdits, ...legacyCodeEdits];
+  
+  // Calculate totals
+  const totals = React.useMemo(() => {
+    let added = 0, removed = 0;
+    
+    legacyCodeEdits.forEach(e => {
+      added += e.linesAdded || 0;
+      removed += e.linesRemoved || 0;
+    });
+    
+    // For question edits, calculate from diffs
+    questionCodeEdits.forEach(q => {
+      q.edits.forEach((edit: any) => {
+        const origLines = (edit.original_content || '').split('\n');
+        const editLines = (edit.edited_content || '').split('\n');
+        // Simple estimation
+        if (editLines.length > origLines.length) {
+          added += editLines.length - origLines.length;
+        } else {
+          removed += origLines.length - editLines.length;
+        }
+      });
+    });
+    
+    return { added, removed, files: allCodeEdits.length };
+  }, [legacyCodeEdits, questionCodeEdits, allCodeEdits]);
+
+  const toggleExpanded = (id: string) => {
+    setExpandedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  if (allCodeEdits.length === 0) {
+    return (
+      <div style={{
+        background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.05) 100%)',
+        padding: 48,
+        borderRadius: 16,
+        textAlign: 'center',
+        border: '2px dashed rgba(245, 158, 11, 0.3)'
+      }}>
+        <div style={{
+          width: 80,
+          height: 80,
+          borderRadius: '50%',
+          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          margin: '0 auto 20px',
+          fontSize: 36
+        }}>
+          📝
+        </div>
+        <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>No Code Edits</h3>
+        <p style={{ color: 'var(--muted)', margin: 0, fontSize: 14 }}>
+          The participant didn't make any code edits during this evaluation.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Summary Stats */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: 16,
+        marginBottom: 24
+      }}>
+        <div style={{
+          background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(37, 99, 235, 0.08) 100%)',
+          padding: 20,
+          borderRadius: 16,
+          border: '1px solid rgba(59, 130, 246, 0.2)',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: '#22c55e', marginBottom: 4 }}>
+            +{totals.added}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 500 }}>
+            <span style={{ color: '#22c55e' }}>↑</span> Lines Added
+          </div>
+        </div>
+        <div style={{
+          background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.08) 100%)',
+          padding: 20,
+          borderRadius: 16,
+          border: '1px solid rgba(239, 68, 68, 0.2)',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: '#ef4444', marginBottom: 4 }}>
+            -{totals.removed}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 500 }}>
+            <span style={{ color: '#ef4444' }}>↓</span> Lines Removed
+          </div>
+        </div>
+        <div style={{
+          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.08) 100%)',
+          padding: 20,
+          borderRadius: 16,
+          border: '1px solid rgba(245, 158, 11, 0.2)',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--warning)', marginBottom: 4 }}>
+            {totals.files}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 500 }}>
+            <span style={{ color: 'var(--warning)' }}>📄</span> Code Edits
+          </div>
+        </div>
+      </div>
+
+      {/* Code Edits List */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {allCodeEdits.map((item) => {
+          const isExpanded = expandedItems.has(item.id);
+          
+          return (
+            <div
+              key={item.id}
+              style={{
+                background: 'var(--bg)',
+                borderRadius: 16,
+                border: isExpanded ? '2px solid var(--warning)' : '1px solid var(--border)',
+                boxShadow: isExpanded ? '0 8px 24px rgba(245, 158, 11, 0.15)' : '0 2px 8px rgba(0,0,0,0.04)',
+                overflow: 'hidden',
+                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
+              }}
+            >
+              {/* Header */}
+              <button
+                onClick={() => toggleExpanded(item.id)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: 16,
+                  background: isExpanded 
+                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.1) 100%)'
+                    : 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: item.type === 'question' 
+                      ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.15) 0%, rgba(139, 92, 246, 0.15) 100%)'
+                      : 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 18,
+                    flexShrink: 0
+                  }}>
+                    {item.type === 'question' ? '❓' : '📄'}
+                  </div>
+                  <div>
+                    <h4 style={{ margin: '0 0 4px', fontWeight: 600, fontSize: 15 }}>
+                      {item.artifactFilename}
+                    </h4>
+                    {item.type === 'question' && (item as any).questionText && (
+                      <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                        Question: {(item as any).questionText}
+                      </p>
+                    )}
+                    {item.type === 'legacy' && (item as any).participantName && (
+                      <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                        Edited by: <span style={{ fontWeight: 500 }}>{(item as any).participantName}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {item.type === 'question' && (
+                    <span style={{
+                      padding: '4px 8px',
+                      background: 'rgba(168, 85, 247, 0.15)',
+                      color: '#a855f7',
+                      borderRadius: 6,
+                      fontSize: 11,
+                      fontWeight: 600
+                    }}>
+                      Template Lab
+                    </span>
+                  )}
+                  <span style={{ fontSize: 16 }}>
+                    {isExpanded ? '🔼' : '🔽'}
+                  </span>
+                </div>
+              </button>
+
+              {/* Expanded Content */}
+              {isExpanded && (
+                <div style={{ padding: 16, borderTop: '1px solid var(--border)' }}>
+                  {item.edits.map((edit: any, editIdx: number) => (
+                    <div key={editIdx} style={{ marginBottom: editIdx < item.edits.length - 1 ? 16 : 0 }}>
+                      {edit.edit_summary && (
+                        <div style={{
+                          padding: '8px 12px',
+                          background: 'rgba(16, 185, 129, 0.08)',
+                          borderRadius: 8,
+                          marginBottom: 12,
+                          fontSize: 12,
+                          color: 'var(--muted)'
+                        }}>
+                          <strong>Summary:</strong> {edit.edit_summary}
+                        </div>
+                      )}
+                      <div style={{ maxHeight: 500, overflow: 'auto', borderRadius: 8 }}>
+                        <CodeDiffViewer
+                          originalContent={edit.original_content || ''}
+                          editedContent={edit.edited_content || ''}
+                          filename={item.artifactFilename}
+                          maxHeight={450}
+                          viewMode="side-by-side"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {item.updatedAt && (
+                    <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
+                      🕐 Last updated: {new Date(item.updatedAt).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function ReviewerEvaluationViewer({ evaluationId, onClose, onReviewSubmitted }: Props) {
   const { addNotification } = useNotification();
   const [loading, setLoading] = useState(true);
@@ -1264,124 +1761,10 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                             {response.value || 'No text provided'}
                           </div>
                         ) : questionType === 'code_edit' ? (
-                          <div style={{ 
-                            padding: 16, 
-                            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%)',
-                            borderRadius: 12,
-                            border: '1px solid var(--success)'
-                          }}>
-                            <div style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
-                              gap: 8,
-                              marginBottom: 12
-                            }}>
-                              <span style={{ fontSize: 20 }}>💻</span>
-                              <span style={{ fontWeight: 600, color: 'var(--success-text)' }}>
-                                Code Edits ({Array.isArray(response.value) ? response.value.length : 0} file{Array.isArray(response.value) && response.value.length !== 1 ? 's' : ''})
-                              </span>
-                            </div>
-                            
-                            {/* Show inline code edits */}
-                            {Array.isArray(response.value) && response.value.length > 0 ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                                {response.value.map((edit: any, editIdx: number) => {
-                                  const artifact = details?.artifacts?.find((a: any) => a.id === edit.artifact_id);
-                                  return (
-                                    <div 
-                                      key={editIdx}
-                                      style={{
-                                        background: 'var(--bg)',
-                                        borderRadius: 8,
-                                        overflow: 'hidden',
-                                        border: '1px solid var(--border)'
-                                      }}
-                                    >
-                                      <div style={{
-                                        padding: '10px 14px',
-                                        background: 'var(--success)',
-                                        color: 'white',
-                                        fontWeight: 600,
-                                        fontSize: 13,
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center'
-                                      }}>
-                                        <span>📄 {artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`}</span>
-                                        <div style={{ display: 'flex', gap: 8 }}>
-                                          {edit.lines_added > 0 && (
-                                            <span style={{ 
-                                              padding: '2px 6px', 
-                                              background: 'rgba(255,255,255,0.2)', 
-                                              borderRadius: 4,
-                                              fontSize: 11 
-                                            }}>
-                                              +{edit.lines_added}
-                                            </span>
-                                          )}
-                                          {edit.lines_removed > 0 && (
-                                            <span style={{ 
-                                              padding: '2px 6px', 
-                                              background: 'rgba(255,255,255,0.2)', 
-                                              borderRadius: 4,
-                                              fontSize: 11 
-                                            }}>
-                                              -{edit.lines_removed}
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                      {edit.edit_summary && (
-                                        <div style={{
-                                          padding: '8px 14px',
-                                          background: 'rgba(16, 185, 129, 0.1)',
-                                          borderBottom: '1px solid var(--border)',
-                                          fontSize: 12,
-                                          color: 'var(--muted)'
-                                        }}>
-                                          <strong>Summary:</strong> {edit.edit_summary}
-                                        </div>
-                                      )}
-                                      <div style={{ 
-                                        maxHeight: 300, 
-                                        overflow: 'auto',
-                                        fontSize: 12,
-                                        fontFamily: 'Monaco, Menlo, monospace'
-                                      }}>
-                                        {/* Simple diff display */}
-                                        <pre style={{
-                                          margin: 0,
-                                          padding: 12,
-                                          background: 'var(--code-bg)',
-                                          color: 'var(--code-text)',
-                                          whiteSpace: 'pre-wrap',
-                                          wordBreak: 'break-word'
-                                        }}>
-                                          {edit.edited_content?.slice(0, 1000) || 'No content'}
-                                          {edit.edited_content?.length > 1000 && '\n... (truncated)'}
-                                        </pre>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                                No code edits were made for this question.
-                              </div>
-                            )}
-                            
-                            <div style={{ 
-                              marginTop: 12,
-                              fontSize: 12, 
-                              color: 'var(--muted)',
-                              padding: '8px 12px',
-                              background: 'var(--bg)',
-                              borderRadius: 6
-                            }}>
-                              💡 For full diff view, see the "Code Edits" tab above.
-                            </div>
-                          </div>
+                          <CodeEditQuestionDisplay 
+                            response={response}
+                            artifacts={details?.artifacts || []}
+                          />
                         ) : (
                           <div style={{ 
                             padding: 16, 
@@ -1406,279 +1789,13 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           </div>
         )}
 
-        {/* Code Edits Tab */}
+        {/* Code Edits Tab - Shows both legacy code_edits table AND Template Lab code_edit question responses */}
         {activeTab === 'code-edits' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {/* Section Header */}
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: 12,
-              paddingBottom: 16,
-              borderBottom: '2px solid var(--border)'
-            }}>
-              <div style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 22,
-                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)'
-              }}>
-                ✏️
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Code Edits</h3>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
-                  View participant's code modifications
-                </p>
-              </div>
-            </div>
-
-            {codeEdits.length === 0 ? (
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.05) 100%)',
-                padding: 48,
-                borderRadius: 16,
-                textAlign: 'center',
-                border: '2px dashed rgba(245, 158, 11, 0.3)'
-              }}>
-                <div style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 20px',
-                  fontSize: 36
-                }}>
-                  📝
-                </div>
-                <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>No Code Edits</h3>
-                <p style={{ color: 'var(--muted)', margin: 0, fontSize: 14 }}>
-                  The participant didn't make any code edits during this evaluation.
-                </p>
-              </div>
-            ) : (
-              <>
-                {/* Code Edits Summary */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                  gap: 16
-                }}>
-                  <div style={{
-                    background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(37, 99, 235, 0.08) 100%)',
-                    padding: 20,
-                    borderRadius: 16,
-                    border: '1px solid rgba(59, 130, 246, 0.2)',
-                    textAlign: 'center',
-                    transition: 'all 0.3s ease'
-                  }}>
-                    <div style={{ 
-                      fontSize: 32, 
-                      fontWeight: 700, 
-                      color: 'var(--primary)',
-                      marginBottom: 4
-                    }}>
-                      +{codeEdits.reduce((sum, e) => sum + e.lines_added, 0)}
-                    </div>
-                    <div style={{ 
-                      fontSize: 13, 
-                      color: 'var(--muted)',
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6
-                    }}>
-                      <span style={{ color: 'var(--primary)' }}>↑</span> Lines Added
-                    </div>
-                  </div>
-                  <div style={{
-                    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.08) 100%)',
-                    padding: 20,
-                    borderRadius: 16,
-                    border: '1px solid rgba(239, 68, 68, 0.2)',
-                    textAlign: 'center',
-                    transition: 'all 0.3s ease'
-                  }}>
-                    <div style={{ 
-                      fontSize: 32, 
-                      fontWeight: 700, 
-                      color: 'var(--danger)',
-                      marginBottom: 4
-                    }}>
-                      -{codeEdits.reduce((sum, e) => sum + e.lines_removed, 0)}
-                    </div>
-                    <div style={{ 
-                      fontSize: 13, 
-                      color: 'var(--muted)',
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6
-                    }}>
-                      <span style={{ color: 'var(--danger)' }}>↓</span> Lines Removed
-                    </div>
-                  </div>
-                  <div style={{
-                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.08) 100%)',
-                    padding: 20,
-                    borderRadius: 16,
-                    border: '1px solid rgba(245, 158, 11, 0.2)',
-                    textAlign: 'center',
-                    transition: 'all 0.3s ease'
-                  }}>
-                    <div style={{ 
-                      fontSize: 32, 
-                      fontWeight: 700, 
-                      color: 'var(--warning)',
-                      marginBottom: 4
-                    }}>
-                      {codeEdits.length}
-                    </div>
-                    <div style={{ 
-                      fontSize: 13, 
-                      color: 'var(--muted)',
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6
-                    }}>
-                      <span style={{ color: 'var(--warning)' }}>📄</span> Files Edited
-                    </div>
-                  </div>
-                </div>
-
-                {/* Code Edits List */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {codeEdits.map(edit => (
-                    <div
-                      key={edit.id}
-                      style={{
-                        background: 'var(--bg)',
-                        padding: 24,
-                        borderRadius: 16,
-                        border: selectedCodeEdit?.id === edit.id ? '2px solid var(--warning)' : '1px solid var(--border)',
-                        boxShadow: selectedCodeEdit?.id === edit.id 
-                          ? '0 8px 24px rgba(245, 158, 11, 0.15)' 
-                          : '0 2px 8px rgba(0,0,0,0.04)',
-                        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                          <div style={{
-                            width: 40,
-                            height: 40,
-                            borderRadius: 10,
-                            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.15) 100%)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 18,
-                            flexShrink: 0
-                          }}>
-                            📄
-                          </div>
-                          <div>
-                            <h4 style={{ margin: '0 0 4px', fontWeight: 600, fontSize: 15 }}>
-                              {edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`}
-                            </h4>
-                            {edit.participant_name && (
-                              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
-                                Edited by: <span style={{ fontWeight: 500 }}>{edit.participant_name}</span>
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{
-                            padding: '6px 12px',
-                            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.15) 100%)',
-                            color: 'var(--primary)',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 700
-                          }}>
-                            +{edit.lines_added}
-                          </span>
-                          <span style={{
-                            padding: '6px 12px',
-                            background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                            color: 'var(--danger)',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 700
-                          }}>
-                            -{edit.lines_removed}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Toggle Diff View */}
-                      <button
-                        onClick={() => {
-                          if (selectedCodeEdit?.id === edit.id) {
-                            setSelectedCodeEdit(null);
-                          } else {
-                            setSelectedCodeEdit(edit);
-                          }
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '12px 16px',
-                          background: selectedCodeEdit?.id === edit.id 
-                            ? 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)' 
-                            : 'var(--panel-bg)',
-                          color: selectedCodeEdit?.id === edit.id ? 'white' : 'var(--text)',
-                          border: selectedCodeEdit?.id === edit.id ? 'none' : '1px solid var(--border)',
-                          borderRadius: 10,
-                          cursor: 'pointer',
-                          fontWeight: 600,
-                          fontSize: 14,
-                          marginBottom: selectedCodeEdit?.id === edit.id ? 16 : 0,
-                          transition: 'all 0.3s ease',
-                          boxShadow: selectedCodeEdit?.id === edit.id 
-                            ? '0 4px 12px rgba(245, 158, 11, 0.3)' 
-                            : 'none'
-                        }}
-                      >
-                        {selectedCodeEdit?.id === edit.id ? '🔼 Hide Diff View' : '🔽 Show Diff View'}
-                      </button>
-
-                      {/* Diff View */}
-                      {selectedCodeEdit?.id === edit.id && (
-                        <div style={{ marginTop: 12 }}>
-                          <CodeDiffViewer
-                            originalContent={edit.original_content || ''}
-                            editedContent={edit.edited_content || ''}
-                            filename={edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`}
-                            maxHeight={400}
-                            viewMode="side-by-side"
-                          />
-                        </div>
-                      )}
-
-                      {edit.updated_at && (
-                        <p style={{ margin: '16px 0 0', fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
-                          🕐 Last updated: {new Date(edit.updated_at).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <CodeEditsTabContent 
+            codeEdits={codeEdits}
+            details={details}
+            artifacts={details?.artifacts || []}
+          />
         )}
 
         {/* Review Tab */}
