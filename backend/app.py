@@ -12408,6 +12408,64 @@ def get_evaluation_details_for_researcher(study_id, evaluation_id):
                         "reviewer_name": review["reviewer_name"]
                     }
 
+                # Get artifacts for this task
+                cursor.execute("""
+                    SELECT a.id, a.title, a.file_path, a.pdf_path, a.type as artifact_type, 
+                           a.description, a.file_size, a.mime_type, a.generation_method,
+                           ta.display_position
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.task_artifacts ta ON a.id = ta.artifact_id
+                    WHERE ta.task_id = %s
+                    ORDER BY ta.display_position, a.title
+                """, (evaluation["task_id"],))
+                
+                task_artifacts = []
+                artifact_ids = []
+                for artifact in cursor.fetchall():
+                    file_path = artifact.get("file_path") or ""
+                    filename = file_path.split('/')[-1] if file_path else artifact.get("title") or f"artifact_{artifact['id']}"
+                    task_artifacts.append({
+                        "id": artifact["id"],
+                        "title": artifact["title"],
+                        "filename": filename,
+                        "file_path": file_path,
+                        "type": artifact["artifact_type"],
+                        "description": artifact["description"],
+                        "file_size": artifact["file_size"],
+                        "mime_type": artifact.get("mime_type"),
+                        "generation_method": artifact.get("generation_method", "human"),
+                        "display_position": artifact.get("display_position", 0)
+                    })
+                    artifact_ids.append(artifact["id"])
+
+                # Get participant's canvas-based artifact annotations (for PdfAnnotationViewer)
+                artifact_annotations = {}
+                if artifact_ids:
+                    # Get the participant's user_id
+                    participant_user_id = evaluation["participant_id"]
+                    
+                    cursor.execute("""
+                        SELECT id, artifact_id, user_id, page_number, type, data, created_at, updated_at
+                        FROM evalify_schema.artifact_annotations
+                        WHERE artifact_id = ANY(%s) AND user_id = %s
+                        ORDER BY artifact_id, page_number, created_at
+                    """, (artifact_ids, participant_user_id))
+                    
+                    for ann in cursor.fetchall():
+                        art_id = ann["artifact_id"]
+                        if art_id not in artifact_annotations:
+                            artifact_annotations[art_id] = []
+                        artifact_annotations[art_id].append({
+                            "id": ann["id"],
+                            "artifact_id": ann["artifact_id"],
+                            "user_id": ann["user_id"],
+                            "page_number": ann["page_number"],
+                            "type": ann["type"],
+                            "data": ann["data"],
+                            "created_at": ann["created_at"].isoformat() if ann.get("created_at") else None,
+                            "updated_at": ann["updated_at"].isoformat() if ann.get("updated_at") else None
+                        })
+
                 return jsonify({
                     "evaluation": {
                         "id": evaluation["id"],
@@ -12433,8 +12491,10 @@ def get_evaluation_details_for_researcher(study_id, evaluation_id):
                     },
                     "participant_work": {
                         "annotations": annotations,
+                        "artifact_annotations": artifact_annotations,
                         "question_responses": question_responses_dict
                     },
+                    "artifacts": task_artifacts,
                     "review": review_data
                 }), 200
 
