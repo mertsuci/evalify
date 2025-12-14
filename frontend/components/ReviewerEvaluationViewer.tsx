@@ -1084,7 +1084,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                         ) : questionType === 'annotation_h' ? (
                           <AnnotationQuestionRenderer
                             question={question as AnnotationHQuestion}
-                            artifacts={details.artifacts}
+                            artifacts={details?.artifacts || []}
+                            artifactContents={artifactContents}
                             annotations={(response.value || []) as AnnotationEntry[]}
                             onAnnotationsChange={() => {}} // Read-only
                             readOnly={true}

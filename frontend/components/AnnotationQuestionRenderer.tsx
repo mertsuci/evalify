@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { 
   AnnotationColor, 
   ANNOTATION_COLORS, 
@@ -7,7 +7,7 @@ import {
   AnnotationHColorDefinitions,
   AnnotationLocation
 } from '../types/templateLab'
-import AnnotationCommentPopup, { ColorPaletteSelector, CommentInputModal } from './AnnotationCommentPopup'
+import AnnotationCommentPopup, { ColorPaletteSelector, CommentInputModal, FloatingAnnotationToolbar, HighlightToast } from './AnnotationCommentPopup'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -113,14 +113,14 @@ function getLanguage(artifact: Artifact): string {
 
 export default function AnnotationQuestionRenderer({
   question,
-  artifacts,
+  artifacts = [],
   artifactContents: preloadedContents,
-  annotations,
+  annotations = [],
   onAnnotationsChange,
   readOnly = false
 }: AnnotationQuestionRendererProps) {
   const [selectedArtifactId, setSelectedArtifactId] = useState<number | null>(
-    artifacts.length > 0 ? artifacts[0].id : null
+    artifacts && artifacts.length > 0 ? artifacts[0].id : null
   )
   const [artifactContent, setArtifactContent] = useState<string | null>(null)
   const [loadingContent, setLoadingContent] = useState(false)
@@ -192,7 +192,7 @@ export default function AnnotationQuestionRenderer({
     return `ann_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
   }
 
-  // Add a new annotation
+  // Add a new annotation (opens comment modal)
   const addAnnotation = useCallback((location: AnnotationLocation, selectedText?: string) => {
     setPendingAnnotation({
       annotation_id: generateAnnotationId(),
@@ -203,6 +203,19 @@ export default function AnnotationQuestionRenderer({
     })
     setShowCommentModal(true)
   }, [selectedArtifactId, selectedColor])
+
+  // Quick highlight - instantly save annotation without comment modal
+  const quickHighlight = useCallback((location: AnnotationLocation, selectedText: string, color: AnnotationColor) => {
+    const newAnnotation: AnnotationEntry = {
+      annotation_id: generateAnnotationId(),
+      artifact_id: selectedArtifactId!,
+      color,
+      location,
+      comment: '', // Empty comment for quick highlights
+      created_at: new Date().toISOString()
+    }
+    onAnnotationsChange([...annotations, newAnnotation])
+  }, [selectedArtifactId, annotations, onAnnotationsChange])
 
   // Save annotation with comment
   const saveAnnotation = useCallback((comment: string) => {
@@ -385,7 +398,10 @@ export default function AnnotationQuestionRenderer({
             language={getLanguage(selectedArtifact)}
             annotations={artifactAnnotations}
             selectedColor={selectedColor}
+            allowedColors={allowedColors}
+            colorDefinitions={question.color_definitions}
             onAddAnnotation={!readOnly ? addAnnotation : undefined}
+            onQuickHighlight={!readOnly ? quickHighlight : undefined}
             onAnnotationHover={handleAnnotationHover}
             onAnnotationLeave={() => setHoveredAnnotation(null)}
           />
@@ -394,7 +410,10 @@ export default function AnnotationQuestionRenderer({
             content={artifactContent || ''}
             annotations={artifactAnnotations}
             selectedColor={selectedColor}
+            allowedColors={allowedColors}
+            colorDefinitions={question.color_definitions}
             onAddAnnotation={!readOnly ? addAnnotation : undefined}
+            onQuickHighlight={!readOnly ? quickHighlight : undefined}
             onAnnotationHover={handleAnnotationHover}
             onAnnotationLeave={() => setHoveredAnnotation(null)}
           />
@@ -549,13 +568,16 @@ function getFileTypeIcon(fileType: string): string {
   }
 }
 
-// Code Annotation View (simplified version - can be enhanced with Monaco later)
+// Code Annotation View - Premium text selection with Kindle-style toolbar
 interface CodeAnnotationViewProps {
   content: string
   language: string
   annotations: AnnotationEntry[]
   selectedColor: AnnotationColor
+  allowedColors?: AnnotationColor[]
+  colorDefinitions?: AnnotationHColorDefinitions
   onAddAnnotation?: (location: AnnotationLocation, selectedText?: string) => void
+  onQuickHighlight?: (location: AnnotationLocation, selectedText: string, color: AnnotationColor) => void
   onAnnotationHover: (annotation: AnnotationEntry, event: React.MouseEvent) => void
   onAnnotationLeave: () => void
 }
@@ -565,149 +587,411 @@ function CodeAnnotationView({
   language,
   annotations,
   selectedColor,
+  allowedColors = ['yellow', 'red', 'green', 'blue', 'purple'],
+  colorDefinitions,
   onAddAnnotation,
+  onQuickHighlight,
   onAnnotationHover,
   onAnnotationLeave
 }: CodeAnnotationViewProps) {
-  const lines = content.split('\n')
-  const [selectionStart, setSelectionStart] = useState<number | null>(null)
-  const [selectionEnd, setSelectionEnd] = useState<number | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [showToolbar, setShowToolbar] = useState(false)
+  const [toolbarPosition, setToolbarPosition] = useState({ x: 0, y: 0 })
+  const [currentSelection, setCurrentSelection] = useState<{
+    text: string
+    charStart: number
+    charEnd: number
+    lineStart: number
+    lineEnd: number
+  } | null>(null)
+  const [activeColor, setActiveColor] = useState<AnnotationColor>(selectedColor)
+  const [showToast, setShowToast] = useState<{ color: AnnotationColor; text: string } | null>(null)
 
-  // Get annotations for a line
-  const getLineAnnotations = (lineNum: number) => {
-    return annotations.filter(a => {
-      if (a.location.file_type !== 'code') return false
-      const loc = a.location as any
-      return lineNum >= loc.start_line && lineNum <= loc.end_line
+  // Update active color when parent changes
+  useEffect(() => {
+    setActiveColor(selectedColor)
+  }, [selectedColor])
+
+  // Calculate line number from character offset
+  const getLineFromOffset = (offset: number): number => {
+    let charCount = 0
+    const lines = content.split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      charCount += lines[i].length + 1 // +1 for newline
+      if (charCount > offset) return i + 1
+    }
+    return lines.length
+  }
+
+  // Handle text selection with floating toolbar
+  const handleMouseUp = useCallback((e: React.MouseEvent) => {
+    if (!onAddAnnotation) return
+
+    const selection = window.getSelection()
+    if (!selection || selection.isCollapsed) {
+      setShowToolbar(false)
+      setCurrentSelection(null)
+      return
+    }
+
+    const selectedText = selection.toString()
+    if (!selectedText.trim()) {
+      setShowToolbar(false)
+      setCurrentSelection(null)
+      return
+    }
+
+    // Get selection range relative to container
+    const range = selection.getRangeAt(0)
+    
+    // Check if selection is within our container
+    if (!containerRef.current?.contains(range.commonAncestorContainer)) {
+      return
+    }
+
+    // Calculate character offsets
+    const preSelectionRange = range.cloneRange()
+    preSelectionRange.selectNodeContents(containerRef.current!)
+    preSelectionRange.setEnd(range.startContainer, range.startOffset)
+    const charStart = preSelectionRange.toString().length
+    const charEnd = charStart + selectedText.length
+
+    // Calculate line numbers
+    const lineStart = getLineFromOffset(charStart)
+    const lineEnd = getLineFromOffset(charEnd - 1)
+
+    // Get selection rectangle for toolbar position
+    const rect = range.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const topY = rect.top
+
+    setCurrentSelection({
+      text: selectedText,
+      charStart,
+      charEnd,
+      lineStart,
+      lineEnd
+    })
+    setToolbarPosition({ x: centerX, y: topY })
+    setShowToolbar(true)
+  }, [onAddAnnotation, content])
+
+  // Quick highlight without note
+  const handleQuickHighlight = useCallback(() => {
+    if (!currentSelection || !onAddAnnotation) return
+
+    const location: AnnotationLocation = {
+      file_type: 'code' as const,
+      start_line: currentSelection.lineStart,
+      end_line: currentSelection.lineEnd,
+      char_start: currentSelection.charStart,
+      char_end: currentSelection.charEnd,
+      preview: currentSelection.text.slice(0, 100)
+    }
+
+    // If quick highlight handler exists, use it
+    if (onQuickHighlight) {
+      onQuickHighlight(location, currentSelection.text, activeColor)
+    } else {
+      // Fall back to regular add with empty comment
+      onAddAnnotation(location, currentSelection.text)
+    }
+
+    // Show toast
+    setShowToast({ color: activeColor, text: currentSelection.text })
+    setTimeout(() => setShowToast(null), 2500)
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [currentSelection, onAddAnnotation, onQuickHighlight, activeColor])
+
+  // Add note (opens comment modal)
+  const handleAddNote = useCallback(() => {
+    if (!currentSelection || !onAddAnnotation) return
+
+    const location: AnnotationLocation = {
+      file_type: 'code' as const,
+      start_line: currentSelection.lineStart,
+      end_line: currentSelection.lineEnd,
+      char_start: currentSelection.charStart,
+      char_end: currentSelection.charEnd,
+      preview: currentSelection.text.slice(0, 100)
+    }
+
+    onAddAnnotation(location, currentSelection.text)
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [currentSelection, onAddAnnotation])
+
+  // Close toolbar
+  const handleCloseToolbar = useCallback(() => {
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [])
+
+  // Render content with highlights
+  const renderHighlightedContent = () => {
+    if (annotations.length === 0) {
+      return renderCodeLines(content, [])
+    }
+
+    // Get code annotations with character positions
+    const codeAnnotations = annotations
+      .filter(a => a.location.file_type === 'code')
+      .map(a => ({
+        ...a,
+        charStart: (a.location as any).char_start,
+        charEnd: (a.location as any).char_end,
+        startLine: (a.location as any).start_line,
+        endLine: (a.location as any).end_line
+      }))
+      .filter(a => a.charStart !== undefined && a.charEnd !== undefined)
+      .sort((a, b) => a.charStart - b.charStart)
+
+    return renderCodeLines(content, codeAnnotations)
+  }
+
+  // Render code with line numbers and inline highlights
+  const renderCodeLines = (code: string, highlights: any[]) => {
+    const lines = code.split('\n')
+    let charOffset = 0
+
+    return lines.map((line, idx) => {
+      const lineNum = idx + 1
+      const lineStart = charOffset
+      const lineEnd = charOffset + line.length
+      charOffset += line.length + 1 // +1 for newline
+
+      // Find highlights that affect this line
+      const lineHighlights = highlights.filter(h => 
+        (h.charStart >= lineStart && h.charStart < lineEnd) ||
+        (h.charEnd > lineStart && h.charEnd <= lineEnd) ||
+        (h.charStart < lineStart && h.charEnd > lineEnd)
+      )
+
+      // Check for line-based annotations (legacy support)
+      const lineLevelAnnotations = annotations.filter(a => {
+        if (a.location.file_type !== 'code') return false
+        const loc = a.location as any
+        // Only use line-based if no char positions
+        if (loc.char_start !== undefined) return false
+        return lineNum >= loc.start_line && lineNum <= loc.end_line
+      })
+
+      const hasLineLevelHighlight = lineLevelAnnotations.length > 0
+      const primaryLineAnnotation = lineLevelAnnotations[0]
+
+      return (
+        <div
+          key={lineNum}
+          style={{
+            display: 'flex',
+            minHeight: '22px',
+            background: hasLineLevelHighlight && !lineHighlights.length
+              ? `${ANNOTATION_COLORS[primaryLineAnnotation.color].hex}20`
+              : 'transparent',
+            borderLeft: hasLineLevelHighlight && !lineHighlights.length
+              ? `3px solid ${ANNOTATION_COLORS[primaryLineAnnotation.color].hex}`
+              : '3px solid transparent',
+            transition: 'background 0.15s'
+          }}
+          onMouseEnter={(e) => {
+            if (primaryLineAnnotation && !lineHighlights.length) {
+              onAnnotationHover(primaryLineAnnotation, e)
+            }
+          }}
+          onMouseLeave={() => {
+            if (primaryLineAnnotation && !lineHighlights.length) {
+              onAnnotationLeave()
+            }
+          }}
+        >
+          {/* Line number gutter */}
+          <span style={{
+            width: '48px',
+            padding: '0 12px 0 8px',
+            textAlign: 'right',
+            color: '#6e7681',
+            fontSize: '12px',
+            userSelect: 'none',
+            flexShrink: 0,
+            borderRight: '1px solid #30363d',
+            background: 'rgba(0,0,0,0.2)'
+          }}>
+            {lineNum}
+          </span>
+
+          {/* Code content with inline highlights */}
+          <pre style={{
+            margin: 0,
+            padding: '0 16px',
+            flex: 1,
+            whiteSpace: 'pre',
+            overflow: 'visible',
+            fontFamily: '"Fira Code", "JetBrains Mono", Monaco, Menlo, monospace',
+            fontSize: '13px',
+            lineHeight: '22px'
+          }}>
+            {renderLineWithHighlights(line, lineStart, lineHighlights)}
+          </pre>
+        </div>
+      )
     })
   }
 
-  // Handle line selection
-  const handleLineClick = (lineNum: number, event: React.MouseEvent) => {
-    if (!onAddAnnotation) return
-
-    if (event.shiftKey && selectionStart !== null) {
-      // Range selection
-      const start = Math.min(selectionStart, lineNum)
-      const end = Math.max(selectionStart, lineNum)
-      setSelectionEnd(end)
-      
-      const selectedLines = lines.slice(start - 1, end).join('\n')
-      onAddAnnotation({
-        file_type: 'code',
-        start_line: start,
-        end_line: end,
-        preview: selectedLines.slice(0, 100)
-      }, selectedLines)
-      
-      setSelectionStart(null)
-      setSelectionEnd(null)
-    } else {
-      // Single line selection
-      setSelectionStart(lineNum)
-      setSelectionEnd(lineNum)
-      
-      const selectedLine = lines[lineNum - 1]
-      onAddAnnotation({
-        file_type: 'code',
-        start_line: lineNum,
-        end_line: lineNum,
-        preview: selectedLine.slice(0, 100)
-      }, selectedLine)
-      
-      setSelectionStart(null)
+  // Render a single line with inline character-level highlights
+  const renderLineWithHighlights = (line: string, lineOffset: number, highlights: any[]) => {
+    if (highlights.length === 0) {
+      return <span>{line || ' '}</span>
     }
+
+    const elements: JSX.Element[] = []
+    let currentPos = 0
+
+    // Sort highlights by start position
+    const sortedHighlights = highlights.sort((a, b) => a.charStart - b.charStart)
+
+    sortedHighlights.forEach((highlight, idx) => {
+      const relativeStart = Math.max(0, highlight.charStart - lineOffset)
+      const relativeEnd = Math.min(line.length, highlight.charEnd - lineOffset)
+
+      // Skip if highlight doesn't actually touch this line's content
+      if (relativeStart >= line.length || relativeEnd <= 0) return
+
+      // Add un-highlighted text before this highlight
+      if (relativeStart > currentPos) {
+        elements.push(
+          <span key={`text-${idx}-before`}>{line.slice(currentPos, relativeStart)}</span>
+        )
+      }
+
+      // Add highlighted text
+      const highlightedText = line.slice(Math.max(0, relativeStart), Math.min(line.length, relativeEnd))
+      elements.push(
+        <span
+          key={`highlight-${highlight.annotation_id}`}
+          style={{
+            background: `${ANNOTATION_COLORS[highlight.color].hex}40`,
+            borderRadius: '2px',
+            padding: '1px 0',
+            borderBottom: `2px solid ${ANNOTATION_COLORS[highlight.color].hex}`,
+            cursor: 'pointer',
+            transition: 'all 0.15s'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = `${ANNOTATION_COLORS[highlight.color].hex}60`
+            onAnnotationHover(highlight, e)
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = `${ANNOTATION_COLORS[highlight.color].hex}40`
+            onAnnotationLeave()
+          }}
+        >
+          {highlightedText}
+        </span>
+      )
+
+      currentPos = Math.max(currentPos, relativeEnd)
+    })
+
+    // Add remaining text
+    if (currentPos < line.length) {
+      elements.push(
+        <span key="text-end">{line.slice(currentPos)}</span>
+      )
+    }
+
+    return elements.length > 0 ? <>{elements}</> : <span>{line || ' '}</span>
   }
 
   return (
-    <div style={{
-      fontFamily: 'Monaco, Menlo, "Ubuntu Mono", monospace',
-      fontSize: '13px',
-      lineHeight: '1.5',
-      background: '#1e1e1e',
-      color: '#d4d4d4',
-      overflow: 'auto'
-    }}>
-      {lines.map((line, idx) => {
-        const lineNum = idx + 1
-        const lineAnnotations = getLineAnnotations(lineNum)
-        const hasAnnotation = lineAnnotations.length > 0
-        const primaryAnnotation = lineAnnotations[0]
-        const bgColor = hasAnnotation 
-          ? `${ANNOTATION_COLORS[primaryAnnotation.color].hex}30`
-          : 'transparent'
-        const borderColor = hasAnnotation 
-          ? ANNOTATION_COLORS[primaryAnnotation.color].hex
-          : 'transparent'
+    <div style={{ position: 'relative' }}>
+      <div
+        ref={containerRef}
+        onMouseUp={handleMouseUp}
+        style={{
+          fontFamily: '"Fira Code", "JetBrains Mono", Monaco, Menlo, monospace',
+          fontSize: '13px',
+          lineHeight: '22px',
+          background: 'linear-gradient(180deg, #0d1117 0%, #161b22 100%)',
+          color: '#c9d1d9',
+          overflow: 'auto',
+          cursor: onAddAnnotation ? 'text' : 'default',
+          userSelect: onAddAnnotation ? 'text' : 'none',
+          borderRadius: '0 0 8px 8px'
+        }}
+      >
+        {/* Header bar */}
+        <div style={{
+          padding: '8px 16px',
+          background: 'rgba(0,0,0,0.3)',
+          borderBottom: '1px solid #30363d',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          fontSize: '12px',
+          color: '#8b949e'
+        }}>
+          <span style={{ 
+            padding: '2px 8px', 
+            background: '#21262d', 
+            borderRadius: '4px',
+            fontWeight: '500'
+          }}>
+            {language}
+          </span>
+          <span style={{ marginLeft: 'auto' }}>
+            {onAddAnnotation ? '💡 Select text to highlight' : ''}
+          </span>
+        </div>
 
-        return (
-          <div
-            key={lineNum}
-            onClick={(e) => handleLineClick(lineNum, e)}
-            onMouseEnter={(e) => primaryAnnotation && onAnnotationHover(primaryAnnotation, e)}
-            onMouseLeave={onAnnotationLeave}
-            style={{
-              display: 'flex',
-              background: bgColor,
-              borderLeft: `3px solid ${borderColor}`,
-              cursor: onAddAnnotation ? 'pointer' : 'default',
-              transition: 'background 0.15s'
-            }}
-          >
-            {/* Line number */}
-            <span style={{
-              width: '50px',
-              padding: '0 12px',
-              textAlign: 'right',
-              color: '#858585',
-              borderRight: '1px solid #404040',
-              userSelect: 'none',
-              flexShrink: 0
-            }}>
-              {lineNum}
-            </span>
-            
-            {/* Annotation indicator */}
-            <span style={{
-              width: '24px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              {hasAnnotation && (
-                <span style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  background: ANNOTATION_COLORS[primaryAnnotation.color].hex
-                }} />
-              )}
-            </span>
+        {/* Code content */}
+        <div style={{ padding: '8px 0' }}>
+          {renderHighlightedContent()}
+        </div>
+      </div>
 
-            {/* Code content */}
-            <pre style={{
-              margin: 0,
-              padding: '0 12px',
-              flex: 1,
-              whiteSpace: 'pre',
-              overflow: 'visible'
-            }}>
-              {line || ' '}
-            </pre>
-          </div>
-        )
-      })}
+      {/* Floating toolbar */}
+      {showToolbar && currentSelection && onAddAnnotation && (
+        <FloatingAnnotationToolbar
+          position={toolbarPosition}
+          selectedText={currentSelection.text}
+          selectedColor={activeColor}
+          allowedColors={allowedColors}
+          customDefinitions={colorDefinitions}
+          onColorSelect={setActiveColor}
+          onHighlight={handleQuickHighlight}
+          onAddNote={handleAddNote}
+          onClose={handleCloseToolbar}
+        />
+      )}
+
+      {/* Toast notification */}
+      {showToast && (
+        <HighlightToast
+          color={showToast.color}
+          text={showToast.text}
+        />
+      )}
     </div>
   )
 }
 
-// Text Annotation View
+// Text Annotation View - Premium Kindle-style text highlighting
 interface TextAnnotationViewProps {
   content: string
   annotations: AnnotationEntry[]
   selectedColor: AnnotationColor
+  allowedColors?: AnnotationColor[]
+  colorDefinitions?: AnnotationHColorDefinitions
   onAddAnnotation?: (location: AnnotationLocation, selectedText?: string) => void
+  onQuickHighlight?: (location: AnnotationLocation, selectedText: string, color: AnnotationColor) => void
   onAnnotationHover: (annotation: AnnotationEntry, event: React.MouseEvent) => void
   onAnnotationLeave: () => void
 }
@@ -716,39 +1000,130 @@ function TextAnnotationView({
   content,
   annotations,
   selectedColor,
+  allowedColors = ['yellow', 'red', 'green', 'blue', 'purple'],
+  colorDefinitions,
   onAddAnnotation,
+  onQuickHighlight,
   onAnnotationHover,
   onAnnotationLeave
 }: TextAnnotationViewProps) {
-  const containerRef = React.useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [showToolbar, setShowToolbar] = useState(false)
+  const [toolbarPosition, setToolbarPosition] = useState({ x: 0, y: 0 })
+  const [currentSelection, setCurrentSelection] = useState<{
+    text: string
+    charStart: number
+    charEnd: number
+  } | null>(null)
+  const [activeColor, setActiveColor] = useState<AnnotationColor>(selectedColor)
+  const [showToast, setShowToast] = useState<{ color: AnnotationColor; text: string } | null>(null)
 
-  // Handle text selection
-  const handleMouseUp = () => {
+  // Update active color when parent changes
+  useEffect(() => {
+    setActiveColor(selectedColor)
+  }, [selectedColor])
+
+  // Handle text selection with floating toolbar
+  const handleMouseUp = useCallback((e: React.MouseEvent) => {
     if (!onAddAnnotation) return
 
     const selection = window.getSelection()
-    if (!selection || selection.isCollapsed) return
+    if (!selection || selection.isCollapsed) {
+      setShowToolbar(false)
+      setCurrentSelection(null)
+      return
+    }
 
-    const selectedText = selection.toString().trim()
-    if (!selectedText) return
+    const selectedText = selection.toString()
+    if (!selectedText.trim()) {
+      setShowToolbar(false)
+      setCurrentSelection(null)
+      return
+    }
 
     // Get selection range relative to container
     const range = selection.getRangeAt(0)
+    
+    // Check if selection is within our container
+    if (!containerRef.current?.contains(range.commonAncestorContainer)) {
+      return
+    }
+
+    // Calculate character offsets
     const preSelectionRange = range.cloneRange()
     preSelectionRange.selectNodeContents(containerRef.current!)
     preSelectionRange.setEnd(range.startContainer, range.startOffset)
     const charStart = preSelectionRange.toString().length
     const charEnd = charStart + selectedText.length
 
-    onAddAnnotation({
-      file_type: 'text',
-      char_start: charStart,
-      char_end: charEnd,
-      preview: selectedText.slice(0, 100)
-    }, selectedText)
+    // Get selection rectangle for toolbar position
+    const rect = range.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const topY = rect.top
 
-    selection.removeAllRanges()
-  }
+    setCurrentSelection({
+      text: selectedText,
+      charStart,
+      charEnd
+    })
+    setToolbarPosition({ x: centerX, y: topY })
+    setShowToolbar(true)
+  }, [onAddAnnotation])
+
+  // Quick highlight without note
+  const handleQuickHighlight = useCallback(() => {
+    if (!currentSelection || !onAddAnnotation) return
+
+    const location: AnnotationLocation = {
+      file_type: 'text',
+      char_start: currentSelection.charStart,
+      char_end: currentSelection.charEnd,
+      preview: currentSelection.text.slice(0, 100)
+    }
+
+    // If quick highlight handler exists, use it
+    if (onQuickHighlight) {
+      onQuickHighlight(location, currentSelection.text, activeColor)
+    } else {
+      // Fall back to regular add
+      onAddAnnotation(location, currentSelection.text)
+    }
+
+    // Show toast
+    setShowToast({ color: activeColor, text: currentSelection.text })
+    setTimeout(() => setShowToast(null), 2500)
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [currentSelection, onAddAnnotation, onQuickHighlight, activeColor])
+
+  // Add note (opens comment modal)
+  const handleAddNote = useCallback(() => {
+    if (!currentSelection || !onAddAnnotation) return
+
+    const location: AnnotationLocation = {
+      file_type: 'text',
+      char_start: currentSelection.charStart,
+      char_end: currentSelection.charEnd,
+      preview: currentSelection.text.slice(0, 100)
+    }
+
+    onAddAnnotation(location, currentSelection.text)
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [currentSelection, onAddAnnotation])
+
+  // Close toolbar
+  const handleCloseToolbar = useCallback(() => {
+    window.getSelection()?.removeAllRanges()
+    setShowToolbar(false)
+    setCurrentSelection(null)
+  }, [])
 
   // Render content with annotation highlights
   const renderContent = () => {
@@ -777,18 +1152,26 @@ function TextAnnotationView({
         )
       }
 
-      // Add highlighted text
+      // Add highlighted text with premium styling
       elements.push(
         <span
           key={`ann-${ann.annotation_id}`}
           style={{
-            background: `${ANNOTATION_COLORS[ann.color].hex}40`,
+            background: `linear-gradient(180deg, ${ANNOTATION_COLORS[ann.color].hex}35 0%, ${ANNOTATION_COLORS[ann.color].hex}25 100%)`,
+            borderRadius: '3px',
+            padding: '2px 1px',
             borderBottom: `2px solid ${ANNOTATION_COLORS[ann.color].hex}`,
             cursor: 'pointer',
-            padding: '2px 0'
+            transition: 'all 0.15s ease'
           }}
-          onMouseEnter={(e) => onAnnotationHover(ann, e)}
-          onMouseLeave={onAnnotationLeave}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = `linear-gradient(180deg, ${ANNOTATION_COLORS[ann.color].hex}50 0%, ${ANNOTATION_COLORS[ann.color].hex}40 100%)`
+            onAnnotationHover(ann, e)
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = `linear-gradient(180deg, ${ANNOTATION_COLORS[ann.color].hex}35 0%, ${ANNOTATION_COLORS[ann.color].hex}25 100%)`
+            onAnnotationLeave()
+          }}
         >
           {content.slice(ann.start, ann.end)}
         </span>
@@ -808,21 +1191,49 @@ function TextAnnotationView({
   }
 
   return (
-    <div
-      ref={containerRef}
-      onMouseUp={handleMouseUp}
-      style={{
-        padding: '24px',
-        fontSize: '15px',
-        lineHeight: '1.8',
-        color: 'var(--text)',
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-word',
-        cursor: onAddAnnotation ? 'text' : 'default',
-        userSelect: onAddAnnotation ? 'text' : 'none'
-      }}
-    >
-      {renderContent()}
+    <div style={{ position: 'relative' }}>
+      <div
+        ref={containerRef}
+        onMouseUp={handleMouseUp}
+        style={{
+          padding: '32px 40px',
+          fontSize: '16px',
+          lineHeight: '1.9',
+          color: 'var(--text)',
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-word',
+          cursor: onAddAnnotation ? 'text' : 'default',
+          userSelect: onAddAnnotation ? 'text' : 'none',
+          fontFamily: '"Georgia", "Cambria", "Times New Roman", serif',
+          background: 'linear-gradient(180deg, var(--bg) 0%, var(--panel-bg) 100%)',
+          letterSpacing: '0.01em'
+        }}
+      >
+        {renderContent()}
+      </div>
+
+      {/* Floating toolbar */}
+      {showToolbar && currentSelection && onAddAnnotation && (
+        <FloatingAnnotationToolbar
+          position={toolbarPosition}
+          selectedText={currentSelection.text}
+          selectedColor={activeColor}
+          allowedColors={allowedColors}
+          customDefinitions={colorDefinitions}
+          onColorSelect={setActiveColor}
+          onHighlight={handleQuickHighlight}
+          onAddNote={handleAddNote}
+          onClose={handleCloseToolbar}
+        />
+      )}
+
+      {/* Toast notification */}
+      {showToast && (
+        <HighlightToast
+          color={showToast.color}
+          text={showToast.text}
+        />
+      )}
     </div>
   )
 }

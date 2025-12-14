@@ -1,5 +1,288 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { AnnotationColor, ANNOTATION_COLORS, AnnotationHColorDefinitions } from '../types/templateLab'
+
+// ============================================
+// KINDLE-STYLE FLOATING ANNOTATION TOOLBAR
+// Premium UX for text selection highlighting
+// ============================================
+
+interface FloatingAnnotationToolbarProps {
+  position: { x: number; y: number }
+  selectedText: string
+  selectedColor: AnnotationColor
+  allowedColors?: AnnotationColor[]
+  customDefinitions?: AnnotationHColorDefinitions
+  onColorSelect: (color: AnnotationColor) => void
+  onHighlight: () => void
+  onAddNote: () => void
+  onClose: () => void
+}
+
+export function FloatingAnnotationToolbar({
+  position,
+  selectedText,
+  selectedColor,
+  allowedColors = ['yellow', 'red', 'green', 'blue', 'purple'],
+  customDefinitions,
+  onColorSelect,
+  onHighlight,
+  onAddNote,
+  onClose
+}: FloatingAnnotationToolbarProps) {
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [adjustedPosition, setAdjustedPosition] = useState(position)
+  const [showNoteOption, setShowNoteOption] = useState(false)
+
+  // Adjust position to stay within viewport
+  useEffect(() => {
+    if (!toolbarRef.current) return
+    
+    const toolbar = toolbarRef.current
+    const rect = toolbar.getBoundingClientRect()
+    
+    let newX = position.x - rect.width / 2 // Center horizontally
+    let newY = position.y - rect.height - 12 // Position above selection
+    
+    // Keep within viewport
+    if (newX < 10) newX = 10
+    if (newX + rect.width > window.innerWidth - 10) {
+      newX = window.innerWidth - rect.width - 10
+    }
+    if (newY < 10) {
+      newY = position.y + 25 // Show below if no room above
+    }
+    
+    setAdjustedPosition({ x: newX, y: newY })
+  }, [position])
+
+  // Close on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
+        onClose()
+      }
+    }
+    
+    // Small delay to prevent immediate close
+    const timer = setTimeout(() => {
+      document.addEventListener('mousedown', handleClickOutside)
+    }, 100)
+    
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [onClose])
+
+  return (
+    <div
+      ref={toolbarRef}
+      style={{
+        position: 'fixed',
+        left: adjustedPosition.x,
+        top: adjustedPosition.y,
+        zIndex: 10000,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '8px',
+        animation: 'toolbarPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)'
+      }}
+    >
+      {/* Main toolbar */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '4px',
+        padding: '8px 12px',
+        background: 'white',
+        borderRadius: '28px',
+        boxShadow: '0 4px 24px rgba(0,0,0,0.18), 0 1px 4px rgba(0,0,0,0.1)',
+        border: '1px solid rgba(255,255,255,0.9)'
+      }}>
+        {/* Color buttons - Kindle style */}
+        {allowedColors.slice(0, 4).map(color => {
+          const info = ANNOTATION_COLORS[color]
+          const isSelected = selectedColor === color
+          
+          return (
+            <button
+              key={color}
+              onClick={() => {
+                onColorSelect(color)
+                // Quick highlight with selected color
+                setTimeout(() => onHighlight(), 50)
+              }}
+              title={customDefinitions?.[color] || info.label}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                background: info.hex,
+                border: isSelected 
+                  ? '3px solid #1f2937' 
+                  : '2px solid rgba(255,255,255,0.8)',
+                cursor: 'pointer',
+                transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: isSelected ? 'scale(1.15)' : 'scale(1)',
+                boxShadow: `0 2px 8px ${info.hex}50`,
+                position: 'relative'
+              }}
+              onMouseEnter={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.transform = 'scale(1.1)'
+                  e.currentTarget.style.boxShadow = `0 4px 12px ${info.hex}60`
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.transform = 'scale(1)'
+                  e.currentTarget.style.boxShadow = `0 2px 8px ${info.hex}50`
+                }
+              }}
+            />
+          )
+        })}
+        
+        {/* Divider */}
+        <div style={{
+          width: '1px',
+          height: '24px',
+          background: 'rgba(0,0,0,0.1)',
+          margin: '0 6px'
+        }} />
+        
+        {/* Add Note button */}
+        <button
+          onClick={onAddNote}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 14px',
+            background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+            border: '1px solid rgba(0,0,0,0.08)',
+            borderRadius: '20px',
+            cursor: 'pointer',
+            fontSize: '13px',
+            fontWeight: '600',
+            color: '#374151',
+            transition: 'all 0.15s',
+            whiteSpace: 'nowrap'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)'
+            e.currentTarget.style.transform = 'translateY(-1px)'
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)'
+            e.currentTarget.style.transform = 'translateY(0)'
+          }}
+        >
+          <span style={{ fontSize: '14px' }}>📝</span>
+          Add Note
+        </button>
+      </div>
+      
+      {/* Arrow indicator pointing to selection */}
+      <div style={{
+        width: 0,
+        height: 0,
+        borderLeft: '8px solid transparent',
+        borderRight: '8px solid transparent',
+        borderTop: '8px solid white',
+        filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.1))',
+        marginTop: '-8px'
+      }} />
+      
+      <style jsx>{`
+        @keyframes toolbarPop {
+          from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.9);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
+
+// ============================================
+// QUICK HIGHLIGHT TOAST
+// Shows brief confirmation after highlighting
+// ============================================
+
+interface HighlightToastProps {
+  color: AnnotationColor
+  text: string
+  onUndo?: () => void
+}
+
+export function HighlightToast({ color, text, onUndo }: HighlightToastProps) {
+  const info = ANNOTATION_COLORS[color]
+  
+  return (
+    <div style={{
+      position: 'fixed',
+      bottom: '24px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: 10001,
+      display: 'flex',
+      alignItems: 'center',
+      gap: '12px',
+      padding: '12px 20px',
+      background: 'white',
+      borderRadius: '12px',
+      boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+      border: `2px solid ${info.hex}`,
+      animation: 'toastSlideUp 0.3s ease-out'
+    }}>
+      <span style={{
+        width: '12px',
+        height: '12px',
+        borderRadius: '3px',
+        background: info.hex
+      }} />
+      <span style={{ fontSize: '14px', color: '#374151' }}>
+        Highlighted: "{text.length > 30 ? text.slice(0, 30) + '...' : text}"
+      </span>
+      {onUndo && (
+        <button
+          onClick={onUndo}
+          style={{
+            padding: '4px 10px',
+            background: 'transparent',
+            border: '1px solid #d1d5db',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontSize: '12px',
+            color: '#6b7280'
+          }}
+        >
+          Undo
+        </button>
+      )}
+      
+      <style jsx>{`
+        @keyframes toastSlideUp {
+          from {
+            opacity: 0;
+            transform: translateX(-50%) translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
 
 interface AnnotationCommentPopupProps {
   annotation: {
@@ -97,165 +380,179 @@ export default function AnnotationCommentPopup({
     <div
       ref={popupRef}
       style={{
-        position: 'absolute',
+        position: 'fixed',
         left: adjustedPosition.x,
         top: adjustedPosition.y,
         zIndex: 9999,
-        minWidth: '280px',
-        maxWidth: '360px',
-        background: 'white',
-        borderRadius: '12px',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.15), 0 2px 8px rgba(0,0,0,0.1)',
-        border: '1px solid rgba(0,0,0,0.1)',
+        minWidth: '200px',
+        maxWidth: '280px',
+        background: '#1f2937',
+        borderRadius: '10px',
+        boxShadow: '0 10px 40px rgba(0,0,0,0.3), 0 2px 10px rgba(0,0,0,0.2)',
         overflow: 'hidden',
-        animation: 'popupFadeIn 0.2s ease-out'
+        animation: 'popupFadeIn 0.2s ease-out',
+        color: 'white'
       }}
     >
-      {/* Header with color indicator */}
+      {/* Header - Annotation Details */}
       <div style={{
-        padding: '12px 16px',
-        borderBottom: '1px solid rgba(0,0,0,0.08)',
+        padding: '12px 14px 10px',
+        borderBottom: '1px solid rgba(255,255,255,0.1)',
         display: 'flex',
         alignItems: 'center',
-        gap: '10px',
-        background: `linear-gradient(135deg, ${colorInfo.hex}15 0%, transparent 100%)`
+        justifyContent: 'space-between'
       }}>
         <span style={{
-          width: '14px',
-          height: '14px',
-          borderRadius: '4px',
-          background: colorInfo.hex,
-          boxShadow: `0 2px 4px ${colorInfo.hex}40`,
-          flexShrink: 0
-        }} />
-        <span style={{
-          fontSize: '13px',
-          fontWeight: '600',
-          color: '#374151'
+          fontSize: '14px',
+          fontWeight: '700',
+          color: 'white',
+          letterSpacing: '-0.01em'
         }}>
-          {colorLabel}
+          Annotation Details
         </span>
         <button
           onClick={onClose}
           style={{
-            marginLeft: 'auto',
-            width: '24px',
-            height: '24px',
+            width: '20px',
+            height: '20px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(0,0,0,0.05)',
+            background: 'rgba(255,255,255,0.1)',
             border: 'none',
-            borderRadius: '6px',
+            borderRadius: '4px',
             cursor: 'pointer',
-            fontSize: '14px',
-            color: '#6b7280',
+            fontSize: '12px',
+            color: 'rgba(255,255,255,0.6)',
             transition: 'all 0.15s'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'rgba(0,0,0,0.1)'
+            e.currentTarget.style.background = 'rgba(255,255,255,0.2)'
+            e.currentTarget.style.color = 'white'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'rgba(0,0,0,0.05)'
+            e.currentTarget.style.background = 'rgba(255,255,255,0.1)'
+            e.currentTarget.style.color = 'rgba(255,255,255,0.6)'
           }}
         >
           ✕
         </button>
       </div>
 
-      {/* Comment body */}
+      {/* Tag row */}
       <div style={{
-        padding: '16px',
-        fontSize: '14px',
-        lineHeight: '1.6',
-        color: '#1f2937',
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-word'
-      }}>
-        {annotation.comment || (
-          <span style={{ color: '#9ca3af', fontStyle: 'italic' }}>No comment added</span>
-        )}
-      </div>
-
-      {/* Footer with timestamp and actions */}
-      <div style={{
-        padding: '10px 16px',
-        borderTop: '1px solid rgba(0,0,0,0.06)',
+        padding: '10px 14px',
+        borderBottom: '1px solid rgba(255,255,255,0.08)',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        background: 'rgba(0,0,0,0.02)'
+        gap: '10px'
       }}>
         <span style={{
-          fontSize: '11px',
-          color: '#9ca3af'
+          fontSize: '13px',
+          color: 'rgba(255,255,255,0.6)'
         }}>
-          {formatTime(annotation.created_at)}
+          Tag:
         </span>
-
-        {!readOnly && (
-          <div style={{ display: 'flex', gap: '8px' }}>
-            {onEdit && (
-              <button
-                onClick={() => onEdit(annotation.annotation_id)}
-                style={{
-                  padding: '5px 10px',
-                  background: 'transparent',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  fontWeight: '500',
-                  color: '#4b5563',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 0.15s'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#f3f4f6'
-                  e.currentTarget.style.borderColor = '#d1d5db'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'transparent'
-                  e.currentTarget.style.borderColor = '#e5e7eb'
-                }}
-              >
-                ✏️ Edit
-              </button>
-            )}
-            {onDelete && (
-              <button
-                onClick={() => onDelete(annotation.annotation_id)}
-                style={{
-                  padding: '5px 10px',
-                  background: 'transparent',
-                  border: '1px solid #fecaca',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  fontWeight: '500',
-                  color: '#dc2626',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 0.15s'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#fef2f2'
-                  e.currentTarget.style.borderColor = '#f87171'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'transparent'
-                  e.currentTarget.style.borderColor = '#fecaca'
-                }}
-              >
-                🗑️ Delete
-              </button>
-            )}
-          </div>
-        )}
+        <span style={{
+          padding: '3px 10px',
+          background: colorInfo.hex,
+          borderRadius: '4px',
+          fontSize: '12px',
+          fontWeight: '600',
+          color: 'white',
+          textShadow: '0 1px 2px rgba(0,0,0,0.2)'
+        }}>
+          {colorLabel}
+        </span>
       </div>
+
+      {/* Comment section */}
+      <div style={{ padding: '10px 14px' }}>
+        <div style={{
+          fontSize: '13px',
+          color: 'rgba(255,255,255,0.6)',
+          marginBottom: '6px'
+        }}>
+          Comment:
+        </div>
+        <div style={{
+          fontSize: '14px',
+          fontStyle: annotation.comment ? 'italic' : 'italic',
+          color: annotation.comment ? 'white' : 'rgba(255,255,255,0.5)',
+          lineHeight: '1.5',
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-word'
+        }}>
+          {annotation.comment ? `"${annotation.comment}"` : 'No comment added'}
+        </div>
+      </div>
+
+      {/* Click to edit (only in edit mode) */}
+      {!readOnly && onEdit && (
+        <div style={{
+          padding: '10px 14px',
+          borderTop: '1px solid rgba(255,255,255,0.08)'
+        }}>
+          <button
+            onClick={() => onEdit(annotation.annotation_id)}
+            style={{
+              width: '100%',
+              padding: '8px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              fontSize: '13px',
+              color: 'rgba(255,255,255,0.8)',
+              transition: 'all 0.15s',
+              textAlign: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(255,255,255,0.15)'
+              e.currentTarget.style.color = 'white'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'rgba(255,255,255,0.08)'
+              e.currentTarget.style.color = 'rgba(255,255,255,0.8)'
+            }}
+          >
+            Click to edit
+          </button>
+        </div>
+      )}
+
+      {/* Delete button (only in edit mode) */}
+      {!readOnly && onDelete && (
+        <div style={{
+          padding: '0 14px 10px'
+        }}>
+          <button
+            onClick={() => onDelete(annotation.annotation_id)}
+            style={{
+              width: '100%',
+              padding: '6px',
+              background: 'transparent',
+              border: '1px solid rgba(239, 68, 68, 0.4)',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              color: '#f87171',
+              transition: 'all 0.15s',
+              textAlign: 'center'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)'
+              e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.6)'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent'
+              e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.4)'
+            }}
+          >
+            🗑️ Delete
+          </button>
+        </div>
+      )}
 
       {/* CSS Animation */}
       <style jsx>{`

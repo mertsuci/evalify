@@ -334,9 +334,9 @@ export default function TemplateLabBuilder({
       case 'multiple_choice':
         newQuestion = { ...baseQuestion, type: 'multiple_choice', options: ['Option 1', 'Option 2'], allow_multiple: false }
         break
-      case 'annotation':
-        newQuestion = { ...baseQuestion, type: 'annotation', annotation_hint: 'Highlight important sections' }
-        break
+      // case 'annotation':
+      //   newQuestion = { ...baseQuestion, type: 'annotation', annotation_hint: 'Highlight important sections' }
+      //   break
       case 'annotation_h':
         newQuestion = { 
           ...baseQuestion, 
@@ -1995,7 +1995,7 @@ export default function TemplateLabBuilder({
               {[
                 { type: 'rating' as const, icon: '⭐', label: 'Rating Scale' },
                 { type: 'multiple_choice' as const, icon: '🔘', label: 'Multiple Choice' },
-                { type: 'annotation' as const, icon: '✏️', label: 'Basic Annotation' },
+                // { type: 'annotation' as const, icon: '✏️', label: 'Basic Annotation' },
                 { type: 'annotation_h' as const, icon: '🎨', label: 'Highlight & Comment' },
                 { type: 'code_edit' as const, icon: '💻', label: 'Code Edit' },
                 { type: 'text' as const, icon: '📝', label: 'Free Text' }

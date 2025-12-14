@@ -24,6 +24,9 @@ export interface AnnotationLocationCode {
   end_line: number;
   start_column?: number;
   end_column?: number;
+  // Character-based positions for precise text highlighting
+  char_start?: number;
+  char_end?: number;
   preview?: string;
 }
 
@@ -126,6 +129,9 @@ export interface MultipleChoiceQuestion extends BaseQuestion {
 }
 
 // Annotation question (for code/document markup) - basic version
+// @deprecated This legacy annotation type has been deprecated in favor of annotation_h.
+// Kept for backward compatibility with existing templates, but should not be used for new templates.
+// Use annotation_h instead, which provides comprehensive support for all file types (PDF, code, text, images).
 export interface AnnotationQuestion extends BaseQuestion {
   type: 'annotation';
   annotation_hint?: string;
