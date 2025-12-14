@@ -2826,16 +2826,19 @@ def upload_artifact():
                 # Move to permanent location
                 permanent_path = save_artifact_file(temp_path, safe_name, user_id)
 
-                # === NEW: PDF conversion =====================================
+                # === PDF conversion =====================================
+                # Keep original mime_type - don't change it to application/pdf
+                # This ensures frontend can detect file type from mime_type
+                # The pdf_path is stored separately for PDF viewing if needed
                 pdf_path = permanent_path.rsplit(".", 1)[0] + ".pdf"
                 success, msg = convert_to_pdf(permanent_path, pdf_path)
 
-                # If conversion succeeded -> treat this as the "main" PDF
-                if success and os.path.isfile(pdf_path):
-                    final_mime_type = "application/pdf"
-                else:
+                # Always keep the original mime type for proper file type detection
+                final_mime_type = file.content_type or file.mimetype or "application/octet-stream"
+                
+                # Only store pdf_path if conversion succeeded
+                if not success or not os.path.isfile(pdf_path):
                     pdf_path = None
-                    final_mime_type = file.content_type or file.mimetype or "application/octet-stream"
                 # =============================================================
 
                 # Metadata from form

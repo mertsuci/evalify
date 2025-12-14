@@ -36,16 +36,19 @@ interface AnnotationQuestionRendererProps {
 
 // Helper to determine file type from artifact
 function getFileType(artifact: Artifact): 'pdf' | 'code' | 'text' | 'image' | 'unknown' {
+  // Get extension from multiple sources (file_extension, filename, title, or file_path)
   const ext = artifact.file_extension?.toLowerCase() || 
               artifact.filename?.split('.').pop()?.toLowerCase() ||
+              artifact.title?.split('.').pop()?.toLowerCase() ||
               artifact.file_path?.split('.').pop()?.toLowerCase() || ''
   
   const mime = artifact.mime_type?.toLowerCase() || ''
 
-  // PDF
-  if (ext === 'pdf' || mime === 'application/pdf') return 'pdf'
-
-  // Code files
+  // Check extension first before mime_type to correctly identify file type
+  // This is important because single-uploaded files may have application/pdf mime_type
+  // even though they are code files with a pdf_path for viewing
+  
+  // Code files - check extension FIRST
   const codeExtensions = [
     'py', 'java', 'js', 'jsx', 'ts', 'tsx', 'cpp', 'c', 'h', 'hpp',
     'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt', 'scala', 'r',
@@ -53,27 +56,40 @@ function getFileType(artifact: Artifact): 'pdf' | 'code' | 'text' | 'image' | 'u
     'html', 'css', 'scss', 'less', 'vue', 'svelte'
   ]
   if (codeExtensions.includes(ext)) return 'code'
+
+  // Images - check extension before mime
+  const imageExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp']
+  if (imageExtensions.includes(ext)) return 'image'
+
+  // Text files - check extension before mime
+  const textExtensions = ['txt', 'md', 'markdown', 'rst', 'log', 'csv']
+  if (textExtensions.includes(ext)) return 'text'
+
+  // PDF - only if extension is pdf
+  if (ext === 'pdf') return 'pdf'
+
+  // Fallback to mime_type checks if extension didn't match
   if (mime.includes('javascript') || mime.includes('python') || 
       mime.includes('java') || mime.includes('json') ||
       mime.includes('xml') || mime.includes('html')) return 'code'
 
-  // Images
-  const imageExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp']
-  if (imageExtensions.includes(ext)) return 'image'
   if (mime.startsWith('image/')) return 'image'
 
-  // Text files
-  const textExtensions = ['txt', 'md', 'markdown', 'rst', 'log', 'csv']
-  if (textExtensions.includes(ext)) return 'text'
   if (mime.startsWith('text/')) return 'text'
+
+  // Only treat as PDF if mime says so AND we haven't already identified it
+  if (mime === 'application/pdf') return 'pdf'
 
   return 'unknown'
 }
 
 // Get language for syntax highlighting
 function getLanguage(artifact: Artifact): string {
+  // Get extension from multiple sources (file_extension, filename, title, or file_path)
   const ext = artifact.file_extension?.toLowerCase() || 
-              artifact.filename?.split('.').pop()?.toLowerCase() || ''
+              artifact.filename?.split('.').pop()?.toLowerCase() ||
+              artifact.title?.split('.').pop()?.toLowerCase() ||
+              artifact.file_path?.split('.').pop()?.toLowerCase() || ''
   
   const languageMap: { [key: string]: string } = {
     'py': 'python',
