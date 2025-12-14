@@ -1352,7 +1352,7 @@ export default function TemplateLabBuilder({
                     gap: '6px',
                     padding: '6px 12px',
                     background: 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)',
-                    color: 'white',
+                    color: 'var(--text)',
                     border: 'none',
                     borderRadius: '6px',
                     fontSize: '13px',
@@ -2488,7 +2488,7 @@ export default function TemplateLabBuilder({
                     fontSize: '14px',
                     fontWeight: '500',
                     cursor: selectedArtifactIds.size > 0 ? 'pointer' : 'not-allowed',
-                    color: selectedArtifactIds.size > 0 ? 'white' : 'var(--muted)'
+                    color: selectedArtifactIds.size > 0 ? 'var(--text)' : 'var(--muted)'
                   }}
                 >
                   Apply Selection ({selectedArtifactIds.size})
