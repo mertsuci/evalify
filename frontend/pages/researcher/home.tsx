@@ -1,4 +1,4 @@
-type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks';
+type PanelType = 'welcome' | 'projects' | 'create' | 'manage' | 'profile' | 'account' | 'configure' | 'study' | 'artifacts' | 'createQuiz' | 'quizBuilder' | 'quizTaking' | 'quizzes' | 'viewParticipants' | 'tasks' | 'studyResults';
 import Head from 'next/head'
 import Image from 'next/image'
 import logo from '../../Images/Logo.png'
@@ -51,6 +51,7 @@ import QuizResultsPage from '../../components/QuizResultsPage'
 import QuizSelectionModal from '../../components/QuizSelectionModal'
 import AddQuizModal from '../../components/AddQuizModal'
 import ViewQuizModal from '../../components/ViewQuizModal'
+import StudyResultsPanel from '../../components/StudyResultsPanel'
 import ReviewerInvitePanel from '../../components/ReviewerInvitePanel'
 import ParticipantSearchPanel from '../../components/ParticipantSearchPanel'
 import { StudyStatus } from '../../types/study';
@@ -115,7 +116,11 @@ const GlobalAIModal: React.FC<GlobalAIModalProps> = ({ show, description, loadin
   );
 };
 
-export default function ResearcherHome() {
+interface ResearcherHomeProps {
+  initialPanel?: PanelType;
+}
+
+export default function ResearcherHome({ initialPanel = 'welcome' }: ResearcherHomeProps) {
   const { artifacts, refreshArtifacts } = useArtifacts();
   const { addNotification } = useNotification();
   // State to hold artifacts for all projects
@@ -169,7 +174,7 @@ export default function ResearcherHome() {
   const router = useRouter()
   const { user, clearUser } = useAuth()
   const { studies, setStudies, setArtifactsForStudy } = useStudies()
-  const [selectedPanel, setSelectedPanel] = useState<PanelType>('welcome')
+  const [selectedPanel, setSelectedPanel] = useState<PanelType>(initialPanel)
   const [openedStudy, setOpenedStudy] = useState<any | null>(null)
   const [studyViewMode, setStudyViewMode] = useState(false) // true = read-only view, false = action mode
   const [menuOpen, setMenuOpen] = useState(false)
@@ -744,6 +749,102 @@ const clearAuth = () => {
         return []
     }
 }
+// Open a study by id (used when arriving via direct link/query param)
+const openStudyById = async (id: number, panel: PanelType = 'study', viewMode: boolean = false) => {
+  if (!id) return;
+  // First fetch canonical study metadata (unwrap common wrapper shapes) so we preserve status
+  let studyMeta: any = studies.find((s: any) => s.id === id) || projectArtifacts.find((p: any) => p.id === id) || null;
+  try {
+    const token = getAuthToken();
+    const sr = await fetch(`${API}/api/studies/${id}/`, {
+      headers: token ? { 'X-User-Id': token } : {},
+    });
+    if (sr.ok) {
+      const srData = await sr.json();
+      // unwrap common response wrappers
+      studyMeta = srData && (srData.study || srData.data || srData.result) ? (srData.study || srData.data || srData.result) : srData;
+    }
+  } catch (e) {
+    console.warn('Could not fetch canonical study metadata:', e);
+  }
+
+  // Normalize study metadata fields to what the frontend expects (some APIs return study_status or state)
+  const normalizedStudyMeta = studyMeta
+    ? { ...(studyMeta as any), status: (studyMeta as any).status || (studyMeta as any).study_status || (studyMeta as any).state }
+    : { id };
+
+  // Now load participants, tasks and quiz info; if these fail we'll still have canonical metadata
+  const tasks = await loadTasksForStudy(id);
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API}/api/studies/${id}/participants/`, {
+      headers: token ? { 'X-User-Id': token } : {},
+    });
+    let participants: any[] = [];
+    if (res.ok) participants = await res.json();
+    const activeQuiz = await fetchStudyQuiz(id);
+
+    setOpenedStudy({ ...normalizedStudyMeta, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
+    setStudyViewMode(viewMode);
+    setSelectedPanel(panel);
+  } catch (e) {
+    console.error('Failed to open study by id (participants/quiz/tasks):', e);
+    // Use canonical metadata even if participants/tasks failed so we don't accidentally show draft
+    setOpenedStudy({ ...normalizedStudyMeta, tasks });
+    setStudyViewMode(viewMode);
+    setSelectedPanel(panel);
+  }
+};
+
+// If a studyId is provided via query param, open that study automatically
+useEffect(() => {
+  const q = router.query?.studyId;
+  if (!q) return;
+  const id = Array.isArray(q) ? Number(q[0]) : Number(q);
+  if (!isNaN(id)) {
+    openStudyById(id);
+  }
+}, [router.query?.studyId]);
+
+// Listen for postMessage from evaluation-result and check localStorage fallback
+useEffect(() => {
+  const handleMessage = (e: MessageEvent) => {
+    try {
+      if (e.origin !== window.location.origin) return;
+      const d = e.data;
+      if (d && d.type === 'open-study' && d.studyId) {
+        const id = Number(d.studyId);
+        if (!isNaN(id)) openStudyById(id);
+      }
+    } catch (err) {
+      // ignore
+    }
+  };
+
+  window.addEventListener('message', handleMessage);
+
+  // localStorage fallback: if no query param provided but opener stored the study id
+  try {
+    const q = router.query?.studyId;
+    if (!q && typeof window !== 'undefined') {
+      const stored = localStorage.getItem('lastOpenedStudyForEval');
+      if (stored) {
+        const obj = JSON.parse(stored);
+        if (obj && obj.id) {
+          const id = Number(obj.id);
+          if (!isNaN(id)) {
+            openStudyById(id);
+            try { localStorage.removeItem('lastOpenedStudyForEval'); } catch (e) {}
+          }
+        }
+      }
+    }
+  } catch (e) {
+    // ignore
+  }
+
+  return () => window.removeEventListener('message', handleMessage);
+}, [router.query?.studyId]);
   // Load artifacts for a study when opened
   // Study deletion function
   const handleDeleteStudy = async (studyId: number) => {
@@ -2060,6 +2161,9 @@ const clearAuth = () => {
                   <button onClick={() => setSelectedPanel('configure')} style={{...subItemStyle('configure'), display: 'flex', alignItems: 'center', gap: 8}}>
                     <span>🔧</span> Configure Tasks
                   </button>
+                  <button onClick={() => setSelectedPanel('studyResults')} style={{...subItemStyle('studyResults'), display: 'flex', alignItems: 'center', gap: 8}}>
+                    <span>📈</span> Study Results
+                  </button>
                 </div>
               )}
             </div>
@@ -2851,6 +2955,11 @@ const clearAuth = () => {
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+            {selectedPanel === 'studyResults' && (
+              <div style={contentStyles.panelCard}>
+                <StudyResultsPanel getAuthToken={getAuthToken} />
               </div>
             )}
 
@@ -4928,56 +5037,31 @@ const clearAuth = () => {
                 </div>
               )}
 
-              {/* Image Preview */}
+              {/* PDF Preview - handles all files converted to PDF including images */}
               {!previewLoading && (() => {
                 const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
                 const fileExt = filename.split('.').pop()?.toLowerCase() || '';
                 const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
                 
-                if (isImage && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
                   return (
-                    <div style={{ textAlign: 'center' }}>
-                      <img
-                        src={artifactPreviewContent}
-                        alt={previewArtifact.title || 'Artifact preview'}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '70vh',
-                          borderRadius: 8,
-                          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
-                        }}
-                        onError={(e) => {
-                          const parent = e.currentTarget.parentElement;
-                          if (parent) {
-                            parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ Failed to load image</div>';
-                          }
-                        }}
-                      />
+                    <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                      <div style={{ width: '100%' }}>
+                        <PdfAnnotationViewer 
+                          artifactId={previewArtifact.id} 
+                          fileUrl={artifactPreviewContent} 
+                          initialPage={1} 
+                          mode="viewer" 
+                        />
+                      </div>
+                      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                        {isImage ? '🖼️ Image Preview (converted to PDF for annotations)' : '📄 PDF Document Preview'}
+                      </div>
                     </div>
                   );
                 }
                 return null;
               })()}
-
-                        {/* PDF Preview */}
-                        {!previewLoading && (() => {
-                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
-                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
-                          
-                          if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
-                            return (
-                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
-                                <div style={{ width: '100%' }}>
-                                  <PdfAnnotationViewer artifactId={previewArtifact.id} fileUrl={artifactPreviewContent} initialPage={1} />
-                                </div>
-                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
-                                  📄 PDF Document Preview
-                                </div>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
 
               {/* Text/Code Preview */}
               {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (
@@ -5910,4 +5994,3 @@ const notificationStyles = {
     overflowY: 'auto',
   } as React.CSSProperties,
 }
-

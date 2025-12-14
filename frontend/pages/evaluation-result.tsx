@@ -1,8 +1,91 @@
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
+import PdfAnnotationViewer from '../components/PdfAnnotationViewer';
+import CodeEditorViewer from '../components/CodeEditorViewer';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+// File extension helpers
+const PDF_EXTENSIONS = ['pdf'];
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'];
+const CODE_EXTENSIONS = ['py', 'js', 'ts', 'jsx', 'tsx', 'java', 'c', 'cpp', 'h', 'hpp', 'cs', 'go', 'rb', 'php', 'swift', 'kt', 'rs', 'scala', 'r', 'sql', 'sh', 'bash', 'zsh', 'html', 'css', 'scss', 'less', 'json', 'xml', 'yaml', 'yml', 'md', 'txt'];
+
+const getFileExtension = (filename: string): string => {
+  return filename?.split('.').pop()?.toLowerCase() || '';
+};
+
+const getFileType = (filename: string): 'pdf' | 'image' | 'code' | 'unknown' => {
+  const ext = getFileExtension(filename);
+  if (PDF_EXTENSIONS.includes(ext)) return 'pdf';
+  if (IMAGE_EXTENSIONS.includes(ext)) return 'image';
+  if (CODE_EXTENSIONS.includes(ext)) return 'code';
+  return 'unknown';
+};
+
+const getLanguageFromExtension = (filename: string): string => {
+  const ext = getFileExtension(filename);
+  const languageMap: { [key: string]: string } = {
+    'py': 'python',
+    'js': 'javascript',
+    'ts': 'typescript',
+    'jsx': 'javascript',
+    'tsx': 'typescript',
+    'java': 'java',
+    'c': 'c',
+    'cpp': 'cpp',
+    'h': 'c',
+    'hpp': 'cpp',
+    'cs': 'csharp',
+    'go': 'go',
+    'rb': 'ruby',
+    'php': 'php',
+    'swift': 'swift',
+    'kt': 'kotlin',
+    'rs': 'rust',
+    'scala': 'scala',
+    'r': 'r',
+    'sql': 'sql',
+    'sh': 'shell',
+    'bash': 'shell',
+    'zsh': 'shell',
+    'html': 'html',
+    'css': 'css',
+    'scss': 'scss',
+    'less': 'less',
+    'json': 'json',
+    'xml': 'xml',
+    'yaml': 'yaml',
+    'yml': 'yaml',
+    'md': 'markdown',
+    'txt': 'plaintext',
+  };
+  return languageMap[ext] || 'plaintext';
+};
+
+interface Artifact {
+  id: number;
+  title: string;
+  filename: string;
+  file_path: string;
+  type: string;
+  description?: string;
+  file_size?: number;
+  mime_type?: string;
+  generation_method?: string;
+  display_position?: number;
+}
+
+interface ArtifactAnnotation {
+  id: number | string;
+  artifact_id: number;
+  user_id?: number | null;
+  page_number: number;
+  type: string;
+  data: any;
+  created_at?: string;
+  updated_at?: string;
+}
 
 interface EvaluationResultData {
   evaluation: {
@@ -29,8 +112,10 @@ interface EvaluationResultData {
   };
   participant_work: {
     annotations: any[];
+    artifact_annotations?: { [artifactId: number]: ArtifactAnnotation[] };
     question_responses: { [key: string]: { type: string; value: any; created_at?: string } };
   };
+  artifacts?: Artifact[];
   review?: {
     id: number;
     quality_score?: number;
@@ -50,8 +135,10 @@ export default function EvaluationResultPage() {
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<EvaluationResultData | null>(null);
+  const [artifactUrls, setArtifactUrls] = useState<{ [id: number]: string }>({});
+  const [selectedArtifactIndex, setSelectedArtifactIndex] = useState(0);
 
-  const getAuthToken = () => {
+  const getAuthToken = useCallback(() => {
     try {
       if (typeof window !== 'undefined') {
         return localStorage.getItem('userId') || '';
@@ -60,7 +147,51 @@ export default function EvaluationResultPage() {
     } catch {
       return '';
     }
-  };
+  }, []);
+
+  // Fetch a single artifact preview URL - returns the URL or null
+  const fetchSingleArtifactUrl = useCallback(async (artifactId: number): Promise<{ id: number; url: string } | null> => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API}/api/artifacts/${artifactId}/preview`, {
+        headers: token ? { 'X-User-Id': token } : {},
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        return { id: artifactId, url };
+      }
+    } catch (e) {
+      console.error(`Error fetching artifact ${artifactId} preview:`, e);
+    }
+    return null;
+  }, [getAuthToken]);
+
+  // Fetch all artifact URLs in parallel and set state once
+  const fetchAllArtifactUrls = useCallback(async (artifacts: Artifact[]) => {
+    // Only fetch for PDF and image files (code files use CodeEditorViewer which fetches its own content)
+    const pdfAndImageArtifacts = artifacts.filter(a => {
+      const fileType = getFileType(a.filename);
+      return fileType === 'pdf' || fileType === 'image';
+    });
+    
+    if (pdfAndImageArtifacts.length === 0) return;
+
+    const results = await Promise.all(
+      pdfAndImageArtifacts.map(artifact => fetchSingleArtifactUrl(artifact.id))
+    );
+    
+    // Build the URLs map from all successful results
+    const urlsMap: { [id: number]: string } = {};
+    results.forEach(result => {
+      if (result) {
+        urlsMap[result.id] = result.url;
+      }
+    });
+    
+    // Set all URLs at once to avoid race conditions
+    setArtifactUrls(urlsMap);
+  }, [fetchSingleArtifactUrl]);
 
   useEffect(() => {
     if (!studyId || !evaluationId) return;
@@ -69,6 +200,8 @@ export default function EvaluationResultPage() {
       setLoading(true);
       try {
         const token = getAuthToken();
+        console.log('[EvaluationResult] Fetching details:', { studyId, evaluationId, token: token ? 'present' : 'missing' });
+        
         const res = await fetch(
           `${API}/api/studies/${studyId}/evaluations/${evaluationId}/details/`,
           {
@@ -76,11 +209,19 @@ export default function EvaluationResultPage() {
           }
         );
 
+        console.log('[EvaluationResult] Response status:', res.status);
+
         if (res.ok) {
           const result = await res.json();
           setData(result);
+          
+          // Fetch preview URLs for all PDF/image artifacts
+          if (result.artifacts && result.artifacts.length > 0) {
+            fetchAllArtifactUrls(result.artifacts);
+          }
         } else {
           const error = await res.json();
+          console.error('[EvaluationResult] Error response:', error);
           addNotification(error.detail || 'Failed to load evaluation details', 'error');
         }
       } catch (e) {
@@ -92,7 +233,18 @@ export default function EvaluationResultPage() {
     };
 
     fetchData();
-  }, [studyId, evaluationId, addNotification]);
+  }, [studyId, evaluationId, addNotification, getAuthToken, fetchAllArtifactUrls]);
+
+  // Cleanup blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      Object.values(artifactUrls).forEach((url: string) => {
+        if (url.startsWith('blob:')) {
+          URL.revokeObjectURL(url);
+        }
+      });
+    };
+  }, [artifactUrls]);
 
   const formatTime = (seconds?: number) => {
     if (!seconds) return 'N/A';
@@ -137,8 +289,61 @@ export default function EvaluationResultPage() {
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
           <p style={{ color: 'var(--muted)' }}>Failed to load evaluation details</p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              onClick={() => {
+                router.push('/researcher/evaluation-results');
+              }}
+              style={{
+                padding: '10px 16px',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              ← Back to Study Results
+            </button>
           <button
-            onClick={() => router.back()}
+            onClick={() => {
+              const sidRaw = Array.isArray(studyId) ? studyId[0] : studyId;
+              const sidNum = sidRaw ? Number(sidRaw) : null;
+
+              // If this page was opened from another window, ask opener to open the study (fast, no reload)
+              try {
+                if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
+                  window.opener.postMessage({ type: 'open-study', studyId: sidNum }, window.location.origin);
+                  // close this window if it was opened as a pop-up/tab
+                  try { window.close(); } catch (e) {}
+                  return;
+                }
+              } catch (e) {
+                // ignore
+              }
+
+              // Fallback: check localStorage token placed by opener
+              try {
+                const stored = typeof window !== 'undefined' ? localStorage.getItem('lastOpenedStudyForEval') : null;
+                if (stored) {
+                  const obj = JSON.parse(stored);
+                  if (obj && obj.id) {
+                    // navigate to researcher home with studyId query so the SPA opens the study
+                    router.push(`/researcher/home?studyId=${obj.id}`);
+                    // clear the stored value to avoid reuse
+                    try { localStorage.removeItem('lastOpenedStudyForEval'); } catch (e) {}
+                    return;
+                  }
+                }
+              } catch (e) {
+                // ignore
+              }
+
+              // final fallback: if we have studyId, navigate by query, else router.back()
+              if (sidNum) router.push(`/researcher/home?studyId=${sidNum}`);
+              else router.back();
+            }}
             style={{
               marginTop: 16,
               padding: '10px 20px',
@@ -152,6 +357,7 @@ export default function EvaluationResultPage() {
           >
             ← Go Back
           </button>
+          </div>
         </div>
       </div>
     );
@@ -185,7 +391,7 @@ export default function EvaluationResultPage() {
             </p>
           </div>
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push('/researcher/evaluation-results')}
             style={{
               padding: '10px 20px',
               background: 'var(--card-bg)',
@@ -197,7 +403,7 @@ export default function EvaluationResultPage() {
               fontSize: 14
             }}
           >
-            ← Back to Study
+            ← Back to Study Results
           </button>
         </div>
 
@@ -263,6 +469,201 @@ export default function EvaluationResultPage() {
             </div>
           </div>
         </div>
+
+        {/* Artifact Viewer Section */}
+        {data.artifacts && data.artifacts.length > 0 && (
+          <div style={{
+            background: 'var(--card-bg)',
+            borderRadius: 12,
+            padding: 24,
+            border: '1px solid var(--border)',
+            marginBottom: 24
+          }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>
+              📎 Task Artifacts - Participant's Work
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--muted)' }}>
+              View the artifacts the participant worked on. Annotations made by the participant are shown on the documents.
+            </p>
+            
+            {/* Artifact Tabs */}
+            {data.artifacts.length > 1 && (
+              <div style={{
+                display: 'flex',
+                gap: 8,
+                marginBottom: 16,
+                flexWrap: 'wrap'
+              }}>
+                {data.artifacts.map((artifact, idx) => (
+                  <button
+                    key={artifact.id}
+                    onClick={() => setSelectedArtifactIndex(idx)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 8,
+                      border: selectedArtifactIndex === idx ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: selectedArtifactIndex === idx ? 'rgba(59, 130, 246, 0.1)' : 'var(--panel-bg)',
+                      color: selectedArtifactIndex === idx ? 'var(--primary)' : 'var(--text)',
+                      cursor: 'pointer',
+                      fontWeight: selectedArtifactIndex === idx ? 600 : 400,
+                      fontSize: 13,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    <span style={{
+                      background: selectedArtifactIndex === idx ? 'var(--primary)' : 'var(--muted)',
+                      color: 'white',
+                      width: 20,
+                      height: 20,
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 11,
+                      fontWeight: 700
+                    }}>
+                      {idx + 1}
+                    </span>
+                    {artifact.title || artifact.filename}
+                  </button>
+                ))}
+              </div>
+            )}
+            
+            {/* Selected Artifact Viewer */}
+            {(() => {
+              const artifact = data.artifacts[selectedArtifactIndex];
+              if (!artifact) return null;
+              
+              const fileType = getFileType(artifact.filename);
+              const artifactUrl = artifactUrls[artifact.id];
+              
+              // Determine badge display
+              const getBadgeInfo = () => {
+                switch (fileType) {
+                  case 'image':
+                    return { label: '🖼️ Image (PDF)', bg: 'rgba(139, 92, 246, 0.1)', color: 'rgb(139, 92, 246)' };
+                  case 'code':
+                    return { label: '💻 Code', bg: 'rgba(16, 185, 129, 0.1)', color: 'rgb(16, 185, 129)' };
+                  case 'pdf':
+                    return { label: '📄 PDF Document', bg: 'rgba(59, 130, 246, 0.1)', color: 'var(--primary)' };
+                  default:
+                    return { label: '📁 File', bg: 'rgba(107, 114, 128, 0.1)', color: 'var(--muted)' };
+                }
+              };
+              const badgeInfo = getBadgeInfo();
+              
+              return (
+                <div
+                  style={{
+                    background: 'var(--panel-bg)',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    overflow: 'hidden'
+                  }}
+                >
+                  {/* Artifact Header */}
+                  <div style={{
+                    padding: '12px 16px',
+                    borderBottom: '1px solid var(--border)',
+                    background: 'rgba(59, 130, 246, 0.05)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12
+                  }}>
+                    <div style={{
+                      background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
+                      color: 'white',
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 12,
+                      fontWeight: 700
+                    }}>
+                      {selectedArtifactIndex + 1}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>
+                        {artifact.title || artifact.filename}
+                      </div>
+                      {artifact.description && (
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                          {artifact.description}
+                        </div>
+                      )}
+                    </div>
+                    <span style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      background: badgeInfo.bg,
+                      color: badgeInfo.color
+                    }}>
+                      {badgeInfo.label}
+                    </span>
+                  </div>
+                  
+                  {/* Artifact Viewer - Different viewer based on file type */}
+                  <div style={{ minHeight: 600, background: 'var(--bg)' }}>
+                    {fileType === 'code' ? (
+                      // Code files use CodeEditorViewer
+                      <CodeEditorViewer
+                        artifactId={artifact.id}
+                        initialLanguage={getLanguageFromExtension(artifact.filename)}
+                        readOnly={true}
+                      />
+                    ) : (fileType === 'pdf' || fileType === 'image') ? (
+                      // PDF and image files use PdfAnnotationViewer
+                      artifactUrl ? (
+                        <PdfAnnotationViewer
+                          artifactId={artifact.id}
+                          fileUrl={artifactUrl}
+                          initialPage={1}
+                          mode="reviewer"
+                          externalAnnotations={data.participant_work.artifact_annotations?.[artifact.id] || []}
+                        />
+                      ) : (
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          height: 400,
+                          color: 'var(--muted)'
+                        }}>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>
+                            <p>Loading artifact...</p>
+                          </div>
+                        </div>
+                      )
+                    ) : (
+                      // Unknown file types
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        height: 400,
+                        color: 'var(--muted)'
+                      }}>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{ fontSize: 48, marginBottom: 12 }}>📁</div>
+                          <p style={{ margin: 0 }}>Preview not available for this file type</p>
+                          <p style={{ margin: '8px 0 0', fontSize: 13 }}>{artifact.filename}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {/* Participant's Work */}
         <div style={{

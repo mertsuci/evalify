@@ -319,7 +319,7 @@ export default function UploadArtifactModal({ onClose, onUploaded }: Props) {
               type="file"
               style={{ display: 'none' }}
               onChange={(e) => handleFilePick(e.target.files)}
-              accept=".txt,.pdf,.png,.jpg,.jpeg,.gif,.java,.py,.cpp,.c,.cs,.js,.ts,.go,.rs"
+              accept=".txt,.md,.pdf,.doc,.docx,.csv,.pkl,.png,.jpg,.jpeg,.gif,.svg,.webp,.bmp,.java,.py,.js,.ts,.tsx,.jsx,.cpp,.c,.cs,.go,.rs,.rb,.php,.swift,.kt,.css,.scss,.html,.xml,.json,.yaml,.yml"
             />
           </div>
         </div>

@@ -102,7 +102,7 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
   return (
     <div 
       className={`code-editor-viewer ${className || ''}`}
-      style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '600px', border: '1px solid var(--border)' }}
+      style={{ display: 'flex', flexDirection: 'column', height: '600px', border: '1px solid var(--border)' }}
     >
       {/* Toolbar */}
       <div style={{ 
@@ -111,10 +111,11 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
         justifyContent: 'space-between', 
         padding: '8px 12px', 
         background: 'var(--hover-bg)', 
-        borderBottom: '1px solid var(--border)' 
+        borderBottom: '1px solid var(--border)',
+        flexShrink: 0
       }}>
         <span style={{ fontSize: '14px', color: 'var(--muted)', fontWeight: 500 }}>
-          {isDirty ? "Unsaved changes" : "All changes saved"}
+          {isLoading ? "Loading..." : (isDirty ? "Unsaved changes" : "All changes saved")}
         </span>
         {!readOnly && (
             <button
@@ -137,7 +138,7 @@ const CodeEditorViewer: React.FC<CodeEditorViewerProps> = ({
       </div>
 
       {/* Editor */}
-      <div style={{ flexGrow: 1, position: 'relative' }}>
+      <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
         {isLoading ? (
             <div style={{ 
                 position: 'absolute', 

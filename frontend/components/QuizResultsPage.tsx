@@ -64,6 +64,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedAttempt, setSelectedAttempt] = useState<any>(null)
+  const [effectiveThreshold, setEffectiveThreshold] = useState<number>(passingThreshold)
 
   useEffect(() => {
     console.log('QuizResultsPage useEffect - fetching results for quiz:', quizId)
@@ -89,15 +90,32 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
       const data = await res.json()
       const attempts = data.attempts || []
       const stats = data.stats || {}
-      // Use passing threshold from backend if available, otherwise use prop
-      const effectiveThreshold = stats.passing_threshold || passingThreshold
-      
-      // Update passing status for each participant based on backend's passing threshold
-      const updatedAttempts = attempts.map((p: any) => ({
-        ...p,
-        passed: p.percentage_score !== null && p.percentage_score >= effectiveThreshold
-      }))
-      
+      // Normalize passing threshold from backend (may come as string like "70%")
+      const rawThreshold = (stats && (stats.passing_threshold || stats.passing_threshold === 0)) ? stats.passing_threshold : passingThreshold
+      const parsedThreshold = (() => {
+        if (rawThreshold === null || typeof rawThreshold === 'undefined') return passingThreshold
+        const n = parseFloat(String(rawThreshold).replace(/[^0-9.+-]/g, ''))
+        return Number.isFinite(n) ? n : passingThreshold
+      })()
+      setEffectiveThreshold(parsedThreshold)
+
+      // Normalize participants' percentage_score and compute passed flag using numeric comparison
+      const updatedAttempts = attempts.map((p: any) => {
+        const rawPct = p.percentage_score
+        const parsedPct = (rawPct === null || typeof rawPct === 'undefined')
+          ? null
+          : (() => {
+              const n = parseFloat(String(rawPct).replace(/[^0-9.+-]/g, ''))
+              return Number.isFinite(n) ? n : null
+            })()
+
+        return {
+          ...p,
+          percentage_score: parsedPct,
+          passed: parsedPct !== null && parsedPct >= parsedThreshold
+        }
+      })
+
       setParticipants(updatedAttempts)
     } catch (err: any) {
       setError(err.message || 'Failed to load results')
@@ -233,7 +251,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                     doc.text(`Total Participants: ${participants.length}`, 14, 64);
                     doc.text(`Passed: ${passedCount} (${Math.round((passedCount / participants.length) * 100)}%)`, 14, 71);
                     doc.text(`Average Score: ${Math.round(averageScore)}%`, 14, 78);
-                    doc.text(`Passing Threshold: ${passingThreshold}%`, 14, 85);
+                    doc.text(`Passing Threshold: ${effectiveThreshold}%`, 14, 85);
                     
                     // Results table
                     autoTable(doc, {
@@ -344,7 +362,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
               borderLeft: '4px solid var(--warning)'
             }}>
               <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--warning)' }}>
-                {passingThreshold}%
+                {effectiveThreshold}%
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Passing Grade</div>
             </div>
@@ -483,7 +501,7 @@ const QuizResultsPage: React.FC<QuizResultsPageProps> = ({
                       textAlign: 'center',
                       fontSize: 14,
                       fontWeight: 600,
-                      color: participant.percentage_score && participant.percentage_score >= passingThreshold ? 'var(--primary)' : 'var(--danger)'
+                      color: participant.percentage_score && participant.percentage_score >= effectiveThreshold ? 'var(--primary)' : 'var(--danger)'
                     }}>
                       {Math.round(participant.percentage_score || 0)}%
                     </td>
