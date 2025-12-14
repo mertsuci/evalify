@@ -1530,7 +1530,7 @@ export default function TemplateLabBuilder({
                     border: '1px solid var(--disabled-bg)',
                     borderRadius: '6px',
                     fontSize: '14px',
-                    background: (isTaskMode && !canEditArtifacts) ? 'var(--hover-bg)' : 'white',
+                    background: (isTaskMode && !canEditArtifacts) ? 'var(--hover-bg)' : 'var(--bg)',
                     cursor: (isTaskMode && !canEditArtifacts) ? 'not-allowed' : 'pointer'
                   }}
                 >
@@ -1853,7 +1853,7 @@ export default function TemplateLabBuilder({
                       gap: '8px',
                       marginBottom: '4px',
                       background: selectedCollectionId === null ? 'var(--primary)' : 'transparent',
-                      color: selectedCollectionId === null ? 'white' : 'var(--text-secondary)'
+                      color: selectedCollectionId === null ? 'var(--text-secondary)' : 'var(--text-secondary)'
                     }}
                   >
                     <span>🟡</span>
@@ -1874,7 +1874,7 @@ export default function TemplateLabBuilder({
                         gap: '8px',
                         marginBottom: '4px',
                         background: selectedCollectionId === col.id ? 'var(--primary)' : 'transparent',
-                        color: selectedCollectionId === col.id ? 'white' : 'var(--text-secondary)'
+                        color: selectedCollectionId === col.id ? 'var(--text-secondary)' : 'var(--text-secondary)'
                       }}
                     >
                       <span>📁</span>
@@ -2023,7 +2023,7 @@ export default function TemplateLabBuilder({
                             key={artifact.id}
                             onClick={() => canSelect && toggleArtifactSelection(artifact.id)}
                             style={{
-                              background: isSelected ? 'var(--primary-bg)' : 'white',
+                              background: isSelected ? 'var(--primary-bg)' : 'var(--bg)',
                               border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
                               borderRadius: '12px',
                               padding: '16px',
@@ -2039,7 +2039,7 @@ export default function TemplateLabBuilder({
                                 height: '20px',
                                 border: isSelected ? 'none' : '2px solid var(--disabled-bg)',
                                 borderRadius: '4px',
-                                background: isSelected ? 'var(--primary)' : 'white',
+                                background: isSelected ? 'var(--primary)' : 'var(--panel-bg)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -2182,7 +2182,7 @@ export default function TemplateLabBuilder({
                     background: selectedArtifactIds.size > 0 
                       ? 'linear-gradient(135deg, var(--purple) 0%, var(--indigo) 100%)'
                       : 'var(--border)',
-                    border: 'none',
+                    border: '3px solid var(--primary)',
                     borderRadius: '8px',
                     fontSize: '14px',
                     fontWeight: '500',

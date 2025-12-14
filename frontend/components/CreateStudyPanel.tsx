@@ -457,8 +457,8 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
               minWidth: 180,
               padding: '14px 24px',
               background: 'linear-gradient(135deg, var(--primary) 0%, var(--indigo) 100%)',
-              color: 'white',
-              border: 'none',
+              color: 'var(--text)',
+              border: '2px solid var(--primary)',
               borderRadius: 10,
               fontWeight: 600,
               fontSize: 15,
@@ -469,7 +469,7 @@ export default function CreateStudyPanel({ onCancel, onCreated }: Props) {
               justifyContent: 'center',
               gap: 8,
               transition: 'all 0.2s ease',
-              boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
+              boxShadow: '0 6px 10px rgba(59, 130, 246, 0.3)'
             }}
             onMouseEnter={(e) => {
               if (!saving) {
