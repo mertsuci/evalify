@@ -34,7 +34,13 @@ interface PdfAnnotationViewerProps {
   readOnly?: boolean; // Deprecated: use mode='reviewer' instead. Kept for backward compatibility
   mode?: ViewerMode; // 'editor' (default), 'reviewer' (readOnly with annotations), 'viewer' (no annotations)
   externalAnnotations?: StoredAnnotation[]; // Pass annotations externally (e.g., for reviewer view)
+  // In-memory mode: annotations managed via callbacks instead of backend API
+  inMemoryMode?: boolean; // When true, don't save to backend, use callbacks instead
+  onAnnotationsChange?: (annotations: StoredAnnotation[]) => void; // Callback when annotations change (for inMemoryMode)
 }
+
+// Export StoredAnnotation type for external use
+export type { StoredAnnotation };
 
 interface StoredAnnotation {
   id: number | string;
@@ -56,6 +62,8 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   readOnly = false,
   mode,
   externalAnnotations,
+  inMemoryMode = false,
+  onAnnotationsChange,
 }) => {
   // Determine effective mode: mode prop takes precedence, then readOnly for backward compatibility
   const effectiveMode: ViewerMode = mode || (readOnly ? "reviewer" : "editor");
@@ -70,6 +78,8 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   const [pageNum, setPageNum] = useState(initialPage);
   const [pageViewport, setPageViewport] = useState<pdfjsLib.PageViewport | null>(null);
   const [annotations, setAnnotations] = useState<StoredAnnotation[]>([]);
+  // In inMemoryMode, track ALL annotations across all pages (not just current page)
+  const [allAnnotationsRef] = useState<{ current: StoredAnnotation[] }>({ current: [] });
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState("var(--warning)");
   const [lineWidth, setLineWidth] = useState(2);
@@ -224,20 +234,29 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 
   // Fetch annotations only when page number or artifact changes (not on zoom)
   // Skip in viewer mode - no annotations needed
+  // Skip in inMemoryMode - annotations managed externally
   useEffect(() => {
     if (isViewerMode) return; // Don't fetch annotations in viewer mode
+    if (inMemoryMode) return; // Don't fetch in inMemoryMode - managed externally
     if (pdfDoc && !externalAnnotations) {
       fetchAnnotations(pageNum);
     }
-  }, [pdfDoc, pageNum, artifactId, fetchAnnotations, externalAnnotations, isViewerMode]);
+  }, [pdfDoc, pageNum, artifactId, fetchAnnotations, externalAnnotations, isViewerMode, inMemoryMode]);
 
   // Update annotations when external annotations prop changes
+  // In inMemoryMode, externalAnnotations contains ALL annotations (not just current page)
   useEffect(() => {
     if (externalAnnotations) {
-      const pageAnnotations = externalAnnotations.filter(a => a.page_number === pageNum);
-      setAnnotations(pageAnnotations);
+      if (inMemoryMode) {
+        // In inMemoryMode, store all annotations and filter to current page for display
+        allAnnotationsRef.current = externalAnnotations;
+        setAnnotations(externalAnnotations.filter(a => a.page_number === pageNum));
+      } else {
+        const pageAnnotations = externalAnnotations.filter(a => a.page_number === pageNum);
+        setAnnotations(pageAnnotations);
+      }
     }
-  }, [externalAnnotations, pageNum]);
+  }, [externalAnnotations, pageNum, inMemoryMode, allAnnotationsRef]);
 
   // Convert saved annotation (normalized coords) to absolute for rendering
   const toAbsolute = (ann: StoredAnnotation) => {
@@ -278,7 +297,10 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     return null;
   };
 
-  // Save annotation to backend (normalize coordinates)
+  // Helper to generate unique ID for in-memory annotations
+  const generateInMemoryId = () => `mem_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+  // Save annotation - either to backend or in-memory depending on mode
   const saveAnnotation = async (type: string, raw: any) => {
     try {
       if (!pageViewport) return null;
@@ -310,6 +332,34 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         data = raw;
       }
 
+      // IN-MEMORY MODE: Don't save to backend, just update local state and call callback
+      if (inMemoryMode) {
+        const newAnnotation: StoredAnnotation = {
+          id: generateInMemoryId(),
+          artifact_id: artifactId,
+          page_number: pageNum,
+          type,
+          data,
+          created_at: new Date().toISOString(),
+        };
+        // Update current page display
+        const newPageAnnotations = [...annotations, newAnnotation];
+        setAnnotations(newPageAnnotations);
+        
+        // Update all annotations ref and notify parent
+        allAnnotationsRef.current = [...allAnnotationsRef.current, newAnnotation];
+        
+        setUndoStack((s) => [...s, { action: "create", ann: newAnnotation }]);
+        setRedoStack([]);
+        
+        // Notify parent of all annotations (across all pages)
+        if (onAnnotationsChange) {
+          onAnnotationsChange(allAnnotationsRef.current);
+        }
+        return newAnnotation;
+      }
+
+      // BACKEND MODE: Save to API
       const token =
         typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
       const res = await fetch(`${API_BASE}/api/artifacts/${artifactId}/annotations`, {
@@ -337,9 +387,26 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     }
   };
 
-  // Delete annotation (by id) from backend
+  // Delete annotation (by id) - either from backend or in-memory depending on mode
   const deleteAnnotation = async (id: number | string) => {
     try {
+      // IN-MEMORY MODE: Just remove from local state
+      if (inMemoryMode) {
+        // Remove from current page display
+        const newPageAnnotations = annotations.filter((a) => a.id !== id);
+        setAnnotations(newPageAnnotations);
+        
+        // Remove from all annotations ref
+        allAnnotationsRef.current = allAnnotationsRef.current.filter((a) => a.id !== id);
+        
+        // Notify parent
+        if (onAnnotationsChange) {
+          onAnnotationsChange(allAnnotationsRef.current);
+        }
+        return true;
+      }
+
+      // BACKEND MODE: Delete from API
       const token =
         typeof window !== "undefined" ? localStorage.getItem("userId") || "" : "";
       const res = await fetch(`${API_BASE}/api/annotations/${id}`, {

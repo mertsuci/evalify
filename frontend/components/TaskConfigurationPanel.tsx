@@ -162,7 +162,7 @@ export default function TaskConfigurationPanel({ studyId, studies, initialTask, 
     { value: 'rating', label: '⭐ Rating Scale', description: 'Rate on a numeric scale' },
     { value: 'ranking', label: '🏆 Ranking', description: 'Rank artifacts by preference' },
     { value: 'multiple_choice', label: '🔘 Multiple Choice', description: 'Select best artifact' },
-    { value: 'annotation', label: '✏️ Annotation', description: 'Annotate and comment' },
+    // { value: 'annotation', label: '✏️ Annotation', description: 'Annotate and comment' },
     { value: 'questionnaire', label: '📋 Questionnaire', description: 'Answer specific questions' },
     { value: 'mixed', label: '🔀 Mixed Methods', description: 'Combination of methods' }
   ]

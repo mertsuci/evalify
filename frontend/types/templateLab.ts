@@ -4,7 +4,104 @@
  */
 
 // Question types supported in Template Lab
-export type QuestionType = 'rating' | 'multiple_choice' | 'annotation' | 'text';
+export type QuestionType = 'rating' | 'multiple_choice' | 'annotation' | 'annotation_h' | 'code_edit' | 'text';
+
+// Annotation colors with semantic meanings
+export type AnnotationColor = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
+
+export const ANNOTATION_COLORS: { [key in AnnotationColor]: { hex: string; label: string; description: string } } = {
+  red: { hex: '#FF6B6B', label: 'Critical', description: 'Critical issues, errors, major concerns' },
+  yellow: { hex: '#FFD93D', label: 'Warning', description: 'Warnings, potential issues, areas needing attention' },
+  green: { hex: '#6BCF7F', label: 'Good', description: 'Good practices, correct implementations, positive notes' },
+  blue: { hex: '#4D96FF', label: 'Info', description: 'Informational, explanations, neutral observations' },
+  purple: { hex: '#B983FF', label: 'Question', description: 'Questions, uncertainties, requests for clarification' },
+};
+
+// Annotation location types for different file types
+export interface AnnotationLocationCode {
+  file_type: 'code';
+  start_line: number;
+  end_line: number;
+  start_column?: number;
+  end_column?: number;
+  // Character-based positions for precise text highlighting
+  char_start?: number;
+  char_end?: number;
+  preview?: string;
+}
+
+export interface AnnotationLocationPdf {
+  file_type: 'pdf';
+  page: number;
+  coordinates: {
+    x: number;      // Normalized 0-1
+    y: number;
+    width: number;
+    height: number;
+  };
+  text_content?: string;
+}
+
+export interface AnnotationLocationText {
+  file_type: 'text';
+  char_start: number;
+  char_end: number;
+  preview?: string;
+}
+
+export interface AnnotationLocationImage {
+  file_type: 'image';
+  shape: 'rect' | 'circle' | 'polygon';
+  coordinates: {
+    x: number;      // Normalized 0-1
+    y: number;
+    width?: number;
+    height?: number;
+  };
+  points?: number[]; // For polygon shapes
+}
+
+export type AnnotationLocation = 
+  | AnnotationLocationCode 
+  | AnnotationLocationPdf 
+  | AnnotationLocationText 
+  | AnnotationLocationImage;
+
+// Single annotation entry
+export interface AnnotationEntry {
+  annotation_id: string;
+  artifact_id: number;
+  color: AnnotationColor;
+  comment: string;
+  location: AnnotationLocation;
+  created_at: string;
+  updated_at?: string;
+}
+
+// Annotation_h question validation config
+export interface AnnotationHValidation {
+  min_highlights?: number;
+  max_highlights?: number;
+  require_comments?: boolean;
+  allowed_colors?: AnnotationColor[];
+}
+
+// Custom color definitions for annotation_h questions
+export interface AnnotationHColorDefinitions {
+  red?: string;
+  yellow?: string;
+  green?: string;
+  blue?: string;
+  purple?: string;
+}
+
+// Annotation_h response structure
+export interface AnnotationHResponse {
+  type: 'annotation_h';
+  value: AnnotationEntry[];
+  submitted_at?: string;
+  time_spent_seconds?: number;
+}
 
 // Base question interface with common fields
 export interface BaseQuestion {
@@ -31,10 +128,21 @@ export interface MultipleChoiceQuestion extends BaseQuestion {
   allow_multiple: boolean;
 }
 
-// Annotation question (for code/document markup)
+// Annotation question (for code/document markup) - basic version
+// @deprecated This legacy annotation type has been deprecated in favor of annotation_h.
+// Kept for backward compatibility with existing templates, but should not be used for new templates.
+// Use annotation_h instead, which provides comprehensive support for all file types (PDF, code, text, images).
 export interface AnnotationQuestion extends BaseQuestion {
   type: 'annotation';
   annotation_hint?: string;
+}
+
+// Annotation_h question (advanced highlight & comment) - context-aware version
+export interface AnnotationHQuestion extends BaseQuestion {
+  type: 'annotation_h';
+  artifact_ids?: number[];  // Which artifacts this question applies to
+  validation?: AnnotationHValidation;
+  color_definitions?: AnnotationHColorDefinitions;
 }
 
 // Free text question
@@ -45,8 +153,38 @@ export interface TextQuestion extends BaseQuestion {
   max_length?: number;
 }
 
+// Code Edit question - allows participants to edit code artifacts
+export interface CodeEditQuestion extends BaseQuestion {
+  type: 'code_edit';
+  artifact_ids?: number[];  // Which artifacts this question applies to
+  allow_line_comments?: boolean;  // Allow inline comments on code
+  require_summary?: boolean;  // Require edit summary
+  min_changes?: number;  // Minimum number of changes required
+  max_changes?: number;  // Maximum changes allowed
+}
+
+// Code Edit response structure
+export interface CodeEditEntry {
+  artifact_id: number;
+  original_content: string;
+  edited_content: string;
+  edit_summary?: string;
+  lines_added: number;
+  lines_removed: number;
+  line_comments?: { line: number; comment: string }[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface CodeEditResponse {
+  type: 'code_edit';
+  value: CodeEditEntry[];
+  submitted_at?: string;
+  time_spent_seconds?: number;
+}
+
 // Union type for all question types
-export type TemplateQuestion = RatingQuestion | MultipleChoiceQuestion | AnnotationQuestion | TextQuestion;
+export type TemplateQuestion = RatingQuestion | MultipleChoiceQuestion | AnnotationQuestion | AnnotationHQuestion | CodeEditQuestion | TextQuestion;
 
 // Task type enumeration (including new four_way)
 export type TaskType = 
@@ -111,6 +249,8 @@ export function deriveEvaluationMethod(questions: TemplateQuestion[]): Evaluatio
       case 'rating': return 'rating';
       case 'multiple_choice': return 'multiple_choice';
       case 'annotation': return 'annotation';
+      case 'annotation_h': return 'annotation';
+      case 'code_edit': return 'annotation';
       case 'text': return 'questionnaire';
       default: return 'mixed';
     }
@@ -145,6 +285,18 @@ export function questionsToRatingCriteria(questions: TemplateQuestion[]): any[] 
     }),
     ...(q.type === 'annotation' && {
       annotation_hint: (q as AnnotationQuestion).annotation_hint,
+    }),
+    ...(q.type === 'annotation_h' && {
+      artifact_ids: (q as AnnotationHQuestion).artifact_ids,
+      validation: (q as AnnotationHQuestion).validation,
+      color_definitions: (q as AnnotationHQuestion).color_definitions,
+    }),
+    ...(q.type === 'code_edit' && {
+      artifact_ids: (q as CodeEditQuestion).artifact_ids,
+      allow_line_comments: (q as CodeEditQuestion).allow_line_comments,
+      require_summary: (q as CodeEditQuestion).require_summary,
+      min_changes: (q as CodeEditQuestion).min_changes,
+      max_changes: (q as CodeEditQuestion).max_changes,
     }),
     ...(q.type === 'text' && {
       placeholder: (q as TextQuestion).placeholder,
@@ -181,6 +333,24 @@ export function ratingCriteriaToQuestions(criteria: any[]): TemplateQuestion[] {
           ...base,
           type: 'annotation' as const,
           annotation_hint: c.annotation_hint || '',
+        };
+      case 'annotation_h':
+        return {
+          ...base,
+          type: 'annotation_h' as const,
+          artifact_ids: c.artifact_ids || [],
+          validation: c.validation || {},
+          color_definitions: c.color_definitions || {},
+        };
+      case 'code_edit':
+        return {
+          ...base,
+          type: 'code_edit' as const,
+          artifact_ids: c.artifact_ids || [],
+          allow_line_comments: c.allow_line_comments ?? true,
+          require_summary: c.require_summary ?? false,
+          min_changes: c.min_changes,
+          max_changes: c.max_changes,
         };
       case 'text':
         return {
