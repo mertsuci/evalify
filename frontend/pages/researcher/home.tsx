@@ -4928,56 +4928,31 @@ const clearAuth = () => {
                 </div>
               )}
 
-              {/* Image Preview */}
+              {/* PDF Preview - handles all files converted to PDF including images */}
               {!previewLoading && (() => {
                 const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
                 const fileExt = filename.split('.').pop()?.toLowerCase() || '';
                 const isImage = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt);
                 
-                if (isImage && typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
+                if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
                   return (
-                    <div style={{ textAlign: 'center' }}>
-                      <img
-                        src={artifactPreviewContent}
-                        alt={previewArtifact.title || 'Artifact preview'}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '70vh',
-                          borderRadius: 8,
-                          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
-                        }}
-                        onError={(e) => {
-                          const parent = e.currentTarget.parentElement;
-                          if (parent) {
-                            parent.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 16px;">❌ Failed to load image</div>';
-                          }
-                        }}
-                      />
+                    <div style={{ textAlign: 'center', minHeight: '60vh' }}>
+                      <div style={{ width: '100%' }}>
+                        <PdfAnnotationViewer 
+                          artifactId={previewArtifact.id} 
+                          fileUrl={artifactPreviewContent} 
+                          initialPage={1} 
+                          mode="viewer" 
+                        />
+                      </div>
+                      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+                        {isImage ? '🖼️ Image Preview (converted to PDF for annotations)' : '📄 PDF Document Preview'}
+                      </div>
                     </div>
                   );
                 }
                 return null;
               })()}
-
-                        {/* PDF Preview */}
-                        {!previewLoading && (() => {
-                          const filename = previewArtifact.file_path?.split('/').pop() || previewArtifact.filename || previewArtifact.title || '';
-                          const fileExt = filename.split('.').pop()?.toLowerCase() || '';
-                          
-                          if (typeof artifactPreviewContent === 'string' && artifactPreviewContent.startsWith('blob:')) {
-                            return (
-                              <div style={{ textAlign: 'center', minHeight: '60vh' }}>
-                                <div style={{ width: '100%' }}>
-                                  <PdfAnnotationViewer artifactId={previewArtifact.id} fileUrl={artifactPreviewContent} initialPage={1} />
-                                </div>
-                                <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
-                                  📄 PDF Document Preview
-                                </div>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
 
               {/* Text/Code Preview */}
               {!previewLoading && artifactPreviewContent && typeof artifactPreviewContent === 'string' && !artifactPreviewContent.startsWith('blob:') && artifactPreviewContent !== 'UNSUPPORTED' && (

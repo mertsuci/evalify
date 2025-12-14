@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Type, TypeVar, Optional, Tuple
 from psycopg2.extras import RealDictCursor
 from pathlib import Path
 
+from PIL import Image
+
 from werkzeug.utils import secure_filename
 import os, io, zipfile, unicodedata
 import jwt
@@ -141,7 +143,17 @@ def validate_payload(body: dict):
         return "Passwords do not match"
     return None
 
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts', 'json', 'csv', 'pkl'}
+# Comprehensive list of allowed file extensions for artifact uploads
+ALLOWED_EXTENSIONS = {
+    # Source code files
+    'java', 'py', 'js', 'ts', 'tsx', 'jsx', 'cpp', 'c', 'h', 'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt',
+    # Style/markup files
+    'css', 'scss', 'html', 'xml', 'json', 'yaml', 'yml',
+    # Documentation files
+    'txt', 'md', 'pdf', 'doc', 'docx', 'csv', 'pkl',
+    # Image files
+    'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'
+}
 UPLOAD_BASE = "/app/uploads"
 
 def get_user_upload_dir(user_id):

@@ -29,7 +29,17 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Constants (should match app.py)
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts'}
+# Comprehensive list of allowed file extensions for artifact uploads
+ALLOWED_EXTENSIONS = {
+    # Source code files
+    'java', 'py', 'js', 'ts', 'tsx', 'jsx', 'cpp', 'c', 'h', 'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt',
+    # Style/markup files
+    'css', 'scss', 'html', 'xml', 'json', 'yaml', 'yml',
+    # Documentation files
+    'txt', 'md', 'pdf', 'doc', 'docx', 'csv', 'pkl',
+    # Image files
+    'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'
+}
 MAX_ZIP_SIZE = 500 * 1024 * 1024  # 500MB
 MAX_INDIVIDUAL_FILE_SIZE = 100 * 1024 * 1024  # 100MB per file
 MAX_TOTAL_EXTRACTED_SIZE = 1 * 1024 * 1024 * 1024  # 1GB total (prevent ZIP bombs)

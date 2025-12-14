@@ -34,7 +34,17 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # File type validation (same as bulk_upload_service)
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'java', 'py', 'cpp', 'h', 'c', 'cs', 'js', 'ts'}
+# Comprehensive list of allowed file extensions for artifact uploads
+ALLOWED_EXTENSIONS = {
+    # Source code files
+    'java', 'py', 'js', 'ts', 'tsx', 'jsx', 'cpp', 'c', 'h', 'cs', 'go', 'rs', 'rb', 'php', 'swift', 'kt',
+    # Style/markup files
+    'css', 'scss', 'html', 'xml', 'json', 'yaml', 'yml',
+    # Documentation files
+    'txt', 'md', 'pdf', 'doc', 'docx', 'csv', 'pkl',
+    # Image files
+    'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'
+}
 MAX_ZIP_SIZE = 500 * 1024 * 1024  # 500MB
 
 

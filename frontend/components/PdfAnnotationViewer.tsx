@@ -3,8 +3,13 @@
 /**
  * PdfAnnotationViewer.tsx
  * 
+ * Modes:
+ * - 'editor': Full annotation capabilities (default) - toolbar visible, can draw/edit annotations
+ * - 'reviewer': Read-only with annotations visible - no toolbar, annotations displayed but not editable
+ * - 'viewer': Pure document viewer - no annotations loaded or displayed, just PDF viewing with zoom/page controls
+ * 
  * - Renders a PDF page into a <canvas> using pdfjs-dist
- * - Renders annotations on top using react-konva (dynamically imported)
+ * - Renders annotations on top using react-konva (dynamically imported) - except in viewer mode
  * - Adds selection (select tool), delete-selected, Delete-key handling
  * - Avoids showing pdf.js DOM textLayer by scoping a CSS rule in globals.css
  */
@@ -19,13 +24,15 @@ import * as pdfjsLib from "pdfjs-dist/build/pdf";
 import AnnotationToolbar from "./AnnotationToolbar";
 
 type Tool = "select" | "pen" | "rect" | "highlight" | "comment" | "eraser";
+type ViewerMode = "editor" | "reviewer" | "viewer";
 
 interface PdfAnnotationViewerProps {
   artifactId: number;
   fileUrl: string; // blob URL or public URL to PDF
   initialPage?: number;
   className?: string;
-  readOnly?: boolean; // If true, hide toolbar and disable editing
+  readOnly?: boolean; // Deprecated: use mode='reviewer' instead. Kept for backward compatibility
+  mode?: ViewerMode; // 'editor' (default), 'reviewer' (readOnly with annotations), 'viewer' (no annotations)
   externalAnnotations?: StoredAnnotation[]; // Pass annotations externally (e.g., for reviewer view)
 }
 
@@ -47,8 +54,15 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   initialPage = 1,
   className,
   readOnly = false,
+  mode,
   externalAnnotations,
 }) => {
+  // Determine effective mode: mode prop takes precedence, then readOnly for backward compatibility
+  const effectiveMode: ViewerMode = mode || (readOnly ? "reviewer" : "editor");
+  const isViewerMode = effectiveMode === "viewer";
+  const isEditorMode = effectiveMode === "editor";
+  const isReviewerMode = effectiveMode === "reviewer";
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -81,9 +95,10 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     (pdfjsLib as any).GlobalWorkerOptions.disableTextLayer = false;
   }, []);
 
-  // Dynamically load react-konva on client only
+  // Dynamically load react-konva on client only - skip in viewer mode (no annotations needed)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (isViewerMode) return; // Don't load Konva in viewer mode - pure PDF viewing only
 
     let mounted = true;
     import("react-konva")
@@ -97,7 +112,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isViewerMode]);
 
   // Load PDF document
   useEffect(() => {
@@ -159,9 +174,6 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         };
 
         await page.render(renderCtx).promise;
-
-        // After rendering, load annotations for this page
-        await fetchAnnotations(num);
       } catch (err) {
         console.error("renderPage error", err);
       }
@@ -169,26 +181,13 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     [pdfDoc, zoomLevel]
   );
 
-  // Re-render when pdf, page, or zoom changes
-  useEffect(() => {
-    if (pdfDoc) renderPage(pageNum);
-  }, [pdfDoc, pageNum, zoomLevel, renderPage]);
-
-  // Update annotations when external annotations prop changes
-  useEffect(() => {
-    if (externalAnnotations) {
-      const pageAnnotations = externalAnnotations.filter(a => a.page_number === pageNum);
-      setAnnotations(pageAnnotations);
-    }
-  }, [externalAnnotations, pageNum]);
-
   // Zoom controls
   const handleZoomIn = () => setZoomLevel(prev => Math.min(prev + 0.25, 4));
   const handleZoomOut = () => setZoomLevel(prev => Math.max(prev - 0.25, 0.25));
   const handleZoomReset = () => setZoomLevel(0.75); // Reset to 75%
 
   // Fetch annotations from backend for a page (or use external annotations if provided)
-  const fetchAnnotations = async (page: number) => {
+  const fetchAnnotations = useCallback(async (page: number) => {
     // If external annotations are provided (e.g., for reviewer view), filter by page
     if (externalAnnotations) {
       const pageAnnotations = externalAnnotations.filter(a => a.page_number === page);
@@ -216,7 +215,29 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
       console.error("fetchAnnotations error", err);
       setAnnotations([]);
     }
-  };
+  }, [artifactId, externalAnnotations, API_BASE]);
+
+  // Re-render when pdf, page, or zoom changes
+  useEffect(() => {
+    if (pdfDoc) renderPage(pageNum);
+  }, [pdfDoc, pageNum, zoomLevel, renderPage]);
+
+  // Fetch annotations only when page number or artifact changes (not on zoom)
+  // Skip in viewer mode - no annotations needed
+  useEffect(() => {
+    if (isViewerMode) return; // Don't fetch annotations in viewer mode
+    if (pdfDoc && !externalAnnotations) {
+      fetchAnnotations(pageNum);
+    }
+  }, [pdfDoc, pageNum, artifactId, fetchAnnotations, externalAnnotations, isViewerMode]);
+
+  // Update annotations when external annotations prop changes
+  useEffect(() => {
+    if (externalAnnotations) {
+      const pageAnnotations = externalAnnotations.filter(a => a.page_number === pageNum);
+      setAnnotations(pageAnnotations);
+    }
+  }, [externalAnnotations, pageNum]);
 
   // Convert saved annotation (normalized coords) to absolute for rendering
   const toAbsolute = (ann: StoredAnnotation) => {
@@ -670,6 +691,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         position: "relative",
         width: stageSize.width,
         height: stageSize.height,
+        margin: "0 auto", // Center the viewer horizontally
       }}
     >
       {/* PDF canvas */}
@@ -677,13 +699,16 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
   ref={canvasRef}
   style={{
     position: "absolute",
+    left: 0,
+    top: 0,
     zIndex: 1,
     width: stageSize.width,
     height: stageSize.height,
   }}
 />
 
-      {/* Konva annotation overlay */}
+      {/* Konva annotation overlay - hidden in viewer mode (pure PDF viewing) */}
+      {!isViewerMode && (
 <div
   style={{
     position: "absolute",
@@ -691,7 +716,7 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     top: 0,
     width: stageSize.width,
     height: stageSize.height,
-    pointerEvents: "auto",
+    pointerEvents: isEditorMode ? "auto" : "none", // Only allow interaction in editor mode
     zIndex: 2,
   }}
 >
@@ -700,9 +725,9 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
           <KonvaModule.Stage
             width={stageSize.width}
             height={stageSize.height}
-            onMouseDown={handleStageMouseDown}
-            onMouseMove={handleStageMouseMove}
-            onMouseUp={handleStageMouseUp}
+            onMouseDown={isEditorMode ? handleStageMouseDown : undefined}
+            onMouseMove={isEditorMode ? handleStageMouseMove : undefined}
+            onMouseUp={isEditorMode ? handleStageMouseUp : undefined}
             style={{ background: "transparent" }}
           >
             <KonvaModule.Layer>
@@ -712,9 +737,10 @@ const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
           </KonvaModule.Stage>
         ) : null}
       </div>
+      )}
 
-      {/* Annotation toolbar - hidden in readOnly mode */}
-      {!readOnly && (
+      {/* Annotation toolbar - only shown in editor mode */}
+      {isEditorMode && (
         <div
   style={{
     position: "absolute",
