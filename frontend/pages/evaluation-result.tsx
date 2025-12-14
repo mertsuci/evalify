@@ -3,6 +3,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
 import PdfAnnotationViewer from '../components/PdfAnnotationViewer';
 import CodeEditorViewer from '../components/CodeEditorViewer';
+import AnnotationQuestionRenderer from '../components/AnnotationQuestionRenderer';
+import CodeDiffViewer from '../components/CodeDiffViewer';
+import { AnnotationHQuestion, AnnotationEntry } from '../types/templateLab';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -126,6 +129,134 @@ interface EvaluationResultData {
     reviewer_email: string;
     reviewer_name: string;
   };
+}
+
+// Helper component for displaying code edit responses
+function CodeEditDisplay({ response, artifacts }: { 
+  response: { type: string; value: any; created_at?: string }; 
+  artifacts: Artifact[];
+}) {
+  const [expandedEdits, setExpandedEdits] = useState<{[key: number]: boolean}>({});
+
+  const toggleEdit = (idx: number) => {
+    setExpandedEdits(prev => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const edits = Array.isArray(response.value) ? response.value : [];
+
+  if (edits.length === 0) {
+    return (
+      <div style={{ 
+        padding: 24, 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12,
+        textAlign: 'center',
+        color: 'var(--muted)'
+      }}>
+        <span style={{ fontSize: 32, display: 'block', marginBottom: 8 }}>📝</span>
+        No code edits were made for this question.
+      </div>
+    );
+  }
+
+  const totalAdded = edits.reduce((sum: number, e: any) => sum + (e.lines_added || 0), 0);
+  const totalRemoved = edits.reduce((sum: number, e: any) => sum + (e.lines_removed || 0), 0);
+
+  return (
+    <div style={{ 
+      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+      borderRadius: 12,
+      border: '1px solid var(--success)',
+      overflow: 'hidden'
+    }}>
+      <div style={{ 
+        padding: '16px 20px',
+        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)',
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 22 }}>💻</span>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>Code Edits</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {edits.length} file{edits.length !== 1 ? 's' : ''} modified
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <span style={{ padding: '6px 12px', background: 'rgba(34, 197, 94, 0.15)', color: '#22c55e', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
+            +{totalAdded} lines
+          </span>
+          <span style={{ padding: '6px 12px', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
+            -{totalRemoved} lines
+          </span>
+        </div>
+      </div>
+
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {edits.map((edit: any, idx: number) => {
+          const artifact = artifacts.find(a => a.id === edit.artifact_id);
+          const filename = artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`;
+          const isExpanded = expandedEdits[idx];
+
+          return (
+            <div key={idx} style={{ background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--border)', overflow: 'hidden' }}>
+              <button
+                onClick={() => toggleEdit(idx)}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  background: isExpanded ? 'linear-gradient(135deg, var(--success) 0%, #059669 100%)' : 'var(--panel-bg)',
+                  color: isExpanded ? 'white' : 'var(--text)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 16 }}>📄</span>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{filename}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ padding: '3px 8px', background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(34, 197, 94, 0.15)', color: isExpanded ? 'white' : '#22c55e', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
+                    +{edit.lines_added || 0}
+                  </span>
+                  <span style={{ padding: '3px 8px', background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(239, 68, 68, 0.15)', color: isExpanded ? 'white' : '#ef4444', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
+                    -{edit.lines_removed || 0}
+                  </span>
+                  <span style={{ fontSize: 14 }}>{isExpanded ? '🔼' : '🔽'}</span>
+                </div>
+              </button>
+
+              {edit.edit_summary && (
+                <div style={{ padding: '8px 16px', background: 'rgba(16, 185, 129, 0.08)', borderBottom: isExpanded ? '1px solid var(--border)' : 'none', fontSize: 12, color: 'var(--muted)' }}>
+                  <strong>Summary:</strong> {edit.edit_summary}
+                </div>
+              )}
+
+              {isExpanded && (
+                <div style={{ maxHeight: 500, overflow: 'auto' }}>
+                  <CodeDiffViewer
+                    originalContent={edit.original_content || ''}
+                    editedContent={edit.edited_content || ''}
+                    filename={filename}
+                    maxHeight={450}
+                    viewMode="side-by-side"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export default function EvaluationResultPage() {
@@ -731,22 +862,73 @@ export default function EvaluationResultPage() {
                       </span>
                     </div>
 
-                    <div style={{
-                      background: 'var(--bg)',
-                      padding: 16,
-                      borderRadius: 6,
-                      marginTop: 8
-                    }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 8 }}>
-                        PARTICIPANT ANSWER:
-                      </div>
-                      <div style={{ fontSize: 14, color: 'var(--text)' }}>
-                        {response && response.value !== null
-                          ? (typeof response.value === 'object'
-                            ? JSON.stringify(response.value, null, 2)
-                            : String(response.value))
-                          : '(No answer provided)'}
-                      </div>
+                    {/* Response Content - Type-specific rendering */}
+                    <div style={{ marginTop: 12 }}>
+                      {!response || response.value === null ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--panel-bg)', 
+                          borderRadius: 8,
+                          color: 'var(--muted)',
+                          fontStyle: 'italic',
+                          textAlign: 'center'
+                        }}>
+                          No response provided
+                        </div>
+                      ) : q.type === 'annotation_h' ? (
+                        <AnnotationQuestionRenderer
+                          question={q as AnnotationHQuestion}
+                          artifacts={data.artifacts || []}
+                          artifactContents={artifactUrls}
+                          annotations={(response.value || []) as AnnotationEntry[]}
+                          onAnnotationsChange={() => {}}
+                          readOnly={true}
+                        />
+                      ) : q.type === 'rating' ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(234, 179, 8, 0.1) 100%)',
+                          borderRadius: 12,
+                          border: '1px solid rgba(245, 158, 11, 0.2)'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{ fontSize: 28 }}>⭐</span>
+                            <span style={{ fontSize: 24, fontWeight: 700, color: 'var(--warning-border)' }}>
+                              {response.value}
+                            </span>
+                            <span style={{ color: 'var(--muted)', fontSize: 14 }}>
+                              / {q.scale_max || 5}
+                            </span>
+                          </div>
+                        </div>
+                      ) : q.type === 'multiple_choice' ? (
+                        <div style={{ padding: 16, background: 'var(--panel-bg)', borderRadius: 12 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 18 }}>☑️</span>
+                            <span style={{ fontWeight: 600 }}>
+                              {Array.isArray(response.value) ? response.value.join(', ') : response.value}
+                            </span>
+                          </div>
+                        </div>
+                      ) : q.type === 'text' ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--panel-bg)',
+                          borderRadius: 12,
+                          whiteSpace: 'pre-wrap',
+                          lineHeight: 1.6
+                        }}>
+                          {response.value || 'No text provided'}
+                        </div>
+                      ) : q.type === 'code_edit' ? (
+                        <CodeEditDisplay response={response} artifacts={data.artifacts || []} />
+                      ) : (
+                        <div style={{ padding: 16, background: 'var(--panel-bg)', borderRadius: 12 }}>
+                          <pre style={{ margin: 0, fontSize: 12, overflow: 'auto' }}>
+                            {JSON.stringify(response.value, null, 2)}
+                          </pre>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
