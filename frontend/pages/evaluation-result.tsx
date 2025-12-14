@@ -200,12 +200,16 @@ export default function EvaluationResultPage() {
       setLoading(true);
       try {
         const token = getAuthToken();
+        console.log('[EvaluationResult] Fetching details:', { studyId, evaluationId, token: token ? 'present' : 'missing' });
+        
         const res = await fetch(
           `${API}/api/studies/${studyId}/evaluations/${evaluationId}/details/`,
           {
             headers: token ? { 'X-User-Id': token } : {},
           }
         );
+
+        console.log('[EvaluationResult] Response status:', res.status);
 
         if (res.ok) {
           const result = await res.json();
@@ -217,6 +221,7 @@ export default function EvaluationResultPage() {
           }
         } else {
           const error = await res.json();
+          console.error('[EvaluationResult] Error response:', error);
           addNotification(error.detail || 'Failed to load evaluation details', 'error');
         }
       } catch (e) {

@@ -112,6 +112,70 @@ const scoreMetricOptions = [
   { value: 'completeness', label: 'Completeness' },
 ];
 
+// Apple-style button component for consistent styling
+const AppleButton: React.FC<{
+  onClick: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}> = ({ onClick, disabled, variant = 'secondary', children, style }) => {
+  const baseStyle: React.CSSProperties = {
+    padding: '10px 18px',
+    borderRadius: 10,
+    fontWeight: 600,
+    fontSize: 13,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    transition: 'all 0.2s ease',
+    border: 'none',
+    ...style,
+  };
+
+  const variants: Record<string, React.CSSProperties> = {
+    primary: {
+      background: 'linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%)',
+      color: 'white',
+      boxShadow: '0 2px 8px rgba(59, 130, 246, 0.35)',
+    },
+    secondary: {
+      background: 'var(--panel-bg)',
+      color: disabled ? 'var(--muted)' : 'var(--text)',
+      border: '1px solid var(--border)',
+      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
+    },
+    ghost: {
+      background: 'transparent',
+      color: '#3b82f6',
+      border: '1px solid #3b82f6',
+    },
+  };
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      style={{ ...baseStyle, ...variants[variant] }}
+      onMouseEnter={(e) => {
+        if (!disabled) {
+          e.currentTarget.style.transform = 'translateY(-1px)';
+          e.currentTarget.style.boxShadow = variant === 'primary' 
+            ? '0 4px 12px rgba(59, 130, 246, 0.45)' 
+            : '0 2px 6px rgba(0, 0, 0, 0.12)';
+        }
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = 'translateY(0)';
+        e.currentTarget.style.boxShadow = variants[variant].boxShadow as string;
+      }}
+    >
+      {children}
+    </button>
+  );
+};
+
 const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, getAuthToken }) => {
   const router = useRouter();
   const { addNotification } = useNotification();
@@ -261,75 +325,67 @@ const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, ge
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Header Section - Apple Style */}
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'space-between', 
+        flexWrap: 'wrap', 
+        gap: 16, 
+        alignItems: 'center',
+        paddingBottom: 20,
+        borderBottom: '1px solid var(--border)'
+      }}>
         <div>
-          <h3 style={{ margin: '0 0 6px 0', fontSize: 24, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>📈</span> Study Results
+          <h3 style={{ 
+            margin: '0 0 6px 0', 
+            fontSize: 26, 
+            fontWeight: 700, 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: 10,
+            color: 'var(--text)'
+          }}>
+            <span style={{ 
+              fontSize: 28,
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent'
+            }}>📊</span> 
+            Study Results
           </h3>
           {lastUpdated && (
-            <div style={{ marginTop: 6, fontSize: 12, color: 'var(--muted)' }}>
+            <div style={{ marginTop: 4, fontSize: 13, color: 'var(--muted)' }}>
               Last updated {formatDateTime(lastUpdated)}
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            onClick={fetchResults}
-            disabled={loading}
-            style={{
-              padding: '10px 18px',
-              borderRadius: 999,
-              border: '1px solid var(--border)',
-              background: 'var(--panel-bg)',
-              cursor: loading ? 'wait' : 'pointer',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              color: 'var(--text)',
-              boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)'
-            }}
-            >
-              {loading ? 'Refreshing…' : '↻ Refresh'}
-          </button>
-          <button
-            onClick={exportCsv}
-            disabled={!results.length}
-            style={{
-              padding: '10px 18px',
-              borderRadius: 999,
-              border: '1px solid var(--border)',
-              background: 'var(--panel-bg)',
-              cursor: results.length ? 'pointer' : 'not-allowed',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              color: results.length ? 'var(--text)' : 'var(--muted)'
-            }}
-          >
-            ⬇️ Export CSV
-          </button>
-          <button
-            onClick={exportPdf}
-            disabled={!results.length}
-            style={{
-              padding: '10px 18px',
-              borderRadius: 999,
-              border: '1px solid var(--border)',
-              background: 'var(--panel-bg)',
-              cursor: results.length ? 'pointer' : 'not-allowed',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              color: results.length ? 'var(--text)' : 'var(--muted)'
-            }}
-          >
-            📄 Export PDF
-          </button>
-          <button
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <AppleButton onClick={fetchResults} disabled={loading} variant="secondary">
+            {loading ? (
+              <>
+                <span style={{ 
+                  display: 'inline-block', 
+                  width: 14, 
+                  height: 14, 
+                  border: '2px solid var(--muted)', 
+                  borderTopColor: 'transparent', 
+                  borderRadius: '50%', 
+                  animation: 'spin 1s linear infinite' 
+                }} />
+                Refreshing…
+              </>
+            ) : (
+              <>🔄 Refresh</>
+            )}
+          </AppleButton>
+          <AppleButton onClick={exportCsv} disabled={!results.length} variant="secondary">
+            📄 Export CSV
+          </AppleButton>
+          <AppleButton onClick={exportPdf} disabled={!results.length} variant="secondary">
+            📕 Export PDF
+          </AppleButton>
+          <AppleButton
             onClick={() => {
               if (typeof window !== 'undefined') {
                 const params = new URLSearchParams();
@@ -338,59 +394,90 @@ const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, ge
                 window.open(url, '_blank', 'noopener,noreferrer');
               }
             }}
-            style={{
-              padding: '10px 20px',
-              borderRadius: 999,
-              border: 'none',
-              background: 'linear-gradient(135deg, var(--accent) 0%, var(--purple-dark) 100%)',
-              color: '#fff',
-              cursor: 'pointer',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 14px 30px rgba(139, 92, 246, 0.3)'
-            }}
+            variant="primary"
           >
             Open Full Page ↗
-          </button>
+          </AppleButton>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+      {/* Summary Cards - Clean Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
         {summaryCards.map(card => (
           <div key={card.label} style={{
             background: 'var(--panel-bg)',
-            borderRadius: 12,
-            padding: 16,
-            boxShadow: 'var(--card-shadow)',
-            border: '1px solid var(--border)'
+            borderRadius: 14,
+            padding: '18px 16px',
+            border: '1px solid var(--border)',
+            transition: 'all 0.2s ease'
           }}>
-            <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>{card.label}</div>
-            <div style={{ fontSize: 26, fontWeight: 700, color: card.accent }}>{card.value}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{card.description}</div>
+            <div style={{ 
+              fontSize: 11, 
+              textTransform: 'uppercase', 
+              color: 'var(--muted)', 
+              marginBottom: 8,
+              fontWeight: 600,
+              letterSpacing: '0.5px'
+            }}>
+              {card.label}
+            </div>
+            <div style={{ 
+              fontSize: 28, 
+              fontWeight: 700, 
+              color: '#3b82f6',
+              lineHeight: 1
+            }}>
+              {card.value}
+            </div>
+            <div style={{ 
+              fontSize: 11, 
+              color: 'var(--muted)', 
+              marginTop: 8,
+              lineHeight: 1.4
+            }}>
+              {card.description}
+            </div>
           </div>
         ))}
       </div>
 
+      {/* Filters Section */}
       <div style={{ 
         display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
+        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
         gap: 16, 
         alignItems: 'flex-end',
         background: 'var(--panel-bg)', 
         padding: 20, 
-        borderRadius: 16, 
+        borderRadius: 14, 
         border: '1px solid var(--border)' 
       }}>
         <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)' }}>
+          <label style={{ 
+            display: 'block', 
+            fontSize: 11, 
+            fontWeight: 600, 
+            marginBottom: 8, 
+            textTransform: 'uppercase', 
+            letterSpacing: '0.5px', 
+            color: 'var(--muted)' 
+          }}>
             Study
           </label>
           <select
             value={studyFilter}
             onChange={(e) => setStudyFilter(e.target.value)}
-            style={{ width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '11px 14px', 
+              borderRadius: 10, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              fontSize: 14,
+              cursor: 'pointer',
+              transition: 'border-color 0.2s'
+            }}
           >
             <option value="">All studies</option>
             {studies.map(study => (
@@ -399,13 +486,30 @@ const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, ge
           </select>
         </div>
         <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)' }}>
+          <label style={{ 
+            display: 'block', 
+            fontSize: 11, 
+            fontWeight: 600, 
+            marginBottom: 8, 
+            textTransform: 'uppercase', 
+            letterSpacing: '0.5px', 
+            color: 'var(--muted)' 
+          }}>
             Score Metric
           </label>
           <select
             value={scoreMetric}
             onChange={(e) => setScoreMetric(e.target.value)}
-            style={{ width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)' }}
+            style={{ 
+              width: '100%', 
+              padding: '11px 14px', 
+              borderRadius: 10, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              fontSize: 14,
+              cursor: 'pointer'
+            }}
           >
             {scoreMetricOptions.map(option => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -413,44 +517,52 @@ const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, ge
           </select>
         </div>
         <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--muted)' }}>
+          <label style={{ 
+            display: 'block', 
+            fontSize: 11, 
+            fontWeight: 600, 
+            marginBottom: 8, 
+            textTransform: 'uppercase', 
+            letterSpacing: '0.5px', 
+            color: 'var(--muted)' 
+          }}>
             Min Score
           </label>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="number"
-              min={0}
-              max={10}
-              step={0.1}
-              value={minScore}
-              placeholder="e.g. 7.5"
-              onChange={(e) => handleMinScoreChange(e.target.value)}
-              style={{ flex: 1, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)' }}
-            />
-          </div>
-          <small style={{ display: 'block', marginTop: 4, color: 'var(--muted)' }}>
-            Leave empty to see all reviews.
+          <input
+            type="number"
+            min={0}
+            max={10}
+            step={0.1}
+            value={minScore}
+            placeholder="e.g. 7.5"
+            onChange={(e) => handleMinScoreChange(e.target.value)}
+            style={{ 
+              width: '100%', 
+              padding: '11px 14px', 
+              borderRadius: 10, 
+              border: '1px solid var(--border)', 
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              fontSize: 14,
+              boxSizing: 'border-box'
+            }}
+          />
+          <small style={{ display: 'block', marginTop: 4, color: 'var(--muted)', fontSize: 11 }}>
+            Leave empty to see all
           </small>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button
+        <div>
+          <AppleButton
             onClick={() => { setStudyFilter(''); setScoreMetric('average'); setMinScore(''); }}
-            style={{
-              padding: '12px 18px',
-              borderRadius: 12,
-              background: 'var(--bg)',
-              border: '1px solid var(--border)',
-              cursor: 'pointer',
-              fontWeight: 600,
-              width: '100%',
-              boxShadow: '0 6px 16px rgba(15, 23, 42, 0.08)'
-            }}
+            variant="ghost"
+            style={{ width: '100%', justifyContent: 'center' }}
           >
             Reset Filters
-          </button>
+          </AppleButton>
         </div>
       </div>
 
+      {/* Study Quick Filters */}
       {studies.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {studies.map((study) => (
@@ -458,151 +570,229 @@ const StudyResultsPanel: React.FC<StudyResultsPanelProps> = ({ apiBase = API, ge
               key={study.id}
               onClick={() => setStudyFilter(String(study.id) === studyFilter ? '' : String(study.id))}
               style={{
-                padding: '8px 12px',
-                borderRadius: 999,
-                border: '1px solid var(--border)',
-                background: String(study.id) === studyFilter ? 'var(--accent)' : 'var(--panel-bg)',
+                padding: '8px 14px',
+                borderRadius: 20,
+                border: String(study.id) === studyFilter ? 'none' : '1px solid var(--border)',
+                background: String(study.id) === studyFilter 
+                  ? 'linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%)' 
+                  : 'var(--panel-bg)',
                 color: String(study.id) === studyFilter ? '#fff' : 'var(--text)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 6,
+                fontSize: 13,
+                fontWeight: 500,
+                transition: 'all 0.2s ease',
+                boxShadow: String(study.id) === studyFilter 
+                  ? '0 2px 8px rgba(59, 130, 246, 0.35)' 
+                  : 'none'
               }}
             >
               <span>{study.title}</span>
-              <span style={{ fontSize: 12, opacity: 0.8 }}>({study.result_count})</span>
+              <span style={{ 
+                fontSize: 11, 
+                opacity: 0.8,
+                background: String(study.id) === studyFilter ? 'rgba(255,255,255,0.2)' : 'var(--hover-bg)',
+                padding: '2px 6px',
+                borderRadius: 10
+              }}>
+                {study.result_count}
+              </span>
             </button>
           ))}
         </div>
       )}
 
+      {/* Results List */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Loading evaluation results…</div>
+        <div style={{ 
+          textAlign: 'center', 
+          padding: 60, 
+          color: 'var(--muted)',
+          background: 'var(--panel-bg)',
+          borderRadius: 14,
+          border: '1px solid var(--border)'
+        }}>
+          <div style={{ 
+            display: 'inline-block', 
+            width: 32, 
+            height: 32, 
+            border: '3px solid var(--border)', 
+            borderTopColor: '#3b82f6', 
+            borderRadius: '50%', 
+            animation: 'spin 1s linear infinite',
+            marginBottom: 12
+          }} />
+          <div>Loading evaluation results…</div>
+        </div>
       ) : results.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)', background: 'var(--panel-bg)', borderRadius: 12, border: '1px solid var(--border)' }}>
-          No evaluation results found for the selected filters.
+        <div style={{ 
+          textAlign: 'center', 
+          padding: 60, 
+          color: 'var(--muted)', 
+          background: 'var(--panel-bg)', 
+          borderRadius: 14, 
+          border: '1px solid var(--border)' 
+        }}>
+          <div style={{ fontSize: 48, marginBottom: 12 }}>📭</div>
+          <div style={{ fontSize: 16, fontWeight: 500 }}>No evaluation results found</div>
+          <div style={{ fontSize: 13, marginTop: 4 }}>Try adjusting your filters or check back later</div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {results.map(result => {
             const scoreAccent = getScoreAccent(result.average_score);
             return (
             <div key={result.review_id} style={{
               background: 'var(--panel-bg)',
-              borderRadius: 16,
+              borderRadius: 14,
               border: '1px solid var(--border)',
-              padding: 20,
-              boxShadow: 'var(--card-shadow)'
+              padding: 0,
+              overflow: 'hidden',
+              transition: 'all 0.2s ease'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              {/* Card Header */}
+              <div style={{ 
+                padding: '16px 20px',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                gap: 12, 
+                flexWrap: 'wrap',
+                alignItems: 'center'
+              }}>
                 <div>
-                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>Study</div>
-                  <div style={{ fontSize: 18, fontWeight: 600 }}>{result.study.title}</div>
-                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>Task: {result.task.title}</div>
+                  <div style={{ 
+                    fontSize: 17, 
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    marginBottom: 4
+                  }}>
+                    {result.study.title}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                    Task: {result.task.title}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{
                     padding: '6px 14px',
-                    borderRadius: 999,
+                    borderRadius: 8,
                     background: scoreAccent.bg,
                     color: scoreAccent.color,
                     fontWeight: 600,
-                    fontSize: 14
+                    fontSize: 13
                   }}>
-                    Avg Score: {formatScore(result.average_score)}
+                    Score: {formatScore(result.average_score)}
                   </span>
                   <span style={{
-                    padding: '6px 12px',
-                    borderRadius: 999,
-                    border: '1px solid var(--border)',
-                    color: 'var(--muted)',
-                    fontSize: 12,
-                    textTransform: 'uppercase'
-                  }}>
-                    Eval {result.evaluation.status}
-                  </span>
-                  <span style={{
-                    padding: '6px 12px',
-                    borderRadius: 999,
-                    border: '1px solid var(--border)',
-                    color: statusColors[result.status] || 'var(--text)',
-                    fontSize: 12,
-                    textTransform: 'uppercase'
-                  }}>
-                    Review {result.status}
-                  </span>
-                </div>
-              </div>
-
-              <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>Participant</div>
-                  <div style={{ fontWeight: 600 }}>{result.participant.name || result.participant.email || '—'}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{result.participant.email || ''}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>Reviewer</div>
-                  <div style={{ fontWeight: 600 }}>{result.reviewer.name || result.reviewer.email || '—'}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{result.reviewer.email || ''}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>Scores</div>
-                  <div style={{ fontSize: 14 }}>
-                    Quality: {formatScore(result.quality_score)}
-                  </div>
-                  <div style={{ fontSize: 14 }}>
-                    Consistency: {formatScore(result.consistency_score)}
-                  </div>
-                  <div style={{ fontSize: 14 }}>
-                    Completeness: {formatScore(result.completeness_score)}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>Timeline</div>
-                  <div style={{ fontSize: 14 }}>Completed: {formatDateTime(result.evaluation.completed_at)}</div>
-                  <div style={{ fontSize: 14 }}>Reviewed: {formatDateTime(result.reviewed_at)}</div>
-                  <div style={{ fontSize: 14 }}>Time spent: {formatDuration(result.evaluation.time_spent_seconds)}</div>
-                </div>
-              </div>
-
-              {result.review_notes && (
-                <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: 'var(--hover-bg)', fontSize: 14 }}>
-                  <strong>Reviewer Notes:</strong>
-                  <div style={{ marginTop: 4 }}>{result.review_notes}</div>
-                </div>
-              )}
-
-              <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => router.push(`/evaluation-result?studyId=${result.study.id}&evaluationId=${result.evaluation.id}`)}
-                  style={{
-                    padding: '12px 20px',
-                    borderRadius: 999,
-                    border: 'none',
-                    background: 'var(--accent)',
-                    color: '#fff',
-                    cursor: 'pointer',
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    background: result.evaluation.status === 'completed' ? '#dbeafe' : 'var(--hover-bg)',
+                    color: result.evaluation.status === 'completed' ? '#1e40af' : 'var(--muted)',
+                    fontSize: 11,
                     fontWeight: 600,
-                    boxShadow: '0 12px 24px rgba(59, 130, 246, 0.35)'
-                  }}
+                    textTransform: 'uppercase'
+                  }}>
+                    {result.evaluation.status}
+                  </span>
+                  <span style={{
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    background: result.status === 'completed' ? '#dcfce7' : result.status === 'rejected' ? '#fee2e2' : 'var(--hover-bg)',
+                    color: result.status === 'completed' ? '#166534' : result.status === 'rejected' ? '#991b1b' : 'var(--muted)',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: 'uppercase'
+                  }}>
+                    {result.status}
+                  </span>
+                </div>
+              </div>
+
+              {/* Card Body */}
+              <div style={{ padding: '16px 20px' }}>
+                <div style={{ 
+                  display: 'grid', 
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', 
+                  gap: 20 
+                }}>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, textTransform: 'uppercase', fontWeight: 600 }}>Participant</div>
+                    <div style={{ fontWeight: 500, color: 'var(--text)' }}>{result.participant.name || result.participant.email || '—'}</div>
+                    {result.participant.name && result.participant.email && (
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{result.participant.email}</div>
+                    )}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, textTransform: 'uppercase', fontWeight: 600 }}>Reviewer</div>
+                    <div style={{ fontWeight: 500, color: 'var(--text)' }}>{result.reviewer.name || result.reviewer.email || '—'}</div>
+                    {result.reviewer.name && result.reviewer.email && (
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{result.reviewer.email}</div>
+                    )}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, textTransform: 'uppercase', fontWeight: 600 }}>Scores</div>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 13 }}>
+                        <span style={{ color: 'var(--muted)' }}>Q:</span> <strong>{formatScore(result.quality_score)}</strong>
+                      </span>
+                      <span style={{ fontSize: 13 }}>
+                        <span style={{ color: 'var(--muted)' }}>C:</span> <strong>{formatScore(result.consistency_score)}</strong>
+                      </span>
+                      <span style={{ fontSize: 13 }}>
+                        <span style={{ color: 'var(--muted)' }}>Comp:</span> <strong>{formatScore(result.completeness_score)}</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, textTransform: 'uppercase', fontWeight: 600 }}>Timeline</div>
+                    <div style={{ fontSize: 12, color: 'var(--text)' }}>
+                      Completed: {formatDateTime(result.evaluation.completed_at)}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      Time: {formatDuration(result.evaluation.time_spent_seconds)}
+                    </div>
+                  </div>
+                </div>
+
+                {result.review_notes && (
+                  <div style={{ 
+                    marginTop: 16, 
+                    padding: 14, 
+                    borderRadius: 10, 
+                    background: 'var(--bg)', 
+                    border: '1px solid var(--border)',
+                    fontSize: 13 
+                  }}>
+                    <div style={{ fontWeight: 600, marginBottom: 6, color: 'var(--text)' }}>📝 Reviewer Notes</div>
+                    <div style={{ color: 'var(--text)', lineHeight: 1.5 }}>{result.review_notes}</div>
+                  </div>
+                )}
+              </div>
+
+              {/* Card Footer */}
+              <div style={{ 
+                padding: '12px 20px', 
+                borderTop: '1px solid var(--border)',
+                background: 'var(--bg)',
+                display: 'flex', 
+                gap: 10, 
+                flexWrap: 'wrap' 
+              }}>
+                <AppleButton
+                  onClick={() => router.push(`/evaluation-result?studyId=${result.study.id}&evaluationId=${result.evaluation.id}`)}
+                  variant="primary"
                 >
                   View Evaluation
-                </button>
-                <button
+                </AppleButton>
+                <AppleButton
                   onClick={() => router.push(`/researcher/home?studyId=${result.study.id}`)}
-                  style={{
-                    padding: '12px 20px',
-                    borderRadius: 999,
-                    border: '1px solid var(--border)',
-                    background: 'var(--panel-bg)',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                    color: 'var(--text)',
-                    boxShadow: '0 6px 16px rgba(15, 23, 42, 0.08)'
-                  }}
+                  variant="secondary"
                 >
                   Open Study
-                </button>
+                </AppleButton>
               </div>
             </div>
           );

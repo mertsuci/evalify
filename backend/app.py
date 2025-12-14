@@ -12371,13 +12371,23 @@ def get_evaluation_details_for_researcher(study_id, evaluation_id):
                 
                 question_responses_dict = {}
                 for q in task_questions:
-                    q_id = q.get("id")
+                    # Handle both dict and string formats for rating_criteria
+                    if isinstance(q, dict):
+                        q_id = q.get("id")
+                        q_type = q.get("type")
+                    elif isinstance(q, str):
+                        # If q is a string (old format), skip or use string as identifier
+                        logging.debug(f"Skipping string question in rating_criteria: {q}")
+                        continue
+                    else:
+                        continue
+                    
                     if not q_id:
                         continue
                     
-                    response_data = responses_dict.get(q_id, {"type": q.get("type"), "value": None})
+                    response_data = responses_dict.get(q_id, {"type": q_type, "value": None})
                     question_responses_dict[str(q_id)] = {
-                        "type": response_data.get("type") or q.get("type"),
+                        "type": response_data.get("type") or q_type,
                         "value": response_data.get("value"),
                         "created_at": response_data.get("created_at")
                     }
