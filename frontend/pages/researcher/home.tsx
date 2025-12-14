@@ -744,6 +744,102 @@ const clearAuth = () => {
         return []
     }
 }
+// Open a study by id (used when arriving via direct link/query param)
+const openStudyById = async (id: number, panel: PanelType = 'study', viewMode: boolean = false) => {
+  if (!id) return;
+  // First fetch canonical study metadata (unwrap common wrapper shapes) so we preserve status
+  let studyMeta: any = studies.find((s: any) => s.id === id) || projectArtifacts.find((p: any) => p.id === id) || null;
+  try {
+    const token = getAuthToken();
+    const sr = await fetch(`${API}/api/studies/${id}/`, {
+      headers: token ? { 'X-User-Id': token } : {},
+    });
+    if (sr.ok) {
+      const srData = await sr.json();
+      // unwrap common response wrappers
+      studyMeta = srData && (srData.study || srData.data || srData.result) ? (srData.study || srData.data || srData.result) : srData;
+    }
+  } catch (e) {
+    console.warn('Could not fetch canonical study metadata:', e);
+  }
+
+  // Normalize study metadata fields to what the frontend expects (some APIs return study_status or state)
+  const normalizedStudyMeta = studyMeta
+    ? { ...(studyMeta as any), status: (studyMeta as any).status || (studyMeta as any).study_status || (studyMeta as any).state }
+    : { id };
+
+  // Now load participants, tasks and quiz info; if these fail we'll still have canonical metadata
+  const tasks = await loadTasksForStudy(id);
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API}/api/studies/${id}/participants/`, {
+      headers: token ? { 'X-User-Id': token } : {},
+    });
+    let participants: any[] = [];
+    if (res.ok) participants = await res.json();
+    const activeQuiz = await fetchStudyQuiz(id);
+
+    setOpenedStudy({ ...normalizedStudyMeta, participants, hasQuiz: !!activeQuiz, activeQuiz, tasks });
+    setStudyViewMode(viewMode);
+    setSelectedPanel(panel);
+  } catch (e) {
+    console.error('Failed to open study by id (participants/quiz/tasks):', e);
+    // Use canonical metadata even if participants/tasks failed so we don't accidentally show draft
+    setOpenedStudy({ ...normalizedStudyMeta, tasks });
+    setStudyViewMode(viewMode);
+    setSelectedPanel(panel);
+  }
+};
+
+// If a studyId is provided via query param, open that study automatically
+useEffect(() => {
+  const q = router.query?.studyId;
+  if (!q) return;
+  const id = Array.isArray(q) ? Number(q[0]) : Number(q);
+  if (!isNaN(id)) {
+    openStudyById(id);
+  }
+}, [router.query?.studyId]);
+
+// Listen for postMessage from evaluation-result and check localStorage fallback
+useEffect(() => {
+  const handleMessage = (e: MessageEvent) => {
+    try {
+      if (e.origin !== window.location.origin) return;
+      const d = e.data;
+      if (d && d.type === 'open-study' && d.studyId) {
+        const id = Number(d.studyId);
+        if (!isNaN(id)) openStudyById(id);
+      }
+    } catch (err) {
+      // ignore
+    }
+  };
+
+  window.addEventListener('message', handleMessage);
+
+  // localStorage fallback: if no query param provided but opener stored the study id
+  try {
+    const q = router.query?.studyId;
+    if (!q && typeof window !== 'undefined') {
+      const stored = localStorage.getItem('lastOpenedStudyForEval');
+      if (stored) {
+        const obj = JSON.parse(stored);
+        if (obj && obj.id) {
+          const id = Number(obj.id);
+          if (!isNaN(id)) {
+            openStudyById(id);
+            try { localStorage.removeItem('lastOpenedStudyForEval'); } catch (e) {}
+          }
+        }
+      }
+    }
+  } catch (e) {
+    // ignore
+  }
+
+  return () => window.removeEventListener('message', handleMessage);
+}, [router.query?.studyId]);
   // Load artifacts for a study when opened
   // Study deletion function
   const handleDeleteStudy = async (studyId: number) => {

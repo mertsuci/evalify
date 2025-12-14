@@ -183,6 +183,22 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
   // Legacy alias for compatibility
   const isDesignMode = isDraft && !viewMode;
 
+  // Helper: display name for a reviewer (normalize multiple possible fields)
+  const getReviewerDisplayName = (r: any) => {
+    if (!r) return 'Unknown';
+    const full = r.full_name || r.name || r.reviewer_name || r.reviewer_full_name || r.user?.full_name || undefined;
+    const first = r.first_name || r.user?.first_name || undefined;
+    const last = r.last_name || r.user?.last_name || undefined;
+    if (full) return String(full);
+    if (first || last) return `${first || ''} ${last || ''}`.trim();
+    if (r.email) return String(r.email).split('@')[0];
+    return 'Unknown';
+  };
+
+  const getReviewerAssignedDate = (r: any) => {
+    return r?.assigned_at || r?.assigned_on || r?.invited_at || r?.invited_on || r?.created_at || null;
+  };
+
   // Use centralized participant filtering - use localParticipants for fresh data
   const participants = localParticipants;
   const participantCounts = countParticipantsByStatus(participants);
@@ -253,7 +269,24 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       });
       if (res.ok) {
         const data = await res.json();
-        setStudyReviewers(data.reviewers || []);
+        const raw = data.reviewers || [];
+        // Normalize reviewer objects so UI has predictable fields
+        const normalized = (Array.isArray(raw) ? raw : []).map((r: any) => {
+          const email = r.email || r.user?.email || r.reviewer_email || r.contact_email || '';
+          const fullName = r.full_name || r.name || r.user?.full_name || r.reviewer_name || '';
+          const first = r.first_name || r.user?.first_name || (fullName ? String(fullName).split(' ')[0] : undefined) || undefined;
+          const last = r.last_name || r.user?.last_name || (fullName ? String(fullName).split(' ').slice(1).join(' ') : undefined) || undefined;
+
+          return {
+            ...r,
+            email,
+            full_name: fullName || undefined,
+            first_name: first,
+            last_name: last,
+          };
+        });
+
+        setStudyReviewers(normalized);
       }
     } catch (e) {
       console.error('Failed to fetch study reviewers:', e);
@@ -272,7 +305,25 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       });
       if (res.ok) {
         const data = await res.json();
-        setEvaluationReviews(data.reviews || []);
+        const raw = data.reviews || [];
+        // Normalize reviews so UI can rely on participant_name and reviewer_name
+        const normalized = (Array.isArray(raw) ? raw : []).map((r: any) => {
+          const participantName = r.participant_name || r.participant_full_name || r.participant?.full_name ||
+            (r.participant?.first_name || r.participant?.last_name ? `${r.participant?.first_name || ''} ${r.participant?.last_name || ''}`.trim() : undefined) ||
+            r.participant?.email || r.participant_email || r.participant?.user?.email || r.participant?.name || undefined;
+
+          const reviewerName = r.reviewer_name || r.reviewer_full_name || r.reviewer?.full_name ||
+            (r.reviewer?.first_name || r.reviewer?.last_name ? `${r.reviewer?.first_name || ''} ${r.reviewer?.last_name || ''}`.trim() : undefined) ||
+            r.reviewer?.email || r.reviewer_email || r.reviewer?.user?.email || undefined;
+
+          return {
+            ...r,
+            participant_name: participantName || undefined,
+            reviewer_name: reviewerName || undefined,
+          };
+        });
+
+        setEvaluationReviews(normalized);
       }
     } catch (e) {
       console.error('Failed to fetch evaluation reviews:', e);
@@ -2333,9 +2384,15 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                           ? new Date(review.reviewed_at).toLocaleDateString()
                           : '-'}
                       </td>
-                      <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                          <td style={{ padding: '14px 16px', textAlign: 'center' }}>
                         <button
                           onClick={() => {
+                            // Save last opened study id so the result page can return reliably
+                            try {
+                              localStorage.setItem('lastOpenedStudyForEval', JSON.stringify({ id: study.id, ts: Date.now() }));
+                            } catch (e) {
+                              // ignore
+                            }
                             // Navigate to dedicated evaluation result page
                             window.open(`/evaluation-result?studyId=${study.id}&evaluationId=${review.evaluation_id}`, '_blank');
                           }}
@@ -2400,6 +2457,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                   <button
                     key={review.id || idx}
                     onClick={() => {
+                      try {
+                        localStorage.setItem('lastOpenedStudyForEval', JSON.stringify({ id: study.id, ts: Date.now() }));
+                      } catch (e) {}
                       window.open(`/evaluation-result?studyId=${study.id}&evaluationId=${review.evaluation_id}`, '_blank');
                     }}
                     style={{
@@ -4014,10 +4074,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
         'REVIEWERS',
         'Name,Email,Status,Assigned At',
         ...studyReviewers.map(r => [
-          `"${r.name || 'Unknown'}"`,
-          `"${r.email}"`,
+          `"${getReviewerDisplayName(r)}"`,
+          `"${r.email || ''}"`,
           r.status || 'active',
-          r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'
+          getReviewerAssignedDate(r) ? new Date(getReviewerAssignedDate(r)).toLocaleDateString() : 'N/A'
         ].join(','))
       ].join('\n');
       
@@ -4116,10 +4176,10 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
           startY: yPos,
           head: [['Name', 'Email', 'Status', 'Assigned At']],
           body: studyReviewers.map(r => [
-            r.name || 'Unknown',
-            r.email,
+            getReviewerDisplayName(r),
+            r.email || '',
             r.status || 'active',
-            r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'
+            getReviewerAssignedDate(r) ? new Date(getReviewerAssignedDate(r)).toLocaleDateString() : 'N/A'
           ]),
           styles: { fontSize: 8 },
           headStyles: { fillColor: [99, 102, 241] }
@@ -4355,8 +4415,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                   {studyReviewers.slice(0, 5).map((r, idx) => (
                     <tr key={r.user_id || idx} style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}>
                       <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 500 }}>{r.name || 'Unknown'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.email}</div>
+                        <div style={{ fontWeight: 500 }}>{getReviewerDisplayName(r)}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.email || ''}</div>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         <span style={{
@@ -4372,7 +4432,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                         </span>
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>
-                        {r.assigned_at ? new Date(r.assigned_at).toLocaleDateString() : 'N/A'}
+                        {getReviewerAssignedDate(r) ? new Date(getReviewerAssignedDate(r)).toLocaleDateString() : 'N/A'}
                       </td>
                     </tr>
                   ))}
