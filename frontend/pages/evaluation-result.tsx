@@ -267,6 +267,7 @@ export default function EvaluationResultPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<EvaluationResultData | null>(null);
   const [artifactUrls, setArtifactUrls] = useState<{ [id: number]: string }>({});
+  const [artifactContents, setArtifactContents] = useState<{ [id: number]: string }>({});
   const [selectedArtifactIndex, setSelectedArtifactIndex] = useState(0);
 
   const getAuthToken = useCallback(() => {
@@ -324,6 +325,60 @@ export default function EvaluationResultPage() {
     setArtifactUrls(urlsMap);
   }, [fetchSingleArtifactUrl]);
 
+  // Load artifact content for AnnotationQuestionRenderer (text content for code files, blob URLs for PDFs)
+  const loadArtifactContent = useCallback(async (artifact: Artifact) => {
+    try {
+      const token = getAuthToken();
+      const filename = artifact.filename || artifact.title || '';
+      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+
+      // For images - just mark as image
+      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
+        return;
+      }
+
+      // For PDF files - load as blob URL
+      if (fileExt === 'pdf') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
+        } else {
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+        return;
+      }
+
+      // For text-based files - load as text content
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
+      if (textExtensions.includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const text = await res.text();
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+        } else {
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+      } else {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'UNSUPPORTED_FILE_TYPE' }));
+      }
+    } catch (err) {
+      console.error('Error loading artifact content:', err);
+      setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+    }
+  }, [getAuthToken]);
+
+  // Load all artifact contents for AnnotationQuestionRenderer
+  const loadAllArtifactContents = useCallback(async (artifacts: Artifact[]) => {
+    await Promise.all(artifacts.map(artifact => loadArtifactContent(artifact)));
+  }, [loadArtifactContent]);
+
   useEffect(() => {
     if (!studyId || !evaluationId) return;
 
@@ -349,6 +404,8 @@ export default function EvaluationResultPage() {
           // Fetch preview URLs for all PDF/image artifacts
           if (result.artifacts && result.artifacts.length > 0) {
             fetchAllArtifactUrls(result.artifacts);
+            // Also load artifact contents for AnnotationQuestionRenderer
+            loadAllArtifactContents(result.artifacts);
           }
         } else {
           const error = await res.json();
@@ -364,7 +421,7 @@ export default function EvaluationResultPage() {
     };
 
     fetchData();
-  }, [studyId, evaluationId, addNotification, getAuthToken, fetchAllArtifactUrls]);
+  }, [studyId, evaluationId, addNotification, getAuthToken, fetchAllArtifactUrls, loadAllArtifactContents]);
 
   // Cleanup blob URLs on unmount
   useEffect(() => {
@@ -374,8 +431,13 @@ export default function EvaluationResultPage() {
           URL.revokeObjectURL(url);
         }
       });
+      Object.values(artifactContents).forEach((content: string) => {
+        if (content.startsWith('blob:')) {
+          URL.revokeObjectURL(content);
+        }
+      });
     };
-  }, [artifactUrls]);
+  }, [artifactUrls, artifactContents]);
 
   const formatTime = (seconds?: number) => {
     if (!seconds) return 'N/A';
@@ -879,7 +941,7 @@ export default function EvaluationResultPage() {
                         <AnnotationQuestionRenderer
                           question={q as AnnotationHQuestion}
                           artifacts={data.artifacts || []}
-                          artifactContents={artifactUrls}
+                          artifactContents={artifactContents}
                           annotations={Array.isArray(response.value) ? response.value as AnnotationEntry[] : []}
                           onAnnotationsChange={() => {}}
                           readOnly={true}

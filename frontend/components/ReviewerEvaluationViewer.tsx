@@ -634,7 +634,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
   const [details, setDetails] = useState<EvaluationDetails | null>(null);
   const [artifactContents, setArtifactContents] = useState<{[key: number]: string}>({});
   const [selectedArtifactId, setSelectedArtifactId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<'artifacts' | 'annotations' | 'code-edits' | 'review'>('artifacts');
+  const [activeTab, setActiveTab] = useState<'artifacts' | 'task-answers' | 'review'>('artifacts');
   
   // Code edits state
   const [codeEdits, setCodeEdits] = useState<CodeEdit[]>([]);
@@ -1129,9 +1129,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
             title="Reviewer Evaluation Guide"
             content={
               <div>
-                <p style={{ marginTop: 0 }}><strong>Artifacts:</strong> View the materials evaluated by the participant.</p>
-                <p><strong>Annotations:</strong> Review comments and notes made by the participant.</p>
-                <p><strong>Code Edits:</strong> See any code changes made during the evaluation.</p>
+                <p style={{ marginTop: 0 }}><strong>Artifacts:</strong> View the materials evaluated by the participant, including their Template Lab responses.</p>
                 <p><strong>Your Review:</strong> Provide quality scores and feedback on the participant's work.</p>
                 <p style={{ marginBottom: 0, fontSize: 12, color: 'var(--muted)' }}>💡 Tip: Use the tabs to navigate between different sections of the evaluation.</p>
               </div>
@@ -1187,8 +1185,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
       }}>
         {[
           { id: 'artifacts', label: 'Artifacts', icon: '📁', count: details.artifacts?.length || 0 },
-          { id: 'annotations', label: 'Annotations', icon: '💬', count: (details.participant_work?.annotations?.length || 0) + (details.participant_work?.artifact_annotations?.length || 0) },
-          { id: 'code-edits', label: 'Code Edits', icon: '✏️', count: codeEdits.length },
+          { id: 'task-answers', label: 'Task Answers', icon: '📋', count: details.task?.rating_criteria?.length || 0 },
           { id: 'review', label: isReviewCompleted ? (isEditMode ? 'Edit Review' : 'View Review') : 'Your Review', icon: isReviewCompleted ? (isEditMode ? '✏️' : '👁') : '✍️' }
         ].map(tab => (
           <button
@@ -1378,240 +1375,11 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
           </div>
         )}
 
-        {/* Annotations Tab */}
-        {activeTab === 'annotations' && (
+        {/* Task Answers Tab - Only Template Lab Question Responses */}
+        {activeTab === 'task-answers' && (
           <div style={{ maxWidth: 950, margin: '0 auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-              <span style={{
-                width: 40,
-                height: 40,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 18,
-                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.25)'
-              }}>💬</span>
+            {details.task?.rating_criteria && details.task.rating_criteria.length > 0 && details.participant_work?.question_responses ? (
               <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Participant Annotations</h3>
-                <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                  {details.participant_work?.annotations?.length || 0} annotation{(details.participant_work?.annotations?.length || 0) !== 1 ? 's' : ''} made during evaluation
-                </p>
-              </div>
-            </div>
-            {(details.participant_work?.annotations?.length || 0) === 0 ? (
-              <div style={{ 
-                textAlign: 'center', 
-                padding: 60, 
-                background: 'var(--bg)',
-                borderRadius: 16,
-                border: '2px dashed var(--border)'
-              }}>
-                <span style={{ fontSize: 56, display: 'block', marginBottom: 16 }}>💬</span>
-                <h4 style={{ margin: '0 0 8px', fontWeight: 600 }}>No Annotations</h4>
-                <p style={{ color: 'var(--muted)', margin: 0 }}>The participant didn't make any annotations during this evaluation.</p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {(details.participant_work?.annotations || []).map((annotation, index) => {
-                  const artifact = details.artifacts.find(a => a.id === annotation.artifact_id);
-                  return (
-                    <div 
-                      key={annotation.id}
-                      style={{
-                        background: 'var(--bg)',
-                        padding: 24,
-                        borderRadius: 16,
-                        border: '1px solid var(--border)',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                        transition: 'all 0.2s ease'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <span style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 8,
-                            background: 'linear-gradient(135deg, var(--warning) 0%, var(--warning-border) 100%)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            color: 'white'
-                          }}>{index + 1}</span>
-                          <span style={{ 
-                            background: 'rgba(245, 158, 11, 0.1)',
-                            color: 'var(--warning-border)',
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                            fontSize: 13,
-                            fontWeight: 600
-                          }}>
-                            📁 {artifact?.title || `Artifact #${annotation.artifact_id}`}
-                          </span>
-                        </div>
-                        {annotation.line_number && (
-                          <span style={{ 
-                            background: 'var(--panel-bg)',
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 600,
-                            color: 'var(--muted)'
-                          }}>
-                            Line {annotation.line_number}
-                          </span>
-                        )}
-                      </div>
-                      {annotation.highlighted_text && (
-                        <div style={{ 
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          borderLeft: '4px solid var(--warning)',
-                          padding: 16,
-                          marginBottom: 16,
-                          fontFamily: 'monospace',
-                          fontSize: 13,
-                          borderRadius: '0 8px 8px 0'
-                        }}>
-                          {annotation.highlighted_text}
-                        </div>
-                      )}
-                      <p style={{ margin: 0, lineHeight: 1.6 }}>{annotation.annotation_text}</p>
-                      {annotation.created_at && (
-                        <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                          Created: {new Date(annotation.created_at).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* PDF/Artifact Annotations (drawings, highlights, shapes) */}
-            {details.participant_work?.artifact_annotations && details.participant_work.artifact_annotations.length > 0 && (
-              <div style={{ marginTop: '32px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-                  <span style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    background: 'linear-gradient(135deg, var(--success) 0%, var(--success-hover) 100%)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 18,
-                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
-                  }}>✏️</span>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>PDF/Document Annotations</h3>
-                    <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                      {details.participant_work?.artifact_annotations?.length || 0} visual annotation{(details.participant_work?.artifact_annotations?.length || 0) !== 1 ? 's' : ''} (highlights, drawings, shapes)
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {/* Group by artifact */}
-                  {Array.from(new Set((details.participant_work?.artifact_annotations || []).map(a => a.artifact_id))).map(artifactId => {
-                    const artifact = details.artifacts.find(a => a.id === artifactId);
-                    const artifactAnns = details.participant_work?.artifact_annotations?.filter(a => a.artifact_id === artifactId) || [];
-                    
-                    return (
-                      <div 
-                        key={artifactId}
-                        style={{
-                          background: 'var(--bg)',
-                          padding: 24,
-                          borderRadius: 16,
-                          border: '1px solid var(--border)',
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-                        }}
-                      >
-                        <div style={{ 
-                          display: 'flex', 
-                          justifyContent: 'space-between', 
-                          alignItems: 'center', 
-                          marginBottom: 16,
-                          paddingBottom: 12,
-                          borderBottom: '1px solid var(--border)'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                            <span style={{
-                              width: 32,
-                              height: 32,
-                              borderRadius: 8,
-                              background: 'linear-gradient(135deg, var(--success) 0%, var(--success-hover) 100%)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: 14,
-                              color: 'white'
-                            }}>📄</span>
-                            <span style={{ fontWeight: 600 }}>
-                              {artifact?.title || `Artifact #${artifactId}`}
-                            </span>
-                          </div>
-                          <span style={{ 
-                            background: 'rgba(16, 185, 129, 0.1)',
-                            color: 'var(--success)',
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 600
-                          }}>
-                            {artifactAnns.length} annotation{artifactAnns.length !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                          {artifactAnns.map((ann, idx) => (
-                            <div
-                              key={ann.id}
-                              style={{
-                                padding: '8px 12px',
-                                background: ann.type === 'highlight' ? 'rgba(245, 158, 11, 0.15)' :
-                                           ann.type === 'pen' ? 'rgba(239, 68, 68, 0.15)' :
-                                           ann.type === 'rect' ? 'rgba(59, 130, 246, 0.15)' :
-                                           ann.type === 'comment' ? 'rgba(139, 92, 246, 0.15)' :
-                                           'rgba(100, 100, 100, 0.15)',
-                                borderRadius: 8,
-                                fontSize: 13,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6
-                              }}
-                            >
-                              <span>
-                                {ann.type === 'highlight' ? '🟡' :
-                                 ann.type === 'pen' ? '🖊️' :
-                                 ann.type === 'rect' ? '⬜' :
-                                 ann.type === 'comment' ? '💬' : '📍'}
-                              </span>
-                              <span style={{ textTransform: 'capitalize' }}>{ann.type}</span>
-                              <span style={{ color: 'var(--muted)', fontSize: 11 }}>
-                                (Page {ann.page_number})
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                          💡 View these annotations in the Artifacts tab by selecting this file
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Template Lab Question Responses Section */}
-            {details.task?.rating_criteria && details.task.rating_criteria.length > 0 && details.participant_work?.question_responses && (
-              <div style={{ marginTop: '32px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
                   <span style={{
                     width: 40,
@@ -1625,9 +1393,9 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                     boxShadow: '0 4px 12px rgba(139, 92, 246, 0.25)'
                   }}>📋</span>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Template Lab Responses</h3>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Task Answers</h3>
                     <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                      Responses to structured evaluation questions
+                      Participant responses to evaluation questions
                     </p>
                   </div>
                 </div>
@@ -1788,17 +1556,20 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                   })}
                 </div>
               </div>
+            ) : (
+              <div style={{ 
+                textAlign: 'center', 
+                padding: 60, 
+                background: 'var(--bg)',
+                borderRadius: 16,
+                border: '2px dashed var(--border)'
+              }}>
+                <span style={{ fontSize: 56, display: 'block', marginBottom: 16 }}>📋</span>
+                <h4 style={{ margin: '0 0 8px', fontWeight: 600 }}>No Task Questions</h4>
+                <p style={{ color: 'var(--muted)', margin: 0 }}>This task doesn't have any Template Lab questions configured.</p>
+              </div>
             )}
           </div>
-        )}
-
-        {/* Code Edits Tab - Shows both legacy code_edits table AND Template Lab code_edit question responses */}
-        {activeTab === 'code-edits' && (
-          <CodeEditsTabContent 
-            codeEdits={codeEdits}
-            details={details}
-            artifacts={details?.artifacts || []}
-          />
         )}
 
         {/* Review Tab */}
