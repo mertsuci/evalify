@@ -162,6 +162,11 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   const selectedQuestionType = selectedQuestion?.type || null;
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
 
+  // Check if task uses annotation_h questions - if so, hide the old annotation panel
+  // since AnnotationQuestionRenderer provides a better annotation experience
+  const hasAnnotationHQuestions = task.rating_criteria?.some((q: any) => q.type === 'annotation_h') || false;
+  const shouldShowOldAnnotationPanel = !hasAnnotationHQuestions;
+
   // Track time spent on task
   useEffect(() => {
     const interval = setInterval(() => {
@@ -276,12 +281,17 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
         const edits = await res.json();
         const editsMap: {[key: number]: CodeEdit} = {};
         const editedMap: {[key: number]: string} = {};
+        const originalMap: {[key: number]: string} = {};
         edits.forEach((edit: any) => {
           editsMap[edit.artifact_id] = edit;
           editedMap[edit.artifact_id] = edit.edited_content;
+          // Update originalContents to match saved edited_content to prevent false "unsaved changes" message
+          originalMap[edit.artifact_id] = edit.edited_content;
         });
         setCodeEdits(editsMap);
         setEditedContents(prev => ({ ...prev, ...editedMap }));
+        // Also update originalContents so saved edits don't show as "unsaved changes"
+        setOriginalContents(prev => ({ ...prev, ...originalMap }));
       }
     } catch (err) {
       console.error('Error loading code edits:', err);
@@ -717,7 +727,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           flex: 1,
           overflow: 'auto',
           padding: '16px',
-          marginRight: showAnnotationPanel ? '340px' : '0',
+          marginRight: (shouldShowOldAnnotationPanel && showAnnotationPanel) ? '340px' : '0',
           transition: 'margin-right 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
         }}>
           {/* Dynamic Artifact Area - adapts based on selected question type */}
@@ -1553,7 +1563,8 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           )}
         </div>
 
-        {/* Annotation Panel Toggle Button - Always visible */}
+        {/* Annotation Panel Toggle Button - Hidden when annotation_h questions are used */}
+        {shouldShowOldAnnotationPanel && (
         <button
           onClick={() => setShowAnnotationPanel(!showAnnotationPanel)}
           style={{
@@ -1618,8 +1629,10 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             </span>
           </span>
         </button>
+        )}
 
-        {/* Annotation Panel */}
+        {/* Annotation Panel - Hidden when annotation_h questions are used */}
+        {shouldShowOldAnnotationPanel && (
         <div style={{
           position: 'absolute',
           right: 0,
@@ -1795,6 +1808,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Footer with Complete Button */}

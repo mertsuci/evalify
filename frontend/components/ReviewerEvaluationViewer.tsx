@@ -3,6 +3,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
 import InfoButton from './InfoButton';
 import AnnotationQuestionRenderer from './AnnotationQuestionRenderer';
+import CodeDiffViewer from './CodeDiffViewer';
 import { 
   AnnotationHQuestion, 
   AnnotationEntry, 
@@ -345,17 +346,17 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
   // Get annotations for specific artifact
   const getAnnotationsForArtifact = (artifactId: number) => {
-    return details?.participant_work.annotations.filter(a => a.artifact_id === artifactId) || [];
+    return details?.participant_work?.annotations?.filter(a => a.artifact_id === artifactId) || [];
   };
 
   // Get PDF/artifact annotations (drawings, highlights, shapes) for specific artifact
   const getArtifactAnnotationsForArtifact = (artifactId: number) => {
-    return details?.participant_work.artifact_annotations?.filter(a => a.artifact_id === artifactId) || [];
+    return details?.participant_work?.artifact_annotations?.filter(a => a.artifact_id === artifactId) || [];
   };
 
   // Get ratings for specific artifact
   const getRatingsForArtifact = (artifactId: number) => {
-    return details?.participant_work.ratings.filter(r => r.artifact_id === artifactId) || [];
+    return details?.participant_work?.ratings?.filter(r => r.artifact_id === artifactId) || [];
   };
 
   const formatTime = (seconds?: number) => {
@@ -685,8 +686,8 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
         gap: 4
       }}>
         {[
-          { id: 'artifacts', label: 'Artifacts', icon: '📁', count: details.artifacts.length },
-          { id: 'annotations', label: 'Annotations', icon: '💬', count: details.participant_work.annotations.length },
+          { id: 'artifacts', label: 'Artifacts', icon: '📁', count: details.artifacts?.length || 0 },
+          { id: 'annotations', label: 'Annotations', icon: '💬', count: (details.participant_work?.annotations?.length || 0) + (details.participant_work?.artifact_annotations?.length || 0) },
           { id: 'code-edits', label: 'Code Edits', icon: '✏️', count: codeEdits.length },
           { id: 'review', label: isReviewCompleted ? (isEditMode ? 'Edit Review' : 'View Review') : 'Your Review', icon: isReviewCompleted ? (isEditMode ? '✏️' : '👁') : '✍️' }
         ].map(tab => (
@@ -895,11 +896,11 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               <div>
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Participant Annotations</h3>
                 <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                  {details.participant_work.annotations.length} annotation{details.participant_work.annotations.length !== 1 ? 's' : ''} made during evaluation
+                  {details.participant_work?.annotations?.length || 0} annotation{(details.participant_work?.annotations?.length || 0) !== 1 ? 's' : ''} made during evaluation
                 </p>
               </div>
             </div>
-            {details.participant_work.annotations.length === 0 ? (
+            {(details.participant_work?.annotations?.length || 0) === 0 ? (
               <div style={{ 
                 textAlign: 'center', 
                 padding: 60, 
@@ -913,7 +914,7 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {details.participant_work.annotations.map((annotation, index) => {
+                {(details.participant_work?.annotations || []).map((annotation, index) => {
                   const artifact = details.artifacts.find(a => a.id === annotation.artifact_id);
                   return (
                     <div 
@@ -990,8 +991,126 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
               </div>
             )}
 
+            {/* PDF/Artifact Annotations (drawings, highlights, shapes) */}
+            {details.participant_work?.artifact_annotations && details.participant_work.artifact_annotations.length > 0 && (
+              <div style={{ marginTop: '32px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                  <span style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: 'linear-gradient(135deg, var(--success) 0%, var(--success-hover) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 18,
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+                  }}>✏️</span>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>PDF/Document Annotations</h3>
+                    <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+                      {details.participant_work?.artifact_annotations?.length || 0} visual annotation{(details.participant_work?.artifact_annotations?.length || 0) !== 1 ? 's' : ''} (highlights, drawings, shapes)
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  {/* Group by artifact */}
+                  {Array.from(new Set((details.participant_work?.artifact_annotations || []).map(a => a.artifact_id))).map(artifactId => {
+                    const artifact = details.artifacts.find(a => a.id === artifactId);
+                    const artifactAnns = details.participant_work?.artifact_annotations?.filter(a => a.artifact_id === artifactId) || [];
+                    
+                    return (
+                      <div 
+                        key={artifactId}
+                        style={{
+                          background: 'var(--bg)',
+                          padding: 24,
+                          borderRadius: 16,
+                          border: '1px solid var(--border)',
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                        }}
+                      >
+                        <div style={{ 
+                          display: 'flex', 
+                          justifyContent: 'space-between', 
+                          alignItems: 'center', 
+                          marginBottom: 16,
+                          paddingBottom: 12,
+                          borderBottom: '1px solid var(--border)'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{
+                              width: 32,
+                              height: 32,
+                              borderRadius: 8,
+                              background: 'linear-gradient(135deg, var(--success) 0%, var(--success-hover) 100%)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 14,
+                              color: 'white'
+                            }}>📄</span>
+                            <span style={{ fontWeight: 600 }}>
+                              {artifact?.title || `Artifact #${artifactId}`}
+                            </span>
+                          </div>
+                          <span style={{ 
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            color: 'var(--success)',
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 600
+                          }}>
+                            {artifactAnns.length} annotation{artifactAnns.length !== 1 ? 's' : ''}
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {artifactAnns.map((ann, idx) => (
+                            <div
+                              key={ann.id}
+                              style={{
+                                padding: '8px 12px',
+                                background: ann.type === 'highlight' ? 'rgba(245, 158, 11, 0.15)' :
+                                           ann.type === 'pen' ? 'rgba(239, 68, 68, 0.15)' :
+                                           ann.type === 'rect' ? 'rgba(59, 130, 246, 0.15)' :
+                                           ann.type === 'comment' ? 'rgba(139, 92, 246, 0.15)' :
+                                           'rgba(100, 100, 100, 0.15)',
+                                borderRadius: 8,
+                                fontSize: 13,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6
+                              }}
+                            >
+                              <span>
+                                {ann.type === 'highlight' ? '🟡' :
+                                 ann.type === 'pen' ? '🖊️' :
+                                 ann.type === 'rect' ? '⬜' :
+                                 ann.type === 'comment' ? '💬' : '📍'}
+                              </span>
+                              <span style={{ textTransform: 'capitalize' }}>{ann.type}</span>
+                              <span style={{ color: 'var(--muted)', fontSize: 11 }}>
+                                (Page {ann.page_number})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+                          💡 View these annotations in the Artifacts tab by selecting this file
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Template Lab Question Responses Section */}
-            {details.task.rating_criteria && details.task.rating_criteria.length > 0 && details.participant_work.question_responses && (
+            {details.task?.rating_criteria && details.task.rating_criteria.length > 0 && details.participant_work?.question_responses && (
               <div style={{ marginTop: '32px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
                   <span style={{
@@ -1014,9 +1133,9 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {details.task.rating_criteria.map((question: any, index: number) => {
+                  {(details.task?.rating_criteria || []).map((question: any, index: number) => {
                     const questionId = question.id || `q${index}`;
-                    const response = details.participant_work.question_responses?.[questionId];
+                    const response = details.participant_work?.question_responses?.[questionId];
                     const questionType = question.type || 'unknown';
 
                     return (
@@ -1538,83 +1657,14 @@ export default function ReviewerEvaluationViewer({ evaluationId, onClose, onRevi
 
                       {/* Diff View */}
                       {selectedCodeEdit?.id === edit.id && (
-                        <div style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr',
-                          gap: 16,
-                          marginTop: 12
-                        }}>
-                          {/* Original */}
-                          <div style={{
-                            background: 'var(--code-bg)',
-                            borderRadius: 12,
-                            overflow: 'hidden',
-                            boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
-                          }}>
-                            <div style={{
-                              padding: '10px 14px',
-                              background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(220, 38, 38, 0.2) 100%)',
-                              borderBottom: '1px solid rgba(255,255,255,0.1)',
-                              fontSize: 13,
-                              fontWeight: 600,
-                              color: 'var(--danger)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8
-                            }}>
-                              <span>📝</span> Original Code
-                            </div>
-                            <pre style={{
-                              margin: 0,
-                              padding: 16,
-                              fontSize: 13,
-                              fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-                              color: 'var(--code-text)',
-                              overflow: 'auto',
-                              maxHeight: 400,
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                              lineHeight: 1.6
-                            }}>
-                              {edit.original_content}
-                            </pre>
-                          </div>
-
-                          {/* Edited */}
-                          <div style={{
-                            background: 'var(--code-bg)',
-                            borderRadius: 12,
-                            overflow: 'hidden',
-                            boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
-                          }}>
-                            <div style={{
-                              padding: '10px 14px',
-                              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(37, 99, 235, 0.2) 100%)',
-                              borderBottom: '1px solid rgba(255,255,255,0.1)',
-                              fontSize: 13,
-                              fontWeight: 600,
-                              color: 'var(--primary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8
-                            }}>
-                              <span>✏️</span> Edited Code
-                            </div>
-                            <pre style={{
-                              margin: 0,
-                              padding: 16,
-                              fontSize: 13,
-                              fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-                              color: 'var(--code-text)',
-                              overflow: 'auto',
-                              maxHeight: 400,
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                              lineHeight: 1.6
-                            }}>
-                              {edit.edited_content}
-                            </pre>
-                          </div>
+                        <div style={{ marginTop: 12 }}>
+                          <CodeDiffViewer
+                            originalContent={edit.original_content || ''}
+                            editedContent={edit.edited_content || ''}
+                            filename={edit.artifact_filename || edit.artifact_title || `Artifact #${edit.artifact_id}`}
+                            maxHeight={400}
+                            viewMode="side-by-side"
+                          />
                         </div>
                       )}
 

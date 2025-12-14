@@ -10826,8 +10826,13 @@ def start_evaluation():
 
                     new_eval = cursor.fetchone()
                     evaluation_id = new_eval["id"]
+                    logging.info(f"Created new evaluation: id={evaluation_id}, task_id={task_id}, participant_id={current_user_id}, study_id={study_id}")
 
-                    # NEW: Create isolated artifact copies for this evaluation
+                    # IMPORTANT: Commit evaluation creation FIRST before attempting artifact copies
+                    # This ensures the evaluation exists even if artifact copying fails
+                    conn.commit()
+
+                    # NEW: Create isolated artifact copies for this evaluation (optional, non-blocking)
                     try:
                         # Get all artifacts for this task
                         cursor.execute("""
@@ -10862,13 +10867,17 @@ def start_evaluation():
                                 )
 
                         logging.info(f"Created {len(task_artifacts)} artifact copies for evaluation {evaluation_id}")
+                        conn.commit()
 
                     except Exception as copy_error:
                         logging.error(f"Error copying artifacts for evaluation {evaluation_id}: {copy_error}")
+                        # Rollback only the artifact copy transaction, not the evaluation
+                        try:
+                            conn.rollback()
+                        except:
+                            pass
                         # Don't fail evaluation creation if artifact copying fails
                         # Participant can still proceed with original artifacts
-
-                    conn.commit()
 
                     return jsonify({
                         "id": new_eval["id"],
@@ -11145,6 +11154,7 @@ def complete_evaluation(evaluation_id):
                 if not user_row:
                     return jsonify({"detail": "User not found"}), 404
                 current_user_id = user_row["user_id"]
+                logging.info(f"Complete evaluation request: evaluation_id={evaluation_id}, user_id={current_user_id}, email={email}")
 
                 # Check if evaluation exists and belongs to user
                 cursor.execute("""
@@ -11155,8 +11165,13 @@ def complete_evaluation(evaluation_id):
                 eval_check = cursor.fetchone()
                 
                 if not eval_check:
-                    logging.warning(f"Evaluation {evaluation_id} not found")
-                    return jsonify({"detail": "Evaluation not found"}), 404
+                    # Additional debug: check if ANY evaluations exist
+                    cursor.execute("SELECT COUNT(*) as count FROM evalify_schema.evaluations")
+                    eval_count = cursor.fetchone()
+                    cursor.execute("SELECT id, task_id, participant_id, status FROM evalify_schema.evaluations ORDER BY id DESC LIMIT 5")
+                    recent_evals = cursor.fetchall()
+                    logging.warning(f"Evaluation {evaluation_id} not found. Total evaluations in DB: {eval_count['count']}. Recent evaluations: {recent_evals}")
+                    return jsonify({"detail": f"Evaluation {evaluation_id} not found. There are {eval_count['count']} evaluations in the database."}), 404
                 
                 if eval_check['participant_id'] != current_user_id:
                     logging.warning(f"Evaluation {evaluation_id} does not belong to user {current_user_id}")
@@ -16782,7 +16797,7 @@ def get_reviewer_evaluation_details(evaluation_id):
                 # Get evaluation and verify access
                 cursor.execute("""
                     SELECT 
-                        e.id, e.task_id, e.study_id, e.status, 
+                        e.id, e.task_id, e.study_id, e.status, e.participant_id,
                         e.started_at, e.completed_at, e.time_spent_seconds,
                         et.title as task_title, et.description as task_description,
                         et.task_type, et.evaluation_method, et.instructions,
@@ -16859,24 +16874,29 @@ def get_reviewer_evaluation_details(evaluation_id):
                 
                 # Get participant's PDF/artifact annotations (drawings, highlights, shapes)
                 # CRITICAL FIX: Direct user_id filter prevents cross-participant annotation leakage
-                cursor.execute("""
-                    SELECT
-                        aa.id, aa.artifact_id, aa.page_number, aa.type, aa.data, aa.created_at
-                    FROM evalify_schema.artifact_annotations aa
-                    WHERE aa.evaluation_id = %s
-                    ORDER BY aa.artifact_id, aa.page_number, aa.created_at
-                """, (evaluation_id,))
+                # Get artifact IDs for this task to filter annotations
+                task_artifact_ids = [art["id"] for art in artifacts]
+                
+                if task_artifact_ids:
+                    cursor.execute("""
+                        SELECT
+                            aa.id, aa.artifact_id, aa.page_number, aa.type, aa.data, aa.created_at
+                        FROM evalify_schema.artifact_annotations aa
+                        WHERE aa.user_id = %s AND aa.artifact_id = ANY(%s)
+                        ORDER BY aa.artifact_id, aa.page_number, aa.created_at
+                    """, (evaluation["participant_id"], task_artifact_ids))
                 
                 artifact_annotations = []
-                for art_ann in cursor.fetchall():
-                    artifact_annotations.append({
-                        "id": art_ann["id"],
-                        "artifact_id": art_ann["artifact_id"],
-                        "page_number": art_ann["page_number"],
-                        "type": art_ann["type"],
-                        "data": art_ann["data"],
-                        "created_at": art_ann["created_at"].isoformat() if art_ann["created_at"] else None
-                    })
+                if task_artifact_ids:
+                    for art_ann in cursor.fetchall():
+                        artifact_annotations.append({
+                            "id": art_ann["id"],
+                            "artifact_id": art_ann["artifact_id"],
+                            "page_number": art_ann["page_number"],
+                            "type": art_ann["type"],
+                            "data": art_ann["data"],
+                            "created_at": art_ann["created_at"].isoformat() if art_ann["created_at"] else None
+                        })
                 
                 # Get participant's ratings
                 cursor.execute("""
@@ -16948,9 +16968,15 @@ def get_reviewer_evaluation_details(evaluation_id):
                                 # If JSON parsing fails, use raw string value
                                 pass
                         
+                        # Extract nested value for complex types (annotation_h, code_edit)
+                        # These are stored as {"type": "...", "value": [...], "submitted_at": "..."}
+                        actual_value = response_value
+                        if isinstance(response_value, dict) and "value" in response_value:
+                            actual_value = response_value["value"]
+                        
                         responses_dict[resp["question_id"]] = {
                             "type": resp["question_type"],
-                            "value": response_value,
+                            "value": actual_value,
                             "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
                         }
                     except Exception as parse_err:
