@@ -5,7 +5,13 @@ import ReviewerInvitePanel from './ReviewerInvitePanel';
 import StartStudyConfirmModal from './StartStudyConfirmModal';
 import TaskStudyGroups, { EvaluationTask } from './TaskStudyGroups';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
+import AnnotationQuestionRenderer from './AnnotationQuestionRenderer';
+import CodeDiffViewer from './CodeDiffViewer';
 import { saveAs } from 'file-saver';
+import { 
+  AnnotationHQuestion, 
+  AnnotationEntry 
+} from '../types/templateLab';
 
 // Import centralized types and utilities
 import {
@@ -65,6 +71,190 @@ interface ToastNotification {
   id: string;
   message: string;
   type: 'success' | 'error' | 'info';
+}
+
+/**
+ * Helper component to display code edit responses (same as ReviewerEvaluationViewer)
+ */
+function CodeEditResponseDisplay({ response, artifacts }: { 
+  response: { type: string; value: any; created_at?: string }; 
+  artifacts: Artifact[];
+}) {
+  const [expandedEdits, setExpandedEdits] = useState<{[key: number]: boolean}>({});
+
+  const toggleEdit = (idx: number) => {
+    setExpandedEdits(prev => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const edits = Array.isArray(response.value) ? response.value : [];
+
+  if (edits.length === 0) {
+    return (
+      <div style={{ 
+        padding: 24, 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12,
+        textAlign: 'center',
+        color: 'var(--muted)'
+      }}>
+        <span style={{ fontSize: 32, display: 'block', marginBottom: 8 }}>📝</span>
+        No code edits were made for this question.
+      </div>
+    );
+  }
+
+  // Calculate total lines
+  const totalAdded = edits.reduce((sum: number, e: any) => sum + (e.lines_added || 0), 0);
+  const totalRemoved = edits.reduce((sum: number, e: any) => sum + (e.lines_removed || 0), 0);
+
+  return (
+    <div style={{ 
+      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+      borderRadius: 12,
+      border: '1px solid var(--success)',
+      overflow: 'hidden'
+    }}>
+      {/* Summary Header */}
+      <div style={{ 
+        padding: '16px 20px',
+        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)',
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 22 }}>💻</span>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>
+              Code Edits
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {edits.length} file{edits.length !== 1 ? 's' : ''} modified
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <span style={{ 
+            padding: '6px 12px', 
+            background: 'rgba(34, 197, 94, 0.15)', 
+            color: '#22c55e',
+            borderRadius: 8,
+            fontSize: 13,
+            fontWeight: 700
+          }}>
+            +{totalAdded} lines
+          </span>
+          <span style={{ 
+            padding: '6px 12px', 
+            background: 'rgba(239, 68, 68, 0.15)', 
+            color: '#ef4444',
+            borderRadius: 8,
+            fontSize: 13,
+            fontWeight: 700
+          }}>
+            -{totalRemoved} lines
+          </span>
+        </div>
+      </div>
+
+      {/* Code Edits List */}
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {edits.map((edit: any, idx: number) => {
+          const artifact = artifacts.find(a => a.id === edit.artifact_id);
+          const filename = artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`;
+          const isExpanded = expandedEdits[idx];
+
+          return (
+            <div 
+              key={idx}
+              style={{
+                background: 'var(--bg)',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                overflow: 'hidden'
+              }}
+            >
+              {/* File Header */}
+              <button
+                onClick={() => toggleEdit(idx)}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  background: isExpanded 
+                    ? 'linear-gradient(135deg, var(--success) 0%, #059669 100%)' 
+                    : 'var(--panel-bg)',
+                  color: isExpanded ? 'white' : 'var(--text)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 16 }}>📄</span>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{filename}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ 
+                    padding: '3px 8px', 
+                    background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(34, 197, 94, 0.15)', 
+                    color: isExpanded ? 'white' : '#22c55e',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700
+                  }}>
+                    +{edit.lines_added || 0}
+                  </span>
+                  <span style={{ 
+                    padding: '3px 8px', 
+                    background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(239, 68, 68, 0.15)', 
+                    color: isExpanded ? 'white' : '#ef4444',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700
+                  }}>
+                    -{edit.lines_removed || 0}
+                  </span>
+                  <span style={{ fontSize: 14 }}>
+                    {isExpanded ? '🔼' : '🔽'}
+                  </span>
+                </div>
+              </button>
+
+              {/* Edit Summary */}
+              {edit.edit_summary && (
+                <div style={{
+                  padding: '8px 16px',
+                  background: 'rgba(16, 185, 129, 0.08)',
+                  borderBottom: isExpanded ? '1px solid var(--border)' : 'none',
+                  fontSize: 12,
+                  color: 'var(--muted)'
+                }}>
+                  <strong>Summary:</strong> {edit.edit_summary}
+                </div>
+              )}
+
+              {/* Diff View - Only shown when expanded */}
+              {isExpanded && (
+                <div style={{ maxHeight: 500, overflow: 'auto' }}>
+                  <CodeDiffViewer
+                    originalContent={edit.original_content || ''}
+                    editedContent={edit.edited_content || ''}
+                    filename={filename}
+                    maxHeight={450}
+                    viewMode="side-by-side"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -343,26 +533,8 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
       if (res.ok) {
         const data = await res.json();
         
-        // Transform question_responses from dict to array for display
-        if (data.participant_work?.question_responses && typeof data.participant_work.question_responses === 'object') {
-          const questionsArray = data.task?.rating_criteria || [];
-          const responsesDict = data.participant_work.question_responses;
-          
-          data.participant_work.question_responses = questionsArray
-            .map((q: any, idx: number) => {
-              const qId = String(q.id);
-              const response = responsesDict[qId];
-              
-              return {
-                question_id: q.id,
-                question_text: q.question || q.label || q.text || `Question ${idx + 1}`,
-                question_type: q.type,
-                participant_response: response?.value || null,
-                answered_at: response?.created_at || null
-              };
-            })
-            .filter((q: any) => q.question_id !== undefined);
-        }
+        // Keep question_responses as dict (like ReviewerEvaluationViewer expects)
+        // Don't transform - we'll access it directly using rating_criteria
         
         setEvaluationDetails(data);
         
@@ -5404,40 +5576,192 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                     </p>
                   </div>
 
-                  {/* Participant Responses to Questions */}
-                  {evaluationDetails.participant_work?.question_responses && 
-                   evaluationDetails.participant_work.question_responses.length > 0 && (
+                  {/* Template Lab Responses - Same style as ReviewerEvaluationViewer */}
+                  {evaluationDetails.task?.rating_criteria && evaluationDetails.task.rating_criteria.length > 0 && (
                     <div>
-                      <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
-                        📝 Participant's Responses
-                      </h3>
+                      <div style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: 12, 
+                        marginBottom: 16,
+                        padding: 16,
+                        background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%)',
+                        borderRadius: 12,
+                        border: '1px solid rgba(139, 92, 246, 0.2)'
+                      }}>
+                        <span style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 10,
+                          background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 18,
+                          boxShadow: '0 4px 12px rgba(139, 92, 246, 0.25)'
+                        }}>📋</span>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Template Lab Responses</h3>
+                          <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+                            Responses to structured evaluation questions
+                          </p>
+                        </div>
+                      </div>
+
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        {evaluationDetails.participant_work.question_responses.map((q: any, idx: number) => (
-                          <div
-                            key={q.question_id || idx}
-                            style={{
-                              background: 'var(--panel-bg)',
-                              padding: 16,
-                              borderRadius: 8,
-                              border: '1px solid var(--border)'
-                            }}
-                          >
-                            <div style={{ fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>
-                              Q{idx + 1}: {q.question_text || 'Question'}
+                        {(evaluationDetails.task.rating_criteria || []).map((question: any, index: number) => {
+                          const questionId = String(question.id || `q${index}`);
+                          const response = evaluationDetails.participant_work?.question_responses?.[questionId];
+                          const questionType = question.type || 'unknown';
+
+                          return (
+                            <div 
+                              key={questionId}
+                              style={{
+                                background: 'var(--bg)',
+                                padding: 20,
+                                borderRadius: 12,
+                                border: '1px solid var(--border)',
+                                boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                              }}
+                            >
+                              {/* Question Header */}
+                              <div style={{ 
+                                display: 'flex', 
+                                justifyContent: 'space-between', 
+                                alignItems: 'flex-start', 
+                                marginBottom: 12 
+                              }}>
+                                <div style={{ flex: 1 }}>
+                                  <div style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: 8, 
+                                    marginBottom: 8 
+                                  }}>
+                                    <span style={{
+                                      padding: '4px 10px',
+                                      background: 'var(--primary-bg)',
+                                      borderRadius: 6,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      color: 'var(--primary)'
+                                    }}>
+                                      {questionType === 'rating' ? '⭐ Rating' :
+                                       questionType === 'multiple_choice' ? '☑️ Multiple Choice' :
+                                       questionType === 'text' ? '📝 Text' :
+                                       questionType === 'annotation' ? '✏️ Annotation' :
+                                       questionType === 'annotation_h' ? '🎨 Highlight & Comment' :
+                                       questionType === 'code_edit' ? '💻 Code Edit' : questionType}
+                                    </span>
+                                    {question.is_required && (
+                                      <span style={{ color: 'var(--danger)', fontSize: 11 }}>Required</span>
+                                    )}
+                                  </div>
+                                  <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+                                    {question.prompt || question.criterion || question.question || `Question ${index + 1}`}
+                                  </h4>
+                                </div>
+                              </div>
+
+                              {/* Response Content */}
+                              {!response ? (
+                                <div style={{ 
+                                  padding: 16, 
+                                  background: 'var(--panel-bg)', 
+                                  borderRadius: 8,
+                                  color: 'var(--muted)',
+                                  fontStyle: 'italic',
+                                  textAlign: 'center'
+                                }}>
+                                  No response provided
+                                </div>
+                              ) : questionType === 'annotation_h' ? (
+                                <AnnotationQuestionRenderer
+                                  question={question as AnnotationHQuestion}
+                                  artifacts={evaluationDetails?.artifacts || []}
+                                  artifactContents={evaluationArtifactContents}
+                                  annotations={Array.isArray(response.value) ? response.value as AnnotationEntry[] : []}
+                                  onAnnotationsChange={() => {}}
+                                  readOnly={true}
+                                />
+                              ) : questionType === 'rating' ? (
+                                <div style={{ 
+                                  padding: 16, 
+                                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(234, 179, 8, 0.1) 100%)',
+                                  borderRadius: 12,
+                                  border: '1px solid rgba(245, 158, 11, 0.2)'
+                                }}>
+                                  <div style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: 12 
+                                  }}>
+                                    <span style={{ fontSize: 28 }}>⭐</span>
+                                    <span style={{ 
+                                      fontSize: 24, 
+                                      fontWeight: 700,
+                                      color: 'var(--warning-border)'
+                                    }}>
+                                      {response.value}
+                                    </span>
+                                    <span style={{ color: 'var(--muted)', fontSize: 14 }}>
+                                      / {question.scale_max || 5}
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : questionType === 'multiple_choice' ? (
+                                <div style={{ 
+                                  padding: 16, 
+                                  background: 'var(--panel-bg)',
+                                  borderRadius: 12
+                                }}>
+                                  <div style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: 8 
+                                  }}>
+                                    <span style={{ fontSize: 18 }}>☑️</span>
+                                    <span style={{ fontWeight: 600 }}>
+                                      {Array.isArray(response.value) 
+                                        ? response.value.join(', ') 
+                                        : response.value}
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : questionType === 'text' ? (
+                                <div style={{ 
+                                  padding: 16, 
+                                  background: 'var(--panel-bg)',
+                                  borderRadius: 12,
+                                  whiteSpace: 'pre-wrap',
+                                  lineHeight: 1.6
+                                }}>
+                                  {response.value || 'No text provided'}
+                                </div>
+                              ) : questionType === 'code_edit' ? (
+                                <CodeEditResponseDisplay 
+                                  response={response}
+                                  artifacts={evaluationDetails?.artifacts || []}
+                                />
+                              ) : (
+                                <div style={{ 
+                                  padding: 16, 
+                                  background: 'var(--panel-bg)',
+                                  borderRadius: 12 
+                                }}>
+                                  <pre style={{ 
+                                    margin: 0, 
+                                    fontSize: 12,
+                                    overflow: 'auto' 
+                                  }}>
+                                    {JSON.stringify(response.value, null, 2)}
+                                  </pre>
+                                </div>
+                              )}
                             </div>
-                            <div style={{
-                              padding: 12,
-                              background: 'var(--bg)',
-                              borderRadius: 6,
-                              color: 'var(--text)',
-                              fontSize: 14
-                            }}>
-                              {typeof q.participant_response === 'object' 
-                                ? JSON.stringify(q.participant_response)
-                                : q.participant_response || '(No answer provided)'}
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

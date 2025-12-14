@@ -39,6 +39,9 @@ from services.email_service import (
     send_participant_rejection_email
 )
 
+# Import artifact copy service
+from services.artifact_copy_service import create_participant_artifact_instance
+
 import google.generativeai as genai
 
 #to read env variables from .env file
@@ -10621,6 +10624,119 @@ def get_evaluation_task_artifacts(task_id):
         return jsonify({"detail": "Failed to fetch task artifacts"}), 500
 
 
+@app.route("/api/evaluations/<int:evaluation_id>/artifacts/", methods=["GET"])
+def get_evaluation_artifacts(evaluation_id):
+    """
+    Fetch participant's isolated artifact copies for a specific evaluation.
+
+    This endpoint returns artifact instances (deep copies) specific to the participant's
+    evaluation, ensuring complete isolation between participants and tasks.
+
+    Args:
+        evaluation_id (int): The evaluation ID
+
+    Returns:
+        200: List of artifacts with instance_file_path (isolated copies)
+        404: Evaluation not found or access denied
+        500: Database error
+
+    Headers:
+        Authorization: Bearer <token>
+    """
+    try:
+        if not g.current_user:
+            return jsonify({"detail": "Authentication required"}), 401
+
+        email = g.current_user["email"]
+
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Get current user id
+                cursor.execute("SELECT user_id FROM evalify_schema.users WHERE email = %s", (email,))
+                user_row = cursor.fetchone()
+                if not user_row:
+                    return jsonify({"detail": "User not found"}), 404
+                current_user_id = user_row["user_id"]
+
+                # Verify user owns this evaluation and get task_id
+                cursor.execute("""
+                    SELECT participant_id, task_id FROM evalify_schema.evaluations
+                    WHERE id = %s
+                """, (evaluation_id,))
+                eval_row = cursor.fetchone()
+
+                if not eval_row:
+                    return jsonify({"detail": "Evaluation not found"}), 404
+
+                # Authorization check: only the participant can access their evaluation
+                if eval_row["participant_id"] != current_user_id:
+                    return jsonify({"detail": "Access denied"}), 403
+
+                task_id = eval_row["task_id"]
+
+                # Fetch artifacts with instance file paths
+                cursor.execute("""
+                    SELECT
+                        a.id,
+                        a.title,
+                        a.description,
+                        a.filename,
+                        a.file_size,
+                        a.mime_type,
+                        a.type as artifact_type,
+                        a.generation_method,
+                        ta.display_position,
+                        ta.group_id,
+                        ta.is_control,
+                        pai.instance_file_path,
+                        pai.id as instance_id
+                    FROM evalify_schema.artifacts a
+                    JOIN evalify_schema.task_artifacts ta ON ta.artifact_id = a.id
+                    LEFT JOIN evalify_schema.participant_artifact_instances pai
+                        ON pai.original_artifact_id = a.id
+                        AND pai.evaluation_id = %s
+                    WHERE ta.task_id = %s
+                    ORDER BY ta.display_position, a.title
+                """, (evaluation_id, task_id))
+
+                artifacts = cursor.fetchall()
+
+                result = []
+                for artifact in artifacts:
+                    # Use instance_file_path if available, otherwise fall back to original
+                    file_path = artifact["instance_file_path"] or artifact.get("file_path")
+
+                    result.append({
+                        "id": artifact["id"],
+                        "title": artifact["title"],
+                        "description": artifact["description"],
+                        "filename": artifact["filename"],
+                        "file_path": file_path,  # Isolated copy path
+                        "file_size": artifact["file_size"],
+                        "mime_type": artifact["mime_type"] or "text/plain",
+                        "artifact_type": artifact["artifact_type"],
+                        "display_position": artifact["display_position"],
+                        "group_id": artifact["group_id"],
+                        "is_control": artifact["is_control"],
+                        "generation_method": artifact.get("generation_method", "human"),
+                        "has_content": bool(file_path),
+                        "instance_id": artifact["instance_id"]  # NEW: Instance reference
+                    })
+
+                return jsonify(result), 200
+
+        except psycopg2.Error as e:
+            logging.exception("Database error fetching evaluation artifacts: %s", getattr(e, "pgerror", str(e)))
+            return jsonify({"detail": "Database error"}), 500
+        finally:
+            put_conn(conn)
+
+    except Exception as e:
+        logging.exception("Error fetching evaluation artifacts: %s", str(e))
+        return jsonify({"detail": "Failed to fetch evaluation artifacts"}), 500
+
+
 @app.route("/api/evaluations/", methods=["POST"])
 def start_evaluation():
     """
@@ -10714,15 +10830,67 @@ def start_evaluation():
                 else:
                     # Create new evaluation
                     cursor.execute("""
-                        INSERT INTO evalify_schema.evaluations 
+                        INSERT INTO evalify_schema.evaluations
                         (task_id, participant_id, study_id, status, started_at)
                         VALUES (%s, %s, %s, 'in_progress', CURRENT_TIMESTAMP)
                         RETURNING id, status, started_at
                     """, (task_id, current_user_id, study_id))
-                    
+
                     new_eval = cursor.fetchone()
+                    evaluation_id = new_eval["id"]
+                    logging.info(f"Created new evaluation: id={evaluation_id}, task_id={task_id}, participant_id={current_user_id}, study_id={study_id}")
+
+                    # IMPORTANT: Commit evaluation creation FIRST before attempting artifact copies
+                    # This ensures the evaluation exists even if artifact copying fails
                     conn.commit()
-                    
+
+                    # NEW: Create isolated artifact copies for this evaluation (optional, non-blocking)
+                    try:
+                        # Get all artifacts for this task
+                        cursor.execute("""
+                            SELECT artifact_id FROM evalify_schema.task_artifacts
+                            WHERE task_id = %s
+                        """, (task_id,))
+                        task_artifacts = cursor.fetchall()
+
+                        # Create isolated copy for each artifact
+                        for artifact_row in task_artifacts:
+                            artifact_id = artifact_row["artifact_id"]
+
+                            # Get original artifact file path
+                            cursor.execute("""
+                                SELECT file_path FROM evalify_schema.artifacts
+                                WHERE id = %s
+                            """, (artifact_id,))
+                            artifact_result = cursor.fetchone()
+
+                            # Only copy if file_path exists (some artifacts may be content-based)
+                            if artifact_result and artifact_result["file_path"]:
+                                original_path = artifact_result["file_path"]
+
+                                # Create participant-specific copy
+                                create_participant_artifact_instance(
+                                    conn,
+                                    artifact_id,
+                                    evaluation_id,
+                                    current_user_id,
+                                    task_id,
+                                    original_path
+                                )
+
+                        logging.info(f"Created {len(task_artifacts)} artifact copies for evaluation {evaluation_id}")
+                        conn.commit()
+
+                    except Exception as copy_error:
+                        logging.error(f"Error copying artifacts for evaluation {evaluation_id}: {copy_error}")
+                        # Rollback only the artifact copy transaction, not the evaluation
+                        try:
+                            conn.rollback()
+                        except:
+                            pass
+                        # Don't fail evaluation creation if artifact copying fails
+                        # Participant can still proceed with original artifacts
+
                     return jsonify({
                         "id": new_eval["id"],
                         "task_id": task_id,
@@ -10998,6 +11166,7 @@ def complete_evaluation(evaluation_id):
                 if not user_row:
                     return jsonify({"detail": "User not found"}), 404
                 current_user_id = user_row["user_id"]
+                logging.info(f"Complete evaluation request: evaluation_id={evaluation_id}, user_id={current_user_id}, email={email}")
 
                 # Check if evaluation exists and belongs to user
                 cursor.execute("""
@@ -11008,8 +11177,13 @@ def complete_evaluation(evaluation_id):
                 eval_check = cursor.fetchone()
                 
                 if not eval_check:
-                    logging.warning(f"Evaluation {evaluation_id} not found")
-                    return jsonify({"detail": "Evaluation not found"}), 404
+                    # Additional debug: check if ANY evaluations exist
+                    cursor.execute("SELECT COUNT(*) as count FROM evalify_schema.evaluations")
+                    eval_count = cursor.fetchone()
+                    cursor.execute("SELECT id, task_id, participant_id, status FROM evalify_schema.evaluations ORDER BY id DESC LIMIT 5")
+                    recent_evals = cursor.fetchall()
+                    logging.warning(f"Evaluation {evaluation_id} not found. Total evaluations in DB: {eval_count['count']}. Recent evaluations: {recent_evals}")
+                    return jsonify({"detail": f"Evaluation {evaluation_id} not found. There are {eval_count['count']} evaluations in the database."}), 404
                 
                 if eval_check['participant_id'] != current_user_id:
                     logging.warning(f"Evaluation {evaluation_id} does not belong to user {current_user_id}")
@@ -12356,9 +12530,15 @@ def get_evaluation_details_for_researcher(study_id, evaluation_id):
                             except:
                                 pass
                         
+                        # Extract nested value for complex types (annotation_h, code_edit)
+                        # These are stored as {"type": "...", "value": [...], "submitted_at": "..."}
+                        actual_value = response_value
+                        if isinstance(response_value, dict) and "value" in response_value:
+                            actual_value = response_value["value"]
+                        
                         responses_dict[resp["question_id"]] = {
                             "type": resp["question_type"],
-                            "value": response_value,
+                            "value": actual_value,
                             "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
                         }
                     except Exception as parse_err:
@@ -15090,32 +15270,34 @@ def list_artifact_annotations(artifact_id: int):
 @app.route("/api/artifacts/<int:artifact_id>/annotations", methods=["POST"])
 def create_artifact_annotation(artifact_id: int):
     """
-    Create an annotation for an artifact.
-    
+    Create an annotation for an artifact (PDF/visual markup).
+
     Input: {
         "page_number": 1,
         "type": "comment",
-        "data": {...}
+        "data": {...},
+        "evaluation_id": 123  (REQUIRED for isolation)
     }
     Headers: Authorization: Bearer <token>
     URL param: artifact_id (int)
-    
+
     Returns (201): {
         "id": 1,
         "artifact_id": 1,
         "user_id": 1,
+        "evaluation_id": 123,
         "page_number": 1,
         "type": "comment",
         "data": {...},
         "created_at": "2023-01-01T00:00:00",
         "updated_at": "2023-01-01T00:00:00"
     }
-    
+
     Errors:
         400: Invalid JSON or missing required fields or invalid page_number
         401: Authentication required
         403: Forbidden: you don't have access to annotate this artifact
-        404: User not found
+        404: User not found or evaluation not found
         500: Database error
     """
     if not g.current_user:
@@ -15129,9 +15311,13 @@ def create_artifact_annotation(artifact_id: int):
     ann_type = (body.get("type") or "").strip()
     data = body.get("data")
     page_number = body.get("page_number", 1)
+    evaluation_id = body.get("evaluation_id")  # NEW: Required for isolation
 
     if not ann_type or data is None:
         return jsonify(detail="type and data are required"), 400
+
+    if not evaluation_id:
+        return jsonify(detail="evaluation_id is required for isolation"), 400
 
     try:
         page_number = int(page_number)
@@ -15150,16 +15336,26 @@ def create_artifact_annotation(artifact_id: int):
                 return jsonify(detail="User not found"), 404
             current_user_id = u["user_id"]
 
+            # Verify user owns this evaluation
+            cur.execute("""
+                SELECT id FROM evalify_schema.evaluations
+                WHERE id = %s AND participant_id = %s
+            """, (evaluation_id, current_user_id))
+
+            if not cur.fetchone():
+                return jsonify(detail="Evaluation not found or access denied"), 404
+
             perm = _user_has_access_to_artifact(conn, artifact_id, current_user_id)
             if not perm["allowed"]:
                 return jsonify(detail="Forbidden: you don't have access to annotate this artifact"), 403
 
+            # Insert with evaluation_id for isolation
             cur.execute("""
                 INSERT INTO evalify_schema.artifact_annotations
-                (artifact_id, user_id, page_number, type, data)
-                VALUES (%s, %s, %s, %s, %s)
+                (artifact_id, user_id, evaluation_id, page_number, type, data)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING id, created_at, updated_at
-            """, (artifact_id, current_user_id, page_number, ann_type, json.dumps(data)))
+            """, (artifact_id, current_user_id, evaluation_id, page_number, ann_type, json.dumps(data)))
             inserted = cur.fetchone()
             conn.commit()
 
@@ -16689,7 +16885,7 @@ def get_reviewer_evaluation_details(evaluation_id):
                 # Get evaluation and verify access
                 cursor.execute("""
                     SELECT 
-                        e.id, e.task_id, e.study_id, e.status, 
+                        e.id, e.task_id, e.study_id, e.status, e.participant_id,
                         e.started_at, e.completed_at, e.time_spent_seconds,
                         et.title as task_title, et.description as task_description,
                         et.task_type, et.evaluation_method, et.instructions,
@@ -16765,27 +16961,30 @@ def get_reviewer_evaluation_details(evaluation_id):
                     })
                 
                 # Get participant's PDF/artifact annotations (drawings, highlights, shapes)
-                # Filter by: participant's user_id AND artifacts belonging to this task
-                cursor.execute("""
-                    SELECT 
-                        aa.id, aa.artifact_id, aa.page_number, aa.type, aa.data, aa.created_at
-                    FROM evalify_schema.artifact_annotations aa
-                    JOIN evalify_schema.evaluations ev ON ev.participant_id = aa.user_id
-                    JOIN evalify_schema.task_artifacts ta ON ta.artifact_id = aa.artifact_id
-                    WHERE ev.id = %s AND ta.task_id = %s
-                    ORDER BY aa.artifact_id, aa.page_number, aa.created_at
-                """, (evaluation_id, evaluation["task_id"]))
+                # CRITICAL FIX: Direct user_id filter prevents cross-participant annotation leakage
+                # Get artifact IDs for this task to filter annotations
+                task_artifact_ids = [art["id"] for art in artifacts]
+                
+                if task_artifact_ids:
+                    cursor.execute("""
+                        SELECT
+                            aa.id, aa.artifact_id, aa.page_number, aa.type, aa.data, aa.created_at
+                        FROM evalify_schema.artifact_annotations aa
+                        WHERE aa.user_id = %s AND aa.artifact_id = ANY(%s)
+                        ORDER BY aa.artifact_id, aa.page_number, aa.created_at
+                    """, (evaluation["participant_id"], task_artifact_ids))
                 
                 artifact_annotations = []
-                for art_ann in cursor.fetchall():
-                    artifact_annotations.append({
-                        "id": art_ann["id"],
-                        "artifact_id": art_ann["artifact_id"],
-                        "page_number": art_ann["page_number"],
-                        "type": art_ann["type"],
-                        "data": art_ann["data"],
-                        "created_at": art_ann["created_at"].isoformat() if art_ann["created_at"] else None
-                    })
+                if task_artifact_ids:
+                    for art_ann in cursor.fetchall():
+                        artifact_annotations.append({
+                            "id": art_ann["id"],
+                            "artifact_id": art_ann["artifact_id"],
+                            "page_number": art_ann["page_number"],
+                            "type": art_ann["type"],
+                            "data": art_ann["data"],
+                            "created_at": art_ann["created_at"].isoformat() if art_ann["created_at"] else None
+                        })
                 
                 # Get participant's ratings
                 cursor.execute("""
@@ -16857,9 +17056,15 @@ def get_reviewer_evaluation_details(evaluation_id):
                                 # If JSON parsing fails, use raw string value
                                 pass
                         
+                        # Extract nested value for complex types (annotation_h, code_edit)
+                        # These are stored as {"type": "...", "value": [...], "submitted_at": "..."}
+                        actual_value = response_value
+                        if isinstance(response_value, dict) and "value" in response_value:
+                            actual_value = response_value["value"]
+                        
                         responses_dict[resp["question_id"]] = {
                             "type": resp["question_type"],
-                            "value": response_value,
+                            "value": actual_value,
                             "created_at": resp["created_at"].isoformat() if resp["created_at"] else None
                         }
                     except Exception as parse_err:

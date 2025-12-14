@@ -31,3 +31,16 @@ BEFORE UPDATE ON evalify_schema.artifact_annotations
 FOR EACH ROW EXECUTE PROCEDURE evalify_schema.artifact_annotations_set_updated_at();
 
 COMMENT ON TABLE evalify_schema.artifact_annotations IS 'Annotations for artifacts (PDF/TXT). data column stores JSONB describing drawing/highlight/comment coordinates (normalized).';
+
+-- Add new columns for evaluation isolation (prevent cross-participant/task contamination)
+ALTER TABLE evalify_schema.artifact_annotations
+ADD COLUMN IF NOT EXISTS evaluation_id INTEGER REFERENCES evalify_schema.evaluations(id) ON DELETE CASCADE,
+ADD COLUMN IF NOT EXISTS artifact_instance_id INTEGER REFERENCES evalify_schema.participant_artifact_instances(id) ON DELETE SET NULL;
+
+-- Create indexes for performance
+CREATE INDEX IF NOT EXISTS idx_aa_evaluation ON evalify_schema.artifact_annotations(evaluation_id);
+CREATE INDEX IF NOT EXISTS idx_aa_instance ON evalify_schema.artifact_annotations(artifact_instance_id);
+CREATE INDEX IF NOT EXISTS idx_aa_user_evaluation ON evalify_schema.artifact_annotations(user_id, evaluation_id);
+
+COMMENT ON COLUMN evalify_schema.artifact_annotations.evaluation_id IS 'Critical isolation field - ensures annotations are scoped to specific evaluation';
+COMMENT ON COLUMN evalify_schema.artifact_annotations.artifact_instance_id IS 'Optional reference to participant-specific artifact copy';

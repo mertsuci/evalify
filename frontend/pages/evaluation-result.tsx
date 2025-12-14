@@ -3,6 +3,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNotification } from '../contexts/NotificationContext';
 import PdfAnnotationViewer from '../components/PdfAnnotationViewer';
 import CodeEditorViewer from '../components/CodeEditorViewer';
+import AnnotationQuestionRenderer from '../components/AnnotationQuestionRenderer';
+import CodeDiffViewer from '../components/CodeDiffViewer';
+import { AnnotationHQuestion, AnnotationEntry } from '../types/templateLab';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -128,6 +131,134 @@ interface EvaluationResultData {
   };
 }
 
+// Helper component for displaying code edit responses
+function CodeEditDisplay({ response, artifacts }: { 
+  response: { type: string; value: any; created_at?: string }; 
+  artifacts: Artifact[];
+}) {
+  const [expandedEdits, setExpandedEdits] = useState<{[key: number]: boolean}>({});
+
+  const toggleEdit = (idx: number) => {
+    setExpandedEdits(prev => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const edits = Array.isArray(response.value) ? response.value : [];
+
+  if (edits.length === 0) {
+    return (
+      <div style={{ 
+        padding: 24, 
+        background: 'var(--panel-bg)', 
+        borderRadius: 12,
+        textAlign: 'center',
+        color: 'var(--muted)'
+      }}>
+        <span style={{ fontSize: 32, display: 'block', marginBottom: 8 }}>📝</span>
+        No code edits were made for this question.
+      </div>
+    );
+  }
+
+  const totalAdded = edits.reduce((sum: number, e: any) => sum + (e.lines_added || 0), 0);
+  const totalRemoved = edits.reduce((sum: number, e: any) => sum + (e.lines_removed || 0), 0);
+
+  return (
+    <div style={{ 
+      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+      borderRadius: 12,
+      border: '1px solid var(--success)',
+      overflow: 'hidden'
+    }}>
+      <div style={{ 
+        padding: '16px 20px',
+        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)',
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 22 }}>💻</span>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>Code Edits</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {edits.length} file{edits.length !== 1 ? 's' : ''} modified
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <span style={{ padding: '6px 12px', background: 'rgba(34, 197, 94, 0.15)', color: '#22c55e', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
+            +{totalAdded} lines
+          </span>
+          <span style={{ padding: '6px 12px', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', borderRadius: 8, fontSize: 13, fontWeight: 700 }}>
+            -{totalRemoved} lines
+          </span>
+        </div>
+      </div>
+
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {edits.map((edit: any, idx: number) => {
+          const artifact = artifacts.find(a => a.id === edit.artifact_id);
+          const filename = artifact?.filename || artifact?.title || `Artifact #${edit.artifact_id}`;
+          const isExpanded = expandedEdits[idx];
+
+          return (
+            <div key={idx} style={{ background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--border)', overflow: 'hidden' }}>
+              <button
+                onClick={() => toggleEdit(idx)}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  background: isExpanded ? 'linear-gradient(135deg, var(--success) 0%, #059669 100%)' : 'var(--panel-bg)',
+                  color: isExpanded ? 'white' : 'var(--text)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 16 }}>📄</span>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{filename}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ padding: '3px 8px', background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(34, 197, 94, 0.15)', color: isExpanded ? 'white' : '#22c55e', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
+                    +{edit.lines_added || 0}
+                  </span>
+                  <span style={{ padding: '3px 8px', background: isExpanded ? 'rgba(255,255,255,0.2)' : 'rgba(239, 68, 68, 0.15)', color: isExpanded ? 'white' : '#ef4444', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
+                    -{edit.lines_removed || 0}
+                  </span>
+                  <span style={{ fontSize: 14 }}>{isExpanded ? '🔼' : '🔽'}</span>
+                </div>
+              </button>
+
+              {edit.edit_summary && (
+                <div style={{ padding: '8px 16px', background: 'rgba(16, 185, 129, 0.08)', borderBottom: isExpanded ? '1px solid var(--border)' : 'none', fontSize: 12, color: 'var(--muted)' }}>
+                  <strong>Summary:</strong> {edit.edit_summary}
+                </div>
+              )}
+
+              {isExpanded && (
+                <div style={{ maxHeight: 500, overflow: 'auto' }}>
+                  <CodeDiffViewer
+                    originalContent={edit.original_content || ''}
+                    editedContent={edit.edited_content || ''}
+                    filename={filename}
+                    maxHeight={450}
+                    viewMode="side-by-side"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function EvaluationResultPage() {
   const router = useRouter();
   const { studyId, evaluationId } = router.query;
@@ -136,6 +267,7 @@ export default function EvaluationResultPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<EvaluationResultData | null>(null);
   const [artifactUrls, setArtifactUrls] = useState<{ [id: number]: string }>({});
+  const [artifactContents, setArtifactContents] = useState<{ [id: number]: string }>({});
   const [selectedArtifactIndex, setSelectedArtifactIndex] = useState(0);
 
   const getAuthToken = useCallback(() => {
@@ -193,6 +325,60 @@ export default function EvaluationResultPage() {
     setArtifactUrls(urlsMap);
   }, [fetchSingleArtifactUrl]);
 
+  // Load artifact content for AnnotationQuestionRenderer (text content for code files, blob URLs for PDFs)
+  const loadArtifactContent = useCallback(async (artifact: Artifact) => {
+    try {
+      const token = getAuthToken();
+      const filename = artifact.filename || artifact.title || '';
+      const fileExt = filename.split('.').pop()?.toLowerCase() || '';
+
+      // For images - just mark as image
+      if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].includes(fileExt)) {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'IMAGE_FILE' }));
+        return;
+      }
+
+      // For PDF files - load as blob URL
+      if (fileExt === 'pdf') {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: blobUrl }));
+        } else {
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+        return;
+      }
+
+      // For text-based files - load as text content
+      const textExtensions = ['txt', 'md', 'json', 'xml', 'html', 'css', 'scss', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'cpp', 'c', 'h', 'yml', 'yaml', 'rb', 'php', 'go', 'rs', 'swift', 'kt'];
+      if (textExtensions.includes(fileExt)) {
+        const res = await fetch(`${API}/api/artifacts/${artifact.id}/preview`, {
+          headers: token ? { 'X-User-Id': token } : {},
+        });
+        if (res.ok) {
+          const text = await res.text();
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: text }));
+        } else {
+          setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+        }
+      } else {
+        setArtifactContents(prev => ({ ...prev, [artifact.id]: 'UNSUPPORTED_FILE_TYPE' }));
+      }
+    } catch (err) {
+      console.error('Error loading artifact content:', err);
+      setArtifactContents(prev => ({ ...prev, [artifact.id]: 'ERROR_LOADING_CONTENT' }));
+    }
+  }, [getAuthToken]);
+
+  // Load all artifact contents for AnnotationQuestionRenderer
+  const loadAllArtifactContents = useCallback(async (artifacts: Artifact[]) => {
+    await Promise.all(artifacts.map(artifact => loadArtifactContent(artifact)));
+  }, [loadArtifactContent]);
+
   useEffect(() => {
     if (!studyId || !evaluationId) return;
 
@@ -218,6 +404,8 @@ export default function EvaluationResultPage() {
           // Fetch preview URLs for all PDF/image artifacts
           if (result.artifacts && result.artifacts.length > 0) {
             fetchAllArtifactUrls(result.artifacts);
+            // Also load artifact contents for AnnotationQuestionRenderer
+            loadAllArtifactContents(result.artifacts);
           }
         } else {
           const error = await res.json();
@@ -233,7 +421,7 @@ export default function EvaluationResultPage() {
     };
 
     fetchData();
-  }, [studyId, evaluationId, addNotification, getAuthToken, fetchAllArtifactUrls]);
+  }, [studyId, evaluationId, addNotification, getAuthToken, fetchAllArtifactUrls, loadAllArtifactContents]);
 
   // Cleanup blob URLs on unmount
   useEffect(() => {
@@ -243,8 +431,13 @@ export default function EvaluationResultPage() {
           URL.revokeObjectURL(url);
         }
       });
+      Object.values(artifactContents).forEach((content: string) => {
+        if (content.startsWith('blob:')) {
+          URL.revokeObjectURL(content);
+        }
+      });
     };
-  }, [artifactUrls]);
+  }, [artifactUrls, artifactContents]);
 
   const formatTime = (seconds?: number) => {
     if (!seconds) return 'N/A';
@@ -470,201 +663,6 @@ export default function EvaluationResultPage() {
           </div>
         </div>
 
-        {/* Artifact Viewer Section */}
-        {data.artifacts && data.artifacts.length > 0 && (
-          <div style={{
-            background: 'var(--card-bg)',
-            borderRadius: 12,
-            padding: 24,
-            border: '1px solid var(--border)',
-            marginBottom: 24
-          }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>
-              📎 Task Artifacts - Participant's Work
-            </h2>
-            <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--muted)' }}>
-              View the artifacts the participant worked on. Annotations made by the participant are shown on the documents.
-            </p>
-            
-            {/* Artifact Tabs */}
-            {data.artifacts.length > 1 && (
-              <div style={{
-                display: 'flex',
-                gap: 8,
-                marginBottom: 16,
-                flexWrap: 'wrap'
-              }}>
-                {data.artifacts.map((artifact, idx) => (
-                  <button
-                    key={artifact.id}
-                    onClick={() => setSelectedArtifactIndex(idx)}
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: 8,
-                      border: selectedArtifactIndex === idx ? '2px solid var(--primary)' : '1px solid var(--border)',
-                      background: selectedArtifactIndex === idx ? 'rgba(59, 130, 246, 0.1)' : 'var(--panel-bg)',
-                      color: selectedArtifactIndex === idx ? 'var(--primary)' : 'var(--text)',
-                      cursor: 'pointer',
-                      fontWeight: selectedArtifactIndex === idx ? 600 : 400,
-                      fontSize: 13,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6
-                    }}
-                  >
-                    <span style={{
-                      background: selectedArtifactIndex === idx ? 'var(--primary)' : 'var(--muted)',
-                      color: 'white',
-                      width: 20,
-                      height: 20,
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 11,
-                      fontWeight: 700
-                    }}>
-                      {idx + 1}
-                    </span>
-                    {artifact.title || artifact.filename}
-                  </button>
-                ))}
-              </div>
-            )}
-            
-            {/* Selected Artifact Viewer */}
-            {(() => {
-              const artifact = data.artifacts[selectedArtifactIndex];
-              if (!artifact) return null;
-              
-              const fileType = getFileType(artifact.filename);
-              const artifactUrl = artifactUrls[artifact.id];
-              
-              // Determine badge display
-              const getBadgeInfo = () => {
-                switch (fileType) {
-                  case 'image':
-                    return { label: '🖼️ Image (PDF)', bg: 'rgba(139, 92, 246, 0.1)', color: 'rgb(139, 92, 246)' };
-                  case 'code':
-                    return { label: '💻 Code', bg: 'rgba(16, 185, 129, 0.1)', color: 'rgb(16, 185, 129)' };
-                  case 'pdf':
-                    return { label: '📄 PDF Document', bg: 'rgba(59, 130, 246, 0.1)', color: 'var(--primary)' };
-                  default:
-                    return { label: '📁 File', bg: 'rgba(107, 114, 128, 0.1)', color: 'var(--muted)' };
-                }
-              };
-              const badgeInfo = getBadgeInfo();
-              
-              return (
-                <div
-                  style={{
-                    background: 'var(--panel-bg)',
-                    borderRadius: 8,
-                    border: '1px solid var(--border)',
-                    overflow: 'hidden'
-                  }}
-                >
-                  {/* Artifact Header */}
-                  <div style={{
-                    padding: '12px 16px',
-                    borderBottom: '1px solid var(--border)',
-                    background: 'rgba(59, 130, 246, 0.05)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12
-                  }}>
-                    <div style={{
-                      background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
-                      color: 'white',
-                      width: 28,
-                      height: 28,
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 12,
-                      fontWeight: 700
-                    }}>
-                      {selectedArtifactIndex + 1}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>
-                        {artifact.title || artifact.filename}
-                      </div>
-                      {artifact.description && (
-                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                          {artifact.description}
-                        </div>
-                      )}
-                    </div>
-                    <span style={{
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      background: badgeInfo.bg,
-                      color: badgeInfo.color
-                    }}>
-                      {badgeInfo.label}
-                    </span>
-                  </div>
-                  
-                  {/* Artifact Viewer - Different viewer based on file type */}
-                  <div style={{ minHeight: 600, background: 'var(--bg)' }}>
-                    {fileType === 'code' ? (
-                      // Code files use CodeEditorViewer
-                      <CodeEditorViewer
-                        artifactId={artifact.id}
-                        initialLanguage={getLanguageFromExtension(artifact.filename)}
-                        readOnly={true}
-                      />
-                    ) : (fileType === 'pdf' || fileType === 'image') ? (
-                      // PDF and image files use PdfAnnotationViewer
-                      artifactUrl ? (
-                        <PdfAnnotationViewer
-                          artifactId={artifact.id}
-                          fileUrl={artifactUrl}
-                          initialPage={1}
-                          mode="reviewer"
-                          externalAnnotations={data.participant_work.artifact_annotations?.[artifact.id] || []}
-                        />
-                      ) : (
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          height: 400,
-                          color: 'var(--muted)'
-                        }}>
-                          <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>
-                            <p>Loading artifact...</p>
-                          </div>
-                        </div>
-                      )
-                    ) : (
-                      // Unknown file types
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        height: 400,
-                        color: 'var(--muted)'
-                      }}>
-                        <div style={{ textAlign: 'center' }}>
-                          <div style={{ fontSize: 48, marginBottom: 12 }}>📁</div>
-                          <p style={{ margin: 0 }}>Preview not available for this file type</p>
-                          <p style={{ margin: '8px 0 0', fontSize: 13 }}>{artifact.filename}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
         {/* Participant's Work */}
         <div style={{
           background: 'var(--card-bg)',
@@ -731,22 +729,73 @@ export default function EvaluationResultPage() {
                       </span>
                     </div>
 
-                    <div style={{
-                      background: 'var(--bg)',
-                      padding: 16,
-                      borderRadius: 6,
-                      marginTop: 8
-                    }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 8 }}>
-                        PARTICIPANT ANSWER:
-                      </div>
-                      <div style={{ fontSize: 14, color: 'var(--text)' }}>
-                        {response && response.value !== null
-                          ? (typeof response.value === 'object'
-                            ? JSON.stringify(response.value, null, 2)
-                            : String(response.value))
-                          : '(No answer provided)'}
-                      </div>
+                    {/* Response Content - Type-specific rendering */}
+                    <div style={{ marginTop: 12 }}>
+                      {!response || response.value === null ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--panel-bg)', 
+                          borderRadius: 8,
+                          color: 'var(--muted)',
+                          fontStyle: 'italic',
+                          textAlign: 'center'
+                        }}>
+                          No response provided
+                        </div>
+                      ) : q.type === 'annotation_h' ? (
+                        <AnnotationQuestionRenderer
+                          question={q as AnnotationHQuestion}
+                          artifacts={data.artifacts || []}
+                          artifactContents={artifactContents}
+                          annotations={Array.isArray(response.value) ? response.value as AnnotationEntry[] : []}
+                          onAnnotationsChange={() => {}}
+                          readOnly={true}
+                        />
+                      ) : q.type === 'rating' ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(234, 179, 8, 0.1) 100%)',
+                          borderRadius: 12,
+                          border: '1px solid rgba(245, 158, 11, 0.2)'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{ fontSize: 28 }}>⭐</span>
+                            <span style={{ fontSize: 24, fontWeight: 700, color: 'var(--warning-border)' }}>
+                              {response.value}
+                            </span>
+                            <span style={{ color: 'var(--muted)', fontSize: 14 }}>
+                              / {q.scale_max || 5}
+                            </span>
+                          </div>
+                        </div>
+                      ) : q.type === 'multiple_choice' ? (
+                        <div style={{ padding: 16, background: 'var(--panel-bg)', borderRadius: 12 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 18 }}>☑️</span>
+                            <span style={{ fontWeight: 600 }}>
+                              {Array.isArray(response.value) ? response.value.join(', ') : response.value}
+                            </span>
+                          </div>
+                        </div>
+                      ) : q.type === 'text' ? (
+                        <div style={{ 
+                          padding: 16, 
+                          background: 'var(--panel-bg)',
+                          borderRadius: 12,
+                          whiteSpace: 'pre-wrap',
+                          lineHeight: 1.6
+                        }}>
+                          {response.value || 'No text provided'}
+                        </div>
+                      ) : q.type === 'code_edit' ? (
+                        <CodeEditDisplay response={response} artifacts={data.artifacts || []} />
+                      ) : (
+                        <div style={{ padding: 16, background: 'var(--panel-bg)', borderRadius: 12 }}>
+                          <pre style={{ margin: 0, fontSize: 12, overflow: 'auto' }}>
+                            {JSON.stringify(response.value, null, 2)}
+                          </pre>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

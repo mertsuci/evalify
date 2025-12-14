@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PdfAnnotationViewer from './PdfAnnotationViewer';
 import InfoButton from './InfoButton';
+import AnnotationQuestionRenderer from './AnnotationQuestionRenderer';
+import { AnnotationHQuestion, AnnotationEntry, CodeEditQuestion, CodeEditEntry } from '../types/templateLab';
 import dynamic from 'next/dynamic';
 
 // Dynamically import Monaco Editor to avoid SSR issues
@@ -146,7 +148,24 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
   const [startTime] = useState<number>(Date.now());
   const [timeSpentSeconds, setTimeSpentSeconds] = useState<number>(0);
   const [questionResponses, setQuestionResponses] = useState<{[key: string]: any}>({});
+  
+  // NEW: Selected question tracking for dynamic artifact area behavior
+  const [selectedQuestionIndex, setSelectedQuestionIndex] = useState<number | null>(null);
+  
+  // NEW: Per-question code edits tracking (key: questionId, value: {artifactId: editedContent})
+  const [questionCodeEdits, setQuestionCodeEdits] = useState<{[questionId: string]: {[artifactId: number]: string}}>({});
+  
+  // Get currently selected question
+  const selectedQuestion = selectedQuestionIndex !== null && task.rating_criteria 
+    ? task.rating_criteria[selectedQuestionIndex] 
+    : null;
+  const selectedQuestionType = selectedQuestion?.type || null;
   const scrollRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  // Check if task uses annotation_h questions - if so, hide the old annotation panel
+  // since AnnotationQuestionRenderer provides a better annotation experience
+  const hasAnnotationHQuestions = task.rating_criteria?.some((q: any) => q.type === 'annotation_h') || false;
+  const shouldShowOldAnnotationPanel = !hasAnnotationHQuestions;
 
   // Track time spent on task
   useEffect(() => {
@@ -262,12 +281,17 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
         const edits = await res.json();
         const editsMap: {[key: number]: CodeEdit} = {};
         const editedMap: {[key: number]: string} = {};
+        const originalMap: {[key: number]: string} = {};
         edits.forEach((edit: any) => {
           editsMap[edit.artifact_id] = edit;
           editedMap[edit.artifact_id] = edit.edited_content;
+          // Update originalContents to match saved edited_content to prevent false "unsaved changes" message
+          originalMap[edit.artifact_id] = edit.edited_content;
         });
         setCodeEdits(editsMap);
         setEditedContents(prev => ({ ...prev, ...editedMap }));
+        // Also update originalContents so saved edits don't show as "unsaved changes"
+        setOriginalContents(prev => ({ ...prev, ...originalMap }));
       }
     } catch (err) {
       console.error('Error loading code edits:', err);
@@ -703,87 +727,351 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           flex: 1,
           overflow: 'auto',
           padding: '16px',
-          marginRight: showAnnotationPanel ? '340px' : '0',
+          marginRight: (shouldShowOldAnnotationPanel && showAnnotationPanel) ? '340px' : '0',
           transition: 'margin-right 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
         }}>
-          {/* Artifacts Grid */}
+          {/* Dynamic Artifact Area - adapts based on selected question type */}
           <div style={{
-            display: 'grid',
-            gridTemplateColumns: gridCols,
-            gap: '8px',
-            marginBottom: task.rating_criteria && task.rating_criteria.length > 0 ? '24px' : '0'
+            marginBottom: task.rating_criteria && task.rating_criteria.length > 0 ? '24px' : '0',
+            background: 'var(--bg)',
+            borderRadius: '12px',
+            border: `2px solid ${selectedQuestionType === 'code_edit' ? 'var(--success)' : selectedQuestionType === 'annotation_h' ? 'var(--accent)' : 'var(--border)'}`,
+            overflow: 'hidden'
           }}>
-            {artifacts.map((artifact, index) => (
-              <div
-                key={artifact.id}
-                onClick={() => setSelectedArtifactId(artifact.id)}
-                style={{
-                  border: `2px solid ${selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--border)'}`,
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  cursor: 'pointer',
-                  background: selectedArtifactId === artifact.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
-                  minHeight: '400px',
-                  maxHeight: '600px'
-                }}
-              >
-                {/* Artifact Header */}
-                <div style={{
-                  padding: '12px 16px',
-                  background: selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--bg)',
-                  color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
-                  borderBottom: '1px solid var(--border)',
-                  fontWeight: 600,
-                  fontSize: 14,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}>
-                  <span>{artifact.title || artifact.filename}</span>
-                  {/* Edit badge for code files */}
-                  {isCodeFile(artifact.filename || artifact.title || '') && codeEdits[artifact.id] && (
-                    <span style={{
-                      padding: '2px 8px',
-                      background: 'var(--primary)',
-                      color: 'white',
-                      borderRadius: 4,
-                      fontSize: 11,
-                      fontWeight: 600
-                    }}>
-                      ✓ Edited
-                    </span>
-                  )}
+            {/* Dynamic Mode Indicator */}
+            {selectedQuestionType && (
+              <div style={{
+                padding: '12px 16px',
+                background: selectedQuestionType === 'code_edit' 
+                  ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)'
+                  : selectedQuestionType === 'annotation_h'
+                  ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(139, 92, 246, 0.1) 100%)'
+                  : 'var(--panel-bg)',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span style={{ fontSize: 20 }}>
+                    {selectedQuestionType === 'code_edit' ? '💻' : selectedQuestionType === 'annotation_h' ? '🎨' : '📄'}
+                  </span>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
+                      {selectedQuestionType === 'code_edit' 
+                        ? 'Code Editor Mode' 
+                        : selectedQuestionType === 'annotation_h'
+                        ? 'Annotation Mode'
+                        : 'View Mode'}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {selectedQuestionType === 'code_edit' 
+                        ? 'Edit code directly - changes are saved with this question'
+                        : selectedQuestionType === 'annotation_h'
+                        ? 'Click and highlight to add annotations'
+                        : 'Click a question below to interact with artifacts'}
+                    </div>
+                  </div>
                 </div>
-
-                {/* Artifact Content */}
-                <div
-                  ref={el => scrollRefs.current[index] = el}
-                  onScroll={handleScroll(index)}
-                  style={{
-                    flex: 1,
-                    overflow: 'auto',
-                    padding: '16px'
-                  }}
-                >
-                  <ArtifactContent
-                    artifact={artifact}
-                    content={artifactContents[artifact.id]}
-                    editedContent={editedContents[artifact.id]}
-                    isEditMode={editMode[artifact.id] || false}
-                    onEditModeChange={(mode: boolean) => setEditMode(prev => ({ ...prev, [artifact.id]: mode }))}
-                    onContentChange={(content: string) => setEditedContents(prev => ({ ...prev, [artifact.id]: content }))}
-                    onSave={() => saveCodeEdit(artifact.id)}
-                    onReset={() => resetCode(artifact.id)}
-                    isSaving={savingEdit === artifact.id}
-                    hasUnsavedChanges={editedContents[artifact.id] !== originalContents[artifact.id]}
-                    apiUrl={API}
-                    annotations={annotations}
-                  />
-                </div>
+                {selectedQuestion && (
+                  <button
+                    onClick={() => setSelectedQuestionIndex(null)}
+                    style={{
+                      padding: '6px 12px',
+                      background: 'var(--panel-bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: 'var(--text)'
+                    }}
+                  >
+                    ✕ Exit Mode
+                  </button>
+                )}
               </div>
-            ))}
+            )}
+
+            {/* Artifacts Display */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: gridCols,
+              gap: '8px',
+              padding: '16px'
+            }}>
+              {artifacts.map((artifact, index) => {
+                const filename = artifact.filename || artifact.title || '';
+                const isCode = isCodeFile(filename);
+                const questionId = selectedQuestion?.id || '';
+                const questionEdits = questionCodeEdits[questionId] || {};
+                const hasQuestionEdit = questionEdits[artifact.id] !== undefined;
+                
+                return (
+                  <div
+                    key={artifact.id}
+                    onClick={() => setSelectedArtifactId(artifact.id)}
+                    style={{
+                      border: `2px solid ${selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--border)'}`,
+                      borderRadius: '8px',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      cursor: 'pointer',
+                      background: selectedArtifactId === artifact.id ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg)',
+                      minHeight: selectedQuestionType === 'code_edit' || selectedQuestionType === 'annotation_h' ? '500px' : '400px',
+                      maxHeight: '700px'
+                    }}
+                  >
+                    {/* Artifact Header */}
+                    <div style={{
+                      padding: '12px 16px',
+                      background: selectedArtifactId === artifact.id ? 'var(--accent)' : 'var(--bg)',
+                      color: selectedArtifactId === artifact.id ? 'white' : 'var(--text)',
+                      borderBottom: '1px solid var(--border)',
+                      fontWeight: 600,
+                      fontSize: 14,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}>
+                      <span>{artifact.title || artifact.filename}</span>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {/* Mode-specific badge */}
+                        {selectedQuestionType === 'code_edit' && isCode && (
+                          <span style={{
+                            padding: '2px 8px',
+                            background: hasQuestionEdit ? 'var(--success)' : 'rgba(255,255,255,0.2)',
+                            color: 'white',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 600
+                          }}>
+                            {hasQuestionEdit ? '✓ Modified' : '✏️ Editable'}
+                          </span>
+                        )}
+                        {selectedQuestionType === 'annotation_h' && (
+                          <span style={{
+                            padding: '2px 8px',
+                            background: 'rgba(255,255,255,0.2)',
+                            color: 'white',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 600
+                          }}>
+                            🎨 Annotate
+                          </span>
+                        )}
+                        {/* Edit badge for global code edits */}
+                        {isCode && codeEdits[artifact.id] && !selectedQuestionType && (
+                          <span style={{
+                            padding: '2px 8px',
+                            background: 'var(--primary)',
+                            color: 'white',
+                            borderRadius: 4,
+                            fontSize: 11,
+                            fontWeight: 600
+                          }}>
+                            ✓ Edited
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Artifact Content - Dynamic based on question type */}
+                    <div
+                      ref={el => scrollRefs.current[index] = el}
+                      onScroll={handleScroll(index)}
+                      style={{
+                        flex: 1,
+                        overflow: 'auto',
+                        padding: selectedQuestionType === 'annotation_h' ? '0' : '16px'
+                      }}
+                    >
+                      {selectedQuestionType === 'annotation_h' ? (
+                        // Annotation Mode - Show AnnotationQuestionRenderer inline
+                        <AnnotationQuestionRenderer
+                          question={selectedQuestion as AnnotationHQuestion}
+                          artifacts={[artifact]}
+                          artifactContents={artifactContents}
+                          annotations={(questionResponses[questionId]?.value || []) as AnnotationEntry[]}
+                          onAnnotationsChange={(newAnnotations) => {
+                            setQuestionResponses(prev => ({
+                              ...prev,
+                              [questionId]: {
+                                type: 'annotation_h',
+                                value: newAnnotations,
+                                submitted_at: new Date().toISOString()
+                              }
+                            }));
+                          }}
+                          readOnly={false}
+                        />
+                      ) : selectedQuestionType === 'code_edit' && isCode ? (
+                        // Code Edit Mode - Editable Monaco Editor
+                        <div style={{ height: '100%', minHeight: '450px', display: 'flex', flexDirection: 'column' }}>
+                          <div style={{
+                            padding: '8px 12px',
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            borderBottom: '1px solid var(--border)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <button
+                                onClick={(e) => { 
+                                  e.stopPropagation(); 
+                                  const currentContent = questionEdits[artifact.id] || editedContents[artifact.id] || originalContents[artifact.id] || '';
+                                  if (currentContent !== originalContents[artifact.id]) {
+                                    // Save the edit
+                                    const originalContent = originalContents[artifact.id] || '';
+                                    const editedContent = questionEdits[artifact.id] || editedContents[artifact.id] || '';
+                                    
+                                    // Update question response with code edit
+                                    setQuestionResponses(prev => {
+                                      const current = prev[questionId] || { type: 'code_edit', value: [], submitted_at: new Date().toISOString() };
+                                      const edits = (current.value || []) as CodeEditEntry[];
+                                      const existingIndex = edits.findIndex((e: CodeEditEntry) => e.artifact_id === artifact.id);
+                                      
+                                      const newEdit: CodeEditEntry = {
+                                        artifact_id: artifact.id,
+                                        original_content: originalContent,
+                                        edited_content: editedContent,
+                                        edit_summary: '',
+                                        lines_added: (editedContent.split('\n').length - originalContent.split('\n').length) > 0 
+                                          ? editedContent.split('\n').length - originalContent.split('\n').length : 0,
+                                        lines_removed: (originalContent.split('\n').length - editedContent.split('\n').length) > 0
+                                          ? originalContent.split('\n').length - editedContent.split('\n').length : 0,
+                                        created_at: new Date().toISOString(),
+                                        updated_at: new Date().toISOString()
+                                      };
+                                      
+                                      if (existingIndex >= 0) {
+                                        edits[existingIndex] = newEdit;
+                                      } else {
+                                        edits.push(newEdit);
+                                      }
+                                      
+                                      return {
+                                        ...prev,
+                                        [questionId]: {
+                                          type: 'code_edit',
+                                          value: edits,
+                                          submitted_at: new Date().toISOString()
+                                        }
+                                      };
+                                    });
+                                    
+                                    alert('Code changes saved for this question!');
+                                  }
+                                }}
+                                style={{
+                                  padding: '6px 12px',
+                                  background: (questionEdits[artifact.id] || editedContents[artifact.id]) !== originalContents[artifact.id] 
+                                    ? 'var(--success)' 
+                                    : 'var(--muted)',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: 4,
+                                  cursor: (questionEdits[artifact.id] || editedContents[artifact.id]) !== originalContents[artifact.id] 
+                                    ? 'pointer' 
+                                    : 'not-allowed',
+                                  fontSize: 12,
+                                  fontWeight: 600
+                                }}
+                              >
+                                💾 Save Changes
+                              </button>
+                              <button
+                                onClick={(e) => { 
+                                  e.stopPropagation();
+                                  // Reset to original
+                                  setQuestionCodeEdits(prev => {
+                                    const updated = { ...prev };
+                                    if (updated[questionId]) {
+                                      delete updated[questionId][artifact.id];
+                                    }
+                                    return updated;
+                                  });
+                                  setEditedContents(prev => ({ ...prev, [artifact.id]: originalContents[artifact.id] }));
+                                }}
+                                style={{
+                                  padding: '6px 12px',
+                                  background: 'var(--danger)',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  fontWeight: 600
+                                }}
+                              >
+                                ↩️ Reset
+                              </button>
+                            </div>
+                            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              {(questionEdits[artifact.id] || editedContents[artifact.id]) !== originalContents[artifact.id] 
+                                ? <span style={{ color: 'var(--warning)' }}>⚠️ Unsaved changes</span>
+                                : <span style={{ color: 'var(--success)' }}>✓ No changes</span>}
+                            </div>
+                          </div>
+                          <div style={{ flex: 1, minHeight: '400px' }}>
+                            <MonacoEditor
+                              height="100%"
+                              language={getLanguageFromFilename(filename)}
+                              value={questionEdits[artifact.id] || editedContents[artifact.id] || artifactContents[artifact.id] || ''}
+                              theme="vs-dark"
+                              onChange={(value) => {
+                                const newContent = value || '';
+                                setQuestionCodeEdits(prev => ({
+                                  ...prev,
+                                  [questionId]: {
+                                    ...(prev[questionId] || {}),
+                                    [artifact.id]: newContent
+                                  }
+                                }));
+                                setEditedContents(prev => ({ ...prev, [artifact.id]: newContent }));
+                              }}
+                              options={{
+                                readOnly: false,
+                                minimap: { enabled: true },
+                                fontSize: 14,
+                                lineNumbers: 'on',
+                                scrollBeyondLastLine: false,
+                                wordWrap: 'on',
+                                automaticLayout: true,
+                                folding: true,
+                                glyphMargin: true,
+                                renderLineHighlight: 'all',
+                                renderWhitespace: 'selection'
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        // Default View Mode
+                        <ArtifactContent
+                          artifact={artifact}
+                          content={artifactContents[artifact.id]}
+                          editedContent={editedContents[artifact.id]}
+                          isEditMode={editMode[artifact.id] || false}
+                          onEditModeChange={(mode: boolean) => setEditMode(prev => ({ ...prev, [artifact.id]: mode }))}
+                          onContentChange={(content: string) => setEditedContents(prev => ({ ...prev, [artifact.id]: content }))}
+                          onSave={() => saveCodeEdit(artifact.id)}
+                          onReset={() => resetCode(artifact.id)}
+                          isSaving={savingEdit === artifact.id}
+                          hasUnsavedChanges={editedContents[artifact.id] !== originalContents[artifact.id]}
+                          apiUrl={API}
+                          annotations={annotations}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Questions Section */}
@@ -828,25 +1116,72 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                   const questionType = q.type || 'rating';
                   const isRequired = q.is_required !== false;
                   const questionId = q.id || `q_${idx}`;
+                  const isSelected = selectedQuestionIndex === idx;
+                  const needsInteraction = questionType === 'code_edit' || questionType === 'annotation_h';
 
                   return (
                     <div
                       key={questionId}
+                      onClick={() => {
+                        if (needsInteraction) {
+                          setSelectedQuestionIndex(isSelected ? null : idx);
+                        }
+                      }}
                       style={{
-                        background: 'var(--panel-bg)',
+                        background: isSelected 
+                          ? questionType === 'code_edit'
+                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(59, 130, 246, 0.05) 100%)'
+                            : 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(139, 92, 246, 0.05) 100%)'
+                          : 'var(--panel-bg)',
                         borderRadius: '12px',
-                        border: '1px solid var(--border)',
+                        border: `2px solid ${isSelected 
+                          ? questionType === 'code_edit' ? 'var(--success)' : 'var(--accent)'
+                          : 'var(--border)'}`,
                         padding: '24px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                        boxShadow: isSelected ? '0 4px 20px rgba(0,0,0,0.1)' : '0 2px 8px rgba(0,0,0,0.04)',
+                        cursor: needsInteraction ? 'pointer' : 'default',
+                        transition: 'all 0.2s ease',
+                        position: 'relative'
                       }}
                     >
+                      {/* Selected indicator for interactive questions */}
+                      {needsInteraction && (
+                        <div style={{
+                          position: 'absolute',
+                          top: 12,
+                          right: 12,
+                          padding: '4px 10px',
+                          background: isSelected 
+                            ? questionType === 'code_edit' ? 'var(--success)' : 'var(--accent)'
+                            : 'var(--panel-bg)',
+                          border: `1px solid ${isSelected ? 'transparent' : 'var(--border)'}`,
+                          borderRadius: 6,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: isSelected ? 'white' : 'var(--muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4
+                        }}>
+                          {isSelected ? (
+                            <>✓ Active - See Artifact Area Above</>
+                          ) : (
+                            <>👆 Click to {questionType === 'code_edit' ? 'Edit Code' : 'Annotate'}</>
+                          )}
+                        </div>
+                      )}
+                      
                       {/* Question Header */}
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '20px' }}>
                         <div style={{
                           width: '36px',
                           height: '36px',
                           borderRadius: '10px',
-                          background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
+                          background: isSelected 
+                            ? questionType === 'code_edit' 
+                              ? 'linear-gradient(135deg, var(--success) 0%, #10b981 100%)' 
+                              : 'linear-gradient(135deg, var(--accent) 0%, #8b5cf6 100%)'
+                            : 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
                           color: 'white',
                           display: 'flex',
                           alignItems: 'center',
@@ -880,16 +1215,20 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                           }}>
                             <span style={{
                               padding: '3px 8px',
-                              background: 'var(--primary-bg)',
+                              background: isSelected 
+                                ? questionType === 'code_edit' ? 'var(--success)' : 'var(--accent)'
+                                : 'var(--primary-bg)',
                               borderRadius: '4px',
                               fontWeight: '600',
-                              color: 'var(--primary)',
+                              color: isSelected ? 'white' : 'var(--primary)',
                               fontSize: '11px'
                             }}>
                               {questionType === 'rating' ? '⭐ Rating' : 
                                questionType === 'multiple_choice' ? '☑️ Multiple Choice' :
                                questionType === 'text' ? '📝 Text' : 
-                               questionType === 'annotation' ? '✏️ Annotation' : questionType}
+                               questionType === 'annotation' ? '✏️ Annotation' : 
+                               questionType === 'annotation_h' ? '🎨 Highlight & Comment' :
+                               questionType === 'code_edit' ? '💻 Code Edit' : questionType}
                             </span>
                             {q.weight && q.weight > 1 && (
                               <span style={{ color: 'var(--muted)', fontSize: '11px' }}>
@@ -1010,6 +1349,212 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
                           </div>
                         </div>
                       )}
+
+                      {questionType === 'annotation_h' && (
+                        <div style={{
+                          marginTop: '12px',
+                          padding: '16px',
+                          background: isSelected 
+                            ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(139, 92, 246, 0.08) 100%)'
+                            : 'rgba(59, 130, 246, 0.05)',
+                          borderRadius: '12px',
+                          border: `2px ${isSelected ? 'solid' : 'dashed'} var(--accent)`
+                        }}>
+                          {isSelected ? (
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: '12px',
+                              color: 'var(--accent)'
+                            }}>
+                              <span style={{ fontSize: '24px' }}>🎨</span>
+                              <div>
+                                <div style={{ fontWeight: '700', fontSize: '14px' }}>
+                                  Annotation Mode Active
+                                </div>
+                                <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: 4 }}>
+                                  Use the artifact area above to highlight and add comments. Your annotations are automatically saved.
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              justifyContent: 'space-between'
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <span style={{ fontSize: '20px' }}>🎨</span>
+                                <div>
+                                  <div style={{ fontWeight: '600', fontSize: '14px', color: 'var(--text)' }}>
+                                    Highlight & Comment
+                                  </div>
+                                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                                    {(questionResponses[questionId]?.value?.length || 0) > 0 
+                                      ? `${questionResponses[questionId].value.length} annotation(s) added ✓`
+                                      : 'Click this card to start annotating'}
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedQuestionIndex(idx);
+                                }}
+                                style={{
+                                  padding: '8px 16px',
+                                  background: 'var(--accent)',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: 8,
+                                  cursor: 'pointer',
+                                  fontWeight: 600,
+                                  fontSize: 13
+                                }}
+                              >
+                                Start Annotating →
+                              </button>
+                            </div>
+                          )}
+                          
+                          {/* Show annotation count */}
+                          {(questionResponses[questionId]?.value?.length || 0) > 0 && (
+                            <div style={{ 
+                              marginTop: 12, 
+                              padding: '8px 12px', 
+                              background: 'var(--success-bg)',
+                              borderRadius: 8,
+                              fontSize: 13,
+                              fontWeight: 600,
+                              color: 'var(--success-text)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8
+                            }}>
+                              <span>✓</span>
+                              <span>{questionResponses[questionId].value.length} annotation{questionResponses[questionId].value.length !== 1 ? 's' : ''} saved</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Code Edit Question - Now interactive in artifact area */}
+                      {questionType === 'code_edit' && (
+                        <div style={{
+                          marginTop: '12px',
+                          padding: '16px',
+                          background: isSelected
+                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.08) 100%)'
+                            : 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%)',
+                          borderRadius: '12px',
+                          border: `2px ${isSelected ? 'solid' : 'dashed'} var(--success)`
+                        }}>
+                          {isSelected ? (
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              gap: '12px',
+                              color: 'var(--success-text)'
+                            }}>
+                              <span style={{ fontSize: '24px' }}>💻</span>
+                              <div>
+                                <div style={{ fontWeight: '700', fontSize: '14px' }}>
+                                  Code Editor Mode Active
+                                </div>
+                                <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: 4 }}>
+                                  Edit code directly in the artifact area above. Click "Save Changes" when done.
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ 
+                              display: 'flex', 
+                              alignItems: 'center', 
+                              justifyContent: 'space-between'
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <span style={{ fontSize: '20px' }}>💻</span>
+                                <div>
+                                  <div style={{ fontWeight: '600', fontSize: '14px', color: 'var(--text)' }}>
+                                    Code Editing
+                                  </div>
+                                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                                    {(questionResponses[questionId]?.value?.length || 0) > 0 
+                                      ? `${questionResponses[questionId].value.length} file(s) modified ✓`
+                                      : 'Click this card to start editing code'}
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedQuestionIndex(idx);
+                                }}
+                                style={{
+                                  padding: '8px 16px',
+                                  background: 'var(--success)',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: 8,
+                                  cursor: 'pointer',
+                                  fontWeight: 600,
+                                  fontSize: 13
+                                }}
+                              >
+                                Start Editing →
+                              </button>
+                            </div>
+                          )}
+                          
+                          {/* Show edited files count */}
+                          <div style={{ 
+                            display: 'flex', 
+                            gap: '8px', 
+                            flexWrap: 'wrap',
+                            marginTop: '12px'
+                          }}>
+                            {artifacts.filter(a => isCodeFile(a.filename || a.title || '')).map(artifact => {
+                              const questionEdits = questionCodeEdits[questionId] || {};
+                              const hasEdit = questionEdits[artifact.id] && questionEdits[artifact.id] !== originalContents[artifact.id];
+                              const currentEdits = questionResponses[questionId]?.value || [];
+                              const savedEdit = currentEdits.find((e: CodeEditEntry) => e.artifact_id === artifact.id);
+                              
+                              return (
+                                <div
+                                  key={artifact.id}
+                                  style={{
+                                    padding: '6px 10px',
+                                    background: savedEdit ? 'var(--success-bg)' : hasEdit ? 'var(--warning-bg)' : 'var(--bg)',
+                                    border: `1px solid ${savedEdit ? 'var(--success)' : hasEdit ? 'var(--warning)' : 'var(--border)'}`,
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                  }}
+                                >
+                                  <span>{savedEdit ? '✅' : hasEdit ? '⚠️' : '📄'}</span>
+                                  <span>{artifact.filename || artifact.title}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {(questionResponses[questionId]?.value?.length || 0) > 0 && (
+                            <div style={{ 
+                              marginTop: '12px', 
+                              padding: '8px 12px', 
+                              background: 'var(--success-bg)',
+                              borderRadius: '8px',
+                              fontSize: '13px',
+                              fontWeight: '600',
+                              color: 'var(--success-text)'
+                            }}>
+                              ✓ {questionResponses[questionId].value.length} file{questionResponses[questionId].value.length !== 1 ? 's' : ''} edited and saved
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1018,7 +1563,8 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
           )}
         </div>
 
-        {/* Annotation Panel Toggle Button - Always visible */}
+        {/* Annotation Panel Toggle Button - Hidden when annotation_h questions are used */}
+        {shouldShowOldAnnotationPanel && (
         <button
           onClick={() => setShowAnnotationPanel(!showAnnotationPanel)}
           style={{
@@ -1083,8 +1629,10 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             </span>
           </span>
         </button>
+        )}
 
-        {/* Annotation Panel */}
+        {/* Annotation Panel - Hidden when annotation_h questions are used */}
+        {shouldShowOldAnnotationPanel && (
         <div style={{
           position: 'absolute',
           right: 0,
@@ -1260,6 +1808,7 @@ const ParticipantEvaluationView: React.FC<ParticipantEvaluationViewProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Footer with Complete Button */}
