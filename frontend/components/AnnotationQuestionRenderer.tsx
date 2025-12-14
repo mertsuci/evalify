@@ -1393,9 +1393,9 @@ function RichPdfAnnotationView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Convert AnnotationEntry[] to StoredAnnotation[] for PdfAnnotationViewer
+  // Filter annotations for THIS artifact only, then convert to StoredAnnotation[]
   const storedAnnotations: StoredAnnotation[] = annotations
-    .filter(a => a.location.file_type === 'pdf')
+    .filter(a => a.artifact_id === artifactId && a.location.file_type === 'pdf')
     .map(a => entryToStoredAnnotation(a))
 
   // Fetch PDF URL
@@ -1439,9 +1439,11 @@ function RichPdfAnnotationView({
     // Convert StoredAnnotation[] back to AnnotationEntry[]
     const newEntries = newStoredAnnotations.map(sa => storedAnnotationToEntry(sa, artifactId))
     
-    // Merge with non-PDF annotations (in case there are any)
-    const nonPdfAnnotations = annotations.filter(a => a.location.file_type !== 'pdf')
-    onAnnotationsChange([...nonPdfAnnotations, ...newEntries])
+    // Keep annotations from OTHER artifacts, and non-PDF annotations for THIS artifact
+    const otherAnnotations = annotations.filter(a => 
+      a.artifact_id !== artifactId || a.location.file_type !== 'pdf'
+    )
+    onAnnotationsChange([...otherAnnotations, ...newEntries])
   }, [artifactId, annotations, onAnnotationsChange])
 
   if (loading) {
@@ -1503,9 +1505,10 @@ function RichImageAnnotationView({
   const [error, setError] = useState<string | null>(null)
   const [isPdfMode, setIsPdfMode] = useState(false)
 
-  // Convert AnnotationEntry[] to StoredAnnotation[] - treating image as page 1
+  // Filter annotations for THIS artifact only, then convert to StoredAnnotation[]
+  // Images are treated as page 1
   const storedAnnotations: StoredAnnotation[] = annotations
-    .filter(a => a.location.file_type === 'image' || a.location.file_type === 'pdf')
+    .filter(a => a.artifact_id === artifactId && (a.location.file_type === 'image' || a.location.file_type === 'pdf'))
     .map(a => {
       const entry = entryToStoredAnnotation(a)
       // Ensure page_number is 1 for images treated as PDFs
@@ -1573,9 +1576,9 @@ function RichImageAnnotationView({
       return entry
     })
     
-    // Merge with non-image/pdf annotations
+    // Keep annotations from OTHER artifacts, and non-image/pdf annotations for THIS artifact
     const otherAnnotations = annotations.filter(a => 
-      a.location.file_type !== 'image' && a.location.file_type !== 'pdf'
+      a.artifact_id !== artifactId || (a.location.file_type !== 'image' && a.location.file_type !== 'pdf')
     )
     onAnnotationsChange([...otherAnnotations, ...newEntries])
   }, [artifactId, annotations, onAnnotationsChange, isPdfMode])
