@@ -3116,6 +3116,7 @@ useEffect(() => {
                               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                                 {/* View button - always shown (read-only view) */}
                                 <button 
+                                  className="study-action-btn"
                                   style={{ ...contentStyles.secondaryBtn, background: 'var(--muted)', color: 'white' }} 
                                   onClick={() => openStudyWithData('study', true)}
                                   title="View study details (read-only)"
@@ -3125,6 +3126,7 @@ useEffect(() => {
                                 {isDraft ? (
                                   // Draft: Design button (edit mode)
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Design and configure study"
@@ -3132,6 +3134,7 @@ useEffect(() => {
                                 ) : isActive ? (
                                   // Active: Recruit button
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--success)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Manage participant recruitment"
@@ -3139,6 +3142,7 @@ useEffect(() => {
                                 ) : isInProgress ? (
                                   // In Progress: Monitor button
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--primary)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Monitor study progress"
@@ -3146,6 +3150,7 @@ useEffect(() => {
                                 ) : isPaused ? (
                                   // Paused: Manage button
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--warning)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Manage paused study"
@@ -3153,6 +3158,7 @@ useEffect(() => {
                                 ) : isCompleted ? (
                                   // Completed: Results button
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--primary)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="View study results"
@@ -3163,12 +3169,14 @@ useEffect(() => {
                                 ) : (
                                   // Fallback
                                   <button 
+                                    className="study-action-btn"
                                     style={{ ...contentStyles.secondaryBtn, background: 'var(--accent)', color: 'white', flex: 1 }} 
                                     onClick={() => openStudyWithData('study', false)}
                                     title="Open study"
                                   >📂 Open</button>
                                 )}
                                 <button 
+                                  className="study-action-btn"
                                   style={{ ...contentStyles.secondaryBtn, background: 'var(--danger)', color: 'white' }} 
                                   onClick={() => handleDeleteStudy(p.id)}
                                   title="Delete study"

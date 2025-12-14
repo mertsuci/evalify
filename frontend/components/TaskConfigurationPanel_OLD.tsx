@@ -490,7 +490,7 @@ export default function TaskConfigurationPanel({ studyId, onCancel, onCreated }:
         )}
 
         {selectedArtifactIds.length > 0 && (
-          <div style={{ marginTop: 12, padding: 12, background: 'rgba(176, 0, 58, 0.1)', borderRadius: 6, fontSize: 14 }}>
+          <div style={{ marginTop: 12, padding: 12, background: 'var(--primary-bg)', borderRadius: 6, fontSize: 14 }}>
             <strong>{selectedArtifactIds.length}</strong> artifact(s) will be associated with this task
           </div>
         )}

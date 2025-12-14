@@ -312,9 +312,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'list' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'list' ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'list' ? 'var(--primary)' : 'inherit',
+              border: inviteMode === 'list' ? '2px solid var(--primary)' : '1px solid var(--border)',
+              background: inviteMode === 'list' ? 'var(--primary-bg)' : 'var(--panel-bg)',
+              color: inviteMode === 'list' ? 'var(--primary)' : 'var(--text)',
               fontWeight: inviteMode === 'list' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -328,9 +328,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               flex: 1,
               padding: '12px 20px',
               borderRadius: 8,
-              border: inviteMode === 'manual' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'manual' ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
-              color: inviteMode === 'manual' ? 'var(--primary)' : 'inherit',
+              border: inviteMode === 'manual' ? '2px solid var(--primary)' : '1px solid var(--border)',
+              background: inviteMode === 'manual' ? 'var(--primary-bg)' : 'var(--panel-bg)',
+              color: inviteMode === 'manual' ? 'var(--primary)' : 'var(--text)',
               fontWeight: inviteMode === 'manual' ? 600 : 400,
               cursor: 'pointer',
               transition: 'all 0.2s'
@@ -357,8 +357,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               width: '100%',
               padding: 12,
               borderRadius: 6,
-              border: '1px solid var(--menu-bg)',
-              background: 'var(--menu-bg)',
+              border: '1px solid var(--border)',
+              background: 'var(--bg)',
+              color: 'var(--text)',
               fontFamily: 'monospace',
               fontSize: 14
             }}
@@ -388,7 +389,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Type to search participants..."
-            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+            style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
           />
         </div>
 
@@ -456,13 +457,13 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               alignItems: 'center',
               gap: 8,
               padding: '10px 16px',
-              background: showAdvancedFilters ? 'rgba(176, 0, 58, 0.1)' : 'var(--menu-bg)',
+              background: showAdvancedFilters ? 'var(--primary-bg)' : 'var(--panel-bg)',
               border: showAdvancedFilters ? '2px solid var(--primary)' : '1px solid var(--border)',
               borderRadius: 8,
               cursor: 'pointer',
               fontWeight: 600,
               fontSize: 14,
-              color: showAdvancedFilters ? 'var(--primary)' : 'inherit'
+              color: showAdvancedFilters ? 'var(--primary)' : 'var(--text)'
             }}
           >
             🎯 {showAdvancedFilters ? 'Hide' : 'Show'} Advanced Filters (Background Info)
@@ -475,7 +476,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
           <div style={{ 
             marginTop: 16, 
             padding: 16, 
-            background: 'var(--menu-bg)', 
+            background: 'var(--bg)', 
             borderRadius: 8,
             border: '1px solid var(--border)'
           }}>
@@ -660,9 +661,10 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
               <div style={{ 
                 marginTop: 12, 
                 padding: 12, 
-                background: 'rgba(176, 0, 58, 0.1)', 
+                background: 'var(--primary-bg)', 
                 borderRadius: 6,
-                fontSize: 13
+                fontSize: 13,
+                color: 'var(--text)'
               }}>
                 <strong>Active Filters:</strong>
                 {selectedProgrammingLanguages.length > 0 && (
@@ -701,8 +703,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                 padding: '6px 12px',
                 fontSize: 13,
                 borderRadius: 6,
-                border: '1px solid var(--menu-bg)',
-                background: 'transparent',
+                border: '1px solid var(--border)',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
                 cursor: loading ? 'not-allowed' : 'pointer',
                 opacity: loading || participants.length === 0 ? 0.5 : 1
               }}
@@ -716,8 +719,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                 padding: '6px 12px',
                 fontSize: 13,
                 borderRadius: 6,
-                border: '1px solid var(--menu-bg)',
-                background: 'transparent',
+                border: '1px solid var(--border)',
+                background: 'var(--panel-bg)',
+                color: 'var(--text)',
                 cursor: loading ? 'not-allowed' : 'pointer',
                 opacity: loading || selectedEmails.length === 0 ? 0.5 : 1
               }}
@@ -752,10 +756,10 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
                   onClick={() => handleToggleParticipant(participant.email)}
                   style={{
                     padding: 12,
-                    border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--menu-bg)'}`,
+                    border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--border)'}`,
                     borderRadius: 8,
                     cursor: 'pointer',
-                    background: isSelected ? 'rgba(176, 0, 58, 0.05)' : 'var(--menu-bg)',
+                    background: isSelected ? 'var(--primary-bg)' : 'var(--panel-bg)',
                     transition: 'all 0.2s',
                     position: 'relative',
                     display: 'flex',
@@ -882,7 +886,7 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
 
       {/* Selection Summary */}
       {emailCount > 0 && (
-        <div style={{ padding: 12, background: 'rgba(176, 0, 58, 0.1)', borderRadius: 8, border: '1px solid var(--primary)' }}>
+        <div style={{ padding: 12, background: 'var(--primary-bg)', borderRadius: 8, border: '1px solid var(--primary)' }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {emailCount} {inviteMode === 'manual' ? 'email(s) entered' : 'participant(s) selected'}
           </div>
@@ -918,8 +922,9 @@ export default function ParticipantInvitePanel({ studyId, onCancel, onInvited }:
           style={{
             padding: '10px 20px',
             borderRadius: 8,
-            border: '1px solid var(--menu-bg)',
-            background: 'transparent',
+            border: '1px solid var(--border)',
+            background: 'var(--panel-bg)',
+            color: 'var(--text)',
             cursor: sending ? 'not-allowed' : 'pointer'
           }}
         >

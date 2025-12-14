@@ -247,7 +247,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               padding: '12px 20px',
               borderRadius: 8,
               border: inviteMode === 'list' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'list' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
+              background: inviteMode === 'list' ? 'var(--panel-bg)' : 'var(--panel-bg)',
               color: inviteMode === 'list' ? 'var(--primary)' : 'inherit',
               fontWeight: inviteMode === 'list' ? 600 : 400,
               cursor: 'pointer',
@@ -263,7 +263,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               padding: '12px 20px',
               borderRadius: 8,
               border: inviteMode === 'manual' ? '2px solid var(--primary)' : '1px solid var(--menu-bg)',
-              background: inviteMode === 'manual' ? 'rgba(59, 130, 246, 0.1)' : 'var(--menu-bg)',
+              background: inviteMode === 'manual' ? 'var(--panel-bg)' : 'var(--panel-bg)',
               color: inviteMode === 'manual' ? 'var(--primary)' : 'inherit',
               fontWeight: inviteMode === 'manual' ? 600 : 400,
               cursor: 'pointer',
@@ -277,7 +277,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
 
       {/* Manual Email Mode */}
       {inviteMode === 'manual' && (
-        <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
+        <div style={{ borderBottom: '1px solid var(--panel-bg)', paddingBottom: 16 }}>
           <h3 style={{ marginTop: 0, marginBottom: 12, fontSize: 16, fontWeight: 700 }}>Enter Email Addresses</h3>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 6, fontSize: 14 }}>
             Reviewer Emails (one per line, or separated by commas/semicolons)
@@ -292,7 +292,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
               padding: 12,
               borderRadius: 6,
               border: '1px solid var(--menu-bg)',
-              background: 'var(--menu-bg)',
+              background: 'var(--panel-bg)',
               fontFamily: 'monospace',
               fontSize: 14
             }}
@@ -322,7 +322,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Type to search reviewers..."
-                style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--menu-bg)' }}
+                style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid var(--menu-bg)', background: 'var(--panel-bg)' }}
               />
             </div>
 
@@ -370,7 +370,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
           </div>
 
           {/* Reviewer List Section */}
-          <div style={{ borderBottom: '1px solid var(--menu-bg)', paddingBottom: 16 }}>
+          <div style={{ borderBottom: '1px solid var(--panel-bg)', paddingBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
                 Available Reviewers ({reviewers.length})
@@ -438,7 +438,7 @@ export default function ReviewerInvitePanel({ studyId, onCancel, onInvited }: Pr
                         border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--menu-bg)'}`,
                         borderRadius: 8,
                         cursor: 'pointer',
-                        background: isSelected ? 'rgba(59, 130, 246, 0.05)' : 'var(--menu-bg)',
+                        background: isSelected ? 'var(--panel-bg)' : 'var(--panel-bg)',
                         transition: 'all 0.2s',
                         position: 'relative',
                         display: 'flex',

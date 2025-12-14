@@ -244,13 +244,14 @@ a:hover {
 button {
 	font-family: inherit;
 	cursor: pointer;
-	transition: opacity 0.2s, transform 0.1s;
+	transition: opacity 0.2s, transform 0.1s, filter 0.2s;
 	border: none;
 	border-radius: 6px;
 }
 
 button:hover:not(:disabled) {
 	opacity: 0.9;
+	filter: brightness(1.1);
 }
 
 button:active:not(:disabled) {
@@ -260,6 +261,24 @@ button:active:not(:disabled) {
 button:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
+}
+
+/* Study action button styles */
+.study-action-btn {
+	padding: 8px 12px;
+	border-radius: 8px;
+	cursor: pointer;
+	font-weight: 500;
+	transition: filter 0.2s, transform 0.1s, box-shadow 0.2s;
+}
+
+.study-action-btn:hover:not(:disabled) {
+	filter: brightness(0.95);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.study-action-btn:active:not(:disabled) {
+	transform: scale(0.98);
 }
 
 input, textarea, select {

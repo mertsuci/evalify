@@ -4816,9 +4816,9 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
               alignItems: 'center',
               padding: '16px 20px',
               borderBottom: '1px solid var(--border)',
-              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.1))'
+              background: 'var(--primary-bg)'
             }}>
-              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--text)' }}>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--primary)' }}>
                 Invite Reviewers
               </h3>
               <button

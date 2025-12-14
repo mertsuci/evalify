@@ -82,7 +82,7 @@ const StudyHierarchyNav: React.FC<StudyHierarchyNavProps> = ({
           }}
           onMouseEnter={(e) => {
             if (!isActive) {
-              e.currentTarget.style.background = 'var(--menu-bg)';
+              e.currentTarget.style.background = 'var(--hover-bg)';
             }
           }}
           onMouseLeave={(e) => {
@@ -108,7 +108,7 @@ const StudyHierarchyNav: React.FC<StudyHierarchyNavProps> = ({
                     fontSize: 11,
                     padding: '2px 6px',
                     borderRadius: 10,
-                    background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--menu-bg)',
+                    background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--hover-bg)',
                     color: isActive ? 'white' : 'var(--muted)',
                     fontWeight: 600,
                   }}
