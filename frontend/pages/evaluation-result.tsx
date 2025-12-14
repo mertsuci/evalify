@@ -880,7 +880,7 @@ export default function EvaluationResultPage() {
                           question={q as AnnotationHQuestion}
                           artifacts={data.artifacts || []}
                           artifactContents={artifactUrls}
-                          annotations={(response.value || []) as AnnotationEntry[]}
+                          annotations={Array.isArray(response.value) ? response.value as AnnotationEntry[] : []}
                           onAnnotationsChange={() => {}}
                           readOnly={true}
                         />

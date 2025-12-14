@@ -5681,7 +5681,7 @@ const StudyDesignWorkspace: React.FC<StudyDesignWorkspaceProps> = ({
                                   question={question as AnnotationHQuestion}
                                   artifacts={evaluationDetails?.artifacts || []}
                                   artifactContents={evaluationArtifactContents}
-                                  annotations={(response.value || []) as AnnotationEntry[]}
+                                  annotations={Array.isArray(response.value) ? response.value as AnnotationEntry[] : []}
                                   onAnnotationsChange={() => {}}
                                   readOnly={true}
                                 />
