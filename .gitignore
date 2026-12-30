@@ -42,3 +42,4 @@ pyenv/
 # Build artifacts
 dist/
 build/
+.env

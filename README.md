@@ -1,131 +1,57 @@
-# 📘 Evalify
----
+# Evalify
 
-## 👥 Team Members
+**A web platform for running human-subject studies that compare software artifacts**: source code, test cases, UML diagrams and requirements documents.
 
-| Name | Role | GitHub |
-|------|------|--------|
-| Ahmet Büyükberber | Developer | [AhmetBUYUKBERBER](https://github.com/AhmetBUYUKBERBER) |
-| Atakan Kaya | Developer | [Atakan-Kaya35](https://github.com/Atakan-Kaya35) |
-| Burkay Tunçtürk | Developer | [Bruhkay](https://github.com/Bruhkay) |
-| Melike Kara | Developer | [melik3kara](https://github.com/melik3kara) |
-| Mert Suci | Developer | [mertsuci](https://github.com/mertsuci) |
+> Course team project for **CS 319 – Object-Oriented Software Engineering** at Bilkent University (Fall 2025).
 
----
+| Sign in | Researcher dashboard |
+|---|---|
+| ![Sign-in page](docs/screenshots/login.png) | ![Researcher dashboard](docs/screenshots/researcher.png) |
 
-## 🧩 Description
+## What it does
 
-Evalify is a **web-based application** that enables researchers to conduct **human-subject studies** for comparing software artifacts such as source code, test cases, UML diagrams, and requirements documents.  
-Our system provides a **centralized and structured environment** where researchers can manage studies, upload artifacts, and collect **reliable evaluation data**.
+- **Studies:** researchers create studies, upload artifacts (one by one or in bulk) and define weighted evaluation criteria.
+- **Competency checks:** participants take quizzes, written by hand or generated with AI, before tasks are assigned.
+- **Comparison view:** artifacts are shown side by side with synchronized scrolling, highlighting and annotations.
+- **Roles:** admin, researcher, participant, reviewer and project manager, each with its own dashboard.
+- **Results:** progress tracking, charts and CSV / PDF / JSON export.
 
----
+## Stack
 
-## 🎯 Motivation
+Next.js 14 · React 18 · TypeScript · Flask · Flask-SocketIO · PostgreSQL 15 · Google Gemini · Docker Compose
 
-With the rise of **AI-assisted development tools**, evaluating and comparing **human-generated vs machine-generated artifacts** has become a critical challenge. Researchers need to assess factors such as **quality, readability, and usefulness**, yet current approaches remain **fragmented, subjective, and inefficient**.
+## Run it
 
-Evalify addresses these challenges by offering a **systematic, unbiased, and user-friendly** evaluation platform designed specifically for research purposes.
+You need Docker.
 
----
+```bash
+cp .env.example .env
+docker compose up --build
+```
 
-## 🧠 Objectives
+Then open <http://localhost:3000> and create an account. E-mail and AI features need the optional keys described in `.env.example`.
 
-Our main goal is to design and implement a platform where researchers can:
-- Easily create and manage comparison studies.
-- Assign **weights** to evaluation questions under various categories (e.g., readability 60%, correctness 35%, completeness 5%).
-- Collect **structured, meaningful, and unbiased results** from participants.
+## My part (Mert Suci)
 
-Participants, in turn, can evaluate artifacts through **annotations, ratings, and structured feedback**, ensuring data quality and consistency.
+From the commit history:
 
----
+- AI features: Gemini integration, AI artifact generation and quiz creation / grading
+- Study creation and the data operations behind it
+- Quiz pages, reviewer functions and study results with export
+- Bug fixes across the backend and researcher pages
 
-## ⚙️ Key Features
+## Team
 
-### 🔒 Secure Role-Based Access
-Supports multiple stakeholder roles:
-- **Admin**
-- **Researcher**
-- **Participant**
-- **Reviewer**
-- **Project Manager** *(extra feature)*
+| Name | GitHub |
+|---|---|
+| Ahmet Büyükberber | [AhmetBUYUKBERBER](https://github.com/AhmetBUYUKBERBER) |
+| Atakan Kaya | [Atakan-Kaya35](https://github.com/Atakan-Kaya35) |
+| Burkay Tunçtürk | [Bruhkay](https://github.com/Bruhkay) |
+| Melike Kara | [melik3kara](https://github.com/melik3kara) |
+| Mert Suci | [mertsuci](https://github.com/mertsuci) |
 
-Each role interacts with the system through **customized dashboards** and permissions.
+## Known limitations
 
-### 📂 Artifact Management
-Researchers can:
-- Upload and manage various artifact types (code, UML, requirements, etc.)
-- Edit metadata, add tags, and filter artifacts
-- Organize studies with clarity and control
+This is a course prototype. Authentication is simplified and the server is a development server, so do not deploy it with real data.
 
-### 🧩 Participant Competency Assessment
-Participants complete **competency tests** (questionnaires or AI-generated quizzes) to ensure fair task distribution.
-
-### 🧾 Artifact Comparison Interface
-- Side-by-side comparison of two or three artifacts
-- Synchronized scrolling and highlighting
-- Annotation tools and **weighted evaluation criteria** (e.g., readability, correctness)
-- Conducted **anonymously** to prevent bias
-
-### 📊 Study Dashboard
-- Researchers: create/manage studies, track progress, analyze results
-- Participants: view tasks, deadlines, and completion history
-- Integrated **statistical visualization** and export tools
-
-### 🤖 AI-Powered Features
-- Automatic quiz generation and compilation
-- AI assistance for evaluation and question design
-
-### 📈 Integrated Analysis Tools
-- Built-in **complexity calculators**, **static analyzers**, and **evaluation metrics**
-- Enhance the research value of collected data
-
-### ☁️ Deployment
-- Supports both **local** and **cloud-based** deployment
-- Easily extensible for new artifact types or evaluation criteria
-
----
-
-## 🌟 Extra Feature: Project Manager Role
-
-A **Project Manager** oversees a pool of researchers, similar to how evaluators oversee participants.  
-They can monitor researcher activity through:
-- **Labour Quality Metrics**
-- **Work Quantity Reports**
-- **Performance Insights**
-
-This feature adds an extra layer of accountability and productivity tracking within large-scale research teams.
-
----
-
-## 💬 Onboarding Experience
-
-Evalify features an **interactive greeting and onboarding mechanism** that guides users through:
-- Available features
-- Dashboard structure
-- Role-specific tools
-
-This ensures all stakeholders understand how to navigate and make the most of the platform.
-
----
-
-## 🚀 Key Advantages
-
-- Unified, extensible, and **AI-assisted** evaluation system  
-- Designed for **real-world research workflows**  
-- **Anonymous, structured, and unbiased** data collection  
-- **Scalable**, modern, and cloud-ready architecture  
-- Practical and engaging for both researchers and participants  
-
----
-
-## 📄 License
-This project is developed for **academic and research purposes**. License details will be specified in future releases.
-
----
-
-## 🧭 Summary
-
-Evalify combines **modern web technologies**, **AI integration**, and **structured research methodology** to revolutionize the way researchers evaluate software artifacts.  
-It bridges the gap between **academic research** and **practical software assessment**, making artifact evaluation **simpler, fairer, and more insightful** than ever before.
-
----
+Project reports, user and developer manuals are in [`Deliverable/`](Deliverable/).
