@@ -53,5 +53,3 @@ From the commit history:
 ## Known limitations
 
 This is a course prototype. Authentication is simplified and the server is a development server, so do not deploy it with real data.
-
-Project reports, user and developer manuals are in [`Deliverable/`](Deliverable/).
